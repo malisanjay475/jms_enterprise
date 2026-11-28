@@ -8084,45 +8084,55 @@ app.post('/api/dpr/submit', async (req, res) => {
     //   • QUICK-ACTION / downtime (good = 0) -> AUTO-FILL with the LAST running colour of this
     //     job (same plan, preferring same machine). Downtime shouldn't force a colour pick, but
     //     it should still inherit the colour that was running so it never lands in "Default".
-    if (PlanID && !String(Colour || '').trim()) {
+    //
+    // Downtime entries must also carry THIS job's colour. The supervisor page's quick downtime
+    // buttons used to send whatever colour was still selected in the main form — often a colour
+    // of another job — and auto-fill then copied it into every missed hour, so colours that are
+    // not in the order showed up in colour-wise lists. A downtime colour that is not one of the
+    // plan's colours is now replaced the same way as a blank one.
+    const isProductionEntry = toNum(GoodQty) > 0 || toNum(Shots) > 0;
+    if (PlanID && (!String(Colour || '').trim() || !isProductionEntry)) {
       try {
         const pcRow = await findDprPlanRow(PlanID, factoryId);
-        const pcRows = pcRow ? [pcRow] : [];
-        let configuredColours = 0;
-        if (pcRows.length && pcRows[0].colour_details) {
-          let cd = pcRows[0].colour_details;
+        let planColours = [];
+        if (pcRow && pcRow.colour_details) {
+          let cd = pcRow.colour_details;
           if (typeof cd === 'string') { try { cd = JSON.parse(cd); } catch (_) { cd = []; } }
           if (Array.isArray(cd)) {
-            configuredColours = cd.filter(c => {
-              const n = String(c.colourName || c.itemColour || c.colour || c.color || c.name || '').trim();
-              return n.length > 0;
-            }).length;
+            planColours = [...new Set(cd
+              .map(c => String(c.colourName || c.itemColour || c.colour || c.color || c.name || '').trim())
+              .filter(Boolean))];
           }
         }
+        // Plan colours may be named "A-B-COLOUR"; accept the full name or the trailing segment.
+        const colourKey = v => String(v || '').trim().toUpperCase();
+        const planKeys = new Set();
+        planColours.forEach(n => { planKeys.add(colourKey(n)); planKeys.add(colourKey(n.split('-').pop())); });
+        const isPlanColour = v => planKeys.has(colourKey(v));
 
-        if (configuredColours > 0) {
-          const isProduction = toNum(GoodQty) > 0 || toNum(Shots) > 0;
-          if (isProduction) {
-            return res.json({ ok: false, error: 'Colour is required for this plan. Please select a colour before saving.' });
+        if (planColours.length > 0 && !(String(Colour || '').trim() && isPlanColour(Colour))) {
+          if (isProductionEntry) {
+            if (!String(Colour || '').trim()) {
+              return res.json({ ok: false, error: 'Colour is required for this plan. Please select a colour before saving.' });
+            }
+            // Production with an unplanned colour ("Other") is left as the operator chose it.
+          } else {
+            // Non-production (Quick Action / downtime): use the last colour this job actually
+            // produced (same machine first), else the plan's first colour.
+            const findLastColour = async (withMachine) => {
+              const params = [String(PlanID)];
+              let sql = `SELECT colour FROM dpr_hourly
+                         WHERE plan_id = $1 AND is_deleted = false
+                           AND colour IS NOT NULL AND TRIM(colour) <> ''
+                           AND (COALESCE(good_qty, 0) > 0 OR COALESCE(shots, 0) > 0)`;
+              if (withMachine && Machine) { params.push(Machine); sql += ` AND machine = $2`; }
+              sql += ` ORDER BY dpr_date DESC, created_at DESC, id DESC LIMIT 5`;
+              const r = await q(sql, params);
+              const hit = r.find(x => isPlanColour(x.colour));
+              return hit ? hit.colour : null;
+            };
+            Colour = (await findLastColour(true)) || (await findLastColour(false)) || planColours[0];
           }
-
-          // Non-production (Quick Action / downtime): inherit the last running colour of this job.
-          const findLastColour = async (withMachine) => {
-            const params = [String(PlanID)];
-            let sql = `SELECT colour FROM dpr_hourly
-                       WHERE plan_id = $1 AND is_deleted = false
-                         AND colour IS NOT NULL AND TRIM(colour) <> ''`;
-            if (withMachine && Machine) { params.push(Machine); sql += ` AND machine = $2`; }
-            sql += ` ORDER BY dpr_date DESC, created_at DESC, id DESC LIMIT 1`;
-            const r = await q(sql, params);
-            return r.length ? r[0].colour : null;
-          };
-          const inherited = (await findLastColour(true)) || (await findLastColour(false));
-          if (inherited) {
-            Colour = inherited; // auto-fill so the downtime entry sits under the right colour
-          }
-          // If nothing to inherit (no coloured entry exists yet on this job), allow the blank
-          // colour through — it's a non-production row and can't be attributed to anything.
         }
       } catch (err) {
         // Guard-query failure must not silently allow colourless production entries, but it also
