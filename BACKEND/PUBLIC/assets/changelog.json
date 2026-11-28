@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.217.1",
+  "latest": "1.217.2",
   "versions": [
+    {
+      "version": "1.217.2",
+      "date": "2026-11-28",
+      "title": "Downtime entries keep the job's own colour",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "Downtime entries (MP Shortage, No Plan, Maintenance, Mould Trial and others) now save the job's own colour - the last colour it produced, else its plan colour - instead of a colour left selected from another job. Colours that are not in the order no longer appear in colour-wise lists for new entries."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.217.1",
       "date": "2026-11-28",
