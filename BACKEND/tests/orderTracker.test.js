@@ -183,3 +183,25 @@ describe('Order Tracker machine advice', () => {
     expect(tip.text).toMatch(/mould master/);
   });
 });
+
+describe('WIP stock issued to a plan', () => {
+  test('counts as made but not in speed or today', () => {
+    const o = buildOrder('001', {
+      jcRows: [{ order_no: '001', jr_qty: 100, job_card_no: 'JC1', prod_plan_qty: 100, planned_comp_date: '2099-01-01' }],
+      bomRows: [['LID', 100], ['HANDLE', 200]].map(([m, q]) => ({ mould_no: m, mould_name: m, item_qty: q, jr_qty: 100, cycle_time: 30, cavity: 1 })),
+      planRows: [
+        { plan_id: 'P1', mould_code: 'LID', machine: 'M-1', status: 'COMPLETED' },
+        { plan_id: 'P2', mould_code: 'HANDLE', machine: 'M-2', status: 'COMPLETED', plan_qty: 200, wip_qty: 200, wip_at: '2026-10-09T05:00:00Z' }
+      ],
+      dprRows: [d('P1', 'LID', 'JC1', '2026-10-10', 100)],
+      mouldStd: new Map()
+    });
+    const h = o.moulds.find(m => m.mould_no === 'HANDLE');
+    expect(h.produced).toBe(200);
+    expect(h.status).toBe('COMPLETE');
+    expect(h.plans[0].produced).toBe(200);
+    expect(h.plans[0].wip_qty).toBe(200);
+    expect(h.today_qty).toBe(0);
+    expect(o.sets_made).toBe(100);
+  });
+});

@@ -5506,6 +5506,11 @@ async function initializeLegacyRuntime() {
             -- the order and sent the qty; transfer_id = plan_transfers.id on MAIN.
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS source_factory_id INTEGER;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS transfer_id INTEGER;
+            -- WIP stock issue (POST /api/order-tracker/plan-wip): pieces of this plan's
+            -- part taken from WIP stock instead of moulding. Order Tracker counts them as made.
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_qty NUMERIC;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_by TEXT;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_at TIMESTAMPTZ;
             -- MAIN-only (not in the sync list): sending and accepting need every
             -- factory's data, which only MAIN has. The plan it creates syncs as usual.
             CREATE TABLE IF NOT EXISTS plan_transfers (
