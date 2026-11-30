@@ -389,6 +389,24 @@
         .d-floor-item.stop .d-dot { color: var(--d-stop); }
         .d-floor-item.idle .d-dot { color: var(--d-idle); }
         .d-floor-item.none .d-dot { color: var(--d-none); }
+        .d-floor-item.off { background: #e7eaf0; }
+        .d-floor-item.off .d-dot { color: #475569; }
+        .d-floor-item[hidden] { display: none; }
+
+        .d-off-banner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: #e7eaf0;
+            color: #334155;
+            font-size: 0.84rem;
+            font-weight: 600;
+        }
+        .d-off-banner[hidden] { display: none; }
+        .d-off-banner i { font-size: 1.1rem; color: #475569; }
 
         .d-bar {
             margin-top: 12px;
@@ -544,6 +562,7 @@
         .d-m.stopped { --m-color: var(--d-stop); --m-soft: var(--d-stop-soft); border-color: #f5c6c6; }
         .d-m.idle { --m-color: var(--d-idle); --m-soft: var(--d-idle-soft); }
         .d-m.none { --m-color: var(--d-none); --m-soft: var(--d-none-soft); }
+        .d-m.off { --m-color: #475569; --m-soft: #e7eaf0; opacity: 0.85; }
 
         .d-empty {
             padding: 26px 18px;
@@ -845,7 +864,9 @@
                         <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgStop">0</b>Stopped</div>
                         <div class="d-floor-item idle"><span class="d-dot"></span><b id="lgIdle">0</b>Idle</div>
                         <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
+                        <div class="d-floor-item off" id="lgOffItem" hidden><span class="d-dot"></span><b id="lgOff">0</b>Plant off</div>
                     </div>
+                    <div class="d-off-banner" id="offBanner" hidden><i class="bi bi-moon-stars"></i><span id="offBannerText">Plant off</span></div>
                 </aside>
             </section>
 
@@ -863,6 +884,7 @@
                                 <button class="d-filter" data-f="stopped" type="button">Stopped</button>
                                 <button class="d-filter" data-f="idle" type="button">Idle</button>
                                 <button class="d-filter" data-f="none" type="button">No entry</button>
+                                <button class="d-filter" data-f="off" type="button" id="offFilter" hidden>Plant off</button>
                             </div>
                         </div>
                         <div class="d-machines" id="machineGrid">
@@ -970,7 +992,9 @@
             machines: [],
             live: new Map(),
             filter: 'all',
-            counts: { running: 0, stopped: 0, idle: 0, none: 0 },
+            counts: { running: 0, stopped: 0, idle: 0, none: 0, off: 0 },
+            plantOff: null,
+            closed: {},
             unread: 0
         };
 
@@ -1094,14 +1118,23 @@
             return String(slot);
         }
 
+        function offReason(name) {
+            const closed = state.closed[String(name).trim().toUpperCase()];
+            if (closed) return closed;
+            return state.plantOff ? state.plantOff.reason : '';
+        }
+
         function machineStatus(name) {
             const row = state.live.get(String(name).trim().toUpperCase());
+            const off = offReason(name);
+            // On an off day only a machine actually producing is shown (as overtime)
+            if (off && !(row && row.live_status === 'running')) return { cls: 'off', label: 'Plant off', meta: off };
             if (!row) return { cls: 'none', label: 'No entry yet', meta: '' };
             if (row.live_status === 'stopped') {
                 return { cls: 'stopped', label: row.problem_label || 'Stopped', meta: row.since_slot ? `Since ${hourSlotLabel(row.since_slot)}` : '' };
             }
             if (row.live_status === 'running') {
-                return { cls: 'running', label: 'Running', meta: `${Number(row.good_qty || 0).toLocaleString('en-IN')} pcs last hr` };
+                return { cls: 'running', label: off ? 'Running (overtime)' : 'Running', meta: `${Number(row.good_qty || 0).toLocaleString('en-IN')} pcs last hr` };
             }
             return { cls: 'idle', label: 'Idle', meta: row.hour_slot ? `Last ${hourSlotLabel(row.hour_slot)}` : 'Setup only' };
         }
@@ -1126,7 +1159,7 @@
         }
 
         function computeCounts() {
-            const c = { running: 0, stopped: 0, idle: 0, none: 0 };
+            const c = { running: 0, stopped: 0, idle: 0, none: 0, off: 0 };
             state.machines.forEach(name => { c[machineStatus(name).cls] += 1; });
             state.counts = c;
             const total = state.machines.length || 1;
@@ -1138,7 +1171,19 @@
             document.getElementById('lgStop').textContent = c.stopped;
             document.getElementById('lgIdle').textContent = c.idle;
             document.getElementById('lgNone').textContent = c.none;
-            const pct = state.machines.length ? Math.round(c.running / state.machines.length * 100) : 0;
+            document.getElementById('lgOff').textContent = c.off;
+            document.getElementById('lgOffItem').hidden = c.off === 0;
+            document.getElementById('offFilter').hidden = c.off === 0;
+            if (c.off === 0 && state.filter === 'off') state.filter = 'all';
+            const banner = document.getElementById('offBanner');
+            const reasons = Array.from(new Set(state.machines.filter(n => machineStatus(n).cls === 'off').map(n => offReason(n))));
+            banner.hidden = c.off === 0;
+            document.getElementById('offBannerText').textContent = c.off === state.machines.length
+                ? `Plant off today · ${reasons.join(', ')}`
+                : `${c.off} machine${c.off === 1 ? '' : 's'} off · ${reasons.join(', ')}`;
+            // Running share is of the machines that are meant to work today
+            const working = state.machines.length - c.off;
+            const pct = working > 0 ? Math.round(c.running / working * 100) : 0;
             animateValue('floorPct', pct);
         }
 
@@ -1147,6 +1192,7 @@
             state.machines.forEach(name => {
                 const row = state.live.get(String(name).trim().toUpperCase());
                 if (!row) return;
+                if (machineStatus(name).cls === 'off') return;
                 if (row.live_status === 'stopped') {
                     items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${name} stopped`, text: `${row.problem_label || 'Stopped'}${row.since_slot ? ' since ' + row.since_slot : ''}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
                 }
@@ -1250,6 +1296,9 @@
                 Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
                 state.machines = list;
                 state.live = live;
+                state.plantOff = (lRes && lRes.plant_off) || null;
+                state.closed = {};
+                Object.entries((lRes && lRes.closed_machines) || {}).forEach(([m, why]) => { state.closed[String(m).trim().toUpperCase()] = why; });
                 if (lRes && lRes.shift) {
                     document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
                 }

@@ -7696,7 +7696,57 @@ app.get('/api/machines/live-status', async (req, res) => {
       });
     });
 
-    res.json({ ok: true, data, date: dprDate, shift: currentShift });
+    // Plant off: a weekly off / holiday set on the Planning board (app_settings
+    // 'planning_plant_off'), or a plant / line closed for this shift in Settings
+    // (closed_plants, same match rules as the DPR page). Either is reported so the
+    // Dashboard can show machines as off instead of idle or "no entry".
+    let plantOff = null;
+    try {
+      const sRows = await q(`SELECT value FROM app_settings WHERE key = 'planning_plant_off'`);
+      const raw = sRows[0] && sRows[0].value;
+      if (raw) {
+        const cfg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        const hit = (Array.isArray(cfg.dates) ? cfg.dates : [])
+          .map(x => (typeof x === 'string' ? { date: x, reason: '' } : x))
+          .find(x => x && String(x.date) === dprDate);
+        const day = new Date(`${dprDate}T00:00:00`).getDay();
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        if (hit) plantOff = { reason: hit.reason || 'Holiday' };
+        else if ((Array.isArray(cfg.weekdays) ? cfg.weekdays : []).map(Number).includes(day)) plantOff = { reason: `${dayNames[day]} weekly off` };
+      }
+    } catch (_) { plantOff = null; }
+
+    const closedMachines = {};
+    let closures = [];
+    try {
+      closures = await q(
+        `SELECT plant, remarks FROM closed_plants
+          WHERE dpr_date = $1 AND (shift IS NULL OR shift = 'Both' OR shift = $2)
+            AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)`,
+        [dprDate, currentShift, factoryId || null]
+      );
+      if (closures.length) {
+        const mRows = await q(
+          `SELECT machine, line, building FROM machines
+            WHERE COALESCE(is_active, TRUE) = TRUE AND ($1::int IS NULL OR factory_id = $1)`,
+          [factoryId || null]
+        );
+        mRows.forEach(m => {
+          const c = closures.find(x => x.plant === 'All' || x.plant === m.building || x.plant === m.line);
+          if (!c) return;
+          closedMachines[m.machine] = c.plant === 'All'
+            ? 'Factory closed'
+            : `${String(c.plant).includes('-') ? 'Line' : 'Plant'} ${c.plant} closed`;
+        });
+      }
+    } catch (_) { /* closures are optional */ }
+
+    res.json({
+      ok: true, data, date: dprDate, shift: currentShift,
+      plant_off: plantOff,
+      closures: closures.map(c => ({ plant: c.plant, remarks: c.remarks || null })),
+      closed_machines: closedMachines,
+    });
   } catch (e) {
     console.error('machines/live-status', e);
     sendServerError(res, e);

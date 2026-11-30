@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.224.0",
+      "date": "2026-11-30",
+      "title": "Dashboard shows Plant off",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "feature", "text": "On a Plant off day (weekly off or holiday set on the Planning board) or when a plant or line is closed for the shift in Settings, the Dashboard shows those machines as Plant off in grey with the reason, instead of Idle or No entry. A banner and a Plant off count appear on the Floor right now card, and machines still producing show as Running (overtime)."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.223.0",
       "date": "2026-11-30",
       "title": "Dashboard shows moulding machines only",
