@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### Changed
+- Dashboard greeting (v1.219.0): index.html hero is now a glass card on a deep ocean gradient with floating orbs, a gentle 3D tilt that follows the mouse (off for touch and reduced-motion), an initials avatar ring and a shining name. The three filler cards on the right are replaced by a live stage: an isometric moulding machine plus machines running, good qty today and pending orders from /api/dashboard/kpis (links to Planning, DPR, Order Tracker). The right panel now shows on desktop too (it was hidden at 1221px and wider).
+
 ### Added
 - Factory Transfers gaps (v1.215.0): Order Tracker loadOrders takes the start / finish of transfer plans from the running factory's machine queue (queueSchedule per other factory, keyed by the ' @ <factory>' plan id). reconcileTransferPlans() puts a PLANNED transfer whose plan is gone (deleted, or status CANCELLED / REJECTED / DELETED) back to ACCEPTED, clearing plan_id / machine and setting plan_transfers.plan_removed_at / plan_removed_note (new columns); it runs after /api/planning/delete of a transfer plan and before the transfer APIs read or write. The receiving factory may now reject (give back) an ACCEPTED transfer.
 

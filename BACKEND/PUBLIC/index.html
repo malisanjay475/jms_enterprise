@@ -772,7 +772,7 @@
             }
 
             .welcome-hero {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1.25fr) minmax(340px, 0.75fr);
                 gap: 0;
                 margin-bottom: 0;
             }
@@ -820,7 +820,7 @@
             }
 
             .hero-visuals {
-                display: none;
+                display: grid;
             }
 
             .kpi-grid {
@@ -985,6 +985,277 @@
                 justify-content: center;
             }
         }
+
+        /* Premium greeting: glass card with 3D tilt + isometric machine stage */
+        .hero-copy {
+            background:
+                radial-gradient(circle at 12% 18%, rgba(45, 124, 255, 0.55) 0, transparent 42%),
+                radial-gradient(circle at 88% 85%, rgba(0, 209, 193, 0.42) 0, transparent 40%),
+                linear-gradient(140deg, #061a3a 0%, #0a2f5c 55%, #0b4a72 100%);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+            transition: transform 0.25s ease;
+        }
+
+        .hero-copy::after {
+            display: none;
+        }
+
+        .hero-orb,
+        .stage-orb {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: heroFloat 9s ease-in-out infinite;
+        }
+
+        .hero-orb-1 {
+            width: 220px;
+            height: 220px;
+            right: -70px;
+            top: -90px;
+            background: radial-gradient(circle at 30% 30%, #8fbcff, #1a4fd6 60%, #0a2a7a);
+            opacity: 0.5;
+        }
+
+        .hero-orb-2 {
+            width: 120px;
+            height: 120px;
+            right: 34%;
+            bottom: -64px;
+            background: radial-gradient(circle at 30% 30%, #a6f7ee, #0fb3a6 60%, #065a55);
+            opacity: 0.4;
+            animation-delay: -4s;
+        }
+
+        .hero-avatar {
+            position: absolute;
+            z-index: 2;
+            right: clamp(16px, 2vw, 26px);
+            top: clamp(16px, 2vw, 22px);
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #fff;
+            background: linear-gradient(135deg, #3b7cf0, #00a89b);
+            box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18), 0 0 36px rgba(45, 124, 255, 0.7);
+        }
+
+        .hero-greeting {
+            padding-right: 84px;
+            text-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+        }
+
+        .hero-greeting span {
+            background: linear-gradient(90deg, #ffffff, #8fe6ff 50%, #ffffff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: none;
+            animation: heroShine 6s linear infinite;
+        }
+
+        .hero-pill,
+        .context-chip {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .hero-stage {
+            position: relative;
+            overflow: hidden;
+            height: 100%;
+            min-height: 280px;
+            padding: 20px 22px;
+            border-radius: 30px;
+            color: #f3fbfe;
+            background: linear-gradient(125deg, #0a1633 0%, #12305f 60%, #1a4688 100%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stage-orb-1 {
+            width: 180px;
+            height: 180px;
+            left: -60px;
+            bottom: -70px;
+            background: radial-gradient(circle, rgba(26, 163, 196, 0.45), transparent 70%);
+        }
+
+        .stage-orb-2 {
+            width: 140px;
+            height: 140px;
+            right: -40px;
+            top: -40px;
+            background: radial-gradient(circle, rgba(91, 156, 255, 0.4), transparent 70%);
+            animation-delay: -3s;
+        }
+
+        .stage-head {
+            position: relative;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.84rem;
+            font-weight: 700;
+        }
+
+        .stage-live {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(45, 245, 168, 0.14);
+            border: 1px solid rgba(45, 245, 168, 0.35);
+            color: #c8ffe8;
+        }
+
+        .stage-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #2df5a8;
+            box-shadow: 0 0 10px #2df5a8;
+            animation: heroBlink 1.4s ease-in-out infinite;
+        }
+
+        .stage-factory {
+            color: #e2eeff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .stage-machine {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-height: 190px;
+            margin: 6px 0;
+            filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.35));
+        }
+
+        .stage-float {
+            animation: heroFloat 6s ease-in-out infinite;
+        }
+
+        .stage-led {
+            animation: heroBlink 1.4s ease-in-out infinite;
+        }
+
+        .stage-stats {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .stage-stat {
+            display: block;
+            padding: 10px 12px;
+            border-radius: 16px;
+            text-decoration: none;
+            color: #fff;
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+
+        .stage-stat:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .stage-stat b {
+            display: block;
+            font-size: clamp(1.2rem, 1.8vw, 1.7rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+        }
+
+        .stage-stat span {
+            font-size: 0.78rem;
+            color: #dbe9fa;
+        }
+
+        @keyframes heroFloat {
+            50% { transform: translateY(12px); }
+        }
+
+        @keyframes heroShine {
+            to { background-position: -200% center; }
+        }
+
+        @keyframes heroBlink {
+            50% { opacity: 0.35; }
+        }
+
+        @media (max-width: 560px) {
+            .hero-avatar {
+                width: 48px;
+                height: 48px;
+                font-size: 1rem;
+            }
+
+            .hero-greeting {
+                padding-right: 58px;
+            }
+
+            .hero-pill {
+                max-width: calc(100% - 58px);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .stage-stats {
+                gap: 6px;
+            }
+
+            .stage-stat {
+                padding: 8px;
+            }
+        }
+
+        @media (max-width: 1220px) {
+            .hero-visuals {
+                grid-template-columns: 1fr;
+            }
+
+            .hero-stage {
+                min-height: 0;
+            }
+
+            .stage-machine {
+                max-height: 150px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .hero-orb,
+            .stage-orb,
+            .stage-float,
+            .stage-led,
+            .stage-dot,
+            .hero-greeting span {
+                animation: none;
+            }
+
+            .hero-copy {
+                transform: none;
+            }
+        }
     </style>
 </head>
 
@@ -1003,7 +1274,10 @@
             </div>
 
             <section class="welcome-hero">
-                <div class="hero-copy">
+                <div class="hero-copy" id="heroCopy">
+                    <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+                    <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+                    <div class="hero-avatar" id="heroAvatar" aria-hidden="true">JM</div>
                     <div class="hero-pill">
                         <i class="bi bi-stars"></i>
                         <span id="heroPeriod">JMS OCEAN Production Console</span>
@@ -1054,76 +1328,42 @@
                 </div>
 
                 <div class="hero-visuals">
-                    <article class="visual-card visual-main">
-                        <div class="visual-topline">
-                            <i class="bi bi-activity"></i>
-                            <span>Workspace Pulse</span>
+                    <article class="hero-stage" aria-label="Live factory snapshot">
+                        <div class="stage-orb stage-orb-1" aria-hidden="true"></div>
+                        <div class="stage-orb stage-orb-2" aria-hidden="true"></div>
+                        <div class="stage-head">
+                            <span class="stage-live"><span class="stage-dot"></span>Live now</span>
+                            <span class="stage-factory" id="stageFactory">All factories</span>
                         </div>
-                        <h3>A cleaner first screen for every login</h3>
-                        <p>This dashboard now focuses on your shift, session, and next actions without machine or bucket image blocks.</p>
-                        <div class="visual-list">
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Simple welcome area</strong>
-                                    <span>Your greeting, current role, factory, and India time stay easy to read.</span>
-                                </div>
-                            </div>
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Faster access</strong>
-                                    <span>Planning, DPR, and quality actions are now the main focus of the page.</span>
-                                </div>
-                            </div>
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Cleaner design</strong>
-                                    <span>The first page feels lighter, more premium, and less crowded after login.</span>
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-
-                    <article class="visual-card visual-split">
-                        <div>
-                            <div class="visual-topline">
-                                <i class="bi bi-lightning-charge"></i>
-                                <span>Start From Here</span>
-                            </div>
-                            <h3>Open the modules used most often right after sign-in</h3>
-                            <p>Quick links keep the dashboard useful without adding image-heavy cards.</p>
-                        </div>
-                        <div class="quick-mini-links">
-                            <a href="planning.html" class="quick-mini-link">
-                                <span><i class="bi bi-calendar-week"></i> Planning Board</span>
-                                <i class="bi bi-arrow-right"></i>
+                        <svg class="stage-machine" viewBox="0 0 300 210" role="img" aria-label="Injection moulding machine">
+                            <ellipse cx="150" cy="198" rx="112" ry="9" fill="rgba(0,0,0,.28)"/>
+                            <g class="stage-float">
+                                <polygon points="40,128 150,73 260,128 150,183" fill="#2a6fd7"/>
+                                <polygon points="40,128 150,183 150,201 40,146" fill="#174a94"/>
+                                <polygon points="260,128 150,183 150,201 260,146" fill="#0f3470"/>
+                                <polygon points="68,110 150,69 202,95 120,136" fill="#5b9cff"/>
+                                <polygon points="68,110 120,136 120,172 68,146" fill="#3576e0"/>
+                                <polygon points="202,95 120,136 120,172 202,131" fill="#2457b8"/>
+                                <polygon points="150,69 202,95 202,55 150,29" fill="#7ab3ff"/>
+                                <polygon points="150,29 202,55 232,40 180,14" fill="#b4d5ff"/>
+                                <polygon points="202,55 232,40 232,80 202,95" fill="#4c8af0"/>
+                                <polygon points="206,140 246,120 246,128 206,148" fill="#1aa3c4"/>
+                                <polygon points="84,128 104,118 104,146 84,156" fill="#0b2f63"/>
+                                <circle class="stage-led" cx="94" cy="130" r="5" fill="#2df5a8"/>
+                            </g>
+                        </svg>
+                        <div class="stage-stats">
+                            <a class="stage-stat" href="planning.html">
+                                <b id="stage-active">0</b>
+                                <span>Machines running</span>
                             </a>
-                            <a href="dpr.html" class="quick-mini-link">
-                                <span><i class="bi bi-clipboard-data"></i> Daily Production Report</span>
-                                <i class="bi bi-arrow-right"></i>
+                            <a class="stage-stat" href="dpr.html">
+                                <b id="stage-prod">0</b>
+                                <span>Good qty today</span>
                             </a>
-                        </div>
-                    </article>
-
-                    <article class="visual-card visual-split visual-accent">
-                        <div>
-                            <div class="visual-topline">
-                                <i class="bi bi-journal-check"></i>
-                                <span>Session Notes</span>
-                            </div>
-                            <h3>Keep the first page calm, simple, and ready for work</h3>
-                            <p>The welcome screen now highlights actions and session details instead of decorative product visuals.</p>
-                        </div>
-                        <div class="quick-mini-links">
-                            <a href="Quality.html" class="quick-mini-link">
-                                <span><i class="bi bi-patch-check"></i> Quality Dashboard</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                            <a href="wip_supervisor.html" class="quick-mini-link">
-                                <span><i class="bi bi-diagram-3"></i> WIP Supervisor</span>
-                                <i class="bi bi-arrow-right"></i>
+                            <a class="stage-stat" href="order_tracker.html">
+                                <b id="stage-orders">0</b>
+                                <span>Pending orders</span>
                             </a>
                         </div>
                     </article>
@@ -1350,6 +1590,9 @@
             document.getElementById('contextRole').innerHTML = `<i class="bi bi-person-badge"></i><span>${escapeHtml(roleName)}</span>`;
             document.getElementById('contextFactory').innerHTML = `<i class="bi bi-building"></i><span>${escapeHtml(factoryName)}</span>`;
             document.getElementById('contextTime').innerHTML = `<i class="bi bi-geo-alt"></i><span>${shortTime} IST | Asia/Kolkata</span>`;
+            const initials = String(userName || '').trim().split(/\s+/).slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || 'JM';
+            document.getElementById('heroAvatar').textContent = initials;
+            document.getElementById('stageFactory').textContent = factoryName;
             document.getElementById('statusGreeting').textContent = greeting;
             document.getElementById('statusMessage').textContent = `${greeting} is shown from India time (GMT+5:30) for every login session.`;
             document.getElementById('statusTime').textContent = fullDateTime;
@@ -1505,6 +1748,24 @@
             requestAnimationFrame(step);
         }
 
+        function setupHeroTilt() {
+            const hero = document.getElementById('heroCopy');
+            if (!hero || !window.matchMedia) return;
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            if (!window.matchMedia('(hover: hover)').matches) return;
+            hero.addEventListener('mousemove', (e) => {
+                const r = hero.getBoundingClientRect();
+                const x = (e.clientX - r.left) / r.width - 0.5;
+                const y = (e.clientY - r.top) / r.height - 0.5;
+                hero.style.setProperty('--tilt-y', (x * 6).toFixed(2) + 'deg');
+                hero.style.setProperty('--tilt-x', (-y * 5).toFixed(2) + 'deg');
+            });
+            hero.addEventListener('mouseleave', () => {
+                hero.style.setProperty('--tilt-x', '0deg');
+                hero.style.setProperty('--tilt-y', '0deg');
+            });
+        }
+
         async function loadKPIs() {
             try {
                 const res = await JPSMS.api.get('/dashboard/kpis');
@@ -1514,6 +1775,9 @@
                 animateValue('kpi-active', data.active);
                 animateValue('kpi-orders', data.orders);
                 animateValue('kpi-dpr', data.dpr);
+                animateValue('stage-active', data.active);
+                animateValue('stage-prod', data.production);
+                animateValue('stage-orders', data.orders);
             } catch (_error) {
                 document.getElementById('statusMessage').textContent = 'Live KPI data could not be loaded right now.';
             }
@@ -1523,6 +1787,7 @@
             JPSMS.auth.requireAuth();
             JPSMS.renderShell('dashboard');
             updateGreetingCard();
+            setupHeroTilt();
             setInterval(updateGreetingCard, 60000);
             await loadRecentNotifications(false);
             await loadKPIs();
