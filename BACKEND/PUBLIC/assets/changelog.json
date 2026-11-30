@@ -14,6 +14,20 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.220.0",
+      "date": "2026-11-30",
+      "title": "New Dashboard: live factory control room",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "feature", "text": "The Dashboard is redesigned as a dark control room: a live 3D moulding machine you can rotate (its tower light turns green, amber or red with the floor), live tiles for good qty, running and stopped machines, pending orders and DPR entries, a colour-coded status grid of every machine with the stop reason, a Needs attention list (stopped machines, manpower short, no DPR entry, unread alerts) and your modules in role order with search. It refreshes every minute."},
+            {"type": "fix", "text": "Dashboard KPI tiles now show the real numbers - they read the wrong part of the server reply and could stay at 0."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.219.0",
       "date": "2026-11-30",
       "title": "A new 3D welcome screen on the Dashboard",

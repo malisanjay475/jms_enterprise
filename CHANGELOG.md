@@ -14,6 +14,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 ## [Unreleased]
 
 ### Changed
+- Dashboard redesign (v1.220.0): index.html rebuilt as a dark control room. Live 3D injection moulding machine (three.js r128 vendored at PUBLIC/assets/vendor/cdnjs/three.js/r128, drag to rotate, clamp cycles while the floor runs, tower lamp from live status, paused when hidden or off screen, reduced-motion aware); Gemini-made factory photo behind the greeting (assets/images/dashboard-factory.jpg); KPI tiles; machine grid from /api/machines (Line then machine order) + /api/machines/live-status with filters; Needs attention (stopped, manpower short, no DPR entry, unread notifications); modules filtered by JPSMS.auth.canAccessApp and ordered by role, with search; 60 s refresh.
+
+### Fixed
+- Dashboard KPIs (v1.220.0): /api/dashboard/kpis returns top-level production / pending_orders / dpr_24h, but index.html read res.data, so the tiles could show 0; both shapes are read now.
+
+### Changed
 - Dashboard greeting (v1.219.0): index.html hero is now a glass card on a deep ocean gradient with floating orbs, a gentle 3D tilt that follows the mouse (off for touch and reduced-motion), an initials avatar ring and a shining name. The three filler cards on the right are replaced by a live stage: an isometric moulding machine plus machines running, good qty today and pending orders from /api/dashboard/kpis (links to Planning, DPR, Order Tracker). The right panel now shows on desktop too (it was hidden at 1221px and wider).
 
 ### Added
