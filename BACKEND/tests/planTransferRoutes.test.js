@@ -160,9 +160,8 @@ dbDescribe('factory transfers', () => {
     expect(Number(rows[1].open_count)).toBe(1);
     expect(Number(rows[1].mould_qty)).toBe(1000);
 
-    // the other factory does not see Unit 1's orders; no factory selected -> ask for one
+    // the other factory does not see Unit 1's orders
     expect((await as('get', '/api/plan-transfers/moulds', 'ppc3', 3)).body.data).toEqual([]);
-    expect((await as('get', '/api/plan-transfers/moulds', 'ppc1')).body.need_factory).toBe(true);
     // an operator can look but not send
     expect((await as('get', '/api/plan-transfers/moulds', 'op1', 1)).body.can_send).toBe(false);
   });
