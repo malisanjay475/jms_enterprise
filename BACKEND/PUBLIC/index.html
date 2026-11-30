@@ -149,10 +149,92 @@
             grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
             gap: 24px;
             align-items: end;
-            background:
-                linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.86) 30%, rgba(255, 255, 255, 0.15) 55%, rgba(255, 255, 255, 0) 100%),
-                url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat,
-                #e9eff6;
+            background: url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat, #e9eff6;
+            isolation: isolate;
+        }
+
+        .d-hero-video,
+        .d-hero-shade {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .d-hero-video {
+            object-fit: cover;
+            object-position: right center;
+            z-index: -2;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+        }
+
+        .d-hero-video.ready {
+            opacity: 1;
+        }
+
+        .d-hero-shade {
+            z-index: -1;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.86) 30%, rgba(255, 255, 255, 0.15) 55%, rgba(255, 255, 255, 0) 100%);
+        }
+
+        .d-hero-photo-pan {
+            animation: dPan 40s ease-in-out infinite alternate;
+        }
+
+        @keyframes dPan {
+            from { background-position: 70% center; }
+            to { background-position: 100% center; }
+        }
+
+        .d-feed {
+            display: grid;
+            gap: 2px;
+            padding: 10px 18px 16px;
+        }
+
+        .d-feed-row {
+            display: grid;
+            grid-template-columns: 10px minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 4px;
+            border-bottom: 1px solid var(--d-line);
+            font-size: 0.84rem;
+        }
+
+        .d-feed-row:last-child {
+            border-bottom: 0;
+        }
+
+        .d-feed-row .d-dot.run { color: var(--d-run); }
+        .d-feed-row .d-dot.stop { color: var(--d-stop); }
+        .d-feed-row .d-dot.idle { color: var(--d-idle); }
+
+        .d-feed-row b {
+            font-weight: 700;
+        }
+
+        .d-feed-when {
+            color: var(--d-ink-3);
+            font-size: 0.76rem;
+            white-space: nowrap;
+        }
+
+        .d-feed-row.fresh {
+            animation: dFresh 1.6s ease-out;
+        }
+
+        @keyframes dFresh {
+            from { background: var(--d-accent-soft); }
+            to { background: transparent; }
+        }
+
+        .d-updated {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
         }
 
         .d-greet {
@@ -698,6 +780,9 @@
                     url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat,
                     #e9eff6;
             }
+            .d-hero-shade {
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.88) 55%, rgba(255, 255, 255, 0.55) 100%);
+            }
             .d-floor { max-width: 520px; }
         }
 
@@ -715,6 +800,7 @@
 
         @media (prefers-reduced-motion: reduce) {
             .d-btn, .d-kpi, .d-mod, .d-bar span { transition: none; }
+            .d-hero-photo-pan, .d-feed-row.fresh { animation: none; }
         }
     </style>
 </head>
@@ -723,7 +809,9 @@
     <div class="main-content d-shell">
         <div class="d-inner">
 
-            <section class="d-panel d-hero">
+            <section class="d-panel d-hero" id="hero">
+                <video class="d-hero-video" id="heroVideo" muted loop playsinline preload="none" poster="/assets/images/dashboard-factory-day.jpg" aria-hidden="true"></video>
+                <div class="d-hero-shade" aria-hidden="true"></div>
                 <div class="d-greet">
                     <div class="d-hello"><i class="bi bi-sun" id="helloIcon"></i><span id="welcomeGreeting">Good Morning</span></div>
                     <div class="d-name-row">
@@ -813,6 +901,19 @@
                 </div>
 
                 <div class="d-col">
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-activity"></i>Live floor activity</h2>
+                            <span class="d-updated">
+                                <span class="d-sub" id="updatedAgo">Updating...</span>
+                                <button class="d-mini-btn" id="refreshBtn" type="button" aria-label="Refresh live data"><i class="bi bi-arrow-clockwise"></i></button>
+                            </span>
+                        </div>
+                        <div class="d-feed" id="liveFeed">
+                            <div class="d-empty">Waiting for the first entries of this shift...</div>
+                        </div>
+                    </article>
+
                     <article class="d-panel" id="attentionPanel">
                         <div class="d-panel-head">
                             <h2 class="d-panel-title"><i class="bi bi-lightning-charge"></i>Needs attention</h2>
@@ -1113,6 +1214,67 @@
                 </a>`).join('') + (items.length > 8 ? `<div class="d-sub" style="padding:2px 4px">+${items.length - 8} more</div>` : '');
         }
 
+        const seenFeed = new Set();
+        let lastUpdated = 0;
+
+        function slotStart(slot) {
+            const m = String(slot || '').match(/(\d{1,2})/);
+            return m ? Number(m[1]) : -1;
+        }
+
+        function renderFeed() {
+            const rows = Array.from(state.live.values())
+                .filter(r => r.hour_slot || r.since_slot)
+                .map(r => ({ r, k: slotStart(r.hour_slot || r.since_slot) }))
+                .sort((a, b) => b.k - a.k || String(a.r.machine).localeCompare(String(b.r.machine), undefined, { numeric: true }))
+                .slice(0, 8);
+            const el = document.getElementById('liveFeed');
+            if (!rows.length) {
+                el.innerHTML = '<div class="d-empty">Waiting for the first entries of this shift...</div>';
+                return;
+            }
+            el.innerHTML = rows.map(({ r }) => {
+                let dot = 'idle';
+                let text = `<b>${escapeHtml(r.machine)}</b> set up, no output yet`;
+                if (r.live_status === 'running') {
+                    dot = 'run';
+                    text = `<b>${escapeHtml(r.machine)}</b> made ${Number(r.good_qty || 0).toLocaleString('en-IN')} pcs`;
+                } else if (r.live_status === 'stopped') {
+                    dot = 'stop';
+                    text = `<b>${escapeHtml(r.machine)}</b> stopped, ${escapeHtml(r.problem_label || 'no reason given')}`;
+                }
+                const key = `${r.machine}|${r.hour_slot}|${r.live_status}|${r.good_qty}`;
+                const fresh = lastUpdated && !seenFeed.has(key);
+                seenFeed.add(key);
+                return `<div class="d-feed-row${fresh ? ' fresh' : ''}"><span class="d-dot ${dot}"></span><span>${text}</span><span class="d-feed-when">${escapeHtml(r.hour_slot || r.since_slot || '')}</span></div>`;
+            }).join('');
+        }
+
+        function tickUpdated() {
+            const el = document.getElementById('updatedAgo');
+            if (!lastUpdated) return;
+            const sec = Math.max(0, Math.round((Date.now() - lastUpdated) / 1000));
+            el.textContent = sec < 10 ? 'Updated just now' : sec < 60 ? `Updated ${sec} s ago` : `Updated ${Math.floor(sec / 60)} min ago`;
+        }
+
+        function startHeroVideo() {
+            const video = document.getElementById('heroVideo');
+            const hero = document.getElementById('hero');
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const saveData = navigator.connection && navigator.connection.saveData;
+            if (!video || reduce) return;
+            if (saveData || window.innerWidth < 640) {
+                hero.classList.add('d-hero-photo-pan');
+                return;
+            }
+            video.src = '/assets/videos/dashboard-factory-day.mp4';
+            video.addEventListener('playing', () => video.classList.add('ready'), { once: true });
+            video.addEventListener('error', () => hero.classList.add('d-hero-photo-pan'), { once: true });
+            const play = () => { const p = video.play(); if (p && p.catch) p.catch(() => hero.classList.add('d-hero-photo-pan')); };
+            play();
+            document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); else play(); });
+        }
+
         async function loadFloor() {
             try {
                 const [mRes, lRes] = await Promise.all([
@@ -1140,6 +1302,9 @@
             computeCounts();
             renderMachines();
             renderAttention();
+            renderFeed();
+            lastUpdated = Date.now();
+            tickUpdated();
         }
 
         /* ---------- Notifications ---------- */
@@ -1269,6 +1434,9 @@
                 renderMachines();
             });
             setInterval(updateGreetingCard, 60000);
+            startHeroVideo();
+            document.getElementById('refreshBtn').addEventListener('click', () => { loadKPIs(); loadFloor(); });
+            setInterval(tickUpdated, 5000);
             await Promise.all([loadRecentNotifications(false), loadKPIs(), loadFloor()]);
             renderAttention();
             setInterval(() => {
