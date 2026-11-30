@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.222.2",
+      "date": "2026-11-30",
+      "title": "Running machines show as Running again",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "fix", "text": "Machines producing this hour now show as Running on the Dashboard, Machine status grid and Live floor activity. They were shown as Idle because the production entry type was compared with the wrong letter case."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.222.1",
       "date": "2026-11-30",
       "title": "Dashboard video shows a real moulding machine",
