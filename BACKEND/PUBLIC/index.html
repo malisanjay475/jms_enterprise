@@ -948,6 +948,7 @@
         const INDIA_TIMEZONE = 'Asia/Kolkata';
 
         const MODULES = [
+            { id: 'dashboard', label: 'Role Workspace', href: 'workspace.html', icon: 'bi-compass' },
             { id: 'planning', label: 'Planning Board', href: 'planning.html', icon: 'bi-calendar2-week' },
             { id: 'dpr', label: 'DPR', href: 'dpr.html?view=summary', icon: 'bi-bar-chart-line' },
             { id: 'supervisor_app', label: 'Moulding Supervisor', href: 'supervisor.html', icon: 'bi-person-workspace' },
@@ -1107,21 +1108,14 @@
             requestAnimationFrame(step);
         }
 
-        function pick(obj, ...keys) {
-            for (const k of keys) {
-                if (obj && obj[k] !== undefined && obj[k] !== null) return obj[k];
-            }
-            return 0;
-        }
-
         async function loadKPIs() {
             try {
                 const res = await JPSMS.api.get('/dashboard/kpis');
                 // The API answers with top-level fields; older builds wrapped them in data
-                const d = Object.assign({}, res && res.data ? res.data : {}, res || {});
-                animateValue('kpi-prod', pick(d, 'production'));
-                animateValue('kpi-orders', pick(d, 'pending_orders', 'orders'));
-                animateValue('kpi-dpr', pick(d, 'dpr_24h', 'dpr'));
+                const data = Object.assign({}, res && res.data ? res.data : {}, res || {});
+                animateValue('kpi-prod', Number(data.production) || 0);
+                animateValue('kpi-orders', Number(data.pending_orders) || 0);
+                animateValue('kpi-dpr', Number(data.dpr_24h) || 0);
             } catch (_error) {
                 /* KPI tiles keep their last value */
             }
