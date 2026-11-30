@@ -8,6 +8,9 @@
  *      "Also in" badge, Send button, and the transfers already sent for that mould.
  *  - PlanTransfers.openPanel()   Incoming / Sent lists with Accept, Reject,
  *      Assign machine and Cancel.
+ *  - PlanTransfers.mountPanel(el, which)  the same lists inside a page element
+ *      (Planning Board > Factory Transfers, plan_transfers.html).
+ *  - PlanTransfers.openSend(order, rows, data, onDone)  the Send popup on its own.
  *  - PlanTransfers.refreshBadge()  count of incoming transfers waiting for action.
  * API: src/legacy/registerLegacyRoutes.js (/api/plan-transfers*), rules in
  * src/modules/planning/planTransfer.js. Needs JPSMS (app.js).
@@ -161,7 +164,7 @@
     (host || cardEl).appendChild(strip);
   }
 
-  function openSend(order, rows, data) {
+  function openSend(order, rows, data, onDone) {
     const options = rows
       .map((r) => ({ row: r, code: r.mould_no || r.item_code, list: data.locations?.[r.mould_no || r.item_code] || [] }))
       .filter((o) => o.code && o.list.length);
@@ -256,7 +259,8 @@
         say(`Sent to ${res.toFactoryName || 'the factory'}. They will accept it and set the machine.`, 'success');
         m.close();
         orderCache.delete(String(order.orderNo).trim());
-        if (typeof g.selectCpOrder === 'function' && g.cpSelectedOrder) g.selectCpOrder(g.cpSelectedOrder, true);
+        if (typeof onDone === 'function') onDone(res);
+        else if (typeof g.selectCpOrder === 'function' && g.cpSelectedOrder) g.selectCpOrder(g.cpSelectedOrder, true);
       } catch (e) {
         say(e.message || 'Could not send', 'error');
         btn.disabled = false;
@@ -268,25 +272,42 @@
   let panel = null;
   let tab = 'incoming';
 
-  async function openPanel(which) {
-    if (which) tab = which;
-    if (panel) panel.close();
-    panel = modal(`
-      <div class="pt-head"><h3><i class="bi bi-arrow-left-right"></i> Factory Transfers</h3><button class="pt-x" data-pt-close aria-label="Close">×</button></div>
+  const PANEL_BODY = `
       <div class="pt-tabs">
         <button class="pt-tab" data-tab="incoming">Incoming <span class="pt-n" style="display:none"></span></button>
         <button class="pt-tab" data-tab="sent">Sent</button>
         <label style="margin-left:auto;display:flex;gap:6px;align-items:center;font-size:.84rem;color:#475569"><input type="checkbox" id="ptAll"> Show old (done / rejected)</label>
       </div>
       <div id="ptMsg"></div>
-      <div class="pt-list" id="ptList"><div class="pt-empty">Loading…</div></div>`);
-    const el = panel.el;
+      <div class="pt-list" id="ptList"><div class="pt-empty">Loading…</div></div>`;
+
+  function wirePanel(el) {
     el.querySelectorAll('.pt-tab').forEach((b) => { b.onclick = () => { tab = b.dataset.tab; renderPanel(); }; });
     el.querySelector('#ptAll').onchange = renderPanel;
+    renderPanel();
+  }
+
+  async function openPanel(which) {
+    if (which) tab = which;
+    if (panel) panel.close();
+    panel = modal(`
+      <div class="pt-head"><h3><i class="bi bi-arrow-left-right"></i> Factory Transfers</h3><button class="pt-x" data-pt-close aria-label="Close">×</button></div>
+      ${PANEL_BODY}`);
+    const el = panel.el;
     const closeOld = panel.close;
     panel.close = () => { closeOld(); panel = null; };
     el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-pt-close]')) panel = null; });
-    renderPanel();
+    wirePanel(el);
+  }
+
+  /* The same Incoming / Sent lists inside a page element (no popup). */
+  function mountPanel(host, which) {
+    if (!host) return;
+    injectCss();
+    if (which) tab = which;
+    host.innerHTML = PANEL_BODY;
+    panel = { el: host, close() {}, inline: true };
+    wirePanel(host);
   }
 
   async function renderPanel() {
@@ -490,5 +511,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(startBadge, 1500));
   else setTimeout(startBadge, 1500);
 
-  g.PlanTransfers = { decorateMouldCard, openPanel, refreshBadge, loadOrder };
+  g.PlanTransfers = { decorateMouldCard, openPanel, mountPanel, openSend, refreshBadge, loadOrder };
 })(window);

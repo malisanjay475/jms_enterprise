@@ -61,6 +61,7 @@ function escHtml(value) {
         'index.html': 'dashboard',
         'planning.html': 'planning',
         'order_tracker.html': 'planning',
+        'plan_transfers.html': 'planning',
         'npd.html': 'npd',
         'analyze.html': 'analyze',
         'raw_material_jobwise.html': 'raw_material',
@@ -1347,6 +1348,7 @@ function escHtml(value) {
             items: [
                 { id: 'plan_create', label: 'Create Plan', icon: 'bi-plus-circle', href: 'planning.html?action=create' },
                 { id: 'plan_order_tracker', label: 'Order Tracker', icon: 'bi-diagram-3', href: 'order_tracker.html' },
+                { id: 'plan_transfers', label: 'Factory Transfers', icon: 'bi-arrow-left-right', href: 'plan_transfers.html' },
                 { id: 'plan_master', label: 'Master Plan', icon: 'bi-table', href: 'planning.html?view=master' },
                 { id: 'plan_timeline', label: 'Machine Timeline', icon: 'bi-clock-history', href: 'planning.html?view=timeline' },
                 { id: 'plan_excel_timeline', label: 'Excel View Timeline', icon: 'bi-grid-3x3-gap-fill', href: 'planning.html?view=excel_timeline' },
@@ -2478,7 +2480,7 @@ function escHtml(value) {
   window.JPSMS = window.JPSMS || {};
   window.JPSMS._pathAppMap = {
     '': 'dashboard', '/': 'dashboard', 'index.html': 'dashboard',
-    'planning.html': 'planning', 'order_tracker.html': 'planning', 'npd.html': 'npd', 'analyze.html': 'analyze',
+    'planning.html': 'planning', 'order_tracker.html': 'planning', 'plan_transfers.html': 'planning', 'npd.html': 'npd', 'analyze.html': 'analyze',
     'raw_material_jobwise.html': 'raw_material', 'dpr.html': 'dpr',
     'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'job_summary.html': 'dpr',
     'purchase_orders.html': 'purchase', 'purchase_vendors.html': 'purchase',
