@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.222.1 - Dashboard video shows a real moulding machine
+- Hero video and poster replaced with a modern injection moulding machine and operator (watermark removed, 657 KB).
+
 ### 1.222.0 - Dashboard comes alive
 - Hero plays a running-machine video on desktop; phones get the photo with a slow pan; reduced-motion users get the still photo.
 - New "Live floor activity" feed and "Updated ... ago" label with a refresh button.
