@@ -8,1256 +8,937 @@
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#024c81">
+    <meta name="theme-color" content="#eef3f8">
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" type="image/png">
     <link rel="stylesheet" href="/assets/app.css?v=12">
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
     <style>
         :root {
-            --ocean-night: #071b2a;
-            --ocean-deep: #0b3550;
-            --ocean-mid: #11617d;
-            --ocean-bright: #1aa3c4;
-            --ocean-soft: #e6f7fb;
-            --panel: rgba(255, 255, 255, 0.92);
-            --panel-border: rgba(188, 213, 227, 0.8);
-            --ink: #14344b;
-            --muted: #5c788a;
-            --shadow-lg: 0 28px 72px rgba(8, 38, 58, 0.18);
-            --shadow-md: 0 18px 40px rgba(8, 38, 58, 0.12);
+            --d-bg: #eef3f8;
+            --d-panel: #ffffff;
+            --d-line: #dfe6ef;
+            --d-line-strong: #c5d1df;
+            --d-ink: #0f1f36;
+            --d-ink-2: #34465f;
+            --d-ink-3: #5a6c86;
+            --d-accent: #1d63d8;
+            --d-accent-soft: #e7f0fd;
+            --d-run: #12935a;
+            --d-run-soft: #e3f6ec;
+            --d-stop: #d03838;
+            --d-stop-soft: #fdecec;
+            --d-idle: #b86e00;
+            --d-idle-soft: #fdf3e2;
+            --d-none: #66758c;
+            --d-none-soft: #eef1f5;
+            --d-radius: 18px;
+            --d-shadow: 0 1px 2px rgba(15, 31, 54, 0.04), 0 8px 24px rgba(15, 31, 54, 0.06);
         }
 
         body {
-            background: #eff6fa;
+            background: var(--d-bg);
         }
 
-        .dashboard-shell {
-            position: relative;
-            height: 100%;
-            overflow-y: auto;
-            padding: 18px;
-            background:
-                radial-gradient(circle at top left, rgba(26, 163, 196, 0.18), transparent 26%),
-                radial-gradient(circle at right center, rgba(17, 97, 125, 0.12), transparent 22%),
-                linear-gradient(180deg, #eef8fb 0%, #f5fbfd 42%, #edf5f9 100%);
+        .main-content.d-shell {
+            min-height: 100vh;
+            padding: 18px 22px 30px;
+            color: var(--d-ink);
+            background: var(--d-bg);
+            box-sizing: border-box;
         }
 
-        .dashboard-shell::before,
-        .dashboard-shell::after {
-            content: '';
-            position: fixed;
-            border-radius: 999px;
-            filter: blur(26px);
-            pointer-events: none;
-            z-index: 0;
-            opacity: 0.45;
-        }
-
-        .dashboard-shell::before {
-            width: 260px;
-            height: 260px;
-            top: -110px;
-            right: 6%;
-            background: rgba(26, 163, 196, 0.24);
-        }
-
-        .dashboard-shell::after {
-            width: 220px;
-            height: 220px;
-            bottom: 3%;
-            left: 3%;
-            background: rgba(245, 158, 11, 0.18);
-        }
-
-        .dashboard-inner {
-            position: relative;
-            z-index: 1;
-            max-width: 100%;
+        .d-inner {
+            max-width: 1640px;
             margin: 0 auto;
-            padding-bottom: 28px;
+            display: grid;
+            gap: 16px;
         }
 
-        .dashboard-header {
+        .d-panel {
+            position: relative;
+            border-radius: var(--d-radius);
+            background: var(--d-panel);
+            border: 1px solid var(--d-line);
+            box-shadow: var(--d-shadow);
+            min-width: 0;
+        }
+
+        .d-panel-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
-            margin-bottom: 14px;
-            padding: 12px 14px;
-            border-radius: 22px;
-            border: 1px solid rgba(190, 214, 225, 0.75);
-            background: rgba(255, 255, 255, 0.7);
-            backdrop-filter: blur(12px);
-            box-shadow: 0 12px 28px rgba(8, 38, 58, 0.08);
+            gap: 12px;
+            padding: 16px 18px 0;
+            flex-wrap: wrap;
         }
 
-        .header-lead {
-            min-width: 0;
-        }
-
-        .page-title {
-            margin: 0;
-            color: var(--ink);
-            font-size: 1.4rem;
-            font-weight: 800;
-            letter-spacing: -0.03em;
-        }
-
-        .header-caption {
-            margin-top: 4px;
-            color: var(--muted);
-            font-size: 0.92rem;
-        }
-
-        .header-time {
-            display: inline-flex;
+        .d-panel-title {
+            display: flex;
             align-items: center;
             gap: 10px;
-            padding: 10px 16px;
-            border-radius: 999px;
-            background: rgba(11, 53, 80, 0.06);
-            color: var(--ink);
-            font-size: 0.9rem;
+            margin: 0;
+            font-size: 1rem;
             font-weight: 700;
+            letter-spacing: -0.01em;
+            color: var(--d-ink);
+        }
+
+        .d-panel-title i {
+            color: var(--d-accent);
+        }
+
+        .d-sub {
+            color: var(--d-ink-3);
+            font-size: 0.82rem;
+        }
+
+        .d-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: #f5f8fc;
+            border: 1px solid var(--d-line);
+            color: var(--d-ink-2);
+            font-size: 0.82rem;
+            font-weight: 600;
+            white-space: nowrap;
+            text-decoration: none;
+        }
+
+        a.d-chip:hover {
+            border-color: var(--d-line-strong);
+            color: var(--d-ink);
+        }
+
+        .d-chip.live {
+            color: var(--d-run);
+            background: var(--d-run-soft);
+            border-color: #bfe6d0;
+        }
+
+        .d-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+            flex: none;
+        }
+
+        .d-badge {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: var(--d-stop);
+            color: #fff;
+            font-size: 0.72rem;
+            display: inline-grid;
+            place-items: center;
+        }
+
+        /* Hero with daytime factory photo */
+        .d-hero {
+            position: relative;
+            overflow: hidden;
+            min-height: 340px;
+            padding: 28px 30px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+            gap: 24px;
+            align-items: end;
+            background: url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat, #e9eff6;
+            isolation: isolate;
+        }
+
+        .d-hero-video,
+        .d-hero-shade {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .d-hero-video {
+            object-fit: cover;
+            object-position: right center;
+            z-index: -2;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+        }
+
+        .d-hero-video.ready {
+            opacity: 1;
+        }
+
+        .d-hero-shade {
+            z-index: -1;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.86) 30%, rgba(255, 255, 255, 0.15) 55%, rgba(255, 255, 255, 0) 100%);
+        }
+
+        .d-hero-photo-pan {
+            animation: dPan 40s ease-in-out infinite alternate;
+        }
+
+        @keyframes dPan {
+            from { background-position: 70% center; }
+            to { background-position: 100% center; }
+        }
+
+        .d-feed {
+            display: grid;
+            gap: 2px;
+            padding: 10px 18px 16px;
+        }
+
+        .d-feed-row {
+            display: grid;
+            grid-template-columns: 10px minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 4px;
+            border-bottom: 1px solid var(--d-line);
+            font-size: 0.84rem;
+        }
+
+        .d-feed-row:last-child {
+            border-bottom: 0;
+        }
+
+        .d-feed-row .d-dot.run { color: var(--d-run); }
+        .d-feed-row .d-dot.stop { color: var(--d-stop); }
+        .d-feed-row .d-dot.idle { color: var(--d-idle); }
+
+        .d-feed-row b {
+            font-weight: 700;
+        }
+
+        .d-feed-when {
+            color: var(--d-ink-3);
+            font-size: 0.76rem;
             white-space: nowrap;
         }
 
-        .welcome-hero {
+        .d-feed-row.fresh {
+            animation: dFresh 1.6s ease-out;
+        }
+
+        @keyframes dFresh {
+            from { background: var(--d-accent-soft); }
+            to { background: transparent; }
+        }
+
+        .d-updated {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .d-greet {
+            position: relative;
             display: grid;
-            grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);
-            gap: 14px;
-            margin-bottom: 14px;
+            gap: 16px;
+            align-self: center;
+            max-width: 620px;
         }
 
-        .hero-copy,
-        .hero-visuals {
-            min-width: 0;
-        }
-
-        .hero-copy {
-            padding: clamp(16px, 2vw, 24px);
-            border-radius: 30px;
-            background:
-                radial-gradient(circle at top left, rgba(125, 211, 252, 0.16), transparent 30%),
-                linear-gradient(140deg, #08263a 0%, #0d4e6b 50%, #117896 100%);
-            color: #f3fbfe;
-            box-shadow: var(--shadow-lg);
-            overflow: hidden;
-            position: relative;
-        }
-
-        .hero-copy::after {
-            content: '';
-            position: absolute;
-            right: -42px;
-            top: -48px;
-            width: 180px;
-            height: 180px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
-            filter: blur(2px);
-        }
-
-        .hero-pill {
-            position: relative;
-            z-index: 1;
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            padding: 7px 11px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            margin-bottom: 12px;
-            font-size: 0.9rem;
-            font-weight: 700;
-        }
-
-        .hero-greeting {
-            position: relative;
-            z-index: 1;
-            margin: 0 0 8px;
-            font-size: clamp(1.8rem, 3.2vw, 3rem);
-            line-height: 0.94;
-            letter-spacing: -0.05em;
-            font-weight: 800;
-        }
-
-        .hero-greeting span {
-            display: block;
-            color: #86e3f9;
-        }
-
-        .hero-meta {
-            position: relative;
-            z-index: 1;
-            max-width: 640px;
-            margin: 0 0 12px;
-            color: rgba(243, 251, 254, 0.84);
-            font-size: 0.92rem;
-            line-height: 1.45;
-        }
-
-        .context-row {
-            position: relative;
-            z-index: 1;
+        .d-hello {
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 12px;
-        }
-
-        .context-chip {
-            display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 7px 10px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: #f8fdff;
-            font-size: 0.84rem;
+            color: var(--d-ink-2);
             font-weight: 600;
         }
 
-        .hero-actions {
-            position: relative;
-            z-index: 1;
+        .d-hello i {
+            color: #e39b0b;
+        }
+
+        .d-name-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .d-avatar {
+            flex: none;
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-weight: 800;
+            font-size: 1.15rem;
+            color: #fff;
+            background: var(--d-accent);
+            box-shadow: 0 0 0 4px #ffffff, 0 4px 12px rgba(15, 31, 54, 0.14);
+        }
+
+        .d-name {
+            margin: 0;
+            font-size: clamp(2rem, 3.4vw, 3rem);
+            line-height: 1.02;
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            color: var(--d-ink);
+        }
+
+        .d-date {
+            margin-top: 4px;
+            color: var(--d-ink-3);
+            font-size: 0.92rem;
+        }
+
+        .d-chips {
             display: flex;
             flex-wrap: wrap;
-            gap: 12px;
+            gap: 8px;
         }
 
-        .hero-btn {
-            display: inline-flex;
-            align-items: center;
+        .d-actions {
+            display: flex;
+            flex-wrap: wrap;
             gap: 10px;
-            min-height: 48px;
-            padding: 0 18px;
-            border-radius: 14px;
-            text-decoration: none;
-            font-weight: 700;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
-        .hero-btn:hover {
-            transform: translateY(-1px);
-        }
-
-        .hero-btn.primary {
-            background: #ffffff;
-            color: var(--ocean-deep);
-            box-shadow: 0 18px 34px rgba(0, 0, 0, 0.16);
-        }
-
-        .hero-btn.secondary {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            color: #f8fdff;
-        }
-
-        .hero-visuals {
-            display: grid;
-            gap: 18px;
-        }
-
-        .visual-card {
-            border-radius: 28px;
-            border: 1px solid var(--panel-border);
-            background: var(--panel);
-            box-shadow: var(--shadow-md);
-            overflow: hidden;
-        }
-
-        .visual-main {
-            padding: 22px;
-            background:
-                radial-gradient(circle at top left, rgba(1, 168, 221, 0.12), transparent 26%),
-                linear-gradient(180deg, #ffffff 0%, #f6fbfd 100%);
-        }
-
-        .visual-topline {
+        .d-btn {
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            margin-bottom: 10px;
-            color: var(--muted);
-            font-size: 0.82rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-        }
-
-        .visual-main h3,
-        .visual-split h3 {
-            margin: 0 0 8px;
-            color: var(--ink);
-            font-size: 1.24rem;
-            line-height: 1.2;
-            letter-spacing: -0.03em;
-        }
-
-        .visual-main p,
-        .visual-split p {
-            margin: 0;
-            color: var(--muted);
-            font-size: 0.93rem;
-            line-height: 1.68;
-        }
-
-        .visual-split {
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            min-height: 220px;
-            padding: 20px;
-            background: linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
-        }
-
-        .visual-accent {
-            background:
-                radial-gradient(circle at top right, rgba(250, 172, 36, 0.12), transparent 28%),
-                linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
-        }
-
-        .visual-list {
-            display: grid;
-            gap: 12px;
-            margin-top: 16px;
-        }
-
-        .visual-list-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-        }
-
-        .mini-dot {
-            flex-shrink: 0;
-            width: 12px;
-            height: 12px;
-            margin-top: 6px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, var(--ocean-bright), #7dd3fc);
-            box-shadow: 0 0 0 6px rgba(26, 163, 196, 0.08);
-        }
-
-        .visual-list-item strong {
-            display: block;
-            color: var(--ink);
-            margin-bottom: 3px;
-        }
-
-        .visual-list-item span {
-            display: block;
-            color: var(--muted);
-            line-height: 1.6;
-        }
-
-        .quick-mini-links {
-            display: grid;
-            gap: 12px;
-            margin-top: 16px;
-        }
-
-        .quick-mini-link {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 14px 16px;
-            border-radius: 18px;
-            border: 1px solid #deebf2;
-            background: linear-gradient(180deg, #ffffff 0%, #f7fbfd 100%);
-            color: var(--ink);
-            text-decoration: none;
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-        }
-
-        .quick-mini-link:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 12px 24px rgba(8, 38, 58, 0.08);
-            border-color: #c0ddea;
-        }
-
-        .quick-mini-link span {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
+            min-height: 44px;
+            padding: 0 16px;
+            border-radius: 12px;
             font-weight: 700;
-        }
-
-        .quick-mini-link i {
-            color: var(--ocean-deep);
-        }
-
-        .kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 18px;
-            margin-bottom: 24px;
-        }
-
-        .kpi-card {
-            padding: 22px;
-            border-radius: 24px;
-            border: 1px solid var(--panel-border);
-            background: rgba(255, 255, 255, 0.9);
-            box-shadow: 0 18px 38px rgba(8, 38, 58, 0.08);
-        }
-
-        .kpi-label {
-            color: var(--muted);
-            font-size: 0.85rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-        }
-
-        .kpi-value {
-            margin: 8px 0 4px;
-            color: var(--ink);
-            font-size: clamp(1.8rem, 3vw, 2.6rem);
-            line-height: 1;
-            font-weight: 800;
-        }
-
-        .kpi-sub {
-            color: #6a8395;
             font-size: 0.9rem;
+            text-decoration: none;
+            color: var(--d-ink);
+            background: #ffffff;
+            border: 1px solid var(--d-line-strong);
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
-        .section-grid {
-            display: grid;
-            grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
-            gap: 22px;
+        .d-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(15, 31, 54, 0.08);
         }
 
-        .section-card {
-            border-radius: 28px;
-            border: 1px solid var(--panel-border);
-            background: rgba(255, 255, 255, 0.9);
-            box-shadow: 0 20px 44px rgba(8, 38, 58, 0.08);
-            padding: 24px;
+        .d-btn.primary {
+            background: var(--d-accent);
+            border-color: var(--d-accent);
+            color: #ffffff;
         }
 
-        .section-title {
-            margin: 0 0 6px;
-            color: var(--ink);
-            font-size: 1.28rem;
+        /* Floor-now card over the photo */
+        .d-floor {
+            position: relative;
+            padding: 16px 18px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 12px 32px rgba(15, 31, 54, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .d-floor-top {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .d-floor-pct {
+            font-size: 2rem;
             font-weight: 800;
             letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
         }
 
-        .section-copy {
-            margin: 0 0 18px;
-            color: var(--muted);
-            line-height: 1.7;
-        }
-
-        .action-grid {
+        .d-floor-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 14px;
+            gap: 8px;
+            margin-top: 12px;
         }
 
-        .action-card {
-            display: block;
-            padding: 18px;
-            border-radius: 20px;
-            border: 1px solid #deebf2;
-            background: linear-gradient(180deg, #ffffff 0%, #f6fafc 100%);
-            text-decoration: none;
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-        }
-
-        .action-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 16px 28px rgba(8, 38, 58, 0.08);
-            border-color: #b9d7e5;
-        }
-
-        .action-card i {
-            display: inline-flex;
+        .d-floor-item {
+            display: flex;
             align-items: center;
-            justify-content: center;
-            width: 42px;
-            height: 42px;
-            margin-bottom: 12px;
-            border-radius: 14px;
-            background: rgba(17, 97, 125, 0.1);
-            color: var(--ocean-mid);
-            font-size: 1.1rem;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--d-ink-2);
         }
 
-        .action-card strong {
-            display: block;
-            color: var(--ink);
-            font-size: 1rem;
-            margin-bottom: 6px;
+        .d-floor-item b {
+            font-size: 1.05rem;
+            color: var(--d-ink);
+            font-variant-numeric: tabular-nums;
         }
 
-        .action-card span {
-            display: block;
-            color: var(--muted);
-            font-size: 0.88rem;
-            line-height: 1.6;
+        .d-floor-item.run { background: var(--d-run-soft); }
+        .d-floor-item.stop { background: var(--d-stop-soft); }
+        .d-floor-item.idle { background: var(--d-idle-soft); }
+        .d-floor-item.none { background: var(--d-none-soft); }
+        .d-floor-item.run .d-dot { color: var(--d-run); }
+        .d-floor-item.stop .d-dot { color: var(--d-stop); }
+        .d-floor-item.idle .d-dot { color: var(--d-idle); }
+        .d-floor-item.none .d-dot { color: var(--d-none); }
+
+        .d-bar {
+            margin-top: 12px;
+            height: 8px;
+            border-radius: 999px;
+            background: var(--d-none-soft);
+            overflow: hidden;
+            display: flex;
         }
 
-        .status-list {
+        .d-bar span {
+            height: 100%;
+            transition: width 0.6s ease;
+        }
+
+        /* KPIs */
+        .d-kpis {
             display: grid;
-            gap: 12px;
-        }
-
-        .status-item {
-            display: flex;
-            align-items: flex-start;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 14px;
-            padding: 14px 0;
-            border-top: 1px solid #e7f0f5;
         }
 
-        .status-item:first-child {
-            border-top: none;
-            padding-top: 0;
-        }
-
-        .status-icon {
-            flex-shrink: 0;
-            display: inline-flex;
+        .d-kpi {
+            padding: 16px 18px;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            gap: 14px;
             align-items: center;
-            justify-content: center;
-            width: 42px;
-            height: 42px;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .d-kpi:hover {
+            transform: translateY(-2px);
+            border-color: var(--d-line-strong);
+        }
+
+        .d-kpi-icon {
+            flex: none;
+            width: 46px;
+            height: 46px;
             border-radius: 14px;
-            background: rgba(17, 97, 125, 0.08);
-            color: var(--ocean-mid);
-            font-size: 1rem;
+            display: grid;
+            place-items: center;
+            font-size: 1.25rem;
         }
 
-        .status-item strong {
-            display: block;
-            color: var(--ink);
-            margin-bottom: 4px;
+        .d-kpi-label {
+            color: var(--d-ink-3);
+            font-size: 0.8rem;
+            font-weight: 600;
         }
 
-        .status-item span {
-            display: block;
-            color: var(--muted);
-            font-size: 0.9rem;
-            line-height: 1.6;
+        .d-kpi-value {
+            font-size: clamp(1.5rem, 2vw, 1.9rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.15;
         }
 
-        .section-head {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 14px;
-            margin-bottom: 18px;
+        /* Main grid */
+        .d-main {
+            display: grid;
+            grid-template-columns: minmax(0, 1.6fr) minmax(320px, 0.9fr);
+            gap: 16px;
+            align-items: start;
         }
 
-        .section-head-copy {
+        .d-col {
+            display: grid;
+            gap: 16px;
             min-width: 0;
         }
 
-        .section-head-copy .section-copy {
-            margin-bottom: 0;
+        .d-filters {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
         }
 
-        .notif-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 9px 14px;
+        .d-filter {
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
+            padding: 6px 12px;
             border-radius: 999px;
-            background: rgba(2, 76, 129, 0.08);
-            color: var(--ocean-deep);
-            font-size: 0.86rem;
+            font-size: 0.8rem;
             font-weight: 700;
+            cursor: pointer;
+        }
+
+        .d-filter.active {
+            background: var(--d-ink);
+            border-color: var(--d-ink);
+            color: #ffffff;
+        }
+
+        .d-machines {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+            gap: 10px;
+            padding: 16px 18px 18px;
+        }
+
+        .d-m {
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: var(--m-soft, var(--d-none-soft));
+            border: 1px solid transparent;
+            min-height: 64px;
+            min-width: 0;
+        }
+
+        .d-m-head {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .d-m-head .d-dot {
+            color: var(--m-color, var(--d-none));
+        }
+
+        .d-m-name {
+            font-weight: 800;
+            font-size: 0.86rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .notif-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-bottom: 16px;
+        .d-m-state {
+            margin-top: 4px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: var(--m-color, var(--d-ink-3));
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
-        .notif-list {
+        .d-m-meta {
+            font-size: 0.73rem;
+            color: var(--d-ink-3);
+            margin-top: 1px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .d-m.running { --m-color: var(--d-run); --m-soft: var(--d-run-soft); }
+        .d-m.stopped { --m-color: var(--d-stop); --m-soft: var(--d-stop-soft); border-color: #f5c6c6; }
+        .d-m.idle { --m-color: var(--d-idle); --m-soft: var(--d-idle-soft); }
+        .d-m.none { --m-color: var(--d-none); --m-soft: var(--d-none-soft); }
+
+        .d-empty {
+            padding: 26px 18px;
+            text-align: center;
+            color: var(--d-ink-3);
+            font-size: 0.88rem;
+        }
+
+        /* Lists */
+        .d-list {
             display: grid;
+            gap: 8px;
+            padding: 14px 18px 18px;
+        }
+
+        .d-alert {
+            display: flex;
             gap: 12px;
+            align-items: flex-start;
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--d-line);
+            text-decoration: none;
+            color: inherit;
+            background: #ffffff;
         }
 
+        a.d-alert:hover {
+            border-color: var(--d-line-strong);
+            background: #fafcff;
+        }
+
+        .d-alert-icon {
+            flex: none;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+        }
+
+        .d-alert.red .d-alert-icon { background: var(--d-stop-soft); color: var(--d-stop); }
+        .d-alert.amber .d-alert-icon { background: var(--d-idle-soft); color: var(--d-idle); }
+        .d-alert.blue .d-alert-icon { background: var(--d-accent-soft); color: var(--d-accent); }
+        .d-alert.green .d-alert-icon { background: var(--d-run-soft); color: var(--d-run); }
+
+        .d-alert-title {
+            font-weight: 700;
+            font-size: 0.88rem;
+        }
+
+        .d-alert-text {
+            color: var(--d-ink-3);
+            font-size: 0.8rem;
+            margin-top: 2px;
+        }
+
+        /* Modules */
+        .d-search {
+            width: 100%;
+            min-height: 38px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid var(--d-line-strong);
+            background: #ffffff;
+            color: var(--d-ink);
+            font: inherit;
+            font-size: 0.88rem;
+        }
+
+        .d-search::placeholder {
+            color: var(--d-ink-3);
+        }
+
+        .d-modules {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+            gap: 10px;
+            padding: 12px 18px 18px;
+        }
+
+        .d-mod {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            border-radius: 12px;
+            background: #ffffff;
+            border: 1px solid var(--d-line);
+            color: var(--d-ink);
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 0.86rem;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+            min-width: 0;
+        }
+
+        .d-mod span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .d-mod:hover {
+            transform: translateY(-2px);
+            border-color: var(--d-line-strong);
+            box-shadow: 0 6px 16px rgba(15, 31, 54, 0.07);
+        }
+
+        .d-mod i {
+            flex: none;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            background: var(--d-accent-soft);
+            color: var(--d-accent);
+        }
+
+        .d-mod.pinned i {
+            background: var(--d-run-soft);
+            color: var(--d-run);
+        }
+
+        /* Notifications */
         .notif-item {
-            position: relative;
-            padding: 16px 18px;
-            border-radius: 22px;
-            border: 1px solid #deebf2;
-            background: linear-gradient(180deg, #ffffff 0%, #f7fbfd 100%);
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-        }
-
-        .notif-item:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 12px 24px rgba(8, 38, 58, 0.08);
+            padding: 10px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--d-line);
+            background: #ffffff;
         }
 
         .notif-item.unread {
-            border-color: rgba(1, 168, 221, 0.32);
-            box-shadow: 0 14px 26px rgba(8, 38, 58, 0.08);
-        }
-
-        .notif-item.unread::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: 16px;
-            bottom: 16px;
-            width: 4px;
-            border-radius: 999px;
-            background: linear-gradient(180deg, var(--ocean-bright), #7dd3fc);
+            border-color: #b9d0f5;
+            background: #f6f9ff;
         }
 
         .notif-top {
             display: flex;
-            align-items: flex-start;
             justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 8px;
+            gap: 10px;
         }
 
         .notif-type {
-            display: inline-flex;
-            align-items: center;
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 0.72rem;
+            font-size: 0.7rem;
             font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.05em;
+            color: var(--d-accent);
         }
 
-        .notif-type.info {
-            background: #e0f2fe;
-            color: #0284c7;
-        }
-
-        .notif-type.warning {
-            background: #fef3c7;
-            color: #d97706;
-        }
-
-        .notif-type.alert {
-            background: #fee2e2;
-            color: #dc2626;
-        }
-
-        .notif-type.success {
-            background: #dcfce7;
-            color: #16a34a;
-        }
-
-        .notif-mark-btn {
-            flex-shrink: 0;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
-            border: 1px solid #deebf2;
-            background: #ffffff;
-            color: var(--ocean-deep);
-            cursor: pointer;
-            transition: border-color 0.2s ease, transform 0.2s ease;
-        }
-
-        .notif-mark-btn:hover:not(:disabled) {
-            border-color: rgba(1, 168, 221, 0.34);
-            transform: translateY(-1px);
-        }
-
-        .notif-mark-btn:disabled {
-            opacity: 0.55;
-            cursor: default;
-        }
+        .notif-type.warning { color: var(--d-idle); }
+        .notif-type.alert { color: var(--d-stop); }
+        .notif-type.success { color: var(--d-run); }
 
         .notif-title {
-            color: var(--ink);
-            font-size: 1rem;
-            font-weight: 800;
-            line-height: 1.35;
-            margin-bottom: 4px;
+            font-weight: 700;
+            font-size: 0.86rem;
         }
 
         .notif-msg {
-            color: var(--muted);
-            font-size: 0.92rem;
-            line-height: 1.65;
+            color: var(--d-ink-2);
+            font-size: 0.8rem;
+            margin-top: 4px;
         }
 
         .notif-meta {
             display: flex;
-            flex-wrap: wrap;
             gap: 12px;
-            margin-top: 12px;
-            color: #6c8596;
-            font-size: 0.82rem;
-        }
-
-        .notif-meta span {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .notif-footer {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            margin-top: 16px;
+            margin-top: 6px;
+            color: var(--d-ink-3);
+            font-size: 0.75rem;
             flex-wrap: wrap;
         }
 
-        .notif-hint {
-            color: var(--muted);
-            font-size: 0.88rem;
+        .notif-meta i {
+            margin-right: 4px;
+        }
+
+        .notif-mark-btn {
+            flex: none;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
+            cursor: pointer;
+        }
+
+        .notif-mark-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
         }
 
         .notif-empty,
         .notif-error {
-            padding: 24px 18px;
-            border-radius: 22px;
-            border: 1px dashed #c8dfea;
-            background: linear-gradient(180deg, #ffffff 0%, #f8fbfd 100%);
+            padding: 18px;
             text-align: center;
-            color: var(--muted);
+            color: var(--d-ink-3);
+            font-size: 0.86rem;
         }
 
-        .notif-empty i,
-        .notif-error i {
-            display: block;
-            margin-bottom: 10px;
-            font-size: 1.7rem;
-            color: var(--ocean-bright);
+        .d-mini-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
         }
 
-        .context-chip.alert-chip {
-            background: rgba(250, 172, 36, 0.14);
-            border-color: rgba(250, 172, 36, 0.22);
+        .d-mini-btn:hover {
+            color: var(--d-ink);
+            border-color: var(--d-line-strong);
         }
 
-        @media (min-width: 1221px) {
-            .main-content.dashboard-shell {
-                height: 100vh;
-                overflow: hidden;
-                box-sizing: border-box;
-                padding: 18px 20px;
-            }
+        @media (max-width: 1280px) {
+            .d-main { grid-template-columns: 1fr; }
+        }
 
-            .dashboard-inner {
-                min-height: calc(100vh - 36px);
-                display: grid;
-                grid-template-rows: auto auto auto 1fr;
-                gap: 14px;
-                padding-bottom: 0;
-            }
-
-            .dashboard-header {
-                padding: 14px 18px;
-                margin-bottom: 0;
-            }
-
-            .welcome-hero {
+        @media (max-width: 1080px) {
+            .d-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .d-hero {
                 grid-template-columns: 1fr;
-                gap: 0;
-                margin-bottom: 0;
+                background:
+                    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.88) 55%, rgba(255, 255, 255, 0.55) 100%),
+                    url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat,
+                    #e9eff6;
             }
-
-            .hero-copy {
-                padding: 22px 24px;
+            .d-hero-shade {
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.88) 55%, rgba(255, 255, 255, 0.55) 100%);
             }
-
-            .hero-pill {
-                margin-bottom: 12px;
-                padding: 8px 14px;
-                font-size: 0.84rem;
-            }
-
-            .hero-greeting {
-                font-size: clamp(2.2rem, 3.8vw, 3.9rem);
-                margin-bottom: 8px;
-            }
-
-            .hero-meta {
-                margin-bottom: 12px;
-                font-size: 0.92rem;
-                line-height: 1.55;
-                max-width: 920px;
-            }
-
-            .context-row {
-                gap: 10px;
-                margin-bottom: 12px;
-            }
-
-            .context-chip {
-                padding: 8px 12px;
-                font-size: 0.84rem;
-            }
-
-            .hero-actions {
-                gap: 10px;
-            }
-
-            .hero-btn {
-                min-height: 42px;
-                padding: 0 16px;
-                font-size: 0.9rem;
-            }
-
-            .hero-visuals {
-                display: none;
-            }
-
-            .kpi-grid {
-                gap: 12px;
-                margin-bottom: 0;
-            }
-
-            .kpi-card {
-                padding: 16px 16px 14px;
-                border-radius: 20px;
-            }
-
-            .kpi-value {
-                font-size: clamp(1.5rem, 2.2vw, 2.15rem);
-                margin: 6px 0 4px;
-            }
-
-            .kpi-sub {
-                font-size: 0.82rem;
-            }
-
-            .section-grid {
-                min-height: 0;
-                grid-template-columns: 1fr;
-                margin-bottom: 0;
-            }
-
-            .section-grid > .section-card:first-child {
-                display: none;
-            }
-
-            .section-grid > .section-card:last-child {
-                min-height: 0;
-                display: flex;
-                flex-direction: column;
-                padding: 18px;
-            }
-
-            .section-head {
-                margin-bottom: 12px;
-            }
-
-            .section-title {
-                font-size: 1.18rem;
-            }
-
-            .section-copy {
-                font-size: 0.88rem;
-                line-height: 1.5;
-            }
-
-            .notif-actions {
-                margin-bottom: 10px;
-            }
-
-            .notif-list {
-                gap: 8px;
-            }
-
-            .notif-item {
-                padding: 12px 14px;
-                border-radius: 18px;
-            }
-
-            .notif-title {
-                font-size: 0.94rem;
-            }
-
-            .notif-msg {
-                display: -webkit-box;
-                -webkit-line-clamp: 2;
-                -webkit-box-orient: vertical;
-                overflow: hidden;
-                font-size: 0.84rem;
-                line-height: 1.45;
-            }
-
-            .notif-meta {
-                margin-top: 10px;
-                gap: 10px;
-                font-size: 0.78rem;
-            }
-
-            .notif-footer {
-                margin-top: 10px;
-            }
-
-            .status-list {
-                display: none !important;
-            }
+            .d-floor { max-width: 520px; }
         }
 
-        @media (max-width: 1220px) {
-            .welcome-hero,
-            .section-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .hero-visuals {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .kpi-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
+        @media (max-width: 640px) {
+            .main-content.d-shell { padding: 12px 12px 24px; }
+            .d-hero { padding: 20px; min-height: 0; }
+            .d-kpis { gap: 10px; }
+            .d-kpi { padding: 12px; gap: 10px; }
+            .d-kpi-icon { width: 38px; height: 38px; font-size: 1.05rem; }
+            .d-avatar { width: 46px; height: 46px; font-size: 0.95rem; }
+            .d-actions .d-btn { flex: 1 1 auto; justify-content: center; }
+            .d-machines { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); padding: 12px; }
+            .d-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
         }
 
-        @media (max-width: 820px) {
-            .dashboard-shell {
-                padding: 18px;
-            }
-
-            .dashboard-header {
-                padding: 16px 18px;
-                flex-wrap: wrap;
-            }
-
-            .hero-copy {
-                padding: 22px;
-            }
-
-            .hero-visuals,
-            .action-grid,
-            .kpi-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .section-head {
-                flex-direction: column;
-            }
-
-            .visual-main {
-                grid-column: span 1;
-            }
-        }
-
-        @media (max-width: 560px) {
-            .dashboard-shell {
-                padding: 14px;
-            }
-
-            .hero-greeting {
-                font-size: 2rem;
-            }
-
-            .hero-actions {
-                flex-direction: column;
-            }
-
-            .hero-btn {
-                width: 100%;
-                justify-content: center;
-            }
-
-            .context-row {
-                gap: 10px;
-            }
-
-            .context-chip,
-            .header-time {
-                width: 100%;
-                justify-content: center;
-            }
+        @media (prefers-reduced-motion: reduce) {
+            .d-btn, .d-kpi, .d-mod, .d-bar span { transition: none; }
+            .d-hero-photo-pan, .d-feed-row.fresh { animation: none; }
         }
     </style>
 </head>
 
 <body>
-    <div class="main-content dashboard-shell">
-        <div class="dashboard-inner">
-            <div class="header dashboard-header">
-                <div class="header-lead">
-                    <div class="page-title" id="dashTitle">JMS OCEAN Dashboard</div>
-                    <div class="header-caption">Welcome hub for planning, production, quality, and live operations.</div>
-                </div>
-                <div class="header-time" id="headerTime">
-                    <i class="bi bi-clock-history"></i>
-                    <span>Loading India time...</span>
-                </div>
-            </div>
+    <div class="main-content d-shell">
+        <div class="d-inner">
 
-            <section class="welcome-hero">
-                <div class="hero-copy">
-                    <div class="hero-pill">
-                        <i class="bi bi-stars"></i>
-                        <span id="heroPeriod">JMS OCEAN Production Console</span>
-                    </div>
-
-                    <h1 class="hero-greeting" id="welcomeGreeting">
-                        Good Morning
-                        <span>Production team</span>
-                    </h1>
-
-                    <p class="hero-meta" id="welcomeMeta">
-                        A clean start screen for planning, DPR, quality, approvals, and live plant coordination.
-                    </p>
-
-                    <div class="context-row">
-                        <div class="context-chip" id="contextRole">
-                            <i class="bi bi-person-badge"></i>
-                            <span>Role</span>
-                        </div>
-                        <div class="context-chip" id="contextFactory">
-                            <i class="bi bi-building"></i>
-                            <span>Factory</span>
-                        </div>
-                        <div class="context-chip" id="contextTime">
-                            <i class="bi bi-geo-alt"></i>
-                            <span>Asia/Kolkata</span>
-                        </div>
-                        <div class="context-chip alert-chip" id="contextNotif">
-                            <i class="bi bi-bell"></i>
-                            <span>Loading notifications</span>
+            <section class="d-panel d-hero" id="hero">
+                <video class="d-hero-video" id="heroVideo" muted loop playsinline preload="none" poster="/assets/images/dashboard-factory-day.jpg" aria-hidden="true"></video>
+                <div class="d-hero-shade" aria-hidden="true"></div>
+                <div class="d-greet">
+                    <div class="d-hello"><i class="bi bi-sun" id="helloIcon"></i><span id="welcomeGreeting">Good Morning</span></div>
+                    <div class="d-name-row">
+                        <div class="d-avatar" id="heroAvatar" aria-hidden="true">JM</div>
+                        <div style="min-width:0">
+                            <h1 class="d-name" id="welcomeName">Production team</h1>
+                            <div class="d-date" id="welcomeMeta">Loading India time...</div>
                         </div>
                     </div>
-
-                    <div class="hero-actions">
-                        <a href="planning.html" class="hero-btn primary">
-                            <i class="bi bi-calendar2-check"></i>
-                            <span>Open Planning</span>
-                        </a>
-                        <a href="dpr.html" class="hero-btn secondary">
-                            <i class="bi bi-bar-chart-line"></i>
-                            <span>Open DPR</span>
-                        </a>
-                        <a href="Quality.html" class="hero-btn secondary">
-                            <i class="bi bi-shield-check"></i>
-                            <span>Open Quality</span>
-                        </a>
+                    <div class="d-chips">
+                        <span class="d-chip live"><span class="d-dot"></span><span id="topShift">Live</span></span>
+                        <span class="d-chip" id="contextRole"><i class="bi bi-person-badge"></i><span>Role</span></span>
+                        <span class="d-chip" id="contextFactory"><i class="bi bi-building"></i><span>Factory</span></span>
+                        <a class="d-chip" href="notifications.html" id="topNotif"><i class="bi bi-bell"></i><span>Alerts</span></a>
                     </div>
+                    <div class="d-actions" id="heroActions"></div>
                 </div>
 
-                <div class="hero-visuals">
-                    <article class="visual-card visual-main">
-                        <div class="visual-topline">
-                            <i class="bi bi-activity"></i>
-                            <span>Workspace Pulse</span>
-                        </div>
-                        <h3>A cleaner first screen for every login</h3>
-                        <p>This dashboard now focuses on your shift, session, and next actions without machine or bucket image blocks.</p>
-                        <div class="visual-list">
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Simple welcome area</strong>
-                                    <span>Your greeting, current role, factory, and India time stay easy to read.</span>
-                                </div>
-                            </div>
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Faster access</strong>
-                                    <span>Planning, DPR, and quality actions are now the main focus of the page.</span>
-                                </div>
-                            </div>
-                            <div class="visual-list-item">
-                                <span class="mini-dot"></span>
-                                <div>
-                                    <strong>Cleaner design</strong>
-                                    <span>The first page feels lighter, more premium, and less crowded after login.</span>
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-
-                    <article class="visual-card visual-split">
+                <aside class="d-floor" aria-label="Floor right now">
+                    <div class="d-floor-top">
                         <div>
-                            <div class="visual-topline">
-                                <i class="bi bi-lightning-charge"></i>
-                                <span>Start From Here</span>
-                            </div>
-                            <h3>Open the modules used most often right after sign-in</h3>
-                            <p>Quick links keep the dashboard useful without adding image-heavy cards.</p>
+                            <div class="d-sub">Floor right now</div>
+                            <div class="d-floor-pct"><span id="floorPct">0</span>%</div>
                         </div>
-                        <div class="quick-mini-links">
-                            <a href="planning.html" class="quick-mini-link">
-                                <span><i class="bi bi-calendar-week"></i> Planning Board</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                            <a href="dpr.html" class="quick-mini-link">
-                                <span><i class="bi bi-clipboard-data"></i> Daily Production Report</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                        </div>
-                    </article>
-
-                    <article class="visual-card visual-split visual-accent">
-                        <div>
-                            <div class="visual-topline">
-                                <i class="bi bi-journal-check"></i>
-                                <span>Session Notes</span>
-                            </div>
-                            <h3>Keep the first page calm, simple, and ready for work</h3>
-                            <p>The welcome screen now highlights actions and session details instead of decorative product visuals.</p>
-                        </div>
-                        <div class="quick-mini-links">
-                            <a href="Quality.html" class="quick-mini-link">
-                                <span><i class="bi bi-patch-check"></i> Quality Dashboard</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                            <a href="wip_supervisor.html" class="quick-mini-link">
-                                <span><i class="bi bi-diagram-3"></i> WIP Supervisor</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                        </div>
-                    </article>
-                </div>
+                        <div class="d-sub" id="floorTotal">0 machines</div>
+                    </div>
+                    <div class="d-sub">of machines are running</div>
+                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barStop" style="background:var(--d-stop);width:0"></span><span id="barIdle" style="background:var(--d-idle);width:0"></span></div>
+                    <div class="d-floor-grid">
+                        <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
+                        <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgStop">0</b>Stopped</div>
+                        <div class="d-floor-item idle"><span class="d-dot"></span><b id="lgIdle">0</b>Idle</div>
+                        <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
+                    </div>
+                </aside>
             </section>
 
-            <section class="kpi-grid">
-                <article class="kpi-card">
-                    <div class="kpi-label">Production Today</div>
-                    <div class="kpi-value" id="kpi-prod">0</div>
-                    <div class="kpi-sub">Good quantity recorded for today</div>
-                </article>
-                <article class="kpi-card">
-                    <div class="kpi-label">Active Machines</div>
-                    <div class="kpi-value" id="kpi-active">0</div>
-                    <div class="kpi-sub">Machines with a DPR entry in the last 2 hours</div>
-                </article>
-                <article class="kpi-card">
-                    <div class="kpi-label">Pending Orders</div>
-                    <div class="kpi-value" id="kpi-orders">0</div>
-                    <div class="kpi-sub">Orders still waiting for action</div>
-                </article>
-                <article class="kpi-card">
-                    <div class="kpi-label">DPR Entries</div>
-                    <div class="kpi-value" id="kpi-dpr">0</div>
-                    <div class="kpi-sub">Hourly production logs in the last 24 hours</div>
-                </article>
+            <section class="d-kpis">
+                <a class="d-panel d-kpi" href="dpr.html?view=summary">
+                    <span class="d-kpi-icon" style="background:var(--d-run-soft);color:var(--d-run)"><i class="bi bi-box-seam"></i></span>
+                    <div><div class="d-kpi-label">Good qty today</div><div class="d-kpi-value" id="kpi-prod">0</div></div>
+                </a>
+                <a class="d-panel d-kpi" href="#attentionPanel">
+                    <span class="d-kpi-icon" style="background:var(--d-stop-soft);color:var(--d-stop)"><i class="bi bi-exclamation-octagon"></i></span>
+                    <div><div class="d-kpi-label">Machines stopped</div><div class="d-kpi-value" id="kpi-stop">0</div></div>
+                </a>
+                <a class="d-panel d-kpi" href="order_tracker.html">
+                    <span class="d-kpi-icon" style="background:var(--d-idle-soft);color:var(--d-idle)"><i class="bi bi-receipt"></i></span>
+                    <div><div class="d-kpi-label">Pending orders</div><div class="d-kpi-value" id="kpi-orders">0</div></div>
+                </a>
+                <a class="d-panel d-kpi" href="dpr.html?view=summary">
+                    <span class="d-kpi-icon" style="background:var(--d-accent-soft);color:var(--d-accent)"><i class="bi bi-clipboard-data"></i></span>
+                    <div><div class="d-kpi-label">DPR entries, 24 h</div><div class="d-kpi-value" id="kpi-dpr">0</div></div>
+                </a>
             </section>
 
-            <section class="section-grid">
-                <article class="section-card">
-                    <h2 class="section-title">Quick actions</h2>
-                    <p class="section-copy">Jump straight into the modules used most often across planning, moulding, quality, WIP, and packing.</p>
-
-                    <div class="action-grid">
-                        <a href="workspace.html" class="action-card">
-                            <i class="bi bi-compass"></i>
-                            <strong>Role Workspace</strong>
-                            <span>Open the job spine for this login, from requirement through dispatch.</span>
-                        </a>
-                        <a href="planning.html" class="action-card">
-                            <i class="bi bi-calendar-week"></i>
-                            <strong>Planning Board</strong>
-                            <span>Review plan load, moulding schedules, and running jobs.</span>
-                        </a>
-                        <a href="dpr.html" class="action-card">
-                            <i class="bi bi-clipboard-data"></i>
-                            <strong>DPR</strong>
-                            <span>Update hourly production and monitor daily line performance.</span>
-                        </a>
-                        <a href="Quality.html" class="action-card">
-                            <i class="bi bi-patch-check"></i>
-                            <strong>Quality</strong>
-                            <span>Open quality workflow, checks, and approval follow-up.</span>
-                        </a>
-                        <a href="wip_supervisor.html" class="action-card">
-                            <i class="bi bi-diagram-3"></i>
-                            <strong>WIP</strong>
-                            <span>Track material flow, pending movement, and supervisor tasks.</span>
-                        </a>
-                        <a href="scanning_dashboard.html" class="action-card">
-                            <i class="bi bi-upc-scan"></i>
-                            <strong>Scanning Dashboard</strong>
-                            <span>Review packing scans, production capture, and dispatch readiness.</span>
-                        </a>
-                        <a href="users.html" class="action-card">
-                            <i class="bi bi-people"></i>
-                            <strong>User Management</strong>
-                            <span>Manage roles, access, and production users where permitted.</span>
-                        </a>
-                    </div>
-                </article>
-
-                <article class="section-card">
-                    <div class="section-head">
-                        <div class="section-head-copy">
-                            <h2 class="section-title">Recent Notifications</h2>
-                            <p class="section-copy">Accurate recent notifications for this user, with unread status and the latest updates from the system.</p>
-                        </div>
-                        <div class="notif-pill" id="notifUnreadPill">
-                            <i class="bi bi-bell"></i>
-                            <span>Loading...</span>
-                        </div>
-                    </div>
-
-                    <div class="notif-actions">
-                        <button id="notifMarkAllBtn" type="button" class="btn btn-outline" onclick="markAllNotificationsRead()" style="display:none;">
-                            <i class="bi bi-check2-all"></i>
-                            <span>Mark All Read</span>
-                        </button>
-                        <button type="button" class="btn btn-outline" onclick="loadRecentNotifications(true)">
-                            <i class="bi bi-arrow-clockwise"></i>
-                            <span>Refresh</span>
-                        </button>
-                        <a href="notifications.html" class="btn btn-primary">
-                            <i class="bi bi-bell"></i>
-                            <span>Open Notification Center</span>
-                        </a>
-                    </div>
-
-                    <div id="notifList" class="notif-list">
-                        <div class="notif-empty">
-                            <i class="bi bi-bell"></i>
-                            Loading notifications...
-                        </div>
-                    </div>
-
-                    <div class="notif-footer">
-                        <div class="notif-hint" id="notifHint">Showing the latest notifications for this account.</div>
-                        <div class="status-list" style="display:none;">
-                            <div class="status-item">
-                                <div class="status-icon"><i class="bi bi-brightness-high"></i></div>
-                                <div>
-                                    <strong id="statusGreeting">Good Morning</strong>
-                                    <span id="statusMessage">The dashboard is using Asia/Kolkata time so the greeting follows your India shift hours.</span>
-                                </div>
+            <section class="d-main">
+                <div class="d-col">
+                    <article class="d-panel" id="machinesPanel">
+                        <div class="d-panel-head">
+                            <div>
+                                <h2 class="d-panel-title"><i class="bi bi-grid-3x3-gap"></i>Machine status</h2>
+                                <div class="d-sub" id="machinesCaption">Current shift, by line and machine number</div>
                             </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="bi bi-clock"></i></div>
-                                <div>
-                                    <strong>Live India time</strong>
-                                    <span id="statusTime">Updating current time for the welcome screen.</span>
-                                </div>
-                            </div>
-                            <div class="status-item">
-                                <div class="status-icon"><i class="bi bi-building-check"></i></div>
-                                <div>
-                                    <strong>Current factory context</strong>
-                                    <span id="statusFactory">Factory selection will appear here after login when available.</span>
-                                </div>
+                            <div class="d-filters" id="machineFilters">
+                                <button class="d-filter active" data-f="all" type="button">All</button>
+                                <button class="d-filter" data-f="running" type="button">Running</button>
+                                <button class="d-filter" data-f="stopped" type="button">Stopped</button>
+                                <button class="d-filter" data-f="idle" type="button">Idle</button>
+                                <button class="d-filter" data-f="none" type="button">No entry</button>
                             </div>
                         </div>
-                    </div>
-                </article>
+                        <div class="d-machines" id="machineGrid">
+                            <div class="d-empty" style="grid-column:1/-1">Loading machines...</div>
+                        </div>
+                    </article>
+
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-grid"></i>Your modules</h2>
+                            <div style="flex:1;max-width:280px;min-width:160px">
+                                <input class="d-search" id="moduleSearch" type="search" placeholder="Search modules" aria-label="Search modules">
+                            </div>
+                        </div>
+                        <div class="d-modules" id="moduleGrid"></div>
+                    </article>
+                </div>
+
+                <div class="d-col">
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-activity"></i>Live floor activity</h2>
+                            <span class="d-updated">
+                                <span class="d-sub" id="updatedAgo">Updating...</span>
+                                <button class="d-mini-btn" id="refreshBtn" type="button" aria-label="Refresh live data"><i class="bi bi-arrow-clockwise"></i></button>
+                            </span>
+                        </div>
+                        <div class="d-feed" id="liveFeed">
+                            <div class="d-empty">Waiting for the first entries of this shift...</div>
+                        </div>
+                    </article>
+
+                    <article class="d-panel" id="attentionPanel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-lightning-charge"></i>Needs attention</h2>
+                            <span class="d-sub" id="attentionCount"></span>
+                        </div>
+                        <div class="d-list" id="attentionList">
+                            <div class="d-empty">Checking the floor...</div>
+                        </div>
+                    </article>
+
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-bell"></i>Notifications</h2>
+                            <div style="display:flex;gap:6px;align-items:center">
+                                <span class="d-sub" id="notifUnreadPill"></span>
+                                <button class="d-mini-btn" id="notifMarkAllBtn" type="button" onclick="markAllNotificationsRead()" style="display:none"><i class="bi bi-check2-all"></i>Read all</button>
+                                <a class="d-mini-btn" href="notifications.html"><i class="bi bi-box-arrow-up-right"></i>Open</a>
+                            </div>
+                        </div>
+                        <div class="d-list" id="notifList">
+                            <div class="notif-empty">Loading notifications...</div>
+                        </div>
+                        <div class="d-sub" id="notifHint" style="padding:0 18px 16px"></div>
+                    </article>
+                </div>
             </section>
         </div>
     </div>
@@ -1266,21 +947,60 @@
     <script>
         const INDIA_TIMEZONE = 'Asia/Kolkata';
 
+        const MODULES = [
+            { id: 'dashboard', label: 'Role Workspace', href: 'workspace.html', icon: 'bi-compass' },
+            { id: 'planning', label: 'Planning Board', href: 'planning.html', icon: 'bi-calendar2-week' },
+            { id: 'dpr', label: 'DPR', href: 'dpr.html?view=summary', icon: 'bi-bar-chart-line' },
+            { id: 'supervisor_app', label: 'Moulding Supervisor', href: 'supervisor.html', icon: 'bi-person-workspace' },
+            { id: 'quality', label: 'Quality', href: 'Quality.html', icon: 'bi-shield-check' },
+            { id: 'qc_supervisor_app', label: 'QC Supervisor', href: 'QCSupervisor.html', icon: 'bi-clipboard-check' },
+            { id: 'planning', label: 'Order Tracker', href: 'order_tracker.html', icon: 'bi-signpost-split' },
+            { id: 'npd', label: 'NPD', href: 'npd.html', icon: 'bi-lightbulb' },
+            { id: 'packing', label: 'Packing', href: 'assembly.html', icon: 'bi-box2' },
+            { id: 'shifting_module', label: 'Shifting', href: 'shifting_reports.html', icon: 'bi-truck' },
+            { id: 'wip_internal', label: 'WIP', href: 'wip.html', icon: 'bi-stack' },
+            { id: 'wip_supervisor_app', label: 'WIP Supervisor', href: 'wip_supervisor.html', icon: 'bi-diagram-3' },
+            { id: 'raw_material', label: 'Raw Material', href: 'raw_material_jobwise.html', icon: 'bi-droplet-half' },
+            { id: 'grinding', label: 'Grinding', href: 'grinding.html', icon: 'bi-recycle' },
+            { id: 'maintenance', label: 'Maintenance', href: 'maintenance.html?type=machine', icon: 'bi-tools' },
+            { id: 'purchase', label: 'Purchase', href: 'purchase_orders.html', icon: 'bi-cart3' },
+            { id: 'analyze', label: 'Analyze', href: 'analyze.html', icon: 'bi-graph-up-arrow' },
+            { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'bi-file-earmark-bar-graph' },
+            { id: 'masters', label: 'Masters', href: 'masters.html', icon: 'bi-database' },
+            { id: 'hr', label: 'HR', href: 'hr.html', icon: 'bi-people' },
+            { id: 'management', label: 'Management', href: 'management.html', icon: 'bi-briefcase' },
+            { id: 'users', label: 'Users', href: 'users.html', icon: 'bi-person-gear' },
+            { id: 'settings', label: 'Settings', href: 'settings.html', icon: 'bi-gear' },
+            { id: 'joy_learning', label: 'Joy Learning', href: 'joy.html', icon: 'bi-mortarboard' }
+        ];
+
+        // Modules each role sees first (the rest follow in the list order above)
+        const ROLE_PINS = [
+            { match: /plan|ppc/, labels: ['Planning Board', 'Order Tracker', 'DPR', 'Raw Material'] },
+            { match: /qc|quality/, labels: ['Quality', 'QC Supervisor', 'DPR'] },
+            { match: /super|operator|shift|production/, labels: ['Moulding Supervisor', 'DPR', 'Planning Board', 'Maintenance'] },
+            { match: /pack/, labels: ['Packing', 'WIP', 'Shifting'] },
+            { match: /store|purchase/, labels: ['Purchase', 'Raw Material', 'WIP'] },
+            { match: /hr/, labels: ['HR', 'Reports'] },
+            { match: /admin/, labels: ['Planning Board', 'DPR', 'Order Tracker', 'Quality', 'Reports', 'Users'] }
+        ];
+
+        const state = {
+            machines: [],
+            live: new Map(),
+            filter: 'all',
+            counts: { running: 0, stopped: 0, idle: 0, none: 0 },
+            unread: 0
+        };
+
         function formatDisplayName(rawName) {
             const value = String(rawName || '').trim();
             if (!value) return 'Production team';
-            return value
-                .replace(/[_-]+/g, ' ')
-                .replace(/\s+/g, ' ')
-                .replace(/\b\w/g, ch => ch.toUpperCase());
+            return value.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase());
         }
 
         function getIndiaHour() {
-            return Number(new Intl.DateTimeFormat('en-GB', {
-                timeZone: INDIA_TIMEZONE,
-                hour: '2-digit',
-                hourCycle: 'h23'
-            }).format(new Date()));
+            return Number(new Intl.DateTimeFormat('en-GB', { timeZone: INDIA_TIMEZONE, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
         }
 
         function getGreetingByHour(hour) {
@@ -1298,6 +1018,290 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function setChip(id, icon, text) {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = `<i class="bi ${icon}"></i><span>${escapeHtml(text)}</span>`;
+        }
+
+        function currentShiftLabel() {
+            const h = getIndiaHour();
+            return (h >= 20 || h < 8) ? 'Night shift' : 'Day shift';
+        }
+
+        function roleKey(user) {
+            return String(user.role || user.role_code || '').toLowerCase();
+        }
+
+        function canOpen(mod, user) {
+            try {
+                return !JPSMS.auth.canAccessApp || JPSMS.auth.canAccessApp(mod.id, user);
+            } catch (_e) {
+                return true;
+            }
+        }
+
+        function orderedModules(user) {
+            const role = roleKey(user);
+            const pinRule = ROLE_PINS.find(r => r.match.test(role));
+            const pins = pinRule ? pinRule.labels : [];
+            const allowed = MODULES.filter(m => canOpen(m, user));
+            const pinned = pins.map(l => allowed.find(m => m.label === l)).filter(Boolean);
+            const rest = allowed.filter(m => !pinned.includes(m));
+            return { pinned, rest };
+        }
+
+        function renderModules(filterText) {
+            const user = JPSMS.auth.getUser();
+            const { pinned, rest } = orderedModules(user);
+            const q = String(filterText || '').trim().toLowerCase();
+            const items = [...pinned.map(m => ({ ...m, pin: true })), ...rest]
+                .filter(m => !q || m.label.toLowerCase().includes(q));
+            const grid = document.getElementById('moduleGrid');
+            grid.innerHTML = items.length
+                ? items.map(m => `<a class="d-mod${m.pin ? ' pinned' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`).join('')
+                : `<div class="d-empty" style="grid-column:1/-1">No module matches "${escapeHtml(filterText)}".</div>`;
+        }
+
+        function renderHeroActions() {
+            const user = JPSMS.auth.getUser();
+            const { pinned, rest } = orderedModules(user);
+            const top = [...pinned, ...rest].slice(0, 3);
+            document.getElementById('heroActions').innerHTML = top
+                .map((m, i) => `<a class="d-btn${i === 0 ? ' primary' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`)
+                .join('');
+        }
+
+        function updateGreetingCard() {
+            const user = JPSMS.auth.getUser();
+            const userName = formatDisplayName(user.full_name || user.name || user.username);
+            const roleName = formatDisplayName(user.role || user.role_code || 'Operator');
+            const factoryName = localStorage.getItem('jpsms_factory_name') || 'All factories';
+            const hour = getIndiaHour();
+            const greeting = getGreetingByHour(hour);
+            const now = new Date();
+            const fullDate = new Intl.DateTimeFormat('en-IN', { timeZone: INDIA_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+            const shortTime = new Intl.DateTimeFormat('en-IN', { timeZone: INDIA_TIMEZONE, hour: 'numeric', minute: '2-digit' }).format(now);
+            const initials = String(userName).trim().split(/\s+/).slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || 'JM';
+
+            document.getElementById('welcomeGreeting').textContent = greeting;
+            document.getElementById('helloIcon').className = 'bi ' + (hour >= 5 && hour < 17 ? 'bi-sun' : 'bi-moon-stars');
+            document.getElementById('welcomeName').textContent = userName;
+            document.getElementById('welcomeMeta').textContent = `${fullDate} · ${shortTime} IST`;
+            document.getElementById('heroAvatar').textContent = initials;
+            document.getElementById('topShift').textContent = `Live · ${currentShiftLabel()}`;
+            setChip('contextRole', 'bi-person-badge', roleName);
+            setChip('contextFactory', 'bi-building', factoryName);
+        }
+
+        function animateValue(id, target) {
+            const element = document.getElementById(id);
+            if (!element) return;
+            const finalValue = Number(target) || 0;
+            const from = Number(String(element.textContent).replace(/[^\d.-]/g, '')) || 0;
+            const start = performance.now();
+            const duration = 700;
+            function step(now) {
+                const p = Math.min((now - start) / duration, 1);
+                element.textContent = Math.round(from + (finalValue - from) * p).toLocaleString('en-IN');
+                if (p < 1) requestAnimationFrame(step);
+            }
+            requestAnimationFrame(step);
+        }
+
+        async function loadKPIs() {
+            try {
+                const res = await JPSMS.api.get('/dashboard/kpis');
+                // The API answers with top-level fields; older builds wrapped them in data
+                const data = Object.assign({}, res && res.data ? res.data : {}, res || {});
+                animateValue('kpi-prod', Number(data.production) || 0);
+                animateValue('kpi-orders', Number(data.pending_orders) || 0);
+                animateValue('kpi-dpr', Number(data.dpr_24h) || 0);
+            } catch (_error) {
+                /* KPI tiles keep their last value */
+            }
+        }
+
+        function hourSlotLabel(slot) {
+            if (slot === null || slot === undefined || slot === '') return '';
+            return String(slot);
+        }
+
+        function machineStatus(name) {
+            const row = state.live.get(String(name).trim().toUpperCase());
+            if (!row) return { cls: 'none', label: 'No entry yet', meta: '' };
+            if (row.live_status === 'stopped') {
+                return { cls: 'stopped', label: row.problem_label || 'Stopped', meta: row.since_slot ? `Since ${hourSlotLabel(row.since_slot)}` : '' };
+            }
+            if (row.live_status === 'running') {
+                return { cls: 'running', label: 'Running', meta: `${Number(row.good_qty || 0).toLocaleString('en-IN')} pcs last hr` };
+            }
+            return { cls: 'idle', label: 'Idle', meta: row.hour_slot ? `Last ${hourSlotLabel(row.hour_slot)}` : 'Setup only' };
+        }
+
+        function renderMachines() {
+            const grid = document.getElementById('machineGrid');
+            if (!state.machines.length) {
+                grid.innerHTML = '<div class="d-empty" style="grid-column:1/-1">No active machines found for this factory.</div>';
+                return;
+            }
+            const tiles = state.machines
+                .map(name => ({ name, st: machineStatus(name) }))
+                .filter(t => state.filter === 'all' || t.st.cls === state.filter);
+            grid.innerHTML = tiles.length
+                ? tiles.map(t => `
+                    <div class="d-m ${t.st.cls}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}">
+                        <div class="d-m-head"><span class="d-dot"></span><div class="d-m-name">${escapeHtml(t.name)}</div></div>
+                        <div class="d-m-state">${escapeHtml(t.st.label)}</div>
+                        <div class="d-m-meta">${escapeHtml(t.st.meta)}</div>
+                    </div>`).join('')
+                : '<div class="d-empty" style="grid-column:1/-1">No machine in this state right now.</div>';
+        }
+
+        function computeCounts() {
+            const c = { running: 0, stopped: 0, idle: 0, none: 0 };
+            state.machines.forEach(name => { c[machineStatus(name).cls] += 1; });
+            state.counts = c;
+            const total = state.machines.length || 1;
+            animateValue('kpi-stop', c.stopped);
+            document.getElementById('floorTotal').textContent = `${state.machines.length} machines`;
+            document.getElementById('barRun').style.width = (c.running / total * 100) + '%';
+            document.getElementById('barStop').style.width = (c.stopped / total * 100) + '%';
+            document.getElementById('barIdle').style.width = (c.idle / total * 100) + '%';
+            document.getElementById('lgRun').textContent = c.running;
+            document.getElementById('lgStop').textContent = c.stopped;
+            document.getElementById('lgIdle').textContent = c.idle;
+            document.getElementById('lgNone').textContent = c.none;
+            const pct = state.machines.length ? Math.round(c.running / state.machines.length * 100) : 0;
+            animateValue('floorPct', pct);
+        }
+
+        function renderAttention() {
+            const items = [];
+            state.machines.forEach(name => {
+                const row = state.live.get(String(name).trim().toUpperCase());
+                if (!row) return;
+                if (row.live_status === 'stopped') {
+                    items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${name} stopped`, text: `${row.problem_label || 'Stopped'}${row.since_slot ? ' since ' + row.since_slot : ''}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
+                }
+                const act = row.act_manpower, std = row.std_manpower;
+                if (act !== null && act !== undefined && std !== null && std !== undefined && Number(act) < Number(std)) {
+                    items.push({ tone: 'amber', icon: 'bi-people', title: `${name} short of manpower`, text: `${act} of ${std} operators on the machine`, href: 'supervisor.html', w: 2 });
+                }
+            });
+            if (state.counts.none > 0) {
+                items.push({ tone: 'blue', icon: 'bi-clipboard-x', title: `${state.counts.none} machine${state.counts.none === 1 ? '' : 's'} with no DPR entry`, text: 'Nothing logged for these machines this shift yet', href: 'dpr.html?view=summary', w: 1 });
+            }
+            if (state.unread > 0) {
+                items.push({ tone: 'blue', icon: 'bi-bell', title: `${state.unread} unread notification${state.unread === 1 ? '' : 's'}`, text: 'Open the notification centre to read them', href: 'notifications.html', w: 1 });
+            }
+            items.sort((a, b) => b.w - a.w);
+            const list = document.getElementById('attentionList');
+            document.getElementById('attentionCount').textContent = items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : '';
+            if (!items.length) {
+                list.innerHTML = `<div class="d-alert green"><span class="d-alert-icon"><i class="bi bi-check2-circle"></i></span><div><div class="d-alert-title">All clear</div><div class="d-alert-text">No stopped machines or open issues right now.</div></div></div>`;
+                return;
+            }
+            list.innerHTML = items.slice(0, 8).map(it => `
+                <a class="d-alert ${it.tone}" href="${it.href}">
+                    <span class="d-alert-icon"><i class="bi ${it.icon}"></i></span>
+                    <div style="min-width:0"><div class="d-alert-title">${escapeHtml(it.title)}</div><div class="d-alert-text">${escapeHtml(it.text)}</div></div>
+                </a>`).join('') + (items.length > 8 ? `<div class="d-sub" style="padding:2px 4px">+${items.length - 8} more</div>` : '');
+        }
+
+        const seenFeed = new Set();
+        let lastUpdated = 0;
+
+        function slotStart(slot) {
+            const m = String(slot || '').match(/(\d{1,2})/);
+            return m ? Number(m[1]) : -1;
+        }
+
+        function renderFeed() {
+            const rows = Array.from(state.live.values())
+                .filter(r => r.hour_slot || r.since_slot)
+                .map(r => ({ r, k: slotStart(r.hour_slot || r.since_slot) }))
+                .sort((a, b) => b.k - a.k || String(a.r.machine).localeCompare(String(b.r.machine), undefined, { numeric: true }))
+                .slice(0, 8);
+            const el = document.getElementById('liveFeed');
+            if (!rows.length) {
+                el.innerHTML = '<div class="d-empty">Waiting for the first entries of this shift...</div>';
+                return;
+            }
+            el.innerHTML = rows.map(({ r }) => {
+                let dot = 'idle';
+                let text = `<b>${escapeHtml(r.machine)}</b> set up, no output yet`;
+                if (r.live_status === 'running') {
+                    dot = 'run';
+                    text = `<b>${escapeHtml(r.machine)}</b> made ${Number(r.good_qty || 0).toLocaleString('en-IN')} pcs`;
+                } else if (r.live_status === 'stopped') {
+                    dot = 'stop';
+                    text = `<b>${escapeHtml(r.machine)}</b> stopped, ${escapeHtml(r.problem_label || 'no reason given')}`;
+                }
+                const key = `${r.machine}|${r.hour_slot}|${r.live_status}|${r.good_qty}`;
+                const fresh = lastUpdated && !seenFeed.has(key);
+                seenFeed.add(key);
+                return `<div class="d-feed-row${fresh ? ' fresh' : ''}"><span class="d-dot ${dot}"></span><span>${text}</span><span class="d-feed-when">${escapeHtml(r.hour_slot || r.since_slot || '')}</span></div>`;
+            }).join('');
+        }
+
+        function tickUpdated() {
+            const el = document.getElementById('updatedAgo');
+            if (!lastUpdated) return;
+            const sec = Math.max(0, Math.round((Date.now() - lastUpdated) / 1000));
+            el.textContent = sec < 10 ? 'Updated just now' : sec < 60 ? `Updated ${sec} s ago` : `Updated ${Math.floor(sec / 60)} min ago`;
+        }
+
+        function startHeroVideo() {
+            const video = document.getElementById('heroVideo');
+            const hero = document.getElementById('hero');
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const saveData = navigator.connection && navigator.connection.saveData;
+            if (!video || reduce) return;
+            if (saveData || window.innerWidth < 640) {
+                hero.classList.add('d-hero-photo-pan');
+                return;
+            }
+            video.src = '/assets/videos/dashboard-factory-day.mp4';
+            video.addEventListener('playing', () => video.classList.add('ready'), { once: true });
+            video.addEventListener('error', () => hero.classList.add('d-hero-photo-pan'), { once: true });
+            const play = () => { const p = video.play(); if (p && p.catch) p.catch(() => hero.classList.add('d-hero-photo-pan')); };
+            play();
+            document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); else play(); });
+        }
+
+        async function loadFloor() {
+            try {
+                const [mRes, lRes] = await Promise.all([
+                    JPSMS.api.request('/machines?line=All', { method: 'GET', skipLoader: true }),
+                    JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true })
+                ]);
+                const live = new Map();
+                (lRes && lRes.data || []).forEach(r => live.set(String(r.machine || '').trim().toUpperCase(), r));
+                const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
+                // Machines that report live but are missing from the master go last
+                live.forEach((r) => {
+                    if (!list.some(n => String(n).trim().toUpperCase() === String(r.machine).trim().toUpperCase())) list.push(r.machine);
+                });
+                state.machines = list;
+                state.live = live;
+                if (lRes && lRes.shift) {
+                    document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
+                }
+                document.getElementById('machinesCaption').textContent = `${lRes && lRes.shift ? lRes.shift + ' shift' : 'Current shift'}, by line and machine number`;
+            } catch (_error) {
+                if (!state.machines.length) {
+                    document.getElementById('machineGrid').innerHTML = '<div class="d-empty" style="grid-column:1/-1">Live machine status could not be loaded right now.</div>';
+                }
+            }
+            computeCounts();
+            renderMachines();
+            renderAttention();
+            renderFeed();
+            lastUpdated = Date.now();
+            tickUpdated();
+        }
+
+        /* ---------- Notifications ---------- */
         function getNotificationTypeClass(type) {
             const value = String(type || 'INFO').toUpperCase();
             if (value === 'WARNING') return 'warning';
@@ -1309,87 +1313,30 @@
         function formatNotificationAge(createdAt) {
             const date = new Date(createdAt);
             if (Number.isNaN(date.getTime())) return 'Unknown time';
-
-            const diffMs = Date.now() - date.getTime();
-            const diffMinutes = Math.max(Math.floor(diffMs / 60000), 0);
-
+            const diffMinutes = Math.max(Math.floor((Date.now() - date.getTime()) / 60000), 0);
             if (diffMinutes < 1) return 'Just now';
             if (diffMinutes < 60) return `${diffMinutes} min ago`;
-
             const diffHours = Math.floor(diffMinutes / 60);
             if (diffHours < 24) return `${diffHours} hr ago`;
-
             const diffDays = Math.floor(diffHours / 24);
             if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
-
-            return new Intl.DateTimeFormat('en-IN', {
-                timeZone: INDIA_TIMEZONE,
-                day: 'numeric',
-                month: 'short',
-                hour: 'numeric',
-                minute: '2-digit'
-            }).format(date);
-        }
-
-        function updateGreetingCard() {
-            const user = JPSMS.auth.getUser();
-            const userName = formatDisplayName(user.full_name || user.name || user.username);
-            const roleName = formatDisplayName(user.role || user.role_code || 'Operator');
-            const factoryName = localStorage.getItem('jpsms_factory_name') || 'All factories';
-            const greeting = getGreetingByHour(getIndiaHour());
-            const fullDateTime = new Intl.DateTimeFormat('en-IN', {
-                timeZone: INDIA_TIMEZONE,
-                dateStyle: 'full',
-                timeStyle: 'short'
-            }).format(new Date());
-            const shortTime = new Intl.DateTimeFormat('en-IN', {
-                timeZone: INDIA_TIMEZONE,
-                hour: 'numeric',
-                minute: '2-digit'
-            }).format(new Date());
-
-            document.getElementById('heroPeriod').textContent = `${greeting} | India shift time`;
-            document.getElementById('welcomeGreeting').innerHTML = `${greeting}<span>${escapeHtml(userName)}</span>`;
-            document.getElementById('welcomeMeta').textContent = `${fullDateTime} | A clean start screen for planning, DPR, quality, approvals, and live plant coordination.`;
-            document.getElementById('headerTime').innerHTML = `<i class="bi bi-clock-history"></i><span>${shortTime} IST</span>`;
-            document.getElementById('contextRole').innerHTML = `<i class="bi bi-person-badge"></i><span>${escapeHtml(roleName)}</span>`;
-            document.getElementById('contextFactory').innerHTML = `<i class="bi bi-building"></i><span>${escapeHtml(factoryName)}</span>`;
-            document.getElementById('contextTime').innerHTML = `<i class="bi bi-geo-alt"></i><span>${shortTime} IST | Asia/Kolkata</span>`;
-            document.getElementById('statusGreeting').textContent = greeting;
-            document.getElementById('statusMessage').textContent = `${greeting} is shown from India time (GMT+5:30) for every login session.`;
-            document.getElementById('statusTime').textContent = fullDateTime;
-            document.getElementById('statusFactory').textContent = factoryName === 'All factories'
-                ? 'No single factory is selected for this session yet.'
-                : `${factoryName} is active for this session.`;
+            return new Intl.DateTimeFormat('en-IN', { timeZone: INDIA_TIMEZONE, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(date);
         }
 
         function renderRecentNotifications(list, unreadCount) {
             const user = JPSMS.auth.getUser();
             const listEl = document.getElementById('notifList');
-            const chipEl = document.getElementById('notifUnreadPill');
-            const hintEl = document.getElementById('notifHint');
-            const markAllBtn = document.getElementById('notifMarkAllBtn');
-            const contextNotif = document.getElementById('contextNotif');
             const userName = formatDisplayName(user.username || 'this account');
-
-            chipEl.innerHTML = unreadCount > 0
-                ? `<i class="bi bi-bell-fill"></i><span>${unreadCount} unread</span>`
-                : `<i class="bi bi-check2-circle"></i><span>All caught up</span>`;
-
-            contextNotif.innerHTML = unreadCount > 0
-                ? `<i class="bi bi-bell-fill"></i><span>${unreadCount} unread notifications</span>`
-                : `<i class="bi bi-bell"></i><span>No unread notifications</span>`;
-
-            markAllBtn.style.display = unreadCount > 0 ? 'inline-flex' : 'none';
+            state.unread = unreadCount;
+            document.getElementById('notifUnreadPill').textContent = unreadCount > 0 ? `${unreadCount} unread` : 'All caught up';
+            document.getElementById('notifMarkAllBtn').style.display = unreadCount > 0 ? 'inline-flex' : 'none';
+            document.getElementById('topNotif').innerHTML = unreadCount > 0
+                ? `<i class="bi bi-bell-fill"></i><span>Alerts</span><span class="d-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
+                : `<i class="bi bi-bell"></i><span>Alerts</span>`;
 
             if (!list.length) {
-                listEl.innerHTML = `
-                    <div class="notif-empty">
-                        <i class="bi bi-bell-slash"></i>
-                        No recent notifications for ${escapeHtml(userName)} yet.
-                    </div>
-                `;
-                hintEl.textContent = 'The notification panel is live and will show new system messages here.';
+                listEl.innerHTML = `<div class="notif-empty"><i class="bi bi-bell-slash"></i> No recent notifications for ${escapeHtml(userName)} yet.</div>`;
+                document.getElementById('notifHint').textContent = '';
                 return;
             }
 
@@ -1397,62 +1344,42 @@
                 const typeLabel = escapeHtml(String(item.type || 'INFO').toUpperCase());
                 const typeClass = getNotificationTypeClass(item.type);
                 const title = escapeHtml(item.title || `${typeLabel} notification`);
-                const message = escapeHtml(item.message || 'No additional message was provided.');
+                const message = escapeHtml(item.message || '');
                 const createdBy = escapeHtml(item.created_by || 'System');
                 const age = escapeHtml(formatNotificationAge(item.created_at));
-                const unreadClass = item.is_read ? '' : ' unread';
                 const readButton = item.is_read
-                    ? `<button class="notif-mark-btn" type="button" disabled title="Already read"><i class="bi bi-check2"></i></button>`
-                    : `<button class="notif-mark-btn" type="button" onclick="markNotificationRead(${Number(item.id)})" title="Mark as read"><i class="bi bi-envelope-open"></i></button>`;
-
+                    ? `<button class="notif-mark-btn" type="button" disabled title="Already read" aria-label="Already read"><i class="bi bi-check2"></i></button>`
+                    : `<button class="notif-mark-btn" type="button" onclick="markNotificationRead(${Number(item.id)})" title="Mark as read" aria-label="Mark as read"><i class="bi bi-envelope-open"></i></button>`;
                 return `
-                    <div class="notif-item${unreadClass}">
+                    <div class="notif-item${item.is_read ? '' : ' unread'}">
                         <div class="notif-top">
-                            <div>
+                            <div style="min-width:0">
                                 <span class="notif-type ${typeClass}">${typeLabel}</span>
                                 <div class="notif-title">${title}</div>
                             </div>
                             ${readButton}
                         </div>
-                        <div class="notif-msg">${message}</div>
+                        ${message ? `<div class="notif-msg">${message}</div>` : ''}
                         <div class="notif-meta">
                             <span><i class="bi bi-clock-history"></i>${age}</span>
                             <span><i class="bi bi-person"></i>${createdBy}</span>
-                            <span><i class="bi bi-envelope${item.is_read ? '-open' : '-fill'}"></i>${item.is_read ? 'Read' : 'Unread'}</span>
                         </div>
-                    </div>
-                `;
+                    </div>`;
             }).join('');
-
-            hintEl.textContent = `Showing ${list.length} recent notification${list.length === 1 ? '' : 's'} for ${userName}.`;
+            document.getElementById('notifHint').textContent = `Latest ${list.length} for ${userName}`;
         }
 
         function renderNotificationError(message) {
-            const listEl = document.getElementById('notifList');
-            const chipEl = document.getElementById('notifUnreadPill');
-            const hintEl = document.getElementById('notifHint');
-            const contextNotif = document.getElementById('contextNotif');
-
-            chipEl.innerHTML = `<i class="bi bi-exclamation-circle"></i><span>Unavailable</span>`;
-            contextNotif.innerHTML = `<i class="bi bi-exclamation-circle"></i><span>Notifications unavailable</span>`;
+            document.getElementById('notifUnreadPill').textContent = 'Unavailable';
             document.getElementById('notifMarkAllBtn').style.display = 'none';
-            listEl.innerHTML = `
-                <div class="notif-error">
-                    <i class="bi bi-exclamation-circle"></i>
-                    ${escapeHtml(message || 'Recent notifications could not be loaded right now.')}
-                </div>
-            `;
-            hintEl.textContent = 'The dashboard is still available, but live notifications could not be loaded.';
+            document.getElementById('notifList').innerHTML = `<div class="notif-error"><i class="bi bi-exclamation-circle"></i> ${escapeHtml(message || 'Recent notifications could not be loaded right now.')}</div>`;
         }
 
         async function markNotificationRead(id) {
             try {
-                await JPSMS.api.request('/notifications/mark-read', {
-                    method: 'POST',
-                    body: JSON.stringify({ id }),
-                    skipLoader: true
-                });
+                await JPSMS.api.request('/notifications/mark-read', { method: 'POST', body: JSON.stringify({ id }), skipLoader: true });
                 await loadRecentNotifications(false);
+                renderAttention();
             } catch (_error) {
                 JPSMS.toast('Could not mark notification as read.', 'error');
             }
@@ -1461,12 +1388,9 @@
         async function markAllNotificationsRead() {
             try {
                 const user = JPSMS.auth.getUser();
-                await JPSMS.api.request('/notifications/mark-all-read', {
-                    method: 'POST',
-                    body: JSON.stringify({ user: user.username }),
-                    skipLoader: true
-                });
+                await JPSMS.api.request('/notifications/mark-all-read', { method: 'POST', body: JSON.stringify({ user: user.username }), skipLoader: true });
                 await loadRecentNotifications(false);
+                renderAttention();
                 JPSMS.toast('All notifications marked as read.');
             } catch (_error) {
                 JPSMS.toast('Could not mark all notifications as read.', 'error');
@@ -1477,49 +1401,15 @@
             try {
                 const user = JPSMS.auth.getUser();
                 if (!user || !user.username) return;
-
                 const userParam = encodeURIComponent(user.username);
                 const [listRes, countRes] = await Promise.all([
                     JPSMS.api.request(`/notifications?user=${userParam}&limit=5`, { method: 'GET', skipLoader: true }),
                     JPSMS.api.request(`/notifications/unread-count?user=${userParam}`, { method: 'GET', skipLoader: true })
                 ]);
-
                 renderRecentNotifications(listRes.data || [], Number(countRes.count) || 0);
                 if (showToast) JPSMS.toast('Notifications refreshed.');
             } catch (error) {
-                renderNotificationError(error.message || 'Recent notifications could not be loaded right now.');
-                if (showToast) JPSMS.toast('Could not refresh notifications.', 'error');
-            }
-        }
-
-        function animateValue(id, target) {
-            const element = document.getElementById(id);
-            if (!element) return;
-
-            const finalValue = Number(target) || 0;
-            const start = performance.now();
-            const duration = 700;
-
-            function step(now) {
-                const progress = Math.min((now - start) / duration, 1);
-                const current = Math.round(finalValue * progress);
-                element.textContent = current.toLocaleString('en-IN');
-                if (progress < 1) requestAnimationFrame(step);
-            }
-
-            requestAnimationFrame(step);
-        }
-
-        async function loadKPIs() {
-            try {
-                const data = await JPSMS.api.get('/dashboard/kpis');
-
-                animateValue('kpi-prod', data.production);
-                animateValue('kpi-active', data.active_machines);
-                animateValue('kpi-orders', data.pending_orders);
-                animateValue('kpi-dpr', data.dpr_24h);
-            } catch (_error) {
-                document.getElementById('statusMessage').textContent = 'Live KPI data could not be loaded right now.';
+                renderNotificationError(error.message);
             }
         }
 
@@ -1527,9 +1417,28 @@
             JPSMS.auth.requireAuth();
             JPSMS.renderShell('dashboard');
             updateGreetingCard();
+            renderHeroActions();
+            renderModules('');
+            document.getElementById('moduleSearch').addEventListener('input', (e) => renderModules(e.target.value));
+            document.getElementById('machineFilters').addEventListener('click', (e) => {
+                const btn = e.target.closest('.d-filter');
+                if (!btn) return;
+                state.filter = btn.dataset.f;
+                document.querySelectorAll('#machineFilters .d-filter').forEach(b => b.classList.toggle('active', b === btn));
+                renderMachines();
+            });
             setInterval(updateGreetingCard, 60000);
-            await loadRecentNotifications(false);
-            await loadKPIs();
+            startHeroVideo();
+            document.getElementById('refreshBtn').addEventListener('click', () => { loadKPIs(); loadFloor(); });
+            setInterval(tickUpdated, 5000);
+            await Promise.all([loadRecentNotifications(false), loadKPIs(), loadFloor()]);
+            renderAttention();
+            setInterval(() => {
+                if (document.hidden) return;
+                loadKPIs();
+                loadFloor();
+            }, 60000);
+            setInterval(() => { if (!document.hidden) loadRecentNotifications(false); }, 120000);
         });
     </script>
     <script src="assets/ai-chat.js"></script>

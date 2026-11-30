@@ -13,6 +13,25 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.222.1 - Dashboard video shows a real moulding machine
+- Hero video and poster replaced with a modern injection moulding machine and operator (watermark removed, 657 KB).
+
+### 1.222.0 - Dashboard comes alive
+- Hero plays a running-machine video on desktop; phones get the photo with a slow pan; reduced-motion users get the still photo.
+- New "Live floor activity" feed and "Updated ... ago" label with a refresh button.
+
+### Changed
+- Dashboard daytime (v1.221.0): index.html moves to a light theme. The 3D machine view and the vendored three.js (assets/vendor/cdnjs/three.js) are removed. The night photo is replaced by a daytime factory photo (assets/images/dashboard-factory-day.jpg, Gemini image cropped so its sparkle mark is gone) behind the greeting, with a Floor right now card (running %, running / stopped / idle / no entry). Machine tiles use a status dot and tint instead of a side stripe; the live chip no longer pulses. KPI tiles: good qty, stopped, pending orders, DPR entries.
+
+### Changed
+- Dashboard redesign (v1.220.0): index.html rebuilt as a dark control room. Live 3D injection moulding machine (three.js r128 vendored at PUBLIC/assets/vendor/cdnjs/three.js/r128, drag to rotate, clamp cycles while the floor runs, tower lamp from live status, paused when hidden or off screen, reduced-motion aware); Gemini-made factory photo behind the greeting (assets/images/dashboard-factory.jpg); KPI tiles; machine grid from /api/machines (Line then machine order) + /api/machines/live-status with filters; Needs attention (stopped, manpower short, no DPR entry, unread notifications); modules filtered by JPSMS.auth.canAccessApp and ordered by role, with search; 60 s refresh.
+
+### Fixed
+- Dashboard KPIs (v1.220.0): /api/dashboard/kpis returns top-level production / pending_orders / dpr_24h, but index.html read res.data, so the tiles could show 0; both shapes are read now.
+
+### Changed
+- Dashboard greeting (v1.219.0): index.html hero is now a glass card on a deep ocean gradient with floating orbs, a gentle 3D tilt that follows the mouse (off for touch and reduced-motion), an initials avatar ring and a shining name. The three filler cards on the right are replaced by a live stage: an isometric moulding machine plus machines running, good qty today and pending orders from /api/dashboard/kpis (links to Planning, DPR, Order Tracker). The right panel now shows on desktop too (it was hidden at 1221px and wider).
+
 ### Added
 - Factory Transfers gaps (v1.215.0): Order Tracker loadOrders takes the start / finish of transfer plans from the running factory's machine queue (queueSchedule per other factory, keyed by the ' @ <factory>' plan id). reconcileTransferPlans() puts a PLANNED transfer whose plan is gone (deleted, or status CANCELLED / REJECTED / DELETED) back to ACCEPTED, clearing plan_id / machine and setting plan_transfers.plan_removed_at / plan_removed_note (new columns); it runs after /api/planning/delete of a transfer plan and before the transfer APIs read or write. The receiving factory may now reject (give back) an ACCEPTED transfer.
 
