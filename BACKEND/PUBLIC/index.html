@@ -8,66 +8,63 @@
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#060d1a">
+    <meta name="theme-color" content="#eef3f8">
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" type="image/png">
     <link rel="stylesheet" href="/assets/app.css?v=12">
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
     <style>
         :root {
-            --cr-bg: #060d1a;
-            --cr-bg-2: #0a1528;
-            --cr-panel: rgba(16, 30, 54, 0.72);
-            --cr-panel-solid: #0f1d35;
-            --cr-line: rgba(140, 180, 230, 0.16);
-            --cr-line-strong: rgba(140, 180, 230, 0.3);
-            --cr-ink: #eef4ff;
-            --cr-ink-2: #b4c4dc;
-            --cr-ink-3: #8fa3c0;
-            --cr-accent: #4aa8ff;
-            --cr-teal: #2fd3c0;
-            --cr-run: #2fe08a;
-            --cr-stop: #ff5d5d;
-            --cr-idle: #ffb547;
-            --cr-none: #5d6f8c;
-            --cr-radius: 20px;
+            --d-bg: #eef3f8;
+            --d-panel: #ffffff;
+            --d-line: #dfe6ef;
+            --d-line-strong: #c5d1df;
+            --d-ink: #0f1f36;
+            --d-ink-2: #34465f;
+            --d-ink-3: #5a6c86;
+            --d-accent: #1d63d8;
+            --d-accent-soft: #e7f0fd;
+            --d-run: #12935a;
+            --d-run-soft: #e3f6ec;
+            --d-stop: #d03838;
+            --d-stop-soft: #fdecec;
+            --d-idle: #b86e00;
+            --d-idle-soft: #fdf3e2;
+            --d-none: #66758c;
+            --d-none-soft: #eef1f5;
+            --d-radius: 18px;
+            --d-shadow: 0 1px 2px rgba(15, 31, 54, 0.04), 0 8px 24px rgba(15, 31, 54, 0.06);
         }
 
         body {
-            background: var(--cr-bg);
+            background: var(--d-bg);
         }
 
-        .main-content.cr-shell {
-            position: relative;
+        .main-content.d-shell {
             min-height: 100vh;
-            padding: 18px 20px 28px;
-            color: var(--cr-ink);
-            background:
-                radial-gradient(1200px 600px at 85% -10%, rgba(74, 168, 255, 0.16), transparent 60%),
-                radial-gradient(900px 500px at -10% 110%, rgba(47, 211, 192, 0.1), transparent 60%),
-                linear-gradient(180deg, var(--cr-bg) 0%, var(--cr-bg-2) 100%);
+            padding: 18px 22px 30px;
+            color: var(--d-ink);
+            background: var(--d-bg);
             box-sizing: border-box;
         }
 
-        .cr-inner {
-            max-width: 1680px;
+        .d-inner {
+            max-width: 1640px;
             margin: 0 auto;
             display: grid;
             gap: 16px;
         }
 
-        .cr-panel {
+        .d-panel {
             position: relative;
-            border-radius: var(--cr-radius);
-            background: var(--cr-panel);
-            border: 1px solid var(--cr-line);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+            border-radius: var(--d-radius);
+            background: var(--d-panel);
+            border: 1px solid var(--d-line);
+            box-shadow: var(--d-shadow);
             min-width: 0;
         }
 
-        .cr-panel-head {
+        .d-panel-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -76,7 +73,7 @@
             flex-wrap: wrap;
         }
 
-        .cr-panel-title {
+        .d-panel-title {
             display: flex;
             align-items: center;
             gap: 10px;
@@ -84,193 +81,148 @@
             font-size: 1rem;
             font-weight: 700;
             letter-spacing: -0.01em;
-            color: var(--cr-ink);
+            color: var(--d-ink);
         }
 
-        .cr-panel-title i {
-            color: var(--cr-accent);
+        .d-panel-title i {
+            color: var(--d-accent);
         }
 
-        .cr-sub {
-            color: var(--cr-ink-3);
+        .d-sub {
+            color: var(--d-ink-3);
             font-size: 0.82rem;
         }
 
-        /* Top bar */
-        .cr-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            flex-wrap: wrap;
-            padding: 12px 18px;
-        }
-
-        .cr-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .cr-brand-mark {
-            width: 38px;
-            height: 38px;
-            border-radius: 12px;
-            display: grid;
-            place-items: center;
-            background: linear-gradient(135deg, #1f6fe0, #12b5a6);
-            font-weight: 800;
-            font-size: 0.85rem;
-            color: #fff;
-        }
-
-        .cr-brand-name {
-            font-weight: 800;
-            font-size: 1.05rem;
-            letter-spacing: 0.02em;
-        }
-
-        .cr-top-chips {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-            align-items: center;
-        }
-
-        .cr-chip {
+        .d-chip {
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 7px 12px;
+            padding: 6px 12px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid var(--cr-line);
-            color: var(--cr-ink-2);
+            background: #f5f8fc;
+            border: 1px solid var(--d-line);
+            color: var(--d-ink-2);
             font-size: 0.82rem;
             font-weight: 600;
             white-space: nowrap;
             text-decoration: none;
         }
 
-        a.cr-chip:hover {
-            border-color: var(--cr-line-strong);
-            color: var(--cr-ink);
+        a.d-chip:hover {
+            border-color: var(--d-line-strong);
+            color: var(--d-ink);
         }
 
-        .cr-chip.live {
-            color: #c7ffe3;
-            border-color: rgba(47, 224, 138, 0.4);
-            background: rgba(47, 224, 138, 0.1);
+        .d-chip.live {
+            color: var(--d-run);
+            background: var(--d-run-soft);
+            border-color: #bfe6d0;
         }
 
-        .cr-dot {
+        .d-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: var(--cr-run);
-            box-shadow: 0 0 10px var(--cr-run);
-            animation: crBlink 1.6s ease-in-out infinite;
+            background: currentColor;
+            flex: none;
         }
 
-        .cr-badge {
+        .d-badge {
             min-width: 20px;
             height: 20px;
             padding: 0 6px;
             border-radius: 999px;
-            background: var(--cr-stop);
+            background: var(--d-stop);
             color: #fff;
             font-size: 0.72rem;
             display: inline-grid;
             place-items: center;
         }
 
-        /* Hero */
-        .cr-hero {
-            display: grid;
-            grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-            gap: 16px;
-        }
-
-        .cr-greet {
-            padding: 26px 28px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            gap: 20px;
-            overflow: hidden;
-        }
-
-        .cr-greet::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            border-radius: inherit;
-            background:
-                linear-gradient(90deg, rgba(6, 13, 26, 0.94) 0%, rgba(6, 13, 26, 0.78) 45%, rgba(6, 13, 26, 0.35) 100%),
-                url('/assets/images/dashboard-factory.jpg') center right / cover no-repeat;
-            pointer-events: none;
-        }
-
-        .cr-greet-top {
+        /* Hero with daytime factory photo */
+        .d-hero {
             position: relative;
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 16px;
+            overflow: hidden;
+            min-height: 340px;
+            padding: 28px 30px;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+            gap: 24px;
+            align-items: end;
+            background:
+                linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.86) 30%, rgba(255, 255, 255, 0.15) 55%, rgba(255, 255, 255, 0) 100%),
+                url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat,
+                #e9eff6;
         }
 
-        .cr-hello {
-            color: var(--cr-ink-2);
-            font-weight: 600;
-            font-size: 0.95rem;
+        .d-greet {
+            position: relative;
+            display: grid;
+            gap: 16px;
+            align-self: center;
+            max-width: 620px;
+        }
+
+        .d-hello {
             display: flex;
             align-items: center;
             gap: 8px;
+            color: var(--d-ink-2);
+            font-weight: 600;
         }
 
-        .cr-name {
-            margin: 6px 0 6px;
-            font-size: clamp(2rem, 3.4vw, 3.2rem);
-            line-height: 1;
-            font-weight: 800;
-            letter-spacing: -0.04em;
-            color: #ffffff;
+        .d-hello i {
+            color: #e39b0b;
         }
 
-        .cr-date {
-            color: var(--cr-ink-3);
-            font-size: 0.9rem;
+        .d-name-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
         }
 
-        .cr-avatar {
+        .d-avatar {
             flex: none;
-            width: 64px;
-            height: 64px;
+            width: 58px;
+            height: 58px;
             border-radius: 50%;
             display: grid;
             place-items: center;
             font-weight: 800;
-            font-size: 1.3rem;
+            font-size: 1.15rem;
             color: #fff;
-            background: linear-gradient(135deg, #2a6fe0, #0f9f92);
-            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12), 0 0 30px rgba(74, 168, 255, 0.55);
+            background: var(--d-accent);
+            box-shadow: 0 0 0 4px #ffffff, 0 6px 18px rgba(29, 99, 216, 0.3);
         }
 
-        .cr-greet-chips {
-            position: relative;
+        .d-name {
+            margin: 0;
+            font-size: clamp(2rem, 3.4vw, 3rem);
+            line-height: 1.02;
+            font-weight: 800;
+            letter-spacing: -0.035em;
+            color: var(--d-ink);
+        }
+
+        .d-date {
+            margin-top: 4px;
+            color: var(--d-ink-3);
+            font-size: 0.92rem;
+        }
+
+        .d-chips {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
         }
 
-        .cr-actions {
-            position: relative;
+        .d-actions {
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
         }
 
-        .cr-btn {
+        .d-btn {
             display: inline-flex;
             align-items: center;
             gap: 8px;
@@ -280,197 +232,166 @@
             font-weight: 700;
             font-size: 0.9rem;
             text-decoration: none;
-            color: var(--cr-ink);
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid var(--cr-line);
-            transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-            cursor: pointer;
+            color: var(--d-ink);
+            background: #ffffff;
+            border: 1px solid var(--d-line-strong);
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
-        .cr-btn:hover {
+        .d-btn:hover {
             transform: translateY(-1px);
-            background: rgba(255, 255, 255, 0.1);
-            border-color: var(--cr-line-strong);
+            box-shadow: 0 6px 16px rgba(15, 31, 54, 0.08);
         }
 
-        .cr-btn.primary {
-            background: linear-gradient(135deg, #2f7ff0, #1aa7c8);
-            border-color: transparent;
-            color: #fff;
+        .d-btn.primary {
+            background: var(--d-accent);
+            border-color: var(--d-accent);
+            color: #ffffff;
         }
 
-        /* 3D stage */
-        .cr-stage {
-            overflow: hidden;
-            min-height: 360px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .cr-stage-canvas {
+        /* Floor-now card over the photo */
+        .d-floor {
             position: relative;
-            flex: 1;
-            min-height: 300px;
-            cursor: grab;
-            touch-action: pan-y;
-        }
-
-        .cr-stage-canvas:active {
-            cursor: grabbing;
-        }
-
-        .cr-stage-canvas canvas {
-            position: absolute;
-            inset: 0;
-            width: 100% !important;
-            height: 100% !important;
-            display: block;
-            border-radius: 0 0 var(--cr-radius) var(--cr-radius);
-        }
-
-        .cr-stage-overlay {
-            position: absolute;
-            left: 16px;
-            right: 16px;
-            bottom: 14px;
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-            pointer-events: none;
-        }
-
-        .cr-stage-hint {
-            position: absolute;
-            right: 16px;
-            top: 10px;
-            color: var(--cr-ink-3);
-            font-size: 0.76rem;
-            pointer-events: none;
-        }
-
-        .cr-stage-fallback {
-            position: absolute;
-            inset: 0;
-            display: none;
-            place-items: center;
-            text-align: center;
-            color: var(--cr-ink-3);
-            padding: 20px;
-        }
-
-        .cr-legend {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 10px;
-            border-radius: 10px;
-            background: rgba(6, 13, 26, 0.72);
-            border: 1px solid var(--cr-line);
-            font-size: 0.8rem;
-            font-weight: 700;
-            color: var(--cr-ink);
-        }
-
-        .cr-legend i {
-            width: 9px;
-            height: 9px;
-            border-radius: 50%;
-            display: inline-block;
-        }
-
-        /* KPIs */
-        .cr-kpis {
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 14px;
-        }
-
-        .cr-kpi {
             padding: 16px 18px;
-            text-decoration: none;
-            color: inherit;
-            display: block;
-            transition: transform 0.15s ease, border-color 0.15s ease;
-            overflow: hidden;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 12px 32px rgba(15, 31, 54, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
         }
 
-        .cr-kpi:hover {
-            transform: translateY(-2px);
-            border-color: var(--cr-line-strong);
-        }
-
-        .cr-kpi-label {
+        .d-floor-top {
             display: flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--cr-ink-3);
-            font-size: 0.78rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
         }
 
-        .cr-kpi-icon {
-            width: 28px;
-            height: 28px;
-            border-radius: 9px;
-            display: grid;
-            place-items: center;
-            font-size: 0.95rem;
-        }
-
-        .cr-kpi-value {
-            margin-top: 10px;
-            font-size: clamp(1.6rem, 2.2vw, 2.1rem);
+        .d-floor-pct {
+            font-size: 2rem;
             font-weight: 800;
             letter-spacing: -0.03em;
             font-variant-numeric: tabular-nums;
         }
 
-        .cr-kpi-sub {
-            margin-top: 2px;
-            color: var(--cr-ink-3);
-            font-size: 0.8rem;
+        .d-floor-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 12px;
         }
 
-        .cr-bar {
-            margin-top: 10px;
-            height: 6px;
+        .d-floor-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--d-ink-2);
+        }
+
+        .d-floor-item b {
+            font-size: 1.05rem;
+            color: var(--d-ink);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .d-floor-item.run { background: var(--d-run-soft); }
+        .d-floor-item.stop { background: var(--d-stop-soft); }
+        .d-floor-item.idle { background: var(--d-idle-soft); }
+        .d-floor-item.none { background: var(--d-none-soft); }
+        .d-floor-item.run .d-dot { color: var(--d-run); }
+        .d-floor-item.stop .d-dot { color: var(--d-stop); }
+        .d-floor-item.idle .d-dot { color: var(--d-idle); }
+        .d-floor-item.none .d-dot { color: var(--d-none); }
+
+        .d-bar {
+            margin-top: 12px;
+            height: 8px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
+            background: var(--d-none-soft);
             overflow: hidden;
             display: flex;
         }
 
-        .cr-bar span {
+        .d-bar span {
             height: 100%;
             transition: width 0.6s ease;
         }
 
+        /* KPIs */
+        .d-kpis {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .d-kpi {
+            padding: 16px 18px;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            gap: 14px;
+            align-items: center;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .d-kpi:hover {
+            transform: translateY(-2px);
+            border-color: var(--d-line-strong);
+        }
+
+        .d-kpi-icon {
+            flex: none;
+            width: 46px;
+            height: 46px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            font-size: 1.25rem;
+        }
+
+        .d-kpi-label {
+            color: var(--d-ink-3);
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .d-kpi-value {
+            font-size: clamp(1.5rem, 2vw, 1.9rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.15;
+        }
+
         /* Main grid */
-        .cr-main {
+        .d-main {
             display: grid;
             grid-template-columns: minmax(0, 1.6fr) minmax(320px, 0.9fr);
             gap: 16px;
             align-items: start;
         }
 
-        .cr-col {
+        .d-col {
             display: grid;
             gap: 16px;
             min-width: 0;
         }
 
-        .cr-filters {
+        .d-filters {
             display: flex;
             gap: 6px;
             flex-wrap: wrap;
         }
 
-        .cr-filter {
-            border: 1px solid var(--cr-line);
-            background: transparent;
-            color: var(--cr-ink-2);
+        .d-filter {
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
             padding: 6px 12px;
             border-radius: 999px;
             font-size: 0.8rem;
@@ -478,41 +399,39 @@
             cursor: pointer;
         }
 
-        .cr-filter.active {
-            background: rgba(74, 168, 255, 0.18);
-            border-color: rgba(74, 168, 255, 0.5);
-            color: #fff;
+        .d-filter.active {
+            background: var(--d-ink);
+            border-color: var(--d-ink);
+            color: #ffffff;
         }
 
-        .cr-machines {
+        .d-machines {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
             gap: 10px;
             padding: 16px 18px 18px;
         }
 
-        .cr-m {
-            position: relative;
-            padding: 10px 12px 10px 14px;
+        .d-m {
+            padding: 10px 12px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--cr-line);
-            overflow: hidden;
-            min-height: 66px;
+            background: var(--m-soft, var(--d-none-soft));
+            border: 1px solid transparent;
+            min-height: 64px;
+            min-width: 0;
         }
 
-        .cr-m::before {
-            content: '';
-            position: absolute;
-            left: 0;
-            top: 0;
-            bottom: 0;
-            width: 4px;
-            background: var(--m-color, var(--cr-none));
-            box-shadow: 0 0 12px var(--m-color, transparent);
+        .d-m-head {
+            display: flex;
+            align-items: center;
+            gap: 7px;
         }
 
-        .cr-m-name {
+        .d-m-head .d-dot {
+            color: var(--m-color, var(--d-none));
+        }
+
+        .d-m-name {
             font-weight: 800;
             font-size: 0.86rem;
             overflow: hidden;
@@ -520,163 +439,165 @@
             white-space: nowrap;
         }
 
-        .cr-m-state {
-            margin-top: 3px;
-            font-size: 0.75rem;
+        .d-m-state {
+            margin-top: 4px;
+            font-size: 0.76rem;
             font-weight: 700;
-            color: var(--m-color, var(--cr-ink-3));
+            color: var(--m-color, var(--d-ink-3));
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .cr-m-meta {
-            font-size: 0.72rem;
-            color: var(--cr-ink-3);
-            margin-top: 2px;
+        .d-m-meta {
+            font-size: 0.73rem;
+            color: var(--d-ink-3);
+            margin-top: 1px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .cr-m.running { --m-color: var(--cr-run); }
-        .cr-m.stopped { --m-color: var(--cr-stop); background: rgba(255, 93, 93, 0.07); }
-        .cr-m.idle { --m-color: var(--cr-idle); }
-        .cr-m.none { --m-color: var(--cr-none); }
+        .d-m.running { --m-color: var(--d-run); --m-soft: var(--d-run-soft); }
+        .d-m.stopped { --m-color: var(--d-stop); --m-soft: var(--d-stop-soft); border-color: #f5c6c6; }
+        .d-m.idle { --m-color: var(--d-idle); --m-soft: var(--d-idle-soft); }
+        .d-m.none { --m-color: var(--d-none); --m-soft: var(--d-none-soft); }
 
-        .cr-empty {
+        .d-empty {
             padding: 26px 18px;
             text-align: center;
-            color: var(--cr-ink-3);
+            color: var(--d-ink-3);
             font-size: 0.88rem;
         }
 
-        /* Attention */
-        .cr-list {
+        /* Lists */
+        .d-list {
             display: grid;
             gap: 8px;
             padding: 14px 18px 18px;
         }
 
-        .cr-alert {
+        .d-alert {
             display: flex;
             gap: 12px;
             align-items: flex-start;
             padding: 10px 12px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--cr-line);
+            border: 1px solid var(--d-line);
             text-decoration: none;
             color: inherit;
+            background: #ffffff;
         }
 
-        a.cr-alert:hover {
-            border-color: var(--cr-line-strong);
+        a.d-alert:hover {
+            border-color: var(--d-line-strong);
+            background: #fafcff;
         }
 
-        .cr-alert-icon {
+        .d-alert-icon {
             flex: none;
-            width: 32px;
-            height: 32px;
+            width: 34px;
+            height: 34px;
             border-radius: 10px;
             display: grid;
             place-items: center;
         }
 
-        .cr-alert.red .cr-alert-icon { background: rgba(255, 93, 93, 0.16); color: #ff9a9a; }
-        .cr-alert.amber .cr-alert-icon { background: rgba(255, 181, 71, 0.16); color: #ffd08a; }
-        .cr-alert.blue .cr-alert-icon { background: rgba(74, 168, 255, 0.16); color: #9fd0ff; }
-        .cr-alert.green .cr-alert-icon { background: rgba(47, 224, 138, 0.14); color: #9ff0c6; }
+        .d-alert.red .d-alert-icon { background: var(--d-stop-soft); color: var(--d-stop); }
+        .d-alert.amber .d-alert-icon { background: var(--d-idle-soft); color: var(--d-idle); }
+        .d-alert.blue .d-alert-icon { background: var(--d-accent-soft); color: var(--d-accent); }
+        .d-alert.green .d-alert-icon { background: var(--d-run-soft); color: var(--d-run); }
 
-        .cr-alert-title {
+        .d-alert-title {
             font-weight: 700;
             font-size: 0.88rem;
         }
 
-        .cr-alert-text {
-            color: var(--cr-ink-3);
+        .d-alert-text {
+            color: var(--d-ink-3);
             font-size: 0.8rem;
             margin-top: 2px;
         }
 
         /* Modules */
-        .cr-search {
+        .d-search {
             width: 100%;
             min-height: 38px;
             padding: 0 12px;
             border-radius: 10px;
-            border: 1px solid var(--cr-line);
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--cr-ink);
+            border: 1px solid var(--d-line-strong);
+            background: #ffffff;
+            color: var(--d-ink);
             font: inherit;
             font-size: 0.88rem;
         }
 
-        .cr-search::placeholder {
-            color: var(--cr-ink-3);
+        .d-search::placeholder {
+            color: var(--d-ink-3);
         }
 
-        .cr-modules {
+        .d-modules {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
             gap: 10px;
             padding: 12px 18px 18px;
         }
 
-        .cr-mod {
+        .d-mod {
             display: flex;
             align-items: center;
             gap: 10px;
             padding: 12px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--cr-line);
-            color: var(--cr-ink);
+            background: #ffffff;
+            border: 1px solid var(--d-line);
+            color: var(--d-ink);
             text-decoration: none;
             font-weight: 700;
             font-size: 0.86rem;
-            transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
             min-width: 0;
         }
 
-        .cr-mod span {
+        .d-mod span {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .cr-mod:hover {
+        .d-mod:hover {
             transform: translateY(-2px);
-            border-color: var(--cr-line-strong);
-            background: rgba(255, 255, 255, 0.07);
+            border-color: var(--d-line-strong);
+            box-shadow: 0 6px 16px rgba(15, 31, 54, 0.07);
         }
 
-        .cr-mod i {
+        .d-mod i {
             flex: none;
-            width: 32px;
-            height: 32px;
+            width: 34px;
+            height: 34px;
             border-radius: 10px;
             display: grid;
             place-items: center;
-            background: rgba(74, 168, 255, 0.14);
-            color: #9fd0ff;
+            background: var(--d-accent-soft);
+            color: var(--d-accent);
         }
 
-        .cr-mod.pinned i {
-            background: rgba(47, 211, 192, 0.16);
-            color: #8ff0e2;
+        .d-mod.pinned i {
+            background: var(--d-run-soft);
+            color: var(--d-run);
         }
 
         /* Notifications */
         .notif-item {
             padding: 10px 12px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--cr-line);
+            border: 1px solid var(--d-line);
+            background: #ffffff;
         }
 
         .notif-item.unread {
-            border-color: rgba(74, 168, 255, 0.45);
+            border-color: #b9d0f5;
+            background: #f6f9ff;
         }
 
         .notif-top {
@@ -686,15 +607,15 @@
         }
 
         .notif-type {
-            font-size: 0.68rem;
+            font-size: 0.7rem;
             font-weight: 800;
-            letter-spacing: 0.06em;
-            color: #9fd0ff;
+            letter-spacing: 0.05em;
+            color: var(--d-accent);
         }
 
-        .notif-type.warning { color: #ffd08a; }
-        .notif-type.alert { color: #ff9a9a; }
-        .notif-type.success { color: #9ff0c6; }
+        .notif-type.warning { color: var(--d-idle); }
+        .notif-type.alert { color: var(--d-stop); }
+        .notif-type.success { color: var(--d-run); }
 
         .notif-title {
             font-weight: 700;
@@ -702,7 +623,7 @@
         }
 
         .notif-msg {
-            color: var(--cr-ink-2);
+            color: var(--d-ink-2);
             font-size: 0.8rem;
             margin-top: 4px;
         }
@@ -711,8 +632,8 @@
             display: flex;
             gap: 12px;
             margin-top: 6px;
-            color: var(--cr-ink-3);
-            font-size: 0.74rem;
+            color: var(--d-ink-3);
+            font-size: 0.75rem;
             flex-wrap: wrap;
         }
 
@@ -725,14 +646,14 @@
             width: 30px;
             height: 30px;
             border-radius: 8px;
-            border: 1px solid var(--cr-line);
-            background: transparent;
-            color: var(--cr-ink-2);
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
             cursor: pointer;
         }
 
         .notif-mark-btn:disabled {
-            opacity: 0.4;
+            opacity: 0.45;
             cursor: default;
         }
 
@@ -740,206 +661,181 @@
         .notif-error {
             padding: 18px;
             text-align: center;
-            color: var(--cr-ink-3);
+            color: var(--d-ink-3);
             font-size: 0.86rem;
         }
 
-        .cr-mini-btn {
+        .d-mini-btn {
             display: inline-flex;
             align-items: center;
             gap: 6px;
             padding: 6px 10px;
             border-radius: 8px;
-            border: 1px solid var(--cr-line);
-            background: transparent;
-            color: var(--cr-ink-2);
+            border: 1px solid var(--d-line);
+            background: #ffffff;
+            color: var(--d-ink-2);
             font-size: 0.78rem;
             font-weight: 700;
             cursor: pointer;
             text-decoration: none;
         }
 
-        .cr-mini-btn:hover {
-            color: var(--cr-ink);
-            border-color: var(--cr-line-strong);
-        }
-
-        @keyframes crBlink {
-            50% { opacity: 0.35; }
+        .d-mini-btn:hover {
+            color: var(--d-ink);
+            border-color: var(--d-line-strong);
         }
 
         @media (max-width: 1280px) {
-            .cr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-            .cr-main { grid-template-columns: 1fr; }
+            .d-main { grid-template-columns: 1fr; }
         }
 
-        @media (max-width: 980px) {
-            .cr-hero { grid-template-columns: 1fr; }
-            .cr-stage { min-height: 320px; }
+        @media (max-width: 1080px) {
+            .d-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .d-hero {
+                grid-template-columns: 1fr;
+                background:
+                    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.88) 55%, rgba(255, 255, 255, 0.55) 100%),
+                    url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat,
+                    #e9eff6;
+            }
+            .d-floor { max-width: 520px; }
         }
 
         @media (max-width: 640px) {
-            .main-content.cr-shell { padding: 12px 12px 24px; }
-            .cr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-            .cr-kpi { padding: 12px 14px; }
-            .cr-greet { padding: 20px; }
-            .cr-avatar { width: 48px; height: 48px; font-size: 1rem; }
-            .cr-actions .cr-btn { flex: 1 1 auto; justify-content: center; }
-            .cr-machines { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); padding: 12px; }
-            .cr-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
-            .cr-top-chips .cr-chip.hide-sm { display: none; }
+            .main-content.d-shell { padding: 12px 12px 24px; }
+            .d-hero { padding: 20px; min-height: 0; }
+            .d-kpis { gap: 10px; }
+            .d-kpi { padding: 12px; gap: 10px; }
+            .d-kpi-icon { width: 38px; height: 38px; font-size: 1.05rem; }
+            .d-avatar { width: 46px; height: 46px; font-size: 0.95rem; }
+            .d-actions .d-btn { flex: 1 1 auto; justify-content: center; }
+            .d-machines { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); padding: 12px; }
+            .d-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .cr-dot { animation: none; }
-            .cr-btn, .cr-kpi, .cr-mod { transition: none; }
+            .d-btn, .d-kpi, .d-mod, .d-bar span { transition: none; }
         }
     </style>
 </head>
 
 <body>
-    <div class="main-content cr-shell">
-        <div class="cr-inner">
+    <div class="main-content d-shell">
+        <div class="d-inner">
 
-            <header class="cr-panel cr-top">
-                <div class="cr-brand">
-                    <div class="cr-brand-mark">JMS</div>
-                    <div>
-                        <div class="cr-brand-name" id="dashTitle">JMS OCEAN</div>
-                        <div class="cr-sub">Production control room</div>
+            <section class="d-panel d-hero">
+                <div class="d-greet">
+                    <div class="d-hello"><i class="bi bi-sun" id="helloIcon"></i><span id="welcomeGreeting">Good Morning</span></div>
+                    <div class="d-name-row">
+                        <div class="d-avatar" id="heroAvatar" aria-hidden="true">JM</div>
+                        <div style="min-width:0">
+                            <h1 class="d-name" id="welcomeName">Production team</h1>
+                            <div class="d-date" id="welcomeMeta">Loading India time...</div>
+                        </div>
                     </div>
+                    <div class="d-chips">
+                        <span class="d-chip live"><span class="d-dot"></span><span id="topShift">Live</span></span>
+                        <span class="d-chip" id="contextRole"><i class="bi bi-person-badge"></i><span>Role</span></span>
+                        <span class="d-chip" id="contextFactory"><i class="bi bi-building"></i><span>Factory</span></span>
+                        <a class="d-chip" href="notifications.html" id="topNotif"><i class="bi bi-bell"></i><span>Alerts</span></a>
+                    </div>
+                    <div class="d-actions" id="heroActions"></div>
                 </div>
-                <div class="cr-top-chips">
-                    <span class="cr-chip live"><span class="cr-dot"></span><span id="topShift">Live</span></span>
-                    <span class="cr-chip hide-sm"><i class="bi bi-building"></i><span id="topFactory">All factories</span></span>
-                    <span class="cr-chip"><i class="bi bi-clock"></i><span id="headerTime">--:-- IST</span></span>
-                    <a class="cr-chip" href="notifications.html" id="topNotif"><i class="bi bi-bell"></i><span>Alerts</span></a>
-                </div>
-            </header>
 
-            <section class="cr-hero">
-                <article class="cr-panel cr-greet">
-                    <div class="cr-greet-top">
+                <aside class="d-floor" aria-label="Floor right now">
+                    <div class="d-floor-top">
                         <div>
-                            <div class="cr-hello"><i class="bi bi-sun" id="helloIcon"></i><span id="welcomeGreeting">Good Morning</span></div>
-                            <h1 class="cr-name" id="welcomeName">Production team</h1>
-                            <div class="cr-date" id="welcomeMeta">Loading India time...</div>
+                            <div class="d-sub">Floor right now</div>
+                            <div class="d-floor-pct"><span id="floorPct">0</span>%</div>
                         </div>
-                        <div class="cr-avatar" id="heroAvatar" aria-hidden="true">JM</div>
+                        <div class="d-sub" id="floorTotal">0 machines</div>
                     </div>
-
-                    <div class="cr-greet-chips">
-                        <span class="cr-chip" id="contextRole"><i class="bi bi-person-badge"></i><span>Role</span></span>
-                        <span class="cr-chip" id="contextFactory"><i class="bi bi-building"></i><span>Factory</span></span>
-                        <span class="cr-chip" id="contextShift"><i class="bi bi-moon-stars"></i><span>Shift</span></span>
+                    <div class="d-sub">of machines are running</div>
+                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barStop" style="background:var(--d-stop);width:0"></span><span id="barIdle" style="background:var(--d-idle);width:0"></span></div>
+                    <div class="d-floor-grid">
+                        <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
+                        <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgStop">0</b>Stopped</div>
+                        <div class="d-floor-item idle"><span class="d-dot"></span><b id="lgIdle">0</b>Idle</div>
+                        <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
                     </div>
-
-                    <div class="cr-actions" id="heroActions"></div>
-                </article>
-
-                <article class="cr-panel cr-stage" aria-label="Live 3D view of the moulding floor">
-                    <div class="cr-panel-head">
-                        <h2 class="cr-panel-title"><i class="bi bi-box"></i>Live machine view</h2>
-                        <span class="cr-sub" id="stageCaption">Waiting for live data</span>
-                    </div>
-                    <div class="cr-stage-canvas" id="stageCanvas">
-                        <div class="cr-stage-hint">Drag to rotate</div>
-                        <div class="cr-stage-fallback" id="stageFallback">3D view is not supported on this device. Live numbers below are still up to date.</div>
-                        <div class="cr-stage-overlay">
-                            <span class="cr-legend"><i style="background:var(--cr-run)"></i><b id="lgRun">0</b> running</span>
-                            <span class="cr-legend"><i style="background:var(--cr-stop)"></i><b id="lgStop">0</b> stopped</span>
-                            <span class="cr-legend"><i style="background:var(--cr-idle)"></i><b id="lgIdle">0</b> idle</span>
-                            <span class="cr-legend"><i style="background:var(--cr-none)"></i><b id="lgNone">0</b> no entry</span>
-                        </div>
-                    </div>
-                </article>
+                </aside>
             </section>
 
-            <section class="cr-kpis">
-                <a class="cr-panel cr-kpi" href="dpr.html?view=summary">
-                    <div class="cr-kpi-label"><span class="cr-kpi-icon" style="background:rgba(47,224,138,.14);color:#9ff0c6"><i class="bi bi-box-seam"></i></span>Good qty today</div>
-                    <div class="cr-kpi-value" id="kpi-prod">0</div>
-                    <div class="cr-kpi-sub">Pieces from DPR today</div>
+            <section class="d-kpis">
+                <a class="d-panel d-kpi" href="dpr.html?view=summary">
+                    <span class="d-kpi-icon" style="background:var(--d-run-soft);color:var(--d-run)"><i class="bi bi-box-seam"></i></span>
+                    <div><div class="d-kpi-label">Good qty today</div><div class="d-kpi-value" id="kpi-prod">0</div></div>
                 </a>
-                <a class="cr-panel cr-kpi" href="#machinesPanel">
-                    <div class="cr-kpi-label"><span class="cr-kpi-icon" style="background:rgba(74,168,255,.16);color:#9fd0ff"><i class="bi bi-gear-wide-connected"></i></span>Running</div>
-                    <div class="cr-kpi-value" id="kpi-run">0</div>
-                    <div class="cr-kpi-sub" id="kpi-run-sub">of 0 machines</div>
-                    <div class="cr-bar"><span id="barRun" style="background:var(--cr-run);width:0"></span><span id="barStop" style="background:var(--cr-stop);width:0"></span><span id="barIdle" style="background:var(--cr-idle);width:0"></span></div>
+                <a class="d-panel d-kpi" href="#attentionPanel">
+                    <span class="d-kpi-icon" style="background:var(--d-stop-soft);color:var(--d-stop)"><i class="bi bi-exclamation-octagon"></i></span>
+                    <div><div class="d-kpi-label">Machines stopped</div><div class="d-kpi-value" id="kpi-stop">0</div></div>
                 </a>
-                <a class="cr-panel cr-kpi" href="#attentionPanel">
-                    <div class="cr-kpi-label"><span class="cr-kpi-icon" style="background:rgba(255,93,93,.16);color:#ff9a9a"><i class="bi bi-exclamation-octagon"></i></span>Stopped</div>
-                    <div class="cr-kpi-value" id="kpi-stop">0</div>
-                    <div class="cr-kpi-sub">Breakdown, mould change, no plan</div>
+                <a class="d-panel d-kpi" href="order_tracker.html">
+                    <span class="d-kpi-icon" style="background:var(--d-idle-soft);color:var(--d-idle)"><i class="bi bi-receipt"></i></span>
+                    <div><div class="d-kpi-label">Pending orders</div><div class="d-kpi-value" id="kpi-orders">0</div></div>
                 </a>
-                <a class="cr-panel cr-kpi" href="order_tracker.html">
-                    <div class="cr-kpi-label"><span class="cr-kpi-icon" style="background:rgba(255,181,71,.16);color:#ffd08a"><i class="bi bi-receipt"></i></span>Pending orders</div>
-                    <div class="cr-kpi-value" id="kpi-orders">0</div>
-                    <div class="cr-kpi-sub">Waiting for production</div>
-                </a>
-                <a class="cr-panel cr-kpi" href="dpr.html?view=summary">
-                    <div class="cr-kpi-label"><span class="cr-kpi-icon" style="background:rgba(47,211,192,.16);color:#8ff0e2"><i class="bi bi-clipboard-data"></i></span>DPR entries</div>
-                    <div class="cr-kpi-value" id="kpi-dpr">0</div>
-                    <div class="cr-kpi-sub">Hourly logs, last 24 hours</div>
+                <a class="d-panel d-kpi" href="dpr.html?view=summary">
+                    <span class="d-kpi-icon" style="background:var(--d-accent-soft);color:var(--d-accent)"><i class="bi bi-clipboard-data"></i></span>
+                    <div><div class="d-kpi-label">DPR entries, 24 h</div><div class="d-kpi-value" id="kpi-dpr">0</div></div>
                 </a>
             </section>
 
-            <section class="cr-main">
-                <div class="cr-col">
-                    <article class="cr-panel" id="machinesPanel">
-                        <div class="cr-panel-head">
+            <section class="d-main">
+                <div class="d-col">
+                    <article class="d-panel" id="machinesPanel">
+                        <div class="d-panel-head">
                             <div>
-                                <h2 class="cr-panel-title"><i class="bi bi-grid-3x3-gap"></i>Machine status</h2>
-                                <div class="cr-sub" id="machinesCaption">Current shift, by line and machine number</div>
+                                <h2 class="d-panel-title"><i class="bi bi-grid-3x3-gap"></i>Machine status</h2>
+                                <div class="d-sub" id="machinesCaption">Current shift, by line and machine number</div>
                             </div>
-                            <div class="cr-filters" id="machineFilters">
-                                <button class="cr-filter active" data-f="all" type="button">All</button>
-                                <button class="cr-filter" data-f="running" type="button">Running</button>
-                                <button class="cr-filter" data-f="stopped" type="button">Stopped</button>
-                                <button class="cr-filter" data-f="idle" type="button">Idle</button>
-                                <button class="cr-filter" data-f="none" type="button">No entry</button>
+                            <div class="d-filters" id="machineFilters">
+                                <button class="d-filter active" data-f="all" type="button">All</button>
+                                <button class="d-filter" data-f="running" type="button">Running</button>
+                                <button class="d-filter" data-f="stopped" type="button">Stopped</button>
+                                <button class="d-filter" data-f="idle" type="button">Idle</button>
+                                <button class="d-filter" data-f="none" type="button">No entry</button>
                             </div>
                         </div>
-                        <div class="cr-machines" id="machineGrid">
-                            <div class="cr-empty" style="grid-column:1/-1">Loading machines...</div>
+                        <div class="d-machines" id="machineGrid">
+                            <div class="d-empty" style="grid-column:1/-1">Loading machines...</div>
                         </div>
                     </article>
 
-                    <article class="cr-panel">
-                        <div class="cr-panel-head">
-                            <h2 class="cr-panel-title"><i class="bi bi-grid"></i>Your modules</h2>
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-grid"></i>Your modules</h2>
                             <div style="flex:1;max-width:280px;min-width:160px">
-                                <input class="cr-search" id="moduleSearch" type="search" placeholder="Search modules" aria-label="Search modules">
+                                <input class="d-search" id="moduleSearch" type="search" placeholder="Search modules" aria-label="Search modules">
                             </div>
                         </div>
-                        <div class="cr-modules" id="moduleGrid"></div>
+                        <div class="d-modules" id="moduleGrid"></div>
                     </article>
                 </div>
 
-                <div class="cr-col">
-                    <article class="cr-panel" id="attentionPanel">
-                        <div class="cr-panel-head">
-                            <h2 class="cr-panel-title"><i class="bi bi-lightning-charge"></i>Needs attention</h2>
-                            <span class="cr-sub" id="attentionCount"></span>
+                <div class="d-col">
+                    <article class="d-panel" id="attentionPanel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-lightning-charge"></i>Needs attention</h2>
+                            <span class="d-sub" id="attentionCount"></span>
                         </div>
-                        <div class="cr-list" id="attentionList">
-                            <div class="cr-empty">Checking the floor...</div>
+                        <div class="d-list" id="attentionList">
+                            <div class="d-empty">Checking the floor...</div>
                         </div>
                     </article>
 
-                    <article class="cr-panel">
-                        <div class="cr-panel-head">
-                            <h2 class="cr-panel-title"><i class="bi bi-bell"></i>Notifications</h2>
+                    <article class="d-panel">
+                        <div class="d-panel-head">
+                            <h2 class="d-panel-title"><i class="bi bi-bell"></i>Notifications</h2>
                             <div style="display:flex;gap:6px;align-items:center">
-                                <span class="cr-sub" id="notifUnreadPill"></span>
-                                <button class="cr-mini-btn" id="notifMarkAllBtn" type="button" onclick="markAllNotificationsRead()" style="display:none"><i class="bi bi-check2-all"></i>Read all</button>
-                                <a class="cr-mini-btn" href="notifications.html"><i class="bi bi-box-arrow-up-right"></i>Open</a>
+                                <span class="d-sub" id="notifUnreadPill"></span>
+                                <button class="d-mini-btn" id="notifMarkAllBtn" type="button" onclick="markAllNotificationsRead()" style="display:none"><i class="bi bi-check2-all"></i>Read all</button>
+                                <a class="d-mini-btn" href="notifications.html"><i class="bi bi-box-arrow-up-right"></i>Open</a>
                             </div>
                         </div>
-                        <div class="cr-list" id="notifList">
+                        <div class="d-list" id="notifList">
                             <div class="notif-empty">Loading notifications...</div>
                         </div>
-                        <div class="cr-sub" id="notifHint" style="padding:0 18px 16px"></div>
+                        <div class="d-sub" id="notifHint" style="padding:0 18px 16px"></div>
                     </article>
                 </div>
             </section>
@@ -947,7 +843,6 @@
     </div>
 
     <script src="/assets/app.min.js?v=1583"></script>
-    <script src="/assets/vendor/cdnjs/three.js/r128/three.min.js"></script>
     <script>
         const INDIA_TIMEZONE = 'Asia/Kolkata';
 
@@ -1061,8 +956,8 @@
                 .filter(m => !q || m.label.toLowerCase().includes(q));
             const grid = document.getElementById('moduleGrid');
             grid.innerHTML = items.length
-                ? items.map(m => `<a class="cr-mod${m.pin ? ' pinned' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`).join('')
-                : `<div class="cr-empty" style="grid-column:1/-1">No module matches "${escapeHtml(filterText)}".</div>`;
+                ? items.map(m => `<a class="d-mod${m.pin ? ' pinned' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`).join('')
+                : `<div class="d-empty" style="grid-column:1/-1">No module matches "${escapeHtml(filterText)}".</div>`;
         }
 
         function renderHeroActions() {
@@ -1070,7 +965,7 @@
             const { pinned, rest } = orderedModules(user);
             const top = [...pinned, ...rest].slice(0, 3);
             document.getElementById('heroActions').innerHTML = top
-                .map((m, i) => `<a class="cr-btn${i === 0 ? ' primary' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`)
+                .map((m, i) => `<a class="d-btn${i === 0 ? ' primary' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`)
                 .join('');
         }
 
@@ -1091,12 +986,9 @@
             document.getElementById('welcomeName').textContent = userName;
             document.getElementById('welcomeMeta').textContent = `${fullDate} · ${shortTime} IST`;
             document.getElementById('heroAvatar').textContent = initials;
-            document.getElementById('headerTime').textContent = `${shortTime} IST`;
-            document.getElementById('topFactory').textContent = factoryName;
             document.getElementById('topShift').textContent = `Live · ${currentShiftLabel()}`;
             setChip('contextRole', 'bi-person-badge', roleName);
             setChip('contextFactory', 'bi-building', factoryName);
-            setChip('contextShift', hour >= 8 && hour < 20 ? 'bi-sun' : 'bi-moon-stars', currentShiftLabel());
         }
 
         function animateValue(id, target) {
@@ -1154,7 +1046,7 @@
         function renderMachines() {
             const grid = document.getElementById('machineGrid');
             if (!state.machines.length) {
-                grid.innerHTML = '<div class="cr-empty" style="grid-column:1/-1">No active machines found for this factory.</div>';
+                grid.innerHTML = '<div class="d-empty" style="grid-column:1/-1">No active machines found for this factory.</div>';
                 return;
             }
             const tiles = state.machines
@@ -1162,12 +1054,12 @@
                 .filter(t => state.filter === 'all' || t.st.cls === state.filter);
             grid.innerHTML = tiles.length
                 ? tiles.map(t => `
-                    <div class="cr-m ${t.st.cls}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}">
-                        <div class="cr-m-name">${escapeHtml(t.name)}</div>
-                        <div class="cr-m-state">${escapeHtml(t.st.label)}</div>
-                        <div class="cr-m-meta">${escapeHtml(t.st.meta)}</div>
+                    <div class="d-m ${t.st.cls}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}">
+                        <div class="d-m-head"><span class="d-dot"></span><div class="d-m-name">${escapeHtml(t.name)}</div></div>
+                        <div class="d-m-state">${escapeHtml(t.st.label)}</div>
+                        <div class="d-m-meta">${escapeHtml(t.st.meta)}</div>
                     </div>`).join('')
-                : '<div class="cr-empty" style="grid-column:1/-1">No machine in this state right now.</div>';
+                : '<div class="d-empty" style="grid-column:1/-1">No machine in this state right now.</div>';
         }
 
         function computeCounts() {
@@ -1175,9 +1067,8 @@
             state.machines.forEach(name => { c[machineStatus(name).cls] += 1; });
             state.counts = c;
             const total = state.machines.length || 1;
-            animateValue('kpi-run', c.running);
             animateValue('kpi-stop', c.stopped);
-            document.getElementById('kpi-run-sub').textContent = `of ${state.machines.length} machines`;
+            document.getElementById('floorTotal').textContent = `${state.machines.length} machines`;
             document.getElementById('barRun').style.width = (c.running / total * 100) + '%';
             document.getElementById('barStop').style.width = (c.stopped / total * 100) + '%';
             document.getElementById('barIdle').style.width = (c.idle / total * 100) + '%';
@@ -1186,10 +1077,7 @@
             document.getElementById('lgIdle').textContent = c.idle;
             document.getElementById('lgNone').textContent = c.none;
             const pct = state.machines.length ? Math.round(c.running / state.machines.length * 100) : 0;
-            document.getElementById('stageCaption').textContent = state.machines.length
-                ? `${pct}% of the floor is running`
-                : 'Waiting for live data';
-            if (window.JMSStage) window.JMSStage.setStatus(c);
+            animateValue('floorPct', pct);
         }
 
         function renderAttention() {
@@ -1215,14 +1103,14 @@
             const list = document.getElementById('attentionList');
             document.getElementById('attentionCount').textContent = items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : '';
             if (!items.length) {
-                list.innerHTML = `<div class="cr-alert green"><span class="cr-alert-icon"><i class="bi bi-check2-circle"></i></span><div><div class="cr-alert-title">All clear</div><div class="cr-alert-text">No stopped machines or open issues right now.</div></div></div>`;
+                list.innerHTML = `<div class="d-alert green"><span class="d-alert-icon"><i class="bi bi-check2-circle"></i></span><div><div class="d-alert-title">All clear</div><div class="d-alert-text">No stopped machines or open issues right now.</div></div></div>`;
                 return;
             }
             list.innerHTML = items.slice(0, 8).map(it => `
-                <a class="cr-alert ${it.tone}" href="${it.href}">
-                    <span class="cr-alert-icon"><i class="bi ${it.icon}"></i></span>
-                    <div style="min-width:0"><div class="cr-alert-title">${escapeHtml(it.title)}</div><div class="cr-alert-text">${escapeHtml(it.text)}</div></div>
-                </a>`).join('') + (items.length > 8 ? `<div class="cr-sub" style="padding:2px 4px">+${items.length - 8} more</div>` : '');
+                <a class="d-alert ${it.tone}" href="${it.href}">
+                    <span class="d-alert-icon"><i class="bi ${it.icon}"></i></span>
+                    <div style="min-width:0"><div class="d-alert-title">${escapeHtml(it.title)}</div><div class="d-alert-text">${escapeHtml(it.text)}</div></div>
+                </a>`).join('') + (items.length > 8 ? `<div class="d-sub" style="padding:2px 4px">+${items.length - 8} more</div>` : '');
         }
 
         async function loadFloor() {
@@ -1242,12 +1130,11 @@
                 state.live = live;
                 if (lRes && lRes.shift) {
                     document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
-                    setChip('contextShift', lRes.shift === 'Night' ? 'bi-moon-stars' : 'bi-sun', `${lRes.shift} shift`);
                 }
                 document.getElementById('machinesCaption').textContent = `${lRes && lRes.shift ? lRes.shift + ' shift' : 'Current shift'}, by line and machine number`;
             } catch (_error) {
                 if (!state.machines.length) {
-                    document.getElementById('machineGrid').innerHTML = '<div class="cr-empty" style="grid-column:1/-1">Live machine status could not be loaded right now.</div>';
+                    document.getElementById('machineGrid').innerHTML = '<div class="d-empty" style="grid-column:1/-1">Live machine status could not be loaded right now.</div>';
                 }
             }
             computeCounts();
@@ -1285,7 +1172,7 @@
             document.getElementById('notifUnreadPill').textContent = unreadCount > 0 ? `${unreadCount} unread` : 'All caught up';
             document.getElementById('notifMarkAllBtn').style.display = unreadCount > 0 ? 'inline-flex' : 'none';
             document.getElementById('topNotif').innerHTML = unreadCount > 0
-                ? `<i class="bi bi-bell-fill"></i><span>Alerts</span><span class="cr-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
+                ? `<i class="bi bi-bell-fill"></i><span>Alerts</span><span class="d-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
                 : `<i class="bi bi-bell"></i><span>Alerts</span>`;
 
             if (!list.length) {
@@ -1367,330 +1254,6 @@
             }
         }
 
-        /* ---------- Live 3D machine (three.js) ---------- */
-        function createStage(host) {
-            if (!window.THREE) return null;
-            const THREE = window.THREE;
-            let renderer;
-            try {
-                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-            } catch (_e) {
-                return null;
-            }
-            const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            renderer.outputEncoding = THREE.sRGBEncoding;
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.15;
-            renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-            host.appendChild(renderer.domElement);
-
-            const scene = new THREE.Scene();
-            scene.fog = new THREE.Fog(0x060d1a, 14, 30);
-            const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
-
-            // Environment reflections from a simple gradient "studio" so metal reads as metal
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            try {
-                // Studio reflections from a painted canvas (equirectangular), so metal reads as metal
-                const cv = document.createElement('canvas');
-                cv.width = 512; cv.height = 256;
-                const g = cv.getContext('2d');
-                const grad = g.createLinearGradient(0, 0, 0, 256);
-                grad.addColorStop(0, '#9fb8dc');
-                grad.addColorStop(0.45, '#2a3c58');
-                grad.addColorStop(0.55, '#0d1626');
-                grad.addColorStop(1, '#05080f');
-                g.fillStyle = grad;
-                g.fillRect(0, 0, 512, 256);
-                g.fillStyle = '#ffffff';
-                g.fillRect(60, 40, 120, 26);
-                g.fillRect(300, 30, 150, 22);
-                g.fillStyle = '#7fd6ff';
-                g.fillRect(220, 70, 60, 14);
-                const envTex = new THREE.CanvasTexture(cv);
-                envTex.mapping = THREE.EquirectangularReflectionMapping;
-                envTex.encoding = THREE.sRGBEncoding;
-                scene.environment = pmrem.fromEquirectangular(envTex).texture;
-                envTex.dispose();
-            } catch (_e) { /* lights alone still work */ }
-
-            // Lights
-            scene.add(new THREE.HemisphereLight(0x9cc4ff, 0x0a1020, 0.55));
-            const key = new THREE.DirectionalLight(0xffffff, 1.6);
-            key.position.set(6, 9, 6);
-            key.castShadow = true;
-            key.shadow.mapSize.set(1024, 1024);
-            key.shadow.camera.left = -8; key.shadow.camera.right = 8;
-            key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
-            key.shadow.bias = -0.0005;
-            scene.add(key);
-            const rim = new THREE.DirectionalLight(0x4aa8ff, 1.1);
-            rim.position.set(-7, 4, -6);
-            scene.add(rim);
-
-            // Materials
-            const M = {
-                body: new THREE.MeshStandardMaterial({ color: 0x1d5fc4, metalness: 0.35, roughness: 0.32 }),
-                bodyDark: new THREE.MeshStandardMaterial({ color: 0x173f80, metalness: 0.4, roughness: 0.38 }),
-                white: new THREE.MeshStandardMaterial({ color: 0xe9eef5, metalness: 0.15, roughness: 0.3 }),
-                steel: new THREE.MeshStandardMaterial({ color: 0xd6dde6, metalness: 1.0, roughness: 0.18 }),
-                darkSteel: new THREE.MeshStandardMaterial({ color: 0x4a5566, metalness: 0.9, roughness: 0.35 }),
-                black: new THREE.MeshStandardMaterial({ color: 0x14181f, metalness: 0.3, roughness: 0.6 }),
-                hazard: new THREE.MeshStandardMaterial({ color: 0xf2b705, metalness: 0.2, roughness: 0.45 }),
-                glass: new THREE.MeshPhysicalMaterial({ color: 0xbfe0ff, metalness: 0, roughness: 0.05, transmission: 0.0, transparent: true, opacity: 0.18 }),
-                screen: new THREE.MeshStandardMaterial({ color: 0x0b1a2c, emissive: 0x2a8cff, emissiveIntensity: 0.9, roughness: 0.4 }),
-                floor: new THREE.MeshStandardMaterial({ color: 0x0b1424, metalness: 0.6, roughness: 0.42 })
-            };
-
-            const machine = new THREE.Group();
-            scene.add(machine);
-            const add = (geo, mat, x, y, z, parent) => {
-                const m = new THREE.Mesh(geo, mat);
-                m.position.set(x, y, z);
-                m.castShadow = true;
-                m.receiveShadow = true;
-                (parent || machine).add(m);
-                return m;
-            };
-            const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-            const cyl = (r1, r2, h, seg) => new THREE.CylinderGeometry(r1, r2, h, seg || 32);
-
-            // Machine bed
-            add(box(8.4, 1.3, 1.9), M.body, 0, 0.65, 0);
-            add(box(8.5, 0.16, 2.0), M.bodyDark, 0, 1.36, 0);
-            add(box(8.4, 0.12, 1.92), M.black, 0, 0.06, 0);
-            for (let i = 0; i < 6; i += 1) add(box(0.5, 0.06, 1.94), M.hazard, -3.6 + i * 1.44, 0.18, 0);
-
-            // Clamp unit: fixed platen, moving platen, rear platen, tie bars
-            const fixedPlaten = add(box(0.38, 2.2, 1.85), M.white, 0.9, 2.5, 0);
-            add(box(0.38, 2.0, 1.7), M.white, -3.2, 2.45, 0);
-            const movingPlaten = add(box(0.38, 2.05, 1.75), M.white, -0.6, 2.48, 0);
-            [[0.68, 0.62], [0.68, -0.62], [-0.68, 0.62], [-0.68, -0.62]].forEach(([dy, dz]) => {
-                const bar = add(cyl(0.085, 0.085, 4.4, 24), M.steel, -1.15, 2.48 + dy, dz);
-                bar.rotation.z = Math.PI / 2;
-            });
-            const ram = add(cyl(0.22, 0.22, 2.4, 32), M.steel, -1.9, 2.48, 0);
-            ram.rotation.z = Math.PI / 2;
-            // Mould halves
-            const mouldA = add(box(0.42, 1.2, 1.1), M.darkSteel, 0.5, 2.5, 0);
-            const mouldB = add(box(0.42, 1.2, 1.1), M.darkSteel, -0.2, 2.5, 0);
-            // Safety guard (glass) over the clamp
-            const guard = add(box(3.6, 2.3, 0.04), M.glass, -1.1, 2.55, 1.0);
-            guard.castShadow = false;
-            add(box(3.6, 0.08, 0.08), M.bodyDark, -1.1, 3.72, 1.0);
-            add(box(3.6, 0.08, 0.08), M.bodyDark, -1.1, 1.42, 1.0);
-
-            // Injection unit: carriage, barrel with heater bands, nozzle, hopper, motor
-            add(box(3.0, 0.7, 1.2), M.body, 2.75, 1.78, 0);
-            const barrel = add(cyl(0.26, 0.26, 2.9, 32), M.steel, 2.55, 2.5, 0);
-            barrel.rotation.z = Math.PI / 2;
-            for (let i = 0; i < 5; i += 1) {
-                const band = add(cyl(0.31, 0.31, 0.2, 32), M.black, 1.55 + i * 0.5, 2.5, 0);
-                band.rotation.z = Math.PI / 2;
-            }
-            const nozzle = add(cyl(0.08, 0.2, 0.34, 24), M.steel, 1.0, 2.5, 0);
-            nozzle.rotation.z = Math.PI / 2;
-            add(box(1.1, 1.05, 1.15), M.white, 3.75, 2.6, 0);
-            add(cyl(0.18, 0.18, 0.5, 24), M.darkSteel, 3.2, 3.05, 0);
-            const hopper = add(cyl(0.62, 0.16, 1.0, 32), M.steel, 3.2, 3.75, 0);
-            add(cyl(0.64, 0.64, 0.12, 32), M.darkSteel, 3.2, 4.3, 0);
-            hopper.castShadow = true;
-
-            // Control panel with glowing HMI
-            const panelArm = add(box(0.12, 1.2, 0.12), M.darkSteel, 1.7, 2.0, 1.15);
-            panelArm.castShadow = false;
-            add(box(0.95, 0.75, 0.16), M.black, 1.7, 2.75, 1.2);
-            const screen = add(box(0.8, 0.58, 0.02), M.screen, 1.7, 2.75, 1.29);
-            screen.castShadow = false;
-
-            // Status tower light (green / amber / red)
-            add(cyl(0.05, 0.05, 0.9, 16), M.darkSteel, -3.2, 4.0, 0.6);
-            const towerColors = [0x2fe08a, 0xffb547, 0xff5d5d];
-            const lamps = towerColors.map((c, i) => {
-                const mat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.15, roughness: 0.25, transparent: true, opacity: 0.92 });
-                const lamp = add(cyl(0.15, 0.15, 0.24, 24), mat, -3.2, 4.55 + i * 0.26, 0.6);
-                lamp.castShadow = false;
-                return lamp;
-            });
-            add(cyl(0.16, 0.16, 0.05, 24), M.black, -3.2, 5.32, 0.6);
-            const lampGlow = new THREE.PointLight(0x2fe08a, 0.0, 4);
-            lampGlow.position.set(-3.2, 4.7, 0.9);
-            machine.add(lampGlow);
-
-            // Moulded parts dropping into the bin
-            const bin = add(box(1.2, 0.5, 0.9), M.hazard, -0.2, 0.25, 1.7);
-            bin.material = new THREE.MeshStandardMaterial({ color: 0x2b6cd6, roughness: 0.5 });
-            const partMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-            const parts = [];
-            for (let i = 0; i < 3; i += 1) {
-                const p = add(cyl(0.16, 0.13, 0.22, 24), partMat, -0.2, -5, 1.6);
-                p.userData.t = -1;
-                parts.push(p);
-            }
-
-            // Floor with a soft glow ring
-            const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), M.floor);
-            floor.rotation.x = -Math.PI / 2;
-            floor.receiveShadow = true;
-            scene.add(floor);
-            const ringMat = new THREE.MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, opacity: 0.35 });
-            const ring = new THREE.Mesh(new THREE.RingGeometry(5.6, 5.66, 96), ringMat);
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.y = 0.01;
-            scene.add(ring);
-
-            machine.position.set(0, 0, 0);
-
-            // Camera orbit
-            let yaw = -0.55;
-            let pitch = 0.32;
-            let dist = 13.5;
-            let dragging = false;
-            let lastX = 0;
-            let lastY = 0;
-            let idleSince = performance.now();
-            const target = new THREE.Vector3(0, 2.1, 0);
-            function placeCamera() {
-                camera.position.set(
-                    target.x + dist * Math.cos(pitch) * Math.sin(yaw),
-                    target.y + dist * Math.sin(pitch),
-                    target.z + dist * Math.cos(pitch) * Math.cos(yaw)
-                );
-                camera.lookAt(target);
-            }
-            host.addEventListener('pointerdown', (e) => {
-                dragging = true;
-                lastX = e.clientX;
-                lastY = e.clientY;
-                host.setPointerCapture && host.setPointerCapture(e.pointerId);
-            });
-            host.addEventListener('pointermove', (e) => {
-                if (!dragging) return;
-                yaw -= (e.clientX - lastX) * 0.008;
-                pitch = Math.max(0.08, Math.min(0.85, pitch + (e.clientY - lastY) * 0.005));
-                lastX = e.clientX;
-                lastY = e.clientY;
-                idleSince = performance.now();
-            });
-            const stopDrag = () => { dragging = false; idleSince = performance.now(); };
-            host.addEventListener('pointerup', stopDrag);
-            host.addEventListener('pointercancel', stopDrag);
-            host.addEventListener('pointerleave', stopDrag);
-
-            function resize() {
-                const w = host.clientWidth || 600;
-                const h = host.clientHeight || 300;
-                renderer.setSize(w, h, false);
-                camera.aspect = w / h;
-                dist = w < 520 ? 17 : 13.5;
-                camera.updateProjectionMatrix();
-            }
-            resize();
-            if (window.ResizeObserver) new ResizeObserver(resize).observe(host);
-            else window.addEventListener('resize', resize);
-
-            // Status drives the tower lamp and whether the machine cycles
-            let status = { running: 0, stopped: 0, idle: 0, none: 0 };
-            function activeLamp() {
-                const total = status.running + status.stopped + status.idle + status.none;
-                if (!total) return 1;
-                if (status.stopped > 0 && status.stopped >= status.running * 0.25) return 2;
-                if (status.running === 0) return 1;
-                return 0;
-            }
-
-            let visible = !document.hidden;
-            document.addEventListener('visibilitychange', () => { visible = !document.hidden; if (visible) loop(); });
-            let inView = true;
-            if (window.IntersectionObserver) {
-                new IntersectionObserver(entries => {
-                    inView = entries[0].isIntersecting;
-                    if (inView) loop();
-                }).observe(host);
-            }
-
-            let running = false;
-            const t0 = performance.now();
-            function frame(now) {
-                if (!visible || !inView) { running = false; return; }
-                const t = (now - t0) / 1000;
-                const lampIdx = activeLamp();
-                const cycling = lampIdx === 0 && !reduceMotion;
-
-                // Clamp cycle: close, inject, open, eject (6 s)
-                const c = cycling ? (t % 6) / 6 : 0;
-                let open;
-                if (c < 0.2) open = 1 - c / 0.2;
-                else if (c < 0.6) open = 0;
-                else if (c < 0.8) open = (c - 0.6) / 0.2;
-                else open = 1;
-                const gap = cycling ? open * 0.75 : 0.75;
-                movingPlaten.position.x = -0.6 - gap;
-                mouldB.position.x = -0.2 - gap;
-                ram.position.x = -1.9 - gap * 0.5;
-                screen.material.emissiveIntensity = cycling && c > 0.2 && c < 0.6 ? 1.25 : 0.85;
-
-                // Parts drop after the mould opens
-                parts.forEach((p, i) => {
-                    if (cycling && c > 0.82 && p.userData.t < 0 && i === Math.floor(t / 6) % parts.length) p.userData.t = 0;
-                    if (p.userData.t >= 0) {
-                        p.userData.t += 0.016;
-                        const k = Math.min(p.userData.t / 0.55, 1);
-                        p.position.set(-0.2 + (i - 1) * 0.28, 2.3 - k * 1.85, 0.3 + k * 1.3);
-                        p.rotation.x += 0.15;
-                        if (p.userData.t > 1.8) { p.userData.t = -1; p.position.y = -5; }
-                    }
-                });
-
-                lamps.forEach((lamp, i) => {
-                    const on = i === lampIdx;
-                    const pulse = on && i === 2 && !reduceMotion ? 0.65 + 0.35 * Math.sin(t * 6) : 1;
-                    lamp.material.emissiveIntensity = on ? 2.4 * pulse : 0.08;
-                });
-                lampGlow.color.setHex(towerColors[lampIdx]);
-                lampGlow.intensity = 1.4;
-                ringMat.color.setHex(towerColors[lampIdx]);
-                ringMat.opacity = 0.25 + (reduceMotion ? 0 : 0.1 * Math.sin(t * 2));
-
-                if (!dragging && !reduceMotion && now - idleSince > 2500) yaw += 0.0018;
-                placeCamera();
-                renderer.render(scene, camera);
-                requestAnimationFrame(frame);
-            }
-            function loop() {
-                if (running) return;
-                running = true;
-                requestAnimationFrame(frame);
-            }
-            placeCamera();
-            loop();
-
-            return {
-                setStatus(next) {
-                    status = Object.assign({ running: 0, stopped: 0, idle: 0, none: 0 }, next);
-                    loop();
-                }
-            };
-        }
-
-        function initStage() {
-            const host = document.getElementById('stageCanvas');
-            let stage = null;
-            try {
-                stage = createStage(host);
-            } catch (_e) {
-                stage = null;
-            }
-            if (!stage) {
-                document.getElementById('stageFallback').style.display = 'grid';
-                return;
-            }
-            window.JMSStage = stage;
-            stage.setStatus(state.counts);
-        }
-
         document.addEventListener('DOMContentLoaded', async () => {
             JPSMS.auth.requireAuth();
             JPSMS.renderShell('dashboard');
@@ -1699,13 +1262,12 @@
             renderModules('');
             document.getElementById('moduleSearch').addEventListener('input', (e) => renderModules(e.target.value));
             document.getElementById('machineFilters').addEventListener('click', (e) => {
-                const btn = e.target.closest('.cr-filter');
+                const btn = e.target.closest('.d-filter');
                 if (!btn) return;
                 state.filter = btn.dataset.f;
-                document.querySelectorAll('#machineFilters .cr-filter').forEach(b => b.classList.toggle('active', b === btn));
+                document.querySelectorAll('#machineFilters .d-filter').forEach(b => b.classList.toggle('active', b === btn));
                 renderMachines();
             });
-            initStage();
             setInterval(updateGreetingCard, 60000);
             await Promise.all([loadRecentNotifications(false), loadKPIs(), loadFloor()]);
             renderAttention();

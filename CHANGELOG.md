@@ -14,6 +14,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 ## [Unreleased]
 
 ### Changed
+- Dashboard daytime (v1.221.0): index.html moves to a light theme. The 3D machine view and the vendored three.js (assets/vendor/cdnjs/three.js) are removed. The night photo is replaced by a daytime factory photo (assets/images/dashboard-factory-day.jpg, Gemini image cropped so its sparkle mark is gone) behind the greeting, with a Floor right now card (running %, running / stopped / idle / no entry). Machine tiles use a status dot and tint instead of a side stripe; the live chip no longer pulses. KPI tiles: good qty, stopped, pending orders, DPR entries.
+
+### Changed
 - Dashboard redesign (v1.220.0): index.html rebuilt as a dark control room. Live 3D injection moulding machine (three.js r128 vendored at PUBLIC/assets/vendor/cdnjs/three.js/r128, drag to rotate, clamp cycles while the floor runs, tower lamp from live status, paused when hidden or off screen, reduced-motion aware); Gemini-made factory photo behind the greeting (assets/images/dashboard-factory.jpg); KPI tiles; machine grid from /api/machines (Line then machine order) + /api/machines/live-status with filters; Needs attention (stopped, manpower short, no DPR entry, unread notifications); modules filtered by JPSMS.auth.canAccessApp and ordered by role, with search; 60 s refresh.
 
 ### Fixed

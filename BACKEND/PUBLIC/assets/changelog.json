@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.221.0",
+      "date": "2026-11-30",
+      "title": "Dashboard in a bright daytime look",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "feature", "text": "The Dashboard now has a light daytime design with a sunlit factory photo behind your greeting and a Floor right now card showing how many machines are running, stopped, idle or have no entry. The 3D machine view is removed, so the page loads faster."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.220.0",
       "date": "2026-11-30",
       "title": "New Dashboard: live factory control room",
