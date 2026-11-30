@@ -153,7 +153,7 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
     const col = new Map();
     const colRow = name => {
       const k = ckey(name) || '-';
-      if (!col.has(k)) col.set(k, { colour: name || 'No colour', required: 0, produced: 0, reject: 0 });
+      if (!col.has(k)) col.set(k, { colour: name || 'No colour', required: 0, produced: 0, reject: 0, wip: 0 });
       return col.get(k);
     };
     src.forEach(it => { colRow(planName.get(key(it.item_code)) || splitItemName(it.item_name).colour || it.item_name).required += num(it.qty) * scale; });
@@ -162,8 +162,22 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
       r.produced += num(c.good);
       r.reject += num(c.reject);
     });
+    /* pieces issued from WIP stock: split over the plan's colours by plan qty */
+    plans.forEach(p => {
+      const w = num(p.wip_qty);
+      if (!(w > 0)) return;
+      const cds = (p.colour_details || []).filter(c => c.colourName);
+      const tot = cds.reduce((s, c) => s + num(c.planQty), 0);
+      if (!cds.length) { const r = colRow(''); r.produced += w; r.wip += w; return; }
+      cds.forEach((c, i) => {
+        const share = tot > 0 ? Math.round(w * num(c.planQty) / tot) : (i === 0 ? w : 0);
+        const r = colRow(c.colourName);
+        r.produced += share;
+        r.wip += share;
+      });
+    });
     const colourRows = [...col.values()]
-      .map(c => ({ ...c, required: Math.round(c.required), balance: Math.max(0, Math.round(c.required) - c.produced) }))
+      .map(({ wip, ...c }) => ({ ...c, ...(wip > 0 ? { wip } : {}), required: Math.round(c.required), balance: Math.max(0, Math.round(c.required) - c.produced) }))
       .sort((a, b) => b.required - a.required || a.colour.localeCompare(b.colour));
 
     return {
@@ -183,6 +197,7 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
       machines: [...new Set(list.flatMap(m => m.machines))],
       moulds_total: list.length, moulds_used: used.length,
       colours: colourRows,
+      wip_qty: plans.reduce((s, p) => s + num(p.wip_qty), 0),
       moulds: rows
         .sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || key(a.m.mould_no).localeCompare(key(b.m.mould_no)))
         .map(({ m, role, drop }) => ({

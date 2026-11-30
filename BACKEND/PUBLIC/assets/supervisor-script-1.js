@@ -3718,7 +3718,9 @@
         MouldNo: getJobMouldNo(job),
         JobCardNo: (typeof getJobCardNo === 'function' ? getJobCardNo(job) : '') || '',
 
-        Colour: el('d-color').value || '',
+        // Blank on purpose: the main form's colour may belong to another job. The server
+        // saves this job's own colour (last colour it produced, else its plan colour).
+        Colour: '',
         RejectBreakup: {},
         DowntimeBreakup: dtObj,
         EntryType: currentMcEntryType

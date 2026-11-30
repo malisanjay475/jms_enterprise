@@ -11,8 +11,34 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.217.1",
+  "latest": "1.218.0",
   "versions": [
+    {
+      "version": "1.218.0",
+      "date": "2026-11-28",
+      "title": "Parts taken from WIP stock count as made",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {"type": "feature", "text": "In the Machine Timeline order popup, open a part and press Take from WIP stock on its plan to record how many pieces came from WIP stock instead of moulding. Those pieces count as made, so the part can show Complete and the order stops waiting for it. Planners, PPC, Admin and Superadmin can record or change it (0 clears it)."}
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.217.2",
+      "date": "2026-11-28",
+      "title": "Downtime entries keep the job's own colour",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "Downtime entries (MP Shortage, No Plan, Maintenance, Mould Trial and others) now save the job's own colour - the last colour it produced, else its plan colour - instead of a colour left selected from another job. Colours that are not in the order no longer appear in colour-wise lists for new entries."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.217.1",
       "date": "2026-11-28",

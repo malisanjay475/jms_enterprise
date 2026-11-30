@@ -135,7 +135,8 @@ const PLAN_SQL = `
          pb.start_date, pb.end_date, pb.completed_at, pb.completed_by, NULLIF(TRIM(pb.remarks), '') AS remarks, pb.seq,
          pb.created_at, pb.colour_details, pb.job_card_date,
          CASE WHEN $2::int IS NOT NULL AND pb.factory_id <> $2 THEN ${XFER_AT('pb.factory_id')} END AS transfer_at,
-         pb.factory_id AS run_factory_id, pb.plan_id AS raw_plan_id
+         pb.factory_id AS run_factory_id, pb.plan_id AS raw_plan_id,
+         COALESCE(pb.wip_qty, 0) AS wip_qty, pb.wip_by, pb.wip_at
     FROM plan_board pb
    WHERE TRIM(pb.order_no) = ANY($1::text[])
      AND UPPER(COALESCE(pb.status, '')) NOT IN ('REJECTED', 'CANCELLED', 'DELETED')
@@ -343,6 +344,13 @@ async function loadOrders(pool, orderNos, factoryId, sched, board, { itemFallbac
 }
 
 function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sched, board, shiftByPlan, partInfo }) {
+  /* Pieces issued from WIP stock count as made for that plan's part, like a DPR
+     entry with no running hours (flag wip keeps them out of speed and today). */
+  dprRows = dprRows.concat(planRows.filter(r => num(r.wip_qty) > 0).map(r => ({
+    order_no: r.order_no, plan_id: r.raw_plan_id || r.plan_id, mould_no: r.mould_code || null, jobcard_no: r.job_card_no || null,
+    machine: 'WIP stock', dpr_date: new Date(r.wip_at || r.completed_at || Date.now()).toISOString().slice(0, 10),
+    good: num(r.wip_qty), reject: 0, run_hours: 0, wip: true
+  })));
   if (!jcRows.length && !planRows.length) return null;
   const head = jcRows[0] || {};
   const orderQty = num(head.jr_qty) || num(head.or_qty) || Math.max(0, ...bomRows.map(b => num(b.jr_qty)));
@@ -409,7 +417,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
   }
 
   /* recent window for the live rate */
-  const allDates = [...new Set(dprRows.map(d => d.dpr_date))].sort();
+  const allDates = [...new Set(dprRows.filter(d => !d.wip).map(d => d.dpr_date))].sort();
   const recentFrom = allDates.length ? allDates[Math.max(0, allDates.length - RATE_DAYS)] : null;
   const today = new Date().toISOString().slice(0, 10);
   const target = jcRows.map(r => r.planned_comp_date).filter(Boolean).sort().pop() || null;
@@ -430,7 +438,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
     let cum = 0, completedOn = null;
     for (const d of daily) { cum += d.qty; if (!completedOn && required > 0 && cum >= required) completedOn = d.date; }
 
-    const recent = rows.filter(r => recentFrom && r.dpr_date >= recentFrom);
+    const recent = rows.filter(r => !r.wip && recentFrom && r.dpr_date >= recentFrom);
     const rHours = recent.reduce((s, r) => s + num(r.run_hours), 0);
     const liveRate = rHours > 0 ? recent.reduce((s, r) => s + num(r.good), 0) / rHours : 0;
     const std = mouldStd.get(k);
@@ -504,7 +512,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
       status, machines: machinesNow,
       all_machines: [...new Set(rows.map(r => r.machine).concat(plansOf.map(p => stripPrefix(p.machine))).filter(Boolean))],
       rate_pph: Math.round(rate), rate_basis: liveRate ? 'live' : (stdRate ? 'std' : null),
-      today_qty: byDate.get(today) || 0,
+      today_qty: rows.filter(r => !r.wip && r.dpr_date === today).reduce((s, r) => s + num(r.good), 0),
       first_date: daily.length ? daily[0].date : null,
       last_date: daily.length ? daily[daily.length - 1].date : null,
       completed_on: completedOn, hours_left: hoursLeft == null ? null : +hoursLeft.toFixed(1),
@@ -544,6 +552,8 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
         job_card_no: p.job_card_no, start_date: p.start_date, end_date: p.end_date, completed_at: p.completed_at,
         completed_by: p.completed_by || null, remarks: p.remarks || null,
         plan_date: p.created_at || null, job_card_date: p.job_card_date || null, colour_details: Array.isArray(p.colour_details) ? p.colour_details : [],
+        raw_plan_id: p.raw_plan_id, run_factory_id: p.run_factory_id,
+        wip_qty: num(p.wip_qty), wip_by: p.wip_by || null, wip_at: p.wip_at || null,
         produced: dprRows.filter(d => d.plan_id != null && (String(d.plan_id) === String(p.plan_id) || String(d.plan_id) === String(p.id)))
           .reduce((s, d) => s + num(d.good), 0),
         exp_end: (sched && sched.get(String(p.plan_id)) && sched.get(String(p.plan_id)).eta) || null
@@ -1308,6 +1318,48 @@ async function tonnageFor(pool, req) {
 }
 
 function registerOrderTrackerRoutes(app, pool) {
+  /* POST /api/order-tracker/plan-wip { plan_id, factory_id, qty }
+     Records pieces of a plan's part taken from WIP stock (qty 0 clears it). Order
+     Tracker and the Machine Timeline popup count them as made. Signed-in planners,
+     PPC managers, Admin and Superadmin only. */
+  const WIP_ROLE = r => /^(superadmin|admin)$/.test(r) || /ppc|plan/.test(r);
+  app.post('/api/order-tracker/plan-wip', async (req, res) => {
+    try {
+      const username = req.auth && req.auth.username;
+      if (!username) return res.status(401).json({ ok: false, error: 'Please sign in again' });
+      const u = (await pool.query(
+        `SELECT u.username, u.role_code, r.label AS role_label
+           FROM users u LEFT JOIN roles r ON r.code = u.role_code WHERE u.username = $1 LIMIT 1`, [username])).rows[0];
+      const roles = u ? [u.role_code, u.role_label].map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')) : [];
+      if (!roles.some(WIP_ROLE)) {
+        return res.status(403).json({ ok: false, error: 'Only planners, PPC, Admin and Superadmin can record WIP stock' });
+      }
+      const b = req.body || {};
+      const planId = String(b.plan_id || '').trim();
+      const qty = Math.round(Number(b.qty));
+      if (!planId) return res.status(400).json({ ok: false, error: 'plan_id is required' });
+      if (!Number.isFinite(qty) || qty < 0) return res.status(400).json({ ok: false, error: 'Enter a quantity of 0 or more' });
+      const fid = b.factory_id == null || b.factory_id === '' ? (getFactoryId(req) || null) : Number(b.factory_id);
+      const found = (await pool.query(
+        `SELECT id, plan_qty FROM plan_board
+          WHERE plan_id = $1 AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
+          ORDER BY (factory_id IS NOT DISTINCT FROM $2::int) DESC LIMIT 1`, [planId, fid])).rows[0];
+      if (!found) return res.status(404).json({ ok: false, error: 'Plan not found' });
+      if (qty > num(found.plan_qty)) {
+        return res.status(400).json({ ok: false, error: `WIP quantity cannot be more than the plan quantity (${num(found.plan_qty)})` });
+      }
+      /* bump updated_at so sync carries the change to the other servers */
+      await pool.query(
+        `UPDATE plan_board SET wip_qty = $1, wip_by = $2, wip_at = CASE WHEN $1::numeric > 0 THEN NOW() END,
+                updated_at = NOW(), last_updated_at = NOW()
+          WHERE id = $3`, [qty > 0 ? qty : null, qty > 0 ? username : null, found.id]);
+      res.json({ ok: true, plan_id: planId, wip_qty: qty });
+    } catch (e) {
+      console.error('[order-tracker/plan-wip]', e);
+      sendServerError(res, e);
+    }
+  });
+
   /* GET /api/order-tracker/orders?scope=running|open|all&days=120&q= */
   app.get('/api/order-tracker/orders', async (req, res) => {
     try {
