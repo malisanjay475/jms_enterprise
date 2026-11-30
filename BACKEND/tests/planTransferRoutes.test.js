@@ -48,14 +48,15 @@ dbDescribe('factory transfers', () => {
         is_active BOOLEAN DEFAULT true, factory_id INT, machine_process TEXT DEFAULT 'Moulding', labour_party_id INT);
       CREATE TABLE labour_parties (id SERIAL PRIMARY KEY, party_name TEXT);
       CREATE TABLE or_jr_report (id SERIAL PRIMARY KEY, or_jr_no TEXT, or_jr_date DATE, job_card_no TEXT, job_card_date DATE,
-        remarks_all TEXT, is_closed BOOLEAN DEFAULT false, created_date TIMESTAMPTZ);
+        remarks_all TEXT, is_closed BOOLEAN DEFAULT false, created_date TIMESTAMPTZ,
+        mld_status TEXT, jr_close TEXT, client_name TEXT, product_name TEXT);
       CREATE TABLE moulds (id SERIAL PRIMARY KEY, mould_number TEXT, mould_name TEXT, tonnage NUMERIC, no_of_cav NUMERIC,
         cycle_time NUMERIC, std_wt_kg NUMERIC, primary_machine TEXT, secondary_machine TEXT, moulding_sqn TEXT,
         consumption_ratio_qty NUMERIC, is_active BOOLEAN DEFAULT true, factory_id INT, code TEXT, pcs_per_hour NUMERIC, updated_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE mould_planning_summary (id SERIAL PRIMARY KEY, or_jr_no TEXT, or_jr_date DATE, item_code TEXT, mould_no TEXT,
         mould_name TEXT, mould_item_qty NUMERIC, product_name TEXT, tonnage NUMERIC, cycle_time NUMERIC, cavity NUMERIC,
         machine_name TEXT, factory_id INT, plan_date DATE, plan_qty NUMERIC);
-      CREATE TABLE orders (id SERIAL PRIMARY KEY, order_no TEXT, item_name TEXT, client_name TEXT, factory_id INT, status TEXT, priority TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
+      CREATE TABLE orders (id SERIAL PRIMARY KEY, order_no TEXT, item_name TEXT, client_name TEXT, factory_id INT, status TEXT, priority TEXT, updated_at TIMESTAMPTZ DEFAULT NOW(), created_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE planning_drops (id SERIAL PRIMARY KEY, order_no TEXT, mould_name TEXT, mould_no TEXT, item_code TEXT,
         remarks TEXT, dropped_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE plan_audit_logs (id SERIAL PRIMARY KEY, factory_id INT, plan_id INT, action TEXT, details TEXT, user_name TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
@@ -133,6 +134,36 @@ dbDescribe('factory transfers', () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.can_send).toBe(true);
     expect(res.body.locations['M-1'].map((f) => f.factoryName).sort()).toEqual(['Premier', 'Shivani']);
+  });
+
+  it('Factory Transfers page lists open-order moulds another factory has, by family, with the qty sent', async () => {
+    await pool.query(`
+      INSERT INTO or_jr_report (or_jr_no, job_card_no) VALUES ('OR-1', 'JC-1'), ('OR-2', 'JC-2'), ('OR-9', 'JC-9');
+      UPDATE or_jr_report SET mld_status = 'Completed' WHERE or_jr_no = 'OR-9';
+      INSERT INTO orders (order_no, item_name, client_name, factory_id, priority) VALUES
+        ('OR-2', 'Jar', 'Beta', 1, 'Urgent'), ('OR-9', 'Old', 'Gamma', 1, 'Normal');
+      INSERT INTO moulds (mould_number, mould_name, factory_id) VALUES ('1542 - Body 2', 'Body', 3), ('M-7', 'Only here', 1);
+      INSERT INTO mould_planning_summary (or_jr_no, mould_no, mould_name, mould_item_qty, product_name, factory_id) VALUES
+        ('OR-2', '1542 - Body', 'Body', 500, 'Jar', 1),
+        ('OR-2', 'M-7', 'Only here', 200, 'Jar', 1),
+        ('OR-9', 'M-1', 'Cap', 300, 'Old', 1);`);
+    expect((await send(400)).body.ok).toBe(true);
+
+    const res = await as('get', '/api/plan-transfers/moulds', 'ppc1', 1);
+    expect(res.body).toEqual(expect.objectContaining({ ok: true, can_send: true }));
+    const rows = res.body.data;
+    // urgent order first; M-7 (nowhere else) and the completed order OR-9 are left out
+    expect(rows.map((r) => `${r.order_no}/${r.mould_no}`)).toEqual(['OR-2/1542 - Body', 'OR-1/M-1']);
+    expect(rows[0].also_in).toEqual([{ factoryId: 3, factoryName: 'Premier', mouldNumber: '1542 - Body 2' }]);
+    expect(rows[1].also_in.map((f) => f.factoryName)).toEqual(['Premier', 'Shivani']);
+    expect(Number(rows[1].sent_qty)).toBe(400);
+    expect(Number(rows[1].open_count)).toBe(1);
+    expect(Number(rows[1].mould_qty)).toBe(1000);
+
+    // the other factory does not see Unit 1's orders
+    expect((await as('get', '/api/plan-transfers/moulds', 'ppc3', 3)).body.data).toEqual([]);
+    // an operator can look but not send
+    expect((await as('get', '/api/plan-transfers/moulds', 'op1', 1)).body.can_send).toBe(false);
   });
 
   it('send -> accept -> assign machine creates a tagged plan on the receiving factory', async () => {
