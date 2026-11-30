@@ -13,6 +13,13 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.223.0 - Dashboard shows moulding machines only
+- Machine grid, floor card and live feed load /machines?process=Moulding and drop live rows from other processes.
+- KPI tiles row removed from the Dashboard.
+
+### 1.222.2 - Running machines show as Running again
+- /api/machines/live-status compared entry_type to 'MAIN' exactly, but DPR saves 'Main', so every producing machine showed as Idle. Compare without case.
+
 ### 1.222.1 - Dashboard video shows a real moulding machine
 - Hero video and poster replaced with a modern injection moulding machine and operator (watermark removed, 657 KB).
 

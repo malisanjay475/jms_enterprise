@@ -849,25 +849,6 @@
                 </aside>
             </section>
 
-            <section class="d-kpis">
-                <a class="d-panel d-kpi" href="dpr.html?view=summary">
-                    <span class="d-kpi-icon" style="background:var(--d-run-soft);color:var(--d-run)"><i class="bi bi-box-seam"></i></span>
-                    <div><div class="d-kpi-label">Good qty today</div><div class="d-kpi-value" id="kpi-prod">0</div></div>
-                </a>
-                <a class="d-panel d-kpi" href="#attentionPanel">
-                    <span class="d-kpi-icon" style="background:var(--d-stop-soft);color:var(--d-stop)"><i class="bi bi-exclamation-octagon"></i></span>
-                    <div><div class="d-kpi-label">Machines stopped</div><div class="d-kpi-value" id="kpi-stop">0</div></div>
-                </a>
-                <a class="d-panel d-kpi" href="order_tracker.html">
-                    <span class="d-kpi-icon" style="background:var(--d-idle-soft);color:var(--d-idle)"><i class="bi bi-receipt"></i></span>
-                    <div><div class="d-kpi-label">Pending orders</div><div class="d-kpi-value" id="kpi-orders">0</div></div>
-                </a>
-                <a class="d-panel d-kpi" href="dpr.html?view=summary">
-                    <span class="d-kpi-icon" style="background:var(--d-accent-soft);color:var(--d-accent)"><i class="bi bi-clipboard-data"></i></span>
-                    <div><div class="d-kpi-label">DPR entries, 24 h</div><div class="d-kpi-value" id="kpi-dpr">0</div></div>
-                </a>
-            </section>
-
             <section class="d-main">
                 <div class="d-col">
                     <article class="d-panel" id="machinesPanel">
@@ -1108,19 +1089,6 @@
             requestAnimationFrame(step);
         }
 
-        async function loadKPIs() {
-            try {
-                const res = await JPSMS.api.get('/dashboard/kpis');
-                // The API answers with top-level fields; older builds wrapped them in data
-                const data = Object.assign({}, res && res.data ? res.data : {}, res || {});
-                animateValue('kpi-prod', Number(data.production) || 0);
-                animateValue('kpi-orders', Number(data.pending_orders) || 0);
-                animateValue('kpi-dpr', Number(data.dpr_24h) || 0);
-            } catch (_error) {
-                /* KPI tiles keep their last value */
-            }
-        }
-
         function hourSlotLabel(slot) {
             if (slot === null || slot === undefined || slot === '') return '';
             return String(slot);
@@ -1162,7 +1130,6 @@
             state.machines.forEach(name => { c[machineStatus(name).cls] += 1; });
             state.counts = c;
             const total = state.machines.length || 1;
-            animateValue('kpi-stop', c.stopped);
             document.getElementById('floorTotal').textContent = `${state.machines.length} machines`;
             document.getElementById('barRun').style.width = (c.running / total * 100) + '%';
             document.getElementById('barStop').style.width = (c.stopped / total * 100) + '%';
@@ -1272,16 +1239,15 @@
         async function loadFloor() {
             try {
                 const [mRes, lRes] = await Promise.all([
-                    JPSMS.api.request('/machines?line=All', { method: 'GET', skipLoader: true }),
+                    JPSMS.api.request('/machines?line=All&process=Moulding', { method: 'GET', skipLoader: true }),
                     JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true })
                 ]);
                 const live = new Map();
                 (lRes && lRes.data || []).forEach(r => live.set(String(r.machine || '').trim().toUpperCase(), r));
                 const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
-                // Machines that report live but are missing from the master go last
-                live.forEach((r) => {
-                    if (!list.some(n => String(n).trim().toUpperCase() === String(r.machine).trim().toUpperCase())) list.push(r.machine);
-                });
+                // Moulding machines only: drop live rows from printing, tufting and other processes
+                const keep = new Set(list.map(n => String(n).trim().toUpperCase()));
+                Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
                 state.machines = list;
                 state.live = live;
                 if (lRes && lRes.shift) {
@@ -1429,13 +1395,12 @@
             });
             setInterval(updateGreetingCard, 60000);
             startHeroVideo();
-            document.getElementById('refreshBtn').addEventListener('click', () => { loadKPIs(); loadFloor(); });
+            document.getElementById('refreshBtn').addEventListener('click', () => { loadFloor(); });
             setInterval(tickUpdated, 5000);
-            await Promise.all([loadRecentNotifications(false), loadKPIs(), loadFloor()]);
+            await Promise.all([loadRecentNotifications(false), loadFloor()]);
             renderAttention();
             setInterval(() => {
                 if (document.hidden) return;
-                loadKPIs();
                 loadFloor();
             }, 60000);
             setInterval(() => { if (!document.hidden) loadRecentNotifications(false); }, 120000);

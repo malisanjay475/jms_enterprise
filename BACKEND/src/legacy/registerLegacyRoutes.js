@@ -7670,7 +7670,8 @@ app.get('/api/machines/live-status', async (req, res) => {
 
     const data = rows.map(r => {
       const isQuick = QUICK_TYPES.includes(r.entry_type);
-      const hasProduction = r.entry_type === 'MAIN' && Number(r.good_qty || 0) > 0;
+      // DPR saves production rows as 'Main' (older rows 'MAIN' or NULL), so compare without case
+      const hasProduction = String(r.entry_type || 'MAIN').toUpperCase() === 'MAIN' && Number(r.good_qty || 0) > 0;
       const mp = mpByMachine.get(String(r.machine || '').trim().toUpperCase());
       if (mp) mpByMachine.delete(String(r.machine || '').trim().toUpperCase());
       return {

@@ -109,8 +109,7 @@ describe('platform product map', () => {
   it('reads the home KPIs from the fields the API actually returns', () => {
     const index = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
     // The redesigned home shows "Machines stopped" from live status instead of an active-machines tile
-    expect(index).toContain('data.pending_orders');
-    expect(index).toContain('data.dpr_24h');
+    // The owner removed the KPI tiles from the home page (v1.223.0); the role workspace still shows them
     expect(index).toContain('workspace.html');
     expect(index).not.toMatch(/animateValue\('kpi-active',\s*data\.active\)/);
   });
