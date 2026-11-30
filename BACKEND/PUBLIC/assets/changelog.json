@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.222.0",
+      "date": "2026-11-30",
+      "title": "Dashboard comes alive",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "feature", "text": "The Dashboard greeting now plays a short video of moulding machines running (phones show the photo with a slow pan). A new Live floor activity panel lists the latest output and stops from each machine, with when the data was last updated and a refresh button."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.221.0",
       "date": "2026-11-30",
       "title": "Dashboard in a bright daytime look",

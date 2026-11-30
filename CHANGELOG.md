@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.222.0 - Dashboard comes alive
+- Hero plays a running-machine video on desktop; phones get the photo with a slow pan; reduced-motion users get the still photo.
+- New "Live floor activity" feed and "Updated ... ago" label with a refresh button.
+
 ### Changed
 - Dashboard daytime (v1.221.0): index.html moves to a light theme. The 3D machine view and the vendored three.js (assets/vendor/cdnjs/three.js) are removed. The night photo is replaced by a daytime factory photo (assets/images/dashboard-factory-day.jpg, Gemini image cropped so its sparkle mark is gone) behind the greeting, with a Floor right now card (running %, running / stopped / idle / no entry). Machine tiles use a status dot and tint instead of a side stripe; the live chip no longer pulses. KPI tiles: good qty, stopped, pending orders, DPR entries.
 
