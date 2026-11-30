@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.224.0 - Dashboard shows Plant off
+- /api/machines/live-status also returns plant_off (planning_plant_off setting) and closed_machines (closed_plants for the shift).
+- Dashboard shows off machines in grey as Plant off, adds a banner, count and filter; running share is of machines meant to work.
+
 ### 1.223.0 - Dashboard shows moulding machines only
 - Machine grid, floor card and live feed load /machines?process=Moulding and drop live rows from other processes.
 - KPI tiles row removed from the Dashboard.
