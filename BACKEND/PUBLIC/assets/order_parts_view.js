@@ -165,9 +165,9 @@
             <td>${jc ? `<span class="dd-jc-link" onclick="window.openJcDrilldown('${arg(jc)}','${arg(jc)}','${arg(pl.plan_id)}','${arg(d.order_no)}');event.stopPropagation();" title="Colour, shift and hour detail">${esc(jc)}</span>` : '–'}</td>
             <td>${planBadge(pl.status)}</td>
             <td class="num">${n(pl.plan_qty)}</td>
-            <td class="num" style="color:#15803d">${n(pl.produced)}${pl.produced > pl.plan_qty ? `<div class="opv-sm">+${n(pl.produced - pl.plan_qty)} extra</div>` : ''}</td>
+            <td class="num" style="color:#15803d">${n(pl.produced)}${pl.wip_qty > 0 ? `<div class="opv-sm" title="${esc('Recorded by ' + (pl.wip_by || '–') + ' on ' + dt(pl.wip_at))}">incl. ${n(pl.wip_qty)} from WIP stock</div>` : ''}${pl.produced > pl.plan_qty ? `<div class="opv-sm">+${n(pl.produced - pl.plan_qty)} extra</div>` : ''}</td>
             <td class="num" style="color:${bal > 0 ? '#b45309' : '#15803d'}">${n(bal)}</td>
-            <td class="opv-sm" style="white-space:nowrap">${dt(start)} → ${dt(end)}${exp ? `<div style="color:#1d4ed8;font-weight:700">Expected ${dt(exp)}</div>` : ''}${closed && pl.completed_at ? `<div>Closed ${dt(pl.completed_at)}${pl.completed_by ? ' by ' + esc(pl.completed_by) : ''}</div>` : ''}</td></tr>`;
+            <td class="opv-sm" style="white-space:nowrap">${dt(start)} → ${dt(end)}${exp ? `<div style="color:#1d4ed8;font-weight:700">Expected ${dt(exp)}</div>` : ''}${closed && pl.completed_at ? `<div>Closed ${dt(pl.completed_at)}${pl.completed_by ? ' by ' + esc(pl.completed_by) : ''}</div>` : ''}${pl.raw_plan_id ? `<button type="button" class="opv-link" style="margin-top:4px" title="Pieces of this part taken from WIP stock count as made" onclick="event.stopPropagation();window.opvSetWip('${arg(pl.raw_plan_id)}','${arg(pl.run_factory_id == null ? '' : pl.run_factory_id)}',${Number(pl.plan_qty) || 0},${Number(pl.wip_qty) || 0},'${arg(pl.plan_id)}')">${pl.wip_qty > 0 ? 'Change WIP stock qty' : 'Take from WIP stock'}</button>` : ''}</td></tr>`;
     }
 
     function mouldRows(p, ctx, d) {
@@ -254,7 +254,28 @@
     }
 
     /* Renders into `body` (popup body) and `head` (popup header). ctx: { clicked, livePlan(planId) } */
+    let last = null;
+    /* Record pieces of a plan's part taken from WIP stock, then reload the popup. */
+    window.opvSetWip = async function (planId, factoryId, planQty, current, label) {
+        const v = prompt(`Pieces of ${label} taken from WIP stock (0 to clear, at most ${n(planQty)}):`, current > 0 ? current : planQty);
+        if (v === null) return;
+        const qty = Number(String(v).replace(/[, ]/g, ''));
+        if (!Number.isFinite(qty) || qty < 0 || qty > planQty) { alert(`Enter a number from 0 to ${n(planQty)}.`); return; }
+        const api = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : window.api;
+        try {
+            const r = await api.post('/order-tracker/plan-wip', { plan_id: planId, factory_id: factoryId === '' ? null : Number(factoryId), qty });
+            if (!r || !r.ok) { alert((r && r.error) || 'Could not save the WIP stock quantity.'); return; }
+            if (last) {
+                const fresh = await api.get(`/order-tracker/parts?order_no=${encodeURIComponent(last.d.order_no)}`);
+                if (fresh && fresh.ok && fresh.data) window.renderOrderParts(last.head, last.body, fresh.data, last.ctx);
+            }
+        } catch (e) {
+            alert((e && e.message) || 'Could not save the WIP stock quantity.');
+        }
+    };
+
     window.renderOrderParts = function (head, body, d, ctx) {
+        last = { head, body, d, ctx };
         ctx.open = new Set(d.parts.filter(p => ctx.clicked && p.moulds.some(m => m.plans.some(pl => {
             const live = ctx.livePlan(pl.plan_id);
             return String(pl.plan_id) === String(ctx.clicked) || (live && String(live.id) === String(ctx.clicked));

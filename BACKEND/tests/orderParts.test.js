@@ -124,3 +124,16 @@ test('popup calls do not repeat /api (the api helper adds it)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../PUBLIC/assets/timeline_patch.js'), 'utf8');
   expect(src).not.toMatch(/(getJson|api\.(get|post|put|request))\(\s*[`'"]\/api\//);
 });
+
+describe('WIP stock in the part view', () => {
+  test('WIP pieces land on the plan colour', () => {
+    const o = sample();
+    const m = o.moulds.find(x => x.plans && x.plans.length);
+    m.plans[0].wip_qty = 30;
+    m.plans[0].colour_details = [{ colourName: 'Red', planQty: 50 }];
+    const v = buildParts(o, { items, drops, colours: [] });
+    const p = v.parts.find(x => x.moulds.some(mm => mm.mould_no === m.mould_no));
+    expect(p.wip_qty).toBe(30);
+    expect(p.colours.find(c => c.colour === 'Red')).toMatchObject({ produced: 30, wip: 30 });
+  });
+});
