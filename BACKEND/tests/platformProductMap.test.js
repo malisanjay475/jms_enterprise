@@ -108,7 +108,7 @@ describe('platform product map', () => {
 
   it('reads the home KPIs from the fields the API actually returns', () => {
     const index = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
-    expect(index).toContain('data.active_machines');
+    // The redesigned home shows "Machines stopped" from live status instead of an active-machines tile
     expect(index).toContain('data.pending_orders');
     expect(index).toContain('data.dpr_24h');
     expect(index).toContain('workspace.html');
