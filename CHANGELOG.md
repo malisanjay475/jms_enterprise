@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.225.0 - Factory Transfers page
+- New PUBLIC/plan_transfers.html (menu Planning Board > Factory Transfers): open-order moulds of the selected factory that another factory's Mould Master has (same family rule as the mould card strip), balance per mould from /api/planning/orders/:orderNo/details, Send popup and the Incoming / Sent lists from plan-transfers.js.
+- GET /api/plan-transfers/moulds; plan-transfers.js exposes openSend(order, rows, data, onDone) and mountPanel(el, which).
+
 ### 1.224.0 - Dashboard shows Plant off
 - /api/machines/live-status also returns plant_off (planning_plant_off setting) and closed_machines (closed_plants for the shift).
 - Dashboard shows off machines in grey as Plant off, adds a banner, count and filter; running share is of machines meant to work.

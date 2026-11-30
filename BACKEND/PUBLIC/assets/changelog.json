@@ -14,6 +14,20 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.225.0",
+      "date": "2026-11-30",
+      "title": "Factory Transfers page on the Planning Board",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {"type": "feat", "text": "New menu Planning Board > Factory Transfers: every mould of your open orders that another factory also has in its Mould Master (1542 - Body matches 1542 - Body 2), with the order qty, balance, the factories that have it and the qty already sent, and a Send button on each row."},
+            {"type": "feat", "text": "The same page has an Incoming & Sent tab to accept, reject, assign a machine, give back or cancel transfers without opening the Planning Board."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.224.0",
       "date": "2026-11-30",
       "title": "Dashboard shows Plant off",

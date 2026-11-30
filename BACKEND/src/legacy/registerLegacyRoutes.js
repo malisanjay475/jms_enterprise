@@ -15499,6 +15499,90 @@ app.get('/api/plan-transfers/order/:orderNo', async (req, res) => {
   } catch (e) { sendTransferError(res, e, 'plan-transfers/order'); }
 });
 
+// GET /api/plan-transfers/moulds — Planning Board > Factory Transfers page: every mould
+// of the selected factory's open orders that another factory also has in its Mould
+// Master (same family: '1542 - Body' = '1542 - Body 2'), with the qty already sent.
+// The balance per mould comes from /api/planning/orders/:orderNo/details (same as
+// Create Plan), loaded by the page row by row.
+app.get('/api/plan-transfers/moulds', async (req, res) => {
+  try {
+    const factoryId = getFactoryId(req);
+    const user = await loadTransferUser(req);
+    const base = {
+      can_send: !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user),
+      main_only: isLocalServerForTransfers()
+    };
+    if (!factoryId) return res.json({ ok: true, data: [], need_factory: true, ...base });
+    const rows = await q(
+      `WITH open_orders AS (
+         SELECT DISTINCT ON (TRIM(o.order_no))
+                TRIM(o.order_no) AS order_no, o.priority, o.created_at,
+                COALESCE(NULLIF(TRIM(o.client_name), ''), r.client_name) AS client_name,
+                COALESCE(NULLIF(TRIM(o.item_name), ''), r.product_name) AS order_item
+           FROM orders o
+           JOIN or_jr_report r ON r.or_jr_no = o.order_no
+          WHERE o.factory_id = $1
+            AND (r.is_closed IS FALSE OR r.is_closed IS NULL)
+            AND (r.mld_status IS NULL OR LOWER(r.mld_status) NOT IN ('completed', 'cancelled'))
+            AND NOT (COALESCE(TRIM(r.job_card_no), '') = ''
+                     AND LOWER(COALESCE(TRIM(r.jr_close), '')) IN ('close', 'closed', 'yes'))
+          ORDER BY TRIM(o.order_no)
+       ),
+       per_factory AS (
+         SELECT TRIM(s.or_jr_no) AS order_no, TRIM(s.mould_no) AS mould_no, s.factory_id,
+                MAX(NULLIF(TRIM(s.mould_name), '')) AS mould_name,
+                MAX(NULLIF(TRIM(s.product_name), '')) AS product_name,
+                SUM(COALESCE(s.mould_item_qty, 0)) AS mould_qty
+           FROM mould_planning_summary s
+           JOIN open_orders oo ON oo.order_no = TRIM(s.or_jr_no)
+          WHERE (s.factory_id = $1 OR s.factory_id IS NULL)
+            AND COALESCE(TRIM(s.mould_no), '') <> ''
+          GROUP BY TRIM(s.or_jr_no), TRIM(s.mould_no), s.factory_id
+       ),
+       ms AS (
+         SELECT DISTINCT ON (order_no, mould_no)
+                order_no, mould_no, mould_name, product_name, mould_qty,
+                UPPER(regexp_replace(mould_no, '\\s+\\d+$', '')) AS family
+           FROM per_factory
+          ORDER BY order_no, mould_no, (factory_id = $1) DESC NULLS LAST
+       ),
+       other AS (
+         SELECT DISTINCT ON (m.factory_id, ${MOULD_FAMILY_SQL})
+                m.factory_id, f.name AS factory_name, TRIM(m.mould_number) AS mould_number,
+                ${MOULD_FAMILY_SQL} AS family
+           FROM moulds m
+           JOIN factories f ON f.id = m.factory_id AND COALESCE(f.is_active, true) = true
+          WHERE m.factory_id IS NOT NULL AND m.factory_id <> $1
+            AND COALESCE(m.is_active, true) = true
+          ORDER BY m.factory_id, ${MOULD_FAMILY_SQL}, m.mould_number
+       ),
+       sent AS (
+         SELECT TRIM(order_no) AS order_no, UPPER(regexp_replace(TRIM(mould_no), '\\s+\\d+$', '')) AS family,
+                SUM(qty) FILTER (WHERE status IN ('WAITING', 'ACCEPTED', 'PLANNED')) AS sent_qty,
+                COUNT(*) FILTER (WHERE status IN ('WAITING', 'ACCEPTED')) AS open_count
+           FROM plan_transfers
+          WHERE from_factory_id = $1
+          GROUP BY 1, 2
+       )
+       SELECT ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
+              oo.client_name, oo.order_item, oo.priority, oo.created_at,
+              COALESCE(st.sent_qty, 0) AS sent_qty, COALESCE(st.open_count, 0) AS open_count,
+              json_agg(json_build_object('factoryId', ot.factory_id, 'factoryName', ot.factory_name,
+                                         'mouldNumber', ot.mould_number)
+                       ORDER BY ot.factory_name) AS also_in
+         FROM ms
+         JOIN open_orders oo ON oo.order_no = ms.order_no
+         JOIN other ot ON ot.family = ms.family
+         LEFT JOIN sent st ON st.order_no = ms.order_no AND st.family = ms.family
+        GROUP BY ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
+                 oo.client_name, oo.order_item, oo.priority, oo.created_at, st.sent_qty, st.open_count
+        ORDER BY CASE LOWER(COALESCE(oo.priority, 'normal')) WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
+                 oo.created_at NULLS LAST, ms.order_no, ms.mould_no
+        LIMIT 3000`, [factoryId]);
+    res.json({ ok: true, data: rows, ...base });
+  } catch (e) { sendTransferError(res, e, 'plan-transfers/moulds'); }
+});
+
 // POST /api/plan-transfers — send { orderNo, mouldNo, toFactoryId, qty, note }
 app.post('/api/plan-transfers', async (req, res) => {
   const fromFactoryId = getFactoryId(req);
