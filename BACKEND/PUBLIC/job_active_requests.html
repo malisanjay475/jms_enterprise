@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Active Request · JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-5710dd5f5b.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <!--
+      Job Active Request. Supervisors press "Request Active" on a queued job in the
+      Moulding Supervisor app; the request lands here. Superadmin, admin and JMS
+      Supervisor see who asked, for which job, why, when, what was running on the
+      machine then and what runs now, and mark it Approved or Rejected.
+      Approving is a marker only: the plan board is not changed.
+      API: src/modules/jobActiveRequest/registerJobActiveRequestRoutes.js
+    -->
+    <style>
+.jar{--card:#fff;--ink:#17384c;--muted:#5d778a;--line:#d9e6ee;--soft:#f4f8fb;--primary:#024c81;
+  --good:#0f9d6b;--good-bg:#e3f5ee;--warn:#945400;--warn-bg:#fdf1dc;--bad:#d6453d;--bad-bg:#fbe7e5;--idle:#52646f;--idle-bg:#eef2f5;
+  color:var(--ink);font-family:'Inter',system-ui,sans-serif;font-size:14px;line-height:1.45}
+.jar *{box-sizing:border-box}
+.jar .wrap{max-width:1500px;margin:0 auto;padding:4px 0 60px;display:flex;flex-direction:column;gap:14px}
+.jar h1{font-size:1.4rem;margin:0}
+.jar .muted{color:var(--muted)}
+.jar .card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.jar .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 14px}
+.jar .bar .sp{flex:1}
+.jar input,.jar select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.jar button{font:inherit;cursor:pointer}
+.jar .seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
+.jar .seg button{border:0;background:transparent;padding:6px 12px;border-radius:7px;font-weight:600;font-size:.82rem;color:var(--muted)}
+.jar .seg button[aria-pressed="true"]{background:#fff;color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.jar .seg .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--line);font-size:.72rem}
+.jar .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:600}
+.jar .btn.ok{background:var(--good);border-color:var(--good);color:#fff}
+.jar .btn.no{background:#fff;border-color:var(--bad);color:var(--bad)}
+.jar .list{display:flex;flex-direction:column;gap:10px}
+.jar .req{padding:14px;display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:14px;align-items:start;border-left:4px solid var(--line)}
+.jar .req.PENDING{border-left-color:var(--warn)} .jar .req.APPROVED{border-left-color:var(--good)}
+.jar .req.REJECTED{border-left-color:var(--bad)} .jar .req.CANCELLED{border-left-color:var(--idle)}
+.jar .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.jar .big{font-weight:700;font-size:1rem}
+.jar .kv{font-size:.84rem} .jar .kv b{font-weight:600}
+.jar .pill{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:.75rem;font-weight:700}
+.jar .pill.PENDING{background:var(--warn-bg);color:var(--warn)} .jar .pill.APPROVED{background:var(--good-bg);color:var(--good)}
+.jar .pill.REJECTED{background:var(--bad-bg);color:var(--bad)} .jar .pill.CANCELLED{background:var(--idle-bg);color:var(--idle)}
+.jar .reason{margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:8px;font-size:.84rem}
+.jar .run{padding:8px 10px;border:1px dashed var(--line);border-radius:8px;font-size:.84rem}
+.jar .run + .run{margin-top:6px}
+.jar .act{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:150px}
+.jar .empty{padding:40px;text-align:center;color:var(--muted)}
+.jar .note{font-size:.8rem;margin-top:6px}
+@media (max-width:900px){.jar .req{grid-template-columns:1fr}.jar .act{flex-direction:row}}
+    </style>
+</head>
+<body>
+<div class="main-content">
+<div class="jar"><div class="wrap">
+  <div class="bar card">
+    <div>
+      <h1><i class="bi bi-lightning-charge-fill" style="color:#e09a12"></i> Job Active Request</h1>
+      <div class="muted" style="font-size:.85rem">Requests from the Moulding Supervisor app to make a queued job active</div>
+    </div>
+    <span class="sp"></span>
+    <button class="btn" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+  </div>
+
+  <div class="bar card">
+    <div class="seg" id="statusSeg">
+      <button data-v="PENDING">Pending<span class="n" id="n-PENDING">0</span></button>
+      <button data-v="APPROVED">Approved<span class="n" id="n-APPROVED">0</span></button>
+      <button data-v="REJECTED">Rejected<span class="n" id="n-REJECTED">0</span></button>
+      <button data-v="CANCELLED">Cancelled<span class="n" id="n-CANCELLED">0</span></button>
+      <button data-v="">All<span class="n" id="n-ALL">0</span></button>
+    </div>
+    <label class="muted" style="font-size:.82rem">From <input type="date" id="dFrom"></label>
+    <label class="muted" style="font-size:.82rem">To <input type="date" id="dTo"></label>
+    <span class="sp"></span>
+    <input type="search" id="q" placeholder="Search machine, order, mould, person…" style="min-width:260px">
+  </div>
+
+  <div id="list" class="list"><div class="card empty">Loading…</div></div>
+</div></div>
+</div>
+<script src="/assets/app.min.js?v=1584"></script>
+<script>
+(function(){
+const state={status:'PENDING',q:'',rows:[],canReview:false,me:''};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dt=v=>v?new Date(v).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+const ago=v=>{if(!v)return'';const m=Math.round((Date.now()-new Date(v).getTime())/60000);if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.floor(m/60);if(h<24)return h+' h '+(m%60)+' min ago';return Math.floor(h/24)+' d ago';};
+const num=v=>(v==null||v==='')?'—':Number(v).toLocaleString('en-IN');
+const LABEL={PENDING:'Pending',APPROVED:'Approved',REJECTED:'Rejected',CANCELLED:'Cancelled'};
+const ICON={PENDING:'bi-hourglass-split',APPROVED:'bi-check-circle-fill',REJECTED:'bi-x-circle-fill',CANCELLED:'bi-slash-circle'};
+
+function headers(){
+  const h={'Content-Type':'application/json'};
+  try{const f=localStorage.getItem('jpsms_factory_id');if(f)h['X-Factory-ID']=f;
+    const t=localStorage.getItem('token');if(t)h['Authorization']='Bearer '+t;}catch(e){}
+  return h;
+}
+async function api(url,opt={}){
+  const r=await fetch(url,{credentials:'same-origin',...opt,headers:{...headers(),...(opt.headers||{})}});
+  let j=null;try{j=await r.json();}catch(e){}
+  if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||('Request failed ('+r.status+')'));
+  return j;
+}
+
+async function load(){
+  const p=new URLSearchParams();
+  if($('dFrom').value)p.set('from',$('dFrom').value);
+  if($('dTo').value)p.set('to',$('dTo').value);
+  try{
+    const j=await api('/api/job-active-requests?'+p.toString());
+    state.rows=j.data||[];state.canReview=!!j.can_review;state.me=j.me||'';
+    render();
+  }catch(e){
+    $('list').innerHTML=`<div class="card empty"><i class="bi bi-lock"></i> ${esc(e.message)}</div>`;
+  }
+}
+
+function match(r){
+  if(state.status&&r.status!==state.status)return false;
+  if(!state.q)return true;
+  const hay=[r.machine,r.line,r.order_no,r.job_card_no,r.mould_name,r.mould_no,r.item_name,r.client_name,r.requested_by,r.reason,r.running_order_no,r.running_mould_name,r.factory_name].join(' ').toLowerCase();
+  return hay.includes(state.q.toLowerCase());
+}
+
+function render(){
+  const c={PENDING:0,APPROVED:0,REJECTED:0,CANCELLED:0};
+  state.rows.forEach(r=>{if(c[r.status]!=null)c[r.status]++;});
+  Object.keys(c).forEach(k=>$('n-'+k).textContent=c[k]);
+  $('n-ALL').textContent=state.rows.length;
+  document.querySelectorAll('#statusSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.status)));
+  const rows=state.rows.filter(match);
+  if(!rows.length){$('list').innerHTML=`<div class="card empty">No ${state.status?LABEL[state.status].toLowerCase()+' ':''}requests${state.q?' for this search':''}.</div>`;return;}
+  $('list').innerHTML=rows.map(card).join('');
+}
+
+function card(r){
+  const thenRun=r.running_plan_id
+    ?`<div class="run"><div class="lbl">Running when asked</div><b>${esc(r.running_mould_name||r.running_item_name||'—')}</b><div class="kv">Order <b>${esc(r.running_order_no||'—')}</b>${r.running_job_card_no?' · JC <b>'+esc(r.running_job_card_no)+'</b>':''}${r.running_plan_qty!=null?' · Qty <b>'+num(r.running_plan_qty)+'</b>':''}</div>${r.running_since?'<div class="kv muted">Started '+dt(r.running_since)+'</div>':''}</div>`
+    :`<div class="run"><div class="lbl">Running when asked</div><span class="muted">Nothing was running</span></div>`;
+  const nowRun=r.live_plan_id
+    ?`<div class="run"><div class="lbl">Running now</div><b>${esc(r.live_mould_name||r.live_item_name||'—')}</b><div class="kv">Order <b>${esc(r.live_order_no||'—')}</b>${String(r.live_plan_id)===String(r.plan_id)?' <span class="pill APPROVED">requested job is running</span>':''}</div>${r.live_since?'<div class="kv muted">Since '+dt(r.live_since)+'</div>':''}</div>`
+    :`<div class="run"><div class="lbl">Running now</div><span class="muted">Nothing running</span></div>`;
+  let act='';
+  if(r.status==='PENDING'&&state.canReview){
+    act=`<button class="btn ok" data-do="APPROVE" data-id="${esc(r.sync_id)}"><i class="bi bi-check-lg"></i> Approve</button>
+         <button class="btn no" data-do="REJECT" data-id="${esc(r.sync_id)}"><i class="bi bi-x-lg"></i> Reject</button>`;
+  }
+  if(r.status==='PENDING'&&(state.canReview||r.requested_by===state.me)){
+    act+=`<button class="btn" data-do="CANCEL" data-id="${esc(r.sync_id)}">Cancel request</button>`;
+  }
+  const decided=r.decided_at&&r.status!=='PENDING'
+    ?`<div class="note"><b>${LABEL[r.status]}</b> by ${esc(r.decided_by||'—')}${r.decided_role?' ('+esc(r.decided_role)+')':''}<br><span class="muted">${dt(r.decided_at)}</span>${r.decision_note?'<div class="reason" style="margin-top:4px">'+esc(r.decision_note)+'</div>':''}</div>`:'';
+  return `<div class="card req ${esc(r.status)}">
+    <div>
+      <div class="lbl">Requested job</div>
+      <div class="big">${esc(r.mould_name||r.item_name||'—')}</div>
+      <div class="kv">Machine <b>${esc(r.machine)}</b>${r.line?' · '+esc(r.line):''}${r.factory_name?' · '+esc(r.factory_name):''}</div>
+      <div class="kv">Order <b>${esc(r.order_no||'—')}</b>${r.job_card_no?' · JC <b>'+esc(r.job_card_no)+'</b>':''}${r.plan_qty!=null?' · Qty <b>'+num(r.plan_qty)+'</b>':''}</div>
+      ${r.client_name?'<div class="kv muted">'+esc(r.client_name)+'</div>':''}
+      <div class="kv muted">Plan ${esc(r.plan_id)} · status now <b>${esc(r.current_plan_status||'removed from board')}</b></div>
+      <div class="reason"><i class="bi bi-chat-left-quote"></i> ${esc(r.reason)}</div>
+    </div>
+    <div>
+      <div class="lbl">Who &amp; when</div>
+      <div class="big"><i class="bi bi-person-circle"></i> ${esc(r.requested_by||'—')}</div>
+      ${r.requested_role?'<div class="kv muted">'+esc(r.requested_role)+'</div>':''}
+      <div class="kv">${dt(r.requested_at)}</div>
+      <div class="kv muted">${ago(r.requested_at)}</div>
+      <div style="margin-top:8px"><span class="pill ${esc(r.status)}"><i class="bi ${ICON[r.status]||''}"></i> ${LABEL[r.status]||esc(r.status)}</span></div>
+      ${decided}
+    </div>
+    <div>${thenRun}${nowRun}</div>
+    <div class="act">${act}</div>
+  </div>`;
+}
+
+async function decide(id,what){
+  try{
+    if(what==='CANCEL'){
+      if(!confirm('Cancel this request?'))return;
+      await api('/api/job-active-requests/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:'{}'});
+    }else{
+      const note=prompt(what==='APPROVE'?'Approve - note (optional):':'Reject - why? (required)');
+      if(note===null)return;
+      if(what==='REJECT'&&!note.trim()){alert('Please write why it is rejected.');return;}
+      await api('/api/job-active-requests/'+encodeURIComponent(id)+'/decide',{method:'POST',body:JSON.stringify({action:what,note:note.trim()})});
+    }
+    if(window.JPSMS&&JPSMS.toast)JPSMS.toast('Saved','success');
+    load();
+  }catch(e){alert(e.message);}
+}
+
+function init(){
+  try{if(window.JPSMS&&JPSMS.auth)JPSMS.auth.requireAuth();}catch(e){console.error('requireAuth:',e);}
+  try{if(window.JPSMS&&JPSMS.renderShell)JPSMS.renderShell('dpr');}catch(e){console.error('renderShell:',e);}
+  $('statusSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.status=b.dataset.v;render();});
+  $('q').addEventListener('input',e=>{state.q=e.target.value.trim();render();});
+  $('dFrom').addEventListener('change',load);$('dTo').addEventListener('change',load);
+  $('btnRefresh').addEventListener('click',load);
+  $('list').addEventListener('click',e=>{const b=e.target.closest('button[data-do]');if(b)decide(b.dataset.id,b.dataset.do);});
+  load();
+  setInterval(()=>{if(!document.hidden)load();},60000);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+</body>
+</html>

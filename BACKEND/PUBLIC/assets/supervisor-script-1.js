@@ -2352,6 +2352,75 @@
       }
     }
 
+    /* ── Job Active Request ─────────────────────────────────────────
+       Every queued (not running) job gets "Request Active". The request goes to
+       superadmin / admin / JMS Supervisor (DPR > Job Active Request). A job with a
+       pending request shows who asked and when instead of the button. */
+    let _jarRows = [];
+    function _jarEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function _jarFmt(ts) {
+      return ts ? new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    }
+    function _jarPaint() {
+      document.querySelectorAll('#jobs .jar-slot').forEach(slot => {
+        const plan = slot.dataset.plan;
+        const mine = _jarRows.filter(r => String(r.plan_id) === plan);
+        const pend = mine.find(r => r.status === 'PENDING');
+        const last = mine.find(r => r.status !== 'PENDING' && r.status !== 'CANCELLED');
+        if (pend) {
+          const canCancel = pend.requested_by === session.username;
+          slot.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:12px;color:#92400e">
+              <i class="bi bi-hourglass-split"></i>
+              <span style="flex:1"><b>Active requested</b> by ${_jarEsc(pend.requested_by || '')} · ${_jarFmt(pend.requested_at)}</span>
+              ${canCancel ? `<button class="small" style="font-size:11px;padding:2px 8px" onclick="cancelActiveRequest('${_jarEsc(pend.sync_id)}')">Cancel</button>` : ''}
+            </div>`;
+          return;
+        }
+        let lastNote = '';
+        if (last) {
+          const ok = last.status === 'APPROVED';
+          lastNote = `<span style="font-size:11px;font-weight:700;color:${ok ? '#15803d' : '#b91c1c'}">${ok ? 'Approved' : 'Rejected'} by ${_jarEsc(last.decided_by || '')}${last.decision_note ? ' – ' + _jarEsc(last.decision_note) : ''}</span>`;
+        }
+        slot.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button class="small" style="border:1px solid #2563eb;color:#2563eb;background:#eff6ff;font-weight:700" onclick="openActiveRequest('${_jarEsc(plan)}')"><i class="bi bi-lightning-charge-fill"></i> Request Active</button>
+            ${lastNote}
+          </div>`;
+      });
+    }
+    function loadActiveRequests() {
+      const machine = session.machine;
+      if (!machine || !document.querySelector('#jobs .jar-slot')) return;
+      apiFetch(`/api/job-active-requests?machine=${encodeURIComponent(machine)}`)
+        .then(r => r.json())
+        .then(r => { _jarRows = (r && r.ok && Array.isArray(r.data)) ? r.data : []; _jarPaint(); })
+        .catch(() => { _jarRows = []; _jarPaint(); });
+    }
+    window.openActiveRequest = function (planId) {
+      const reason = prompt('Why should this job be made active now?\n(This goes to Admin / JMS Supervisor for approval)');
+      if (reason === null) return;
+      if (!reason.trim()) { alert('Please write the reason.'); return; }
+      apiFetch('/api/job-active-requests', {
+        method: 'POST',
+        body: JSON.stringify({ plan_id: planId, machine: session.machine, reason: reason.trim() })
+      })
+        .then(r => r.json())
+        .then(r => {
+          if (!r || !r.ok) { alert((r && r.error) || 'Request failed'); }
+          else alert('Request sent. Admin / JMS Supervisor will see it in DPR > Job Active Request.');
+          loadActiveRequests();
+        })
+        .catch(() => alert('Request failed - check the network and try again.'));
+    };
+    window.cancelActiveRequest = function (syncId) {
+      if (!confirm('Cancel this active request?')) return;
+      apiFetch(`/api/job-active-requests/${encodeURIComponent(syncId)}/cancel`, { method: 'POST', body: '{}' })
+        .then(r => r.json())
+        .then(r => { if (!r || !r.ok) alert((r && r.error) || 'Cancel failed'); loadActiveRequests(); })
+        .catch(() => alert('Cancel failed - check the network and try again.'));
+    };
+
     function loadQueue() {
       const jobsDiv = el('jobs');
       // [KAN-84] Keep the previously rendered job cards visible (dimmed) while the fresh
@@ -2520,6 +2589,10 @@
                 : `<span class="pill muted" style="background:#f1f5f9; color:#64748b; font-size:13px; font-weight:600">${statusLabel}</span>`
               }
           </div>
+          ${!isRunning && job.PlanID != null
+                ? `<div class="jar-slot" data-plan="${_jarEsc(job.PlanID)}" style="margin-top:8px"></div>`
+                : ''
+              }
 
           <div class="grid-2" style="font-size:var(--fs-sm);margin-top:8px">
             <div><small class="muted">Start</small><br>${st}</div>
@@ -2536,6 +2609,7 @@
 
           jobsDiv.appendChild(frag);
           _setQueueRefreshing(false);
+          loadActiveRequests();
         })
         .catch(err => {
           console.error(err);
