@@ -91,10 +91,13 @@ fs.mkdirSync(_qcAppDir, { recursive: true });
 const _qcAppFeeds = {
   qc: { dir: _qcAppDir, apk: 'jms-qc.apk' },
   shifting: { dir: path.join(_qcAppDir, 'shifting'), apk: 'jms-shifting.apk' },
-  chat: { dir: path.join(_qcAppDir, 'chat'), apk: 'jms-chat.apk' }
+  chat: { dir: path.join(_qcAppDir, 'chat'), apk: 'jms-chat.apk' },
+  // Windows desktop app (LABEL_PRINTER_APP): same feed, but the file is the installer .exe
+  labelprinter: { dir: path.join(_qcAppDir, 'labelprinter'), apk: 'jms-label-printer-setup.exe', ext: 'exe' }
 };
 fs.mkdirSync(_qcAppFeeds.shifting.dir, { recursive: true });
 fs.mkdirSync(_qcAppFeeds.chat.dir, { recursive: true });
+fs.mkdirSync(_qcAppFeeds.labelprinter.dir, { recursive: true });
 // multer writes the file BEFORE the route checks the credentials, so it must not go
 // straight to the served name: a failed login used to leave an attacker's APK in place
 // as jms-qc.apk for every factory phone. It lands under a dot-name (never served by
@@ -107,9 +110,9 @@ const uploadQcApk = multer({
   }),
   limits: { fileSize: 200 * 1024 * 1024, files: 1 },
   fileFilter(_req, file, cb) {
-    if (/\.apk$/i.test(file.originalname) ||
+    if (/\.(apk|exe)$/i.test(file.originalname) ||
         file.mimetype === 'application/vnd.android.package-archive') return cb(null, true);
-    cb(new Error('Only .apk files allowed'), false);
+    cb(new Error('Only .apk / .exe files allowed'), false);
   }
 });
 
@@ -215,7 +218,11 @@ module.exports = function registerLegacyRoutes({ app, pool, config, services }) 
     try {
       const { username, password, versionCode, versionName, notes } = req.body || {};
       const feed = _qcAppFeeds[String(req.body?.app || 'qc').toLowerCase()];
-      if (!feed) return res.status(400).json({ ok: false, error: 'app must be "qc", "shifting" or "chat"' });
+      if (!feed) return res.status(400).json({ ok: false, error: 'app must be "qc", "shifting", "chat" or "labelprinter"' });
+      // Each feed takes only its own kind of file: .apk for the phone apps, .exe for the desktop app.
+      if (req.file && !new RegExp(`\\.${feed.ext || 'apk'}$`, 'i').test(String(req.file.originalname || ''))) {
+        return res.status(400).json({ ok: false, error: `This app needs a .${feed.ext || 'apk'} file` });
+      }
       if (!username || !password) {
         return res.status(400).json({ ok: false, error: 'username and password required' });
       }
