@@ -255,16 +255,18 @@
         async function initApp() {
             if (!APP) {
                 // In a normal browser: offer the desktop app once it has been published
+                // The installer lives on MAIN only; a factory LOCAL server links to MAIN's copy.
+                let href = '/qc-app/labelprinter/jms-label-printer-setup.exe';
+                let ver = '';
                 try {
                     const r = await fetch('/qc-app/labelprinter/version.json', { cache: 'no-store' });
-                    if (r.ok) {
-                        const v = await r.json();
-                        const d = document.createElement('div');
-                        d.className = 'bb-hint'; d.style.marginTop = '8px';
-                        d.innerHTML = `Print straight to the TSC printer without the print window: <a href="/qc-app/labelprinter/jms-label-printer-setup.exe" download><b>Download JMS Label Printer app ${esc(v.versionName || '')}</b></a> (Windows, updates itself).`;
-                        document.getElementById('details').appendChild(d);
-                    }
-                } catch (_e) { /* no app published yet */ }
+                    if (r.ok) ver = (await r.json()).versionName || '';
+                    else href = 'https://jmsocean.cloud' + href;
+                } catch (_e) { href = 'https://jmsocean.cloud' + href; }
+                const d = document.createElement('div');
+                d.className = 'bb-hint'; d.style.marginTop = '8px';
+                d.innerHTML = `Print straight to the TSC printer without the print window: <a href="${href}" download><b>Download JMS Label Printer app ${esc(ver)}</b></a> (Windows, updates itself; works with Main or this factory server).`;
+                document.getElementById('details').appendChild(d);
                 return;
             }
             try {
