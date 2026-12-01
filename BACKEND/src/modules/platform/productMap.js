@@ -94,7 +94,8 @@ const MODULES = [
       { href: 'dpr_daily_report.html', name: 'Daily report', disposition: 'keep' },
       { href: 'supervisor.html', name: 'Moulding supervisor portal', disposition: 'keep' },
       { href: 'production_dashboard.html', name: 'Production dashboard', disposition: 'keep' },
-      { href: 'job_summary.html', name: 'Job summary', disposition: 'keep' }
+      { href: 'job_summary.html', name: 'Job summary', disposition: 'keep' },
+      { href: 'job_active_requests.html', name: 'Job active request', disposition: 'keep' }
     ]
   },
   {
@@ -205,6 +206,8 @@ const MODULES = [
       { href: 'purchase_orders.html', name: 'Purchase orders', disposition: 'keep' },
       { href: 'purchase_vendors.html', name: 'Vendors', disposition: 'keep' },
       { href: 'purchase_grn.html', name: 'Goods receipt', disposition: 'keep' },
+      { href: 'billing_barcode.html', name: 'Billing barcode', disposition: 'keep' },
+      { href: 'billing_barcode_master.html', name: 'Billing printing master', disposition: 'keep' },
       { href: 'vendor/dashboard.html', name: 'Vendor dashboard', disposition: 'keep' },
       { href: 'vendor/my_orders.html', name: 'Vendor orders', disposition: 'keep' },
       { href: 'vendor/dispatch.html', name: 'Vendor dispatch', disposition: 'keep' },

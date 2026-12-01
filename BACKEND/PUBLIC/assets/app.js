@@ -35,6 +35,7 @@ function escHtml(value) {
         { id: 'raw_material', label: 'Raw Material', href: 'raw_material_jobwise.html' },
         { id: 'dpr', label: 'DPR', href: 'dpr.html?view=summary' },
         { id: 'purchase', label: 'Purchase', href: 'purchase_orders.html' },
+        { id: 'billing_barcode', label: 'Billing Barcode', href: 'billing_barcode.html' },
         { id: 'masters', label: 'Masters', href: 'masters.html' },
         { id: 'management', label: 'Management', href: 'management.html' },
         { id: 'maintenance', label: 'Maintenance', href: 'maintenance.html?type=machine' },
@@ -69,6 +70,7 @@ function escHtml(value) {
         'dpr_daily_report.html': 'dpr',
         'dpr_daily_report_detail.html': 'dpr',
         'job_summary.html': 'dpr',
+        'job_active_requests.html': 'dpr',
         // Pulse sits under the Analyze menu, so Analyze access governs it. The
         // nav hides a sub-item whose href the user cannot open, so this has to
         // match the menu it lives in or the link would show and then deny.
@@ -76,6 +78,8 @@ function escHtml(value) {
         'purchase_orders.html': 'purchase',
         'purchase_vendors.html': 'purchase',
         'purchase_grn.html': 'purchase',
+        'billing_barcode.html': 'billing_barcode',
+        'billing_barcode_master.html': 'billing_barcode',
         'masters.html': 'masters',
         'management.html': 'management',
         'maintenance.html': 'maintenance',
@@ -1404,6 +1408,7 @@ function escHtml(value) {
                 { id: 'dpr_daily_rep', label: 'Daily Report (NEW)', icon: 'bi-bar-chart-fill', href: 'dpr_daily_report.html' },
                 { id: 'dpr_daily_detail', label: 'Daily Report (Detailed)', icon: 'bi-clipboard2-data-fill', href: 'dpr_daily_report_detail.html' },
                 { id: 'dpr_job_sum', label: 'Job Summary', icon: 'bi-file-earmark-medical', href: 'job_summary.html' },
+                { id: 'dpr_job_active_req', label: 'Job Active Request', icon: 'bi-lightning-charge-fill', href: 'job_active_requests.html' },
                 { id: 'dpr_setup', label: 'DPR Setup', icon: 'bi-folder-check', href: 'dpr.html?view=setup' },
                 { id: 'dpr_settings', label: 'DPR Settings', icon: 'bi-gear', href: 'dpr.html?view=settings' }
             ]
@@ -1418,6 +1423,16 @@ function escHtml(value) {
                 { id: 'purch_orders', label: 'Purchase Orders', icon: 'bi-cart', href: 'purchase_orders.html' },
                 { id: 'purch_grn', label: 'GRN / Update', icon: 'bi-check2-square', href: 'purchase_grn.html' },
                 { id: 'purch_reports', label: 'Purchase Reports', icon: 'bi-file-earmark-bar-graph', href: 'purchase_reports.html' }
+            ]
+        },
+        {
+            id: 'billing_barcode',
+            label: 'Billing Barcode',
+            icon: 'bi-upc-scan',
+            href: 'billing_barcode.html',
+            items: [
+                { id: 'bill_barcode', label: 'Billing Barcode', icon: 'bi-printer-fill', href: 'billing_barcode.html' },
+                { id: 'bill_master', label: 'Billing Printing Master', icon: 'bi-database', href: 'billing_barcode_master.html' }
             ]
         },
         {
@@ -2482,9 +2497,9 @@ function escHtml(value) {
     '': 'dashboard', '/': 'dashboard', 'index.html': 'dashboard',
     'planning.html': 'planning', 'order_tracker.html': 'planning', 'plan_transfers.html': 'planning', 'npd.html': 'npd', 'analyze.html': 'analyze',
     'raw_material_jobwise.html': 'raw_material', 'dpr.html': 'dpr',
-    'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'job_summary.html': 'dpr',
+    'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'job_summary.html': 'dpr', 'job_active_requests.html': 'dpr',
     'purchase_orders.html': 'purchase', 'purchase_vendors.html': 'purchase',
-    'purchase_grn.html': 'purchase', 'masters.html': 'masters',
+    'purchase_grn.html': 'purchase', 'billing_barcode.html': 'billing_barcode', 'billing_barcode_master.html': 'billing_barcode', 'masters.html': 'masters',
     'quality.html': 'quality', 'qc_memo.html': 'quality', 'fpa.html': 'quality', 'qc_setup_report.html': 'quality', 'hr.html': 'hr', 'hr_performance.html': 'hr',
     'hr_interview_panel.html': 'hr', 'shifting_reports.html': 'shifting_module',
     'shifting_logs.html': 'shifting_module', 'shifting_summary.html': 'shifting_module',
