@@ -12,7 +12,7 @@
       Moulding Supervisor app; the request lands here. Superadmin, admin and JMS
       Supervisor see who asked, for which job, why, when, what was running on the
       machine then and what runs now, and mark it Approved or Rejected.
-      Approving is a marker only: the plan board is not changed.
+      Approving STARTS the job on the plan board (other running job on that machine is stopped).
       API: src/modules/jobActiveRequest/registerJobActiveRequestRoutes.js
     -->
     <style>
@@ -148,7 +148,7 @@ function card(r){
     :`<div class="run"><div class="lbl">Running now</div><span class="muted">Nothing running</span></div>`;
   let act='';
   if(r.status==='PENDING'&&state.canReview){
-    act=`<button class="btn ok" data-do="APPROVE" data-id="${esc(r.sync_id)}"><i class="bi bi-check-lg"></i> Approve</button>
+    act=`<button class="btn ok" data-do="APPROVE" data-id="${esc(r.sync_id)}"><i class="bi bi-play-fill"></i> Approve &amp; Start</button>
          <button class="btn no" data-do="REJECT" data-id="${esc(r.sync_id)}"><i class="bi bi-x-lg"></i> Reject</button>`;
   }
   if(r.status==='PENDING'&&(state.canReview||r.requested_by===state.me)){
@@ -186,12 +186,16 @@ async function decide(id,what){
       if(!confirm('Cancel this request?'))return;
       await api('/api/job-active-requests/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:'{}'});
     }else{
+      const r0=state.rows.find(x=>x.sync_id===id)||{};
+      if(what==='APPROVE'&&!confirm('Approve and START this job on '+(r0.machine||'the machine')+' now?
+
+'+(r0.live_plan_id&&String(r0.live_plan_id)!==String(r0.plan_id)?'The job running now ('+(r0.live_mould_name||r0.live_order_no||'')+') will be STOPPED.':'Nothing else is running on this machine.')))return;
       const note=prompt(what==='APPROVE'?'Approve - note (optional):':'Reject - why? (required)');
       if(note===null)return;
       if(what==='REJECT'&&!note.trim()){alert('Please write why it is rejected.');return;}
       await api('/api/job-active-requests/'+encodeURIComponent(id)+'/decide',{method:'POST',body:JSON.stringify({action:what,note:note.trim()})});
     }
-    if(window.JPSMS&&JPSMS.toast)JPSMS.toast('Saved','success');
+    if(window.JPSMS&&JPSMS.toast)JPSMS.toast(what==='APPROVE'?'Approved - job started':'Saved','success');
     load();
   }catch(e){alert(e.message);}
 }

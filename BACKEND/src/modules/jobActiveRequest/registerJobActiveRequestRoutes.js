@@ -10,8 +10,9 @@
  * Superadmin, admin and JMS Supervisor see every request on the DPR > Job Active
  * Request page and mark it Approved or Rejected with a note.
  *
- * Approving is a MARKER only: it does not change the plan board. The planner
- * still starts the job as usual.
+ * Approving STARTS the job, like Planning Board "Start": whatever else runs on
+ * that machine (same factory) is set Stopped, the requested plan is set Running,
+ * and both are written to plan_audit_logs. Rejecting changes nothing on the board.
  *
  * Table (syncs MAIN <-> every LOCAL by sync_id, carries factory_id):
  *   job_active_requests  one row per request. Never deleted; status moves
@@ -121,6 +122,42 @@ function registerJobActiveRequestRoutes(app, pool) {
         ORDER BY pb.updated_at DESC NULLS LAST LIMIT 1`,
       [machine, factoryId, String(exceptPlanId)]);
     return r.rows[0] || null;
+  }
+
+  /* Approve = start the job, the same way Planning Board "Start" does
+     (/api/planning/start): stop whatever else runs on that machine in the same
+     factory, mark the requested plan Running, write plan_audit_logs.
+     The P1-P4 priority-order gate is not applied: the approver decided. */
+  async function startRequestedPlan(client, reqRow, u) {
+    const plan = (await client.query(
+      `SELECT id, plan_id, machine, order_no, status, factory_id FROM plan_board
+        WHERE plan_id::text = $1 AND machine = $2
+          AND ($3::int IS NULL OR factory_id = $3)
+        ORDER BY id LIMIT 1 FOR UPDATE`, [reqRow.plan_id, reqRow.machine, reqRow.factory_id])).rows[0];
+    if (!plan) return { error: 'This job is no longer on the plan board for this machine, so it cannot be started. Reject the request instead.' };
+    const st = String(plan.status || '').toUpperCase();
+    if (['COMPLETED', 'DONE', 'CLOSED', 'CANCELLED'].includes(st)) {
+      return { error: `This job is already ${plan.status}, so it cannot be started. Reject the request instead.` };
+    }
+    const by = u.username + ' (Job Active Request)';
+    const stopped = (await client.query(
+      `UPDATE plan_board SET status = 'Stopped', updated_at = NOW()
+        WHERE TRIM(UPPER(machine)) = TRIM(UPPER($1)) AND UPPER(status) = 'RUNNING' AND id <> $2
+          AND (factory_id IS NOT DISTINCT FROM $3)
+        RETURNING id, plan_id, order_no`, [plan.machine, plan.id, plan.factory_id])).rows;
+    for (const x of stopped) {
+      await client.query(
+        `INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ($1, $2, 'SWAP_STOP', $3, $4)`,
+        [plan.factory_id, x.id, JSON.stringify({ reason: `Auto-stopped: Job Active Request approved for plan ${plan.plan_id}`, by_plan_id: plan.id }), by]);
+    }
+    if (st !== 'RUNNING') {
+      await client.query(
+        `UPDATE plan_board SET status = 'Running', start_date = COALESCE(start_date, NOW()), updated_at = NOW() WHERE id = $1`, [plan.id]);
+      await client.query(
+        `INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ($1, $2, 'START', $3, $4)`,
+        [plan.factory_id, plan.id, JSON.stringify({ machine: plan.machine, order: plan.order_no, job_active_request: reqRow.sync_id, requested_by: reqRow.requested_by }), by]);
+    }
+    return { stopped: stopped.map(x => ({ plan_id: x.plan_id, order_no: x.order_no })) };
   }
 
   /* Ask for a queued job to be made active. Body: plan_id, machine, reason. */
@@ -236,7 +273,7 @@ function registerJobActiveRequestRoutes(app, pool) {
     } catch (err) { sendServerError(res, err); }
   });
 
-  /* Reviewer: approve or reject a pending request. Body: action APPROVE|REJECT, note. */
+  /* Reviewer: approve (= start the job) or reject a pending request. Body: action APPROVE|REJECT, note. */
   app.post('/api/job-active-requests/:syncId/decide', async (req, res) => {
     try {
       await ensureTables();
@@ -247,14 +284,38 @@ function registerJobActiveRequestRoutes(app, pool) {
       const note = cleanText((req.body || {}).note);
       if (!['APPROVE', 'REJECT'].includes(action)) return res.status(400).json({ ok: false, error: 'Choose Approve or Reject' });
       if (action === 'REJECT' && !note) return res.status(400).json({ ok: false, error: 'Please write why it is rejected' });
-      const r = await pool.query(
-        `UPDATE job_active_requests
-            SET status = $2, decided_by = $3, decided_role = $4, decided_at = NOW(), decision_note = $5, updated_at = NOW()
-          WHERE sync_id::text = $1 AND status = 'PENDING' RETURNING *`,
-        [String(req.params.syncId), action === 'APPROVE' ? 'APPROVED' : 'REJECTED', u.username, roleOf(u), note]);
-      if (!r.rows[0]) return res.status(404).json({ ok: false, error: 'This request is no longer pending' });
-      pushNow();
-      res.json({ ok: true, data: r.rows[0] });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const reqRow = (await client.query(
+          `SELECT * FROM job_active_requests WHERE sync_id::text = $1 AND status = 'PENDING' FOR UPDATE`,
+          [String(req.params.syncId)])).rows[0];
+        if (!reqRow) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ ok: false, error: 'This request is no longer pending' });
+        }
+        let started = null;
+        if (action === 'APPROVE') {
+          started = await startRequestedPlan(client, reqRow, u);
+          if (started.error) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ ok: false, error: started.error });
+          }
+        }
+        const row = (await client.query(
+          `UPDATE job_active_requests
+              SET status = $2, decided_by = $3, decided_role = $4, decided_at = NOW(), decision_note = $5, updated_at = NOW()
+            WHERE id = $1 RETURNING *`,
+          [reqRow.id, action === 'APPROVE' ? 'APPROVED' : 'REJECTED', u.username, roleOf(u), note])).rows[0];
+        await client.query('COMMIT');
+        pushNow();
+        res.json({ ok: true, data: row, started: started ? { plan_id: reqRow.plan_id, stopped: started.stopped } : null });
+      } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        client.release();
+      }
     } catch (err) { sendServerError(res, err); }
   });
 

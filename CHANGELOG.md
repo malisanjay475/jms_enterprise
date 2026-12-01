@@ -15,7 +15,7 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ### 1.228.0 - Job Active Request
 - Moulding Supervisor app (supervisor.html, also in the mobile app): Request Active button on every waiting job, with a reason; shows pending / approved / rejected on the job and lets the requester cancel.
-- New page DPR > Job Active Request (job_active_requests.html): who asked, when, which job, reason, what was running then and now; superadmin, admin and JMS Supervisor approve / reject with a note. Approving is a marker only.
+- New page DPR > Job Active Request (job_active_requests.html): who asked, when, which job, reason, what was running then and now; superadmin, admin and JMS Supervisor approve / reject with a note. Approve starts the job like Planning Board Start: other Running plan on that machine (same factory) -> Stopped, requested plan -> Running, both in plan_audit_logs (user '<name> (Job Active Request)'). The P1-P4 order gate is not applied.
 - New module src/modules/jobActiveRequest: table job_active_requests (sync_id, factory_id, syncs MAIN <-> LOCAL); GET/POST /api/job-active-requests, POST /api/job-active-requests/:syncId/decide and /cancel. Every call needs a signed-in session.
 
 ### 1.227.0 - Paid leave in My attendance

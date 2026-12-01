@@ -27,7 +27,7 @@
         {
           "app": "dpr",
           "changes": [
-            {"type": "feat", "text": "New menu DPR > Job Active Request: every request with who asked, when, the job, the reason, what was running on the machine then and what runs now. Superadmin, admin and JMS Supervisor can Approve or Reject (marker only, the plan board is not changed)."}
+            {"type": "feat", "text": "New menu DPR > Job Active Request: every request with who asked, when, the job, the reason, what was running on the machine then and what runs now. Superadmin, admin and JMS Supervisor can Approve or Reject. Approve starts the job on the plan board straight away; the job running on that machine is stopped."}
           ]
         }
       ]
