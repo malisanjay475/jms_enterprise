@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.229.2",
+      "date": "2026-12-01",
+      "title": "Fix: Job Active Request page",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {"type": "fix", "text": "DPR > Job Active Request now opens with the side menu and loads the requests (it stayed on Loading...)."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.228.0",
       "date": "2026-12-01",
       "title": "Job Active Request",

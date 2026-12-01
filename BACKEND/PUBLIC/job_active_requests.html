@@ -31,7 +31,7 @@
 .jar .seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
 .jar .seg button{border:0;background:transparent;padding:6px 12px;border-radius:7px;font-weight:600;font-size:.82rem;color:var(--muted)}
 .jar .seg button[aria-pressed="true"]{background:#fff;color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.jar .seg .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--line);font-size:.72rem}
+.jar .seg .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--line);color:var(--ink);font-size:.72rem}
 .jar .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:600}
 .jar .btn.ok{background:var(--good);border-color:var(--good);color:#fff}
 .jar .btn.no{background:#fff;border-color:var(--bad);color:var(--bad)}
@@ -187,9 +187,7 @@ async function decide(id,what){
       await api('/api/job-active-requests/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:'{}'});
     }else{
       const r0=state.rows.find(x=>x.sync_id===id)||{};
-      if(what==='APPROVE'&&!confirm('Approve and START this job on '+(r0.machine||'the machine')+' now?
-
-'+(r0.live_plan_id&&String(r0.live_plan_id)!==String(r0.plan_id)?'The job running now ('+(r0.live_mould_name||r0.live_order_no||'')+') will be STOPPED.':'Nothing else is running on this machine.')))return;
+      if(what==='APPROVE'&&!confirm('Approve and START this job on '+(r0.machine||'the machine')+' now?\n\n'+(r0.live_plan_id&&String(r0.live_plan_id)!==String(r0.plan_id)?'The job running now ('+(r0.live_mould_name||r0.live_order_no||'')+') will be STOPPED.':'Nothing else is running on this machine.')))return;
       const note=prompt(what==='APPROVE'?'Approve - note (optional):':'Reject - why? (required)');
       if(note===null)return;
       if(what==='REJECT'&&!note.trim()){alert('Please write why it is rejected.');return;}
