@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Billing Barcode - carton labels (100 x 150 mm) for customer billing, printed
+ * Billing Barcode - carton labels (150 x 100 mm, landscape) for customer billing, printed
  * on a TSC label printer.
  *
  * Pages (Purchase menu):
@@ -85,7 +85,7 @@ async function ensureBillingBarcodeSchema(pool) {
    string early, so it becomes a single quote. */
 const tsplText = v => String(v == null ? '' : v).replace(/"/g, "'").replace(/[\r\n]+/g, ' ');
 
-/* Built-in 100 x 150 mm layout (landscape) (TSC at 203 dpi = 8 dots per mm). */
+/* Built-in 150 x 100 mm landscape layout (TSC at 203 dpi = 8 dots per mm). */
 function defaultTsplLabel(d, cartonNo, total) {
   const t = k => tsplText(d[k]);
   /* Same as the label the customer uses: 150 wide x 100 high, client name as
