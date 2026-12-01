@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.229.4 - Job Active Request page layout
+- job_active_requests.html: full-width layout (was a centred 1500px column), wider card columns, medium-screen layout; Running now says Same job is still running when it matches Running when asked.
+
 ### 1.229.3 - Fix: Job Active Request page stuck on Loading
 - job_active_requests.html: a line break inside the Approve & Start confirm text broke the whole page script, so the side menu never drew and the list stayed on Loading... Fixed; count badges get darker text for contrast.
 
