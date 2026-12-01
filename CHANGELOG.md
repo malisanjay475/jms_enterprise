@@ -13,6 +13,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.228.0 - Billing Barcode (carton labels for the TSC printer)
+- New menu Billing Barcode after Purchase, with Billing Barcode and Billing Printing Master.
+- Billing Printing Master (billing_barcode_master.html): rows with the customer sheet columns (Client, Vendor, PO No, ASN No, Item, Barcode No, MRP, Pack Qty), add / edit / remove, Excel upload + Excel format download, optional PRN (TSPL) template with {CLIENT} {BARCODE} {CARTON} ... fields.
+- Billing Barcode (billing_barcode.html): enter the Barcode No, data comes from the master, enter No. of Cartons; prints 100 x 150 mm labels 1/N ... N/N (browser print to the TSC driver, or Download PRN). Optional From / To for a part reprint. Print history with reprint.
+- New module src/modules/billingBarcode, tables billing_barcode_master / _prints / _settings (per server, not synced).
+
 ### 1.227.0 - Paid leave in My attendance
 - New status Paid leave (purple, PL) in JMS Chat My attendance: Android app 3.8.0 and desktop / web. Today button, day dialog, Leave tile, year paid-leave total.
 - chatAttendance.js accepts status 'leave' (no in/out time); paid leave is not counted in attendance % and does not break the streak.

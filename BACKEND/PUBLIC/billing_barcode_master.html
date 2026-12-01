@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JMS OCEAN - Billing Printing Master</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1e293b">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <script src="/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js"></script>
+    <style>
+        .bm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .bm-hint { color: #475569; font-size: 13px; }
+        .bm-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        #tplText { font-family: Consolas, monospace; font-size: 12px; min-height: 260px; width: 100%; }
+        table td, table th { white-space: nowrap; }
+    </style>
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="header">
+            <div class="page-title">Billing Printing Master</div>
+            <div class="bm-row">
+                <a class="btn btn-outline" href="billing_barcode.html"><i class="bi bi-upc-scan"></i> Billing Barcode</a>
+                <button class="btn btn-outline" onclick="downloadTemplate()"><i class="bi bi-download"></i> Excel Format</button>
+                <label class="btn btn-outline" style="margin:0"><i class="bi bi-upload"></i> Upload Excel
+                    <input type="file" id="fileIn" accept=".xlsx,.xls,.csv" style="display:none"></label>
+                <button class="btn btn-primary" onclick="openModal()">+ Add Row</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="bm-row" style="justify-content:space-between;margin-bottom:10px">
+                <input id="inSearch" class="form-control" style="max-width:320px" placeholder="Search barcode, item, PO, client...">
+                <span class="bm-hint" id="count"></span>
+            </div>
+            <div style="overflow:auto">
+                <table>
+                    <thead>
+                        <tr><th>S.no</th><th>Client Name</th><th>Vendor Name</th><th>PO No.</th><th>ASN No.</th><th>Item Name</th><th>Barcode No.</th><th>MRP</th><th>Pack Qty.</th><th></th></tr>
+                    </thead>
+                    <tbody id="body"><tr><td colspan="10">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+            <h3 style="margin-top:0">PRN Template (optional)</h3>
+            <div class="bm-hint" style="margin-bottom:8px">
+                Leave empty to use the built-in 100 x 150 mm layout. To use your own TSC design, paste its PRN (TSPL) text here and put these fields where the data goes:
+                <code>{CLIENT} {VENDOR} {PO_NO} {ASN_NO} {ITEM} {BARCODE} {MRP} {PACK_QTY} {CARTON_NO} {TOTAL_CARTONS} {CARTON}</code>
+                ({CARTON} = 1/136). The template is repeated once per carton, so it should print one label (PRINT 1,1).
+            </div>
+            <textarea id="tplText" class="form-control" spellcheck="false"></textarea>
+            <div class="bm-row" style="margin-top:8px">
+                <button class="btn btn-primary" onclick="saveTpl()">Save Template</button>
+                <button class="btn btn-outline" onclick="loadSample()">Load built-in layout to edit</button>
+                <button class="btn btn-outline" onclick="document.getElementById('tplText').value=''">Clear (use built-in)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="rowModal">
+        <div class="modal-content" style="max-width:640px">
+            <h3 style="margin-top:0" id="modalTitle">Add Row</h3>
+            <input type="hidden" id="f_id">
+            <div class="form-group"><label class="form-label">Client Name</label><input id="f_client_name" class="form-control"></div>
+            <div class="bm-grid2">
+                <div class="form-group"><label class="form-label">Vendor Name</label><input id="f_vendor_name" class="form-control"></div>
+                <div class="form-group"><label class="form-label">PO No.</label><input id="f_po_no" class="form-control"></div>
+                <div class="form-group"><label class="form-label">ASN No.</label><input id="f_asn_no" class="form-control"></div>
+                <div class="form-group"><label class="form-label">Barcode No. *</label><input id="f_barcode_no" class="form-control"></div>
+            </div>
+            <div class="form-group"><label class="form-label">Item Name</label><input id="f_item_name" class="form-control"></div>
+            <div class="bm-grid2">
+                <div class="form-group"><label class="form-label">MRP</label><input id="f_mrp" class="form-control" placeholder="RS. 237"></div>
+                <div class="form-group"><label class="form-label">Pack Qty.</label><input id="f_pack_qty" class="form-control" placeholder="24 PCS"></div>
+            </div>
+            <div class="bm-row" style="justify-content:flex-end;margin-top:10px">
+                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveRow()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        JPSMS.auth.requireAuth();
+        JPSMS.renderShell('bill_master');
+
+        const FIELDS = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty'];
+        const HEADERS = ['Client Name', 'Vendor Name', 'Po No.', 'ASN No.', 'ITEM NAME', 'BARCODE NO.', 'MRP', 'PACK QTY.'];
+        let list = [];
+        let sample = '';
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        async function load() {
+            const q = document.getElementById('inSearch').value.trim();
+            const res = await JPSMS.api.request('/billing-barcode/master' + (q ? '?q=' + encodeURIComponent(q) : ''), { skipLoader: true });
+            list = res.data || [];
+            document.getElementById('count').textContent = `${list.length} row(s)`;
+            document.getElementById('body').innerHTML = list.length ? list.map((r, i) => `<tr>
+                <td>${i + 1}</td>${FIELDS.map(f => `<td>${f === 'barcode_no' ? '<b>' + esc(r[f]) + '</b>' : esc(r[f])}</td>`).join('')}
+                <td><a class="btn btn-sm btn-outline" title="Print" href="billing_barcode.html?barcode=${encodeURIComponent(r.barcode_no)}"><i class="bi bi-printer"></i></a>
+                    <button class="btn btn-sm btn-outline" title="Edit" onclick="openModal(${i})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-outline" title="Remove" onclick="removeRow(${r.id})"><i class="bi bi-trash"></i></button></td>
+            </tr>`).join('') : '<tr><td colspan="10" class="bm-hint">No rows yet - add one or upload the Excel sheet</td></tr>';
+        }
+        function openModal(i) {
+            const r = i == null ? {} : list[i];
+            document.getElementById('modalTitle').textContent = i == null ? 'Add Row' : 'Edit Row';
+            document.getElementById('f_id').value = r.id || '';
+            FIELDS.forEach(f => { document.getElementById('f_' + f).value = r[f] || ''; });
+            document.getElementById('rowModal').classList.add('active');
+            document.getElementById('rowModal').style.display = 'flex';
+        }
+        function closeModal() {
+            document.getElementById('rowModal').classList.remove('active');
+            document.getElementById('rowModal').style.display = 'none';
+        }
+        async function saveRow() {
+            const body = { id: document.getElementById('f_id').value || null };
+            FIELDS.forEach(f => { body[f] = document.getElementById('f_' + f).value; });
+            if (!body.barcode_no.trim()) return JPSMS.toast('Barcode No is required', 'error');
+            await JPSMS.api.post('/billing-barcode/master', body);
+            JPSMS.toast('Saved', 'success');
+            closeModal(); load();
+        }
+        async function removeRow(id) {
+            if (!confirm('Remove this row from the master? (print history is kept)')) return;
+            await JPSMS.api.post('/billing-barcode/master/delete', { id });
+            load();
+        }
+
+        function downloadTemplate() {
+            const ws = XLSX.utils.aoa_to_sheet([['S.no', ...HEADERS, 'NO. OF CARTOON'],
+                [1, 'METRO RETAIL (P) LIMITED', 'JOYO PLASTICS (4285)', 'MRPL/PO/003636/26-27', '', 'H C STAND JOYO FILO ORGANIZER', 'R382804', 'RS. 237', '24 PCS', '']]);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Billing Master');
+            XLSX.writeFile(wb, 'Billing_Printing_Master_Format.xlsx');
+        }
+        /* Match a sheet header to a field however it is spelt: "Po No." / "PO NO" / "po_no" */
+        const keyOf = h => String(h || '').toLowerCase().replace(/[^a-z]/g, '');
+        const HEADER_MAP = { clientname: 'client_name', client: 'client_name', vendorname: 'vendor_name', vendor: 'vendor_name',
+            pono: 'po_no', ponumber: 'po_no', asnno: 'asn_no', asn: 'asn_no', itemname: 'item_name', item: 'item_name',
+            barcodeno: 'barcode_no', barcode: 'barcode_no', mrp: 'mrp', packqty: 'pack_qty', packquantity: 'pack_qty' };
+        document.getElementById('fileIn').addEventListener('change', async e => {
+            const file = e.target.files[0]; e.target.value = '';
+            if (!file) return;
+            try {
+                const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+                const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
+                const hIdx = aoa.findIndex(r => r.some(c => HEADER_MAP[keyOf(c)] === 'barcode_no'));
+                if (hIdx < 0) return JPSMS.toast('No "BARCODE NO." column found in the sheet', 'error');
+                const cols = aoa[hIdx].map(c => HEADER_MAP[keyOf(c)] || null);
+                const rows = aoa.slice(hIdx + 1).map(r => {
+                    const o = {}; cols.forEach((f, i) => { if (f) o[f] = r[i]; }); return o;
+                }).filter(o => String(o.barcode_no || '').trim());
+                if (!rows.length) return JPSMS.toast('No rows with a Barcode No in the sheet', 'error');
+                if (!confirm(`Import ${rows.length} row(s)? Rows with the same Barcode No + PO No are updated.`)) return;
+                const res = await JPSMS.api.post('/billing-barcode/master/import', { rows });
+                JPSMS.toast(`Imported ${res.saved} row(s)` + (res.skipped ? `, skipped ${res.skipped}` : ''), 'success');
+                load();
+            } catch (err) { JPSMS.toast('Could not read the file: ' + err.message, 'error'); }
+        });
+
+        async function loadTpl() {
+            const res = await JPSMS.api.request('/billing-barcode/settings', { skipLoader: true });
+            document.getElementById('tplText').value = res.data.prn_template || '';
+            sample = res.data.default_sample || '';
+        }
+        function loadSample() { document.getElementById('tplText').value = sample; }
+        async function saveTpl() {
+            await JPSMS.api.post('/billing-barcode/settings', { prn_template: document.getElementById('tplText').value });
+            JPSMS.toast('PRN template saved', 'success');
+        }
+
+        let t; document.getElementById('inSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+        load(); loadTpl();
+    </script>
+</body>
+
+</html>

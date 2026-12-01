@@ -317,6 +317,10 @@ function registerRoutes(app, deps) {
   const { registerOrderHoldRoutes } = require('../modules/orderHold/registerOrderHoldRoutes');
   registerOrderHoldRoutes(app, pool);
 
+  // Billing Barcode (Purchase menu: carton labels for the TSC printer + Billing Printing Master)
+  const { registerBillingBarcodeRoutes } = require('../modules/billingBarcode/registerBillingBarcodeRoutes');
+  registerBillingBarcodeRoutes(app, pool);
+
   // Packing Masters (stations + item packing standard behind PUBLIC/packing_masters.html)
   const { registerPackingMasterRoutes } = require('../modules/packing/registerPackingMasterRoutes');
   registerPackingMasterRoutes(app, pool);
