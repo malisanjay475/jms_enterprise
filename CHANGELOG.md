@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.226.1 - My attendance on desktop / web chat
+- New PUBLIC/assets/chat-attendance.js (window.JMSAttendance.open()): today buttons, dashboard, month calendar, in/out time + note, weekly off; same /api/chat/attendance data as the Android app.
+- chat_app.html: My attendance on the desktop side rail and on the You page.
+
 ### 1.226.0 - JMS Chat personal attendance tracker
 - JMS Chat app (Android 3.7.0): You > My attendance. Mark Present / Half day / Absent with in / out time and a note on a month calendar, set weekly off days, and see a dashboard (attendance %, days, hours worked, streak, year totals).
 - New chatAttendance.js: GET/POST /api/chat/attendance, DELETE /api/chat/attendance/:day, POST /api/chat/attendance/settings; tables chat_attendance and chat_attendance_settings (own rows only, not synced, separate from HR attendance).

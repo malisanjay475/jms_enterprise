@@ -14,6 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/brand/jms-chat-logo.svg">
   <link rel="icon" type="image/png" href="/assets/brand/jms-chat-64.png">
   <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+  <script src="/assets/chat-attendance.js" defer></script>
   <title>JMS Chat</title>
   <!-- JMS Chat app: the chat alone, full screen, on the MAIN server. Sign-in is the
        chat-only login (/api/chat-app/login): any active user, from anywhere. Used by
@@ -803,6 +804,7 @@
             if (v[0] === 'chats') { b.classList.add('on'); b.id = 'railChats'; }
             rail.appendChild(b);
           });
+          rail.appendChild(railButton('bi-calendar-check', 'My attendance', function () { if (window.JMSAttendance) window.JMSAttendance.open(); }));
           var sep = document.createElement('div'); sep.className = 'sep'; rail.appendChild(sep);
           rail.appendChild(railButton('bi-pencil-square', 'New chat  (Ctrl+Alt+N)', function () { showView('chats'); var b = btnByTitle('New chat'); if (b) b.click(); }));
           var gBtn = btnByTitle('New group');
@@ -1136,6 +1138,7 @@
           page.appendChild(group([
             row('bi-star', 'Starred messages', go('starred')),
             row('bi-clipboard-check', 'My tasks', go('tasks')),
+            row('bi-calendar-check', 'My attendance', function () { if (window.JMSAttendance) window.JMSAttendance.open(); }),
             btnByTitle('Approvals waiting for me') ? row('bi-check2-square', 'Approvals', go('approvals')) : null,
             row('bi-laptop', 'Linked devices', function () { if (window.JMSChatUI) window.JMSChatUI.devices(); })
           ]));
