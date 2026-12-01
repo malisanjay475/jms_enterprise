@@ -20,7 +20,7 @@
   --good:#0f9d6b;--good-bg:#e3f5ee;--warn:#945400;--warn-bg:#fdf1dc;--bad:#d6453d;--bad-bg:#fbe7e5;--idle:#52646f;--idle-bg:#eef2f5;
   color:var(--ink);font-family:'Inter',system-ui,sans-serif;font-size:14px;line-height:1.45}
 .jar *{box-sizing:border-box}
-.jar .wrap{max-width:1500px;margin:0 auto;padding:4px 0 60px;display:flex;flex-direction:column;gap:14px}
+.jar .wrap{width:100%;margin:0;padding:4px 0 60px;display:flex;flex-direction:column;gap:14px}
 .jar h1{font-size:1.4rem;margin:0}
 .jar .muted{color:var(--muted)}
 .jar .card{background:var(--card);border:1px solid var(--line);border-radius:12px}
@@ -36,7 +36,7 @@
 .jar .btn.ok{background:var(--good);border-color:var(--good);color:#fff}
 .jar .btn.no{background:#fff;border-color:var(--bad);color:var(--bad)}
 .jar .list{display:flex;flex-direction:column;gap:10px}
-.jar .req{padding:14px;display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:14px;align-items:start;border-left:4px solid var(--line)}
+.jar .req{padding:16px 18px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1.5fr) 170px;gap:20px;align-items:start;border-left:4px solid var(--line)}
 .jar .req.PENDING{border-left-color:var(--warn)} .jar .req.APPROVED{border-left-color:var(--good)}
 .jar .req.REJECTED{border-left-color:var(--bad)} .jar .req.CANCELLED{border-left-color:var(--idle)}
 .jar .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
@@ -51,6 +51,7 @@
 .jar .act{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:150px}
 .jar .empty{padding:40px;text-align:center;color:var(--muted)}
 .jar .note{font-size:.8rem;margin-top:6px}
+@media (max-width:1100px){.jar .req{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 170px}.jar .req>div:nth-child(3){grid-column:1 / 3}}
 @media (max-width:900px){.jar .req{grid-template-columns:1fr}.jar .act{flex-direction:row}}
     </style>
 </head>
@@ -143,7 +144,10 @@ function card(r){
   const thenRun=r.running_plan_id
     ?`<div class="run"><div class="lbl">Running when asked</div><b>${esc(r.running_mould_name||r.running_item_name||'—')}</b><div class="kv">Order <b>${esc(r.running_order_no||'—')}</b>${r.running_job_card_no?' · JC <b>'+esc(r.running_job_card_no)+'</b>':''}${r.running_plan_qty!=null?' · Qty <b>'+num(r.running_plan_qty)+'</b>':''}</div>${r.running_since?'<div class="kv muted">Started '+dt(r.running_since)+'</div>':''}</div>`
     :`<div class="run"><div class="lbl">Running when asked</div><span class="muted">Nothing was running</span></div>`;
-  const nowRun=r.live_plan_id
+  const same=r.live_plan_id&&r.running_plan_id&&String(r.live_plan_id)===String(r.running_plan_id);
+  const nowRun=same
+    ?`<div class="run"><div class="lbl">Running now</div><span class="muted">Same job is still running</span></div>`
+    :r.live_plan_id
     ?`<div class="run"><div class="lbl">Running now</div><b>${esc(r.live_mould_name||r.live_item_name||'—')}</b><div class="kv">Order <b>${esc(r.live_order_no||'—')}</b>${String(r.live_plan_id)===String(r.plan_id)?' <span class="pill APPROVED">requested job is running</span>':''}</div>${r.live_since?'<div class="kv muted">Since '+dt(r.live_since)+'</div>':''}</div>`
     :`<div class="run"><div class="lbl">Running now</div><span class="muted">Nothing running</span></div>`;
   let act='';
