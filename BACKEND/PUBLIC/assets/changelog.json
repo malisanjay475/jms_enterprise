@@ -14,7 +14,7 @@
   "latest": "1.218.0",
   "versions": [
     {
-      "version": "1.229.2",
+      "version": "1.229.3",
       "date": "2026-12-01",
       "title": "Fix: Job Active Request page",
       "modules": [
