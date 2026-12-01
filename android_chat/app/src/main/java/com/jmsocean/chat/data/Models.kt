@@ -422,7 +422,7 @@ data class LiveEvent(
 @Serializable
 data class AttendanceRecord(
     val day: String = "",
-    /** present | half | absent */
+    /** present | half | absent | leave (paid leave) */
     val status: String = "",
     val in_time: String? = null,
     val out_time: String? = null,
@@ -432,12 +432,12 @@ data class AttendanceRecord(
 
 @Serializable
 data class AttendanceSummary(
-    val present: Int = 0, val half: Int = 0, val absent: Int = 0, val off: Int = 0,
+    val present: Int = 0, val half: Int = 0, val absent: Int = 0, val leave: Int = 0, val off: Int = 0,
     val unmarked: Int = 0, val working_days: Int = 0, val minutes: Int = 0, val percent: Double? = null
 )
 
 @Serializable
-data class AttendanceYear(val present: Int = 0, val half: Int = 0, val absent: Int = 0)
+data class AttendanceYear(val present: Int = 0, val half: Int = 0, val absent: Int = 0, val leave: Int = 0)
 
 @Serializable
 data class AttendanceReply(

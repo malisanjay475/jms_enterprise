@@ -8,7 +8,8 @@
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const STATUSES = ['present', 'half', 'absent'];
+// leave = paid leave: a paid day off; not counted in attendance %, does not break the streak
+const STATUSES = ['present', 'half', 'absent', 'leave'];
 
 let schemaReady = null;
 function ensureAttendanceSchema(pool) {
@@ -61,7 +62,7 @@ function summarize(month, records, weeklyOff, today) {
   const [y, mo] = month.split('-').map(Number);
   const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const byDay = new Map(records.map((r) => [r.day, r]));
-  const s = { present: 0, half: 0, absent: 0, off: 0, unmarked: 0, working_days: 0, minutes: 0, percent: null };
+  const s = { present: 0, half: 0, absent: 0, leave: 0, off: 0, unmarked: 0, working_days: 0, minutes: 0, percent: null };
   for (let d = 1; d <= last; d++) {
     const key = `${month}-${String(d).padStart(2, '0')}`;
     if (key > today) break;
@@ -89,7 +90,7 @@ function streak(records, weeklyOff, today) {
     const key = d.toISOString().slice(0, 10);
     const r = byDay.get(key);
     if (r && (r.status === 'present' || r.status === 'half')) n++;
-    else if (r) break; // absent
+    else if (r && r.status === 'leave') { /* paid leave: skip */ } else if (r) break; // absent
     else if (i > 0 && !weeklyOff.includes(d.getUTCDay())) break; // unmarked working day (today is fine)
     d.setUTCDate(d.getUTCDate() - 1);
   }
@@ -131,19 +132,20 @@ function registerAttendanceRoutes(app, pool, h) {
       const { rows: [yr] } = await pool.query(
         `SELECT COUNT(*) FILTER (WHERE status = 'present')::int AS present,
                 COUNT(*) FILTER (WHERE status = 'half')::int AS half,
-                COUNT(*) FILTER (WHERE status = 'absent')::int AS absent
+                COUNT(*) FILTER (WHERE status = 'absent')::int AS absent,
+                COUNT(*) FILTER (WHERE status = 'leave')::int AS leave
            FROM chat_attendance WHERE username_lower = $1 AND EXTRACT(YEAR FROM day) = $2`, [user, Number(month.slice(0, 4))]
       );
       res.json({
         ok: true, month, today, weekly_off: weeklyOff, records,
         summary: summarize(month, records, weeklyOff, today),
         streak: streak(recent.map(rowOut), weeklyOff, today),
-        year: yr || { present: 0, half: 0, absent: 0 }
+        year: yr || { present: 0, half: 0, absent: 0, leave: 0 }
       });
     } catch (err) { fail(res, err, 'attendance'); }
   });
 
-  // mark a day: { day, status: present|half|absent, in_time?, out_time?, note? }
+  // mark a day: { day, status: present|half|absent|leave, in_time?, out_time?, note? }
   app.post('/api/chat/attendance', async (req, res) => {
     try {
       if (!(await ready(req, res))) return;
@@ -153,10 +155,10 @@ function registerAttendanceRoutes(app, pool, h) {
       if (!DAY_RE.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return res.status(400).json({ ok: false, error: 'Bad date.' });
       if (day > todayIst()) return res.status(400).json({ ok: false, error: 'You cannot mark a future day.' });
       const status = String(b.status || '');
-      if (!STATUSES.includes(status)) return res.status(400).json({ ok: false, error: 'Pick Present, Half day or Absent.' });
+      if (!STATUSES.includes(status)) return res.status(400).json({ ok: false, error: 'Pick Present, Half day, Absent or Paid leave.' });
       const t = (v) => { const s = String(v || '').trim(); return TIME_RE.test(s) ? s : null; };
-      const inT = status === 'absent' ? null : t(b.in_time);
-      const outT = status === 'absent' ? null : t(b.out_time);
+      const inT = (status === 'absent' || status === 'leave') ? null : t(b.in_time);
+      const outT = (status === 'absent' || status === 'leave') ? null : t(b.out_time);
       const note = String(b.note || '').trim().slice(0, 300) || null;
       const { rows: [r] } = await pool.query(
         `INSERT INTO chat_attendance (username_lower, day, status, in_time, out_time, note) VALUES ($1, $2, $3, $4, $5, $6)

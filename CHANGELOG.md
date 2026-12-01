@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.227.0 - Paid leave in My attendance
+- New status Paid leave (purple, PL) in JMS Chat My attendance: Android app 3.8.0 and desktop / web. Today button, day dialog, Leave tile, year paid-leave total.
+- chatAttendance.js accepts status 'leave' (no in/out time); paid leave is not counted in attendance % and does not break the streak.
+
 ### 1.226.2 - Fix: desktop My attendance opened behind the chat
 - chat-attendance.js z-index raised above the chat panes (below the lock and splash screens), so the side-bar button visibly opens it.
 

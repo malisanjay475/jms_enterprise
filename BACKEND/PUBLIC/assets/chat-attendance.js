@@ -7,7 +7,7 @@
   var API = '/api/chat/attendance';
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  var LABEL = { present: 'Present', half: 'Half day', absent: 'Absent' };
+  var LABEL = { present: 'Present', half: 'Half day', absent: 'Absent', leave: 'Paid leave' };
   var root = null, month = null, data = null;
 
   function css() {
@@ -32,7 +32,7 @@
       '#jat .ring>div{width:76px;height:76px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center}',
       '#jat .ring b{font-size:20px;display:block}#jat .ring small{font-size:10px;color:var(--mu)}',
       '#jat .dash{display:flex;gap:16px;align-items:center}',
-      '#jat .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}',
+      '#jat .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px}',
       '#jat .tile{border-radius:12px;padding:8px 2px;text-align:center}#jat .tile b{font-size:18px;display:block}#jat .tile span{font-size:10px;color:var(--mu)}',
       '#jat .mn{display:flex;align-items:center;margin-bottom:8px}#jat .mn .t{flex:1;text-align:center;font-size:18px}',
       '#jat .mn .ib{color:var(--tx)}#jat .mn .ib:hover{background:var(--bd)}#jat .mn .ib:disabled{opacity:.3;cursor:default}',
@@ -42,7 +42,7 @@
       '#jat .day:hover:not(:disabled){outline:1px solid var(--bd)}#jat .day:disabled{opacity:.3;cursor:default}',
       '#jat .day small{font-size:9px;line-height:1}#jat .day.today{box-shadow:inset 0 0 0 2px var(--gd);font-weight:700}',
       '#jat .day.off{background:rgba(141,153,166,.18);color:var(--o)}',
-      '#jat .day.present{background:var(--p);color:#fff}#jat .day.half{background:var(--h);color:#fff}#jat .day.absent{background:var(--a);color:#fff}',
+      '#jat .day.present{background:var(--p);color:#fff}#jat .day.half{background:var(--h);color:#fff}#jat .day.absent{background:var(--a);color:#fff}#jat .day.leave{background:#6e56cf;color:#fff}',
       '#jat .lg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--mu)}#jat .lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}',
       '#jat .log{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}#jat .log .dot{width:10px;height:10px;border-radius:50%;flex:none}',
       '#jat .err{color:var(--a);padding:24px}',
@@ -81,7 +81,7 @@
     return d.toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
   }
   function nowHm() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-  function color(st) { return st === 'present' ? '#22a06b' : st === 'half' ? '#e2a000' : st === 'absent' ? '#e5484d' : ''; }
+  function color(st) { return st === 'present' ? '#22a06b' : st === 'half' ? '#e2a000' : st === 'absent' ? '#e5484d' : st === 'leave' ? '#6e56cf' : ''; }
 
   function load() {
     var body = root.querySelector('.bd');
@@ -105,13 +105,13 @@
     var pct = s.percent == null ? null : s.percent;
     var h = '<div class="wrap"><div class="side">' +
       '<div class="card"><div class="t">Today · ' + esc(dateLabel(today)) + '</div><div class="mu">' + todayLine + '</div>' +
-      '<div class="qb"><button data-q="present" style="background:#22a06b">Present</button><button data-q="half" style="background:#e2a000">Half day</button><button data-q="absent" style="background:#e5484d">Absent</button></div></div>' +
+      '<div class="qb"><button data-q="present" style="background:#22a06b">Present</button><button data-q="half" style="background:#e2a000">Half day</button><button data-q="absent" style="background:#e5484d">Absent</button><button data-q="leave" style="background:#6e56cf">Paid leave</button></div></div>' +
       '<div class="card"><div class="dash"><div class="ring" style="background:conic-gradient(#22a06b ' + (pct || 0) * 3.6 + 'deg, rgba(128,128,128,.15) 0)"><div><span><b>' + (pct == null ? '—' : pct + '%') + '</b><small>attendance</small></span></div></div>' +
       '<div><div class="t">' + days(s.present, s.half) + ' days worked</div>' +
       '<div class="mu">' + hours(s.minutes) + ' logged' + (s.present + s.half > 0 && s.minutes > 0 ? ' · avg ' + hours(Math.round(s.minutes / (s.present + s.half))) + '/day' : '') + '</div>' +
       '<div class="mu">🔥 ' + d.streak + '-day streak</div>' +
-      '<div class="mu">' + days(d.year.present, d.year.half) + ' days worked in ' + y + '</div></div></div>' +
-      '<div class="tiles">' + tile('Present', s.present, '#22a06b') + tile('Half', s.half, '#e2a000') + tile('Absent', s.absent, '#e5484d') + tile('Off', s.off, '#8d99a6') + tile('Unmarked', s.unmarked, '#667781') + '</div></div>' +
+      '<div class="mu">' + days(d.year.present, d.year.half) + ' days worked · ' + (d.year.leave || 0) + ' paid leave in ' + y + '</div></div></div>' +
+      '<div class="tiles">' + tile('Present', s.present, '#22a06b') + tile('Half', s.half, '#e2a000') + tile('Absent', s.absent, '#e5484d') + tile('Leave', s.leave || 0, '#6e56cf') + tile('Off', s.off, '#8d99a6') + tile('Unmarked', s.unmarked, '#667781') + '</div></div>' +
       '</div><div>' +
       '<div class="card"><div class="mn"><button class="ib" data-mv="-1" aria-label="Previous month"><i class="bi bi-chevron-left"></i></button><div class="t">' + MON[m - 1] + ' ' + y + '</div>' +
       '<button class="ib" data-mv="1" aria-label="Next month"' + (month >= today.slice(0, 7) ? ' disabled' : '') + '><i class="bi bi-chevron-right"></i></button></div><div class="cal">';
@@ -121,11 +121,11 @@
     for (var dd = 1; dd <= last; dd++) {
       var key = ymd(y, m, dd), r = byDay[key], isOff = off.indexOf(new Date(y, m - 1, dd).getDay()) >= 0;
       var cls = 'day' + (r ? ' ' + r.status : isOff ? ' off' : '') + (key === today ? ' today' : '');
-      var tag = r && r.status === 'half' ? '½' : !r && isOff ? 'off' : '';
+      var tag = r && r.status === 'half' ? '½' : r && r.status === 'leave' ? 'PL' : !r && isOff ? 'off' : '';
       var tip = r ? LABEL[r.status] + (r.in_time ? ' · ' + r.in_time + '–' + (r.out_time || '') : '') + (r.note ? ' · ' + r.note : '') : '';
       h += '<button class="' + cls + '" data-d="' + key + '"' + (key > today ? ' disabled' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + dd + (tag ? '<small>' + tag + '</small>' : '') + '</button>';
     }
-    h += '</div><div class="lg"><span><i style="background:#22a06b"></i>Present</span><span><i style="background:#e2a000"></i>Half day</span><span><i style="background:#e5484d"></i>Absent</span><span><i style="background:#8d99a6"></i>Weekly off</span><span>Click a day to mark it</span></div></div>';
+    h += '</div><div class="lg"><span><i style="background:#22a06b"></i>Present</span><span><i style="background:#e2a000"></i>Half day</span><span><i style="background:#e5484d"></i>Absent</span><span><i style="background:#6e56cf"></i>Paid leave</span><span><i style="background:#8d99a6"></i>Weekly off</span><span>Click a day to mark it</span></div></div>';
     if (d.records.length) {
       h += '<div class="card"><div class="t" style="margin-bottom:4px">Log</div>';
       d.records.slice().sort(function (a, b) { return a.day < b.day ? 1 : -1; }).forEach(function (r) {
@@ -164,7 +164,7 @@
     var isToday = data && day === data.today;
     var st = preset || (rec && rec.status) || 'present';
     var bg = dlg('<h3>' + esc(dateLabel(day, true)) + '</h3><div class="chips">' +
-      ['present', 'half', 'absent'].map(function (k) { return '<button class="chip" data-s="' + k + '">' + LABEL[k] + '</button>'; }).join('') + '</div>' +
+      ['present', 'half', 'absent', 'leave'].map(function (k) { return '<button class="chip" data-s="' + k + '">' + LABEL[k] + '</button>'; }).join('') + '</div>' +
       '<div class="tm two"><div><label>In time</label><input type="time" id="jatIn"></div><div><label>Out time</label><input type="time" id="jatOut"></div></div>' +
       '<label>Note (optional)</label><input id="jatNote" maxlength="300">' +
       '<div class="row">' + (rec ? '<button class="rm" id="jatRm">Remove</button>' : '') + '<button class="no" id="jatNo">Cancel</button><button class="ok" id="jatOk">Save</button></div>');
@@ -177,7 +177,7 @@
         var on = c.getAttribute('data-s') === st;
         c.classList.toggle('on', on); c.style.background = on ? color(st) : '';
       });
-      q('.tm').style.display = st === 'absent' ? 'none' : '';
+      q('.tm').style.display = st === 'absent' || st === 'leave' ? 'none' : '';
     }
     bg.querySelectorAll('.chip').forEach(function (c) { c.onclick = function () { st = c.getAttribute('data-s'); paint(); }; });
     paint();
