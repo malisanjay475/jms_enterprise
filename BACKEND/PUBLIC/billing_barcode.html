@@ -126,7 +126,7 @@
             const r = (k, v, cls) => '<tr><td class="k">' + k + '</td><td colspan="2" class="' + (cls || '') + '">' + esc(v) + '</td></tr>';
             return '<div class="bb-label"><table>'
                 + '<tr><td colspan="3" class="head">' + esc(d.client_name) + '</td></tr>'
-                + r('VENDER NAME', d.vendor_name) + r('PO No.', d.po_no) + r('ASN No.', d.asn_no)
+                + r('VENDOR NAME', d.vendor_name) + r('PO No.', d.po_no) + r('ASN No.', d.asn_no)
                 + r('ITEM NAME', d.item_name, 'item') + r('BARCODE No.', d.barcode_no) + r('MRP', d.mrp) + r('PACK QTY.', d.pack_qty)
                 + '<tr><td class="k">No. OF CARTON</td><td class="no">' + n + '</td><td class="tot">/ ' + total + '</td></tr>'
                 + '</table></div>';

@@ -93,7 +93,7 @@ function defaultTsplLabel(d, cartonNo, total) {
   const X0 = 16; const X1 = 1184; const XC = 440; const XS = 900;
   const top = 130; const rowH = 81; // 8 rows: 130 .. 778
   const rows = [
-    ['VENDER NAME', t('vendor_name')], ['PO No.', t('po_no')], ['ASN No.', t('asn_no')],
+    ['VENDOR NAME', t('vendor_name')], ['PO No.', t('po_no')], ['ASN No.', t('asn_no')],
     ['ITEM NAME', t('item_name')], ['BARCODE No.', t('barcode_no')], ['MRP', t('mrp')],
     ['PACK QTY.', t('pack_qty')], ['No. OF CARTON', null],
   ];
