@@ -73,10 +73,11 @@ import java.util.Locale
 private val PresentC = Color(0xFF22A06B)
 private val HalfC = Color(0xFFE2A000)
 private val AbsentC = Color(0xFFE5484D)
+private val LeaveC = Color(0xFF6E56CF)
 private val OffC = Color(0xFF8D99A6)
 
-private fun statusColor(s: String?) = when (s) { "present" -> PresentC; "half" -> HalfC; "absent" -> AbsentC; else -> Color.Transparent }
-private fun statusLabel(s: String?) = when (s) { "present" -> "Present"; "half" -> "Half day"; "absent" -> "Absent"; else -> "Not marked" }
+private fun statusColor(s: String?) = when (s) { "present" -> PresentC; "half" -> HalfC; "absent" -> AbsentC; "leave" -> LeaveC; else -> Color.Transparent }
+private fun statusLabel(s: String?) = when (s) { "present" -> "Present"; "half" -> "Half day"; "absent" -> "Absent"; "leave" -> "Paid leave"; else -> "Not marked" }
 private val DOW = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private fun hours(min: Int) = if (min <= 0) "0h" else "${min / 60}h" + if (min % 60 > 0) " ${min % 60}m" else ""
 /** present + half/2, without a trailing ".0" */
@@ -142,6 +143,7 @@ fun AttendanceScreen(onBack: () -> Unit) {
                         QuickBtn("Present", PresentC, Modifier.weight(1f)) { quickStatus = "present"; editDay = today }
                         QuickBtn("Half day", HalfC, Modifier.weight(1f)) { quickStatus = "half"; editDay = today }
                         QuickBtn("Absent", AbsentC, Modifier.weight(1f)) { quickStatus = "absent"; editDay = today }
+                        QuickBtn("Leave", LeaveC, Modifier.weight(1f)) { quickStatus = "leave"; editDay = today }
                     }
                 }
             }
@@ -174,7 +176,7 @@ fun AttendanceScreen(onBack: () -> Unit) {
                         Text("${hours(s.minutes)} logged" + if (s.present + s.half > 0 && s.minutes > 0) " · avg ${hours(s.minutes / (s.present + s.half))}/day" else "",
                             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("🔥 ${d.streak}-day streak", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${days(d.year.present, d.year.half)} days worked in ${month.year}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${days(d.year.present, d.year.half)} days worked · ${d.year.leave} paid leave in ${month.year}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -182,6 +184,7 @@ fun AttendanceScreen(onBack: () -> Unit) {
                     Tile("Present", s.present, PresentC, Modifier.weight(1f))
                     Tile("Half", s.half, HalfC, Modifier.weight(1f))
                     Tile("Absent", s.absent, AbsentC, Modifier.weight(1f))
+                    Tile("Leave", s.leave, LeaveC, Modifier.weight(1f))
                     Tile("Off", s.off, OffC, Modifier.weight(1f))
                     Tile("Unmarked", s.unmarked, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
                 }
@@ -216,7 +219,11 @@ fun AttendanceScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Legend("Present", PresentC); Legend("Half", HalfC); Legend("Absent", AbsentC); Legend("Weekly off", OffC)
+                    Legend("Present", PresentC); Legend("Half", HalfC); Legend("Absent", AbsentC)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Legend("Paid leave", LeaveC); Legend("Weekly off", OffC)
                 }
             }
 
@@ -321,6 +328,7 @@ private fun DayCell(date: LocalDate, rec: AttendanceRecord?, off: Boolean, isTod
         Text("${date.dayOfMonth}", color = fg, fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
         val tag = when {
             rec?.status == "half" -> "½"
+            rec?.status == "leave" -> "PL"
             rec == null && off -> "off"
             else -> null
         }
@@ -351,14 +359,14 @@ private fun MarkDialog(
         title = { Text(day.format(DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.ENGLISH))) },
         text = {
             Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("present", "half", "absent").forEach { st ->
+                listOf(listOf("present", "half"), listOf("absent", "leave")).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { st ->
                         FilterChip(selected = status == st, onClick = { status = st }, label = { Text(statusLabel(st), fontSize = 13.sp) },
                             colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = statusColor(st), selectedLabelColor = Color.White))
                     }
-                }
-                if (status != "absent") {
+                } }
+                if (status != "absent" && status != "leave") {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { pick(inT) { inT = it } }, modifier = Modifier.weight(1f)) { Text("In: ${inT ?: "--:--"}") }

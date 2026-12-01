@@ -26,6 +26,18 @@ describe('chat attendance', () => {
     expect(s.percent).toBe(50);
   });
 
+  test('paid leave: own count, not in %, does not break streak', () => {
+    const recs = [
+      { day: '2026-12-01', status: 'present' },
+      { day: '2026-12-02', status: 'leave' },
+      { day: '2026-12-03', status: 'present' }
+    ];
+    const s = t.summarize('2026-12', recs, [0], '2026-12-03');
+    expect(s).toMatchObject({ present: 2, leave: 1, unmarked: 0 });
+    expect(s.percent).toBe(100);
+    expect(t.streak(recs, [0], '2026-12-03')).toBe(2);
+  });
+
   test('streak skips weekly off and unmarked today', () => {
     const recs = [
       { day: '2026-12-04', status: 'present' },
