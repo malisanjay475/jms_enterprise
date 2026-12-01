@@ -13,10 +13,13 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.229.1 - Billing label size wording
+- Billing Barcode texts (changelog, Printing Master hint, code comments) now say 150 x 100 mm landscape, which is what the label prints. No behaviour change.
+
 ### 1.229.0 - Billing Barcode (carton labels for the TSC printer)
 - New menu Billing Barcode after Purchase, with Billing Barcode and Billing Printing Master.
 - Billing Printing Master (billing_barcode_master.html): rows with the customer sheet columns (Client, Vendor, PO No, ASN No, Item, Barcode No, MRP, Pack Qty), add / edit / remove, Excel upload + Excel format download, optional PRN (TSPL) template with {CLIENT} {BARCODE} {CARTON} ... fields.
-- Billing Barcode (billing_barcode.html): enter the Barcode No, data comes from the master, enter No. of Cartons; prints 100 x 150 mm labels 1/N ... N/N (browser print to the TSC driver, or Download PRN). Optional From / To for a part reprint. Print history with reprint.
+- Billing Barcode (billing_barcode.html): enter the Barcode No, data comes from the master, enter No. of Cartons; prints 150 x 100 mm (landscape) labels 1/N ... N/N (browser print to the TSC driver, or Download PRN). Optional From / To for a part reprint. Print history with reprint.
 - New module src/modules/billingBarcode, tables billing_barcode_master / _prints / _settings (per server, not synced).
 
 ### 1.228.0 - Job Active Request
