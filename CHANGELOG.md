@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.230.1 - Billing label: PO No editable at print, carton as 1/136
+- Billing Barcode: PO No. is an input on the print page (prefilled from the master); the typed PO prints on the labels and is saved in Print History. The master is not changed.
+- Carton prints as one value 1/136 (no vertical line between number and total) on screen, browser Print, PRN and Print to TSC.
+
 ### 1.230.0 - JMS Label Printer desktop app
 - New Windows app LABEL_PRINTER_APP (Electron): opens the MAIN JMS Billing Barcode page (live master data, signed-in session kept), and sends the PRN straight to the chosen TSC printer as RAW (winspool via PowerShell), no print window.
 - Billing Barcode page: inside the app shows a printer picker + Print to TSC (history type "TSC direct", reprint to TSC); in a normal browser shows a Download JMS Label Printer link once the app is published.
