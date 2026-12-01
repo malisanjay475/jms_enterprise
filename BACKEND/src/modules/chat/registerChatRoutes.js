@@ -35,6 +35,7 @@ const chatGroupCalls = require('./chatGroupCalls');
 const chatWork = require('./chatWork');
 const chatBot = require('./chatBot');
 const chatTeam = require('./chatTeam');
+const chatAttendance = require('./chatAttendance');
 const chatSecure = require('./chatSecure');
 const chatFcm = require('./chatFcm');
 const { registerChatAppAuthRoutes } = require('./chatAppAuth');
@@ -836,6 +837,8 @@ function registerChatRoutes(app, pool) {
   chatBot.start(pool);
   chatTeam.registerTeamRoutes(app, pool, { ready, fail, membership, decorate, localFactoryId, uploadRoot });
   chatTeam.ensureTeamSchema(pool).catch((err) => console.warn('[chat] team schema:', err.message));
+  chatAttendance.registerAttendanceRoutes(app, pool, { ready, fail });
+  chatAttendance.ensureAttendanceSchema(pool).catch((err) => console.warn('[chat] attendance schema:', err.message));
   chatSecure.registerSecureRoutes(app, pool, { ready, fail, membership, localFactoryId });
   chatSignup.registerSignupAdminRoutes(app, pool, { ready, fail, pushTo, isOnline });
   chatSecure.ensureSecureSchema(pool).catch((err) => console.warn('[chat] secure schema:', err.message));

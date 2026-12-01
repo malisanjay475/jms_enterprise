@@ -278,6 +278,14 @@ object Api {
         }
     }.toString().toRequestBody(JSON)
 
+    // ---- personal attendance ----
+    suspend fun attendance(month: String): AttendanceReply = get("/api/chat/attendance?month=$month")
+    suspend fun markAttendance(day: String, status: String, inTime: String?, outTime: String?, note: String) {
+        call("POST", "/api/chat/attendance", jsonBody("day" to day, "status" to status, "in_time" to inTime, "out_time" to outTime, "note" to note))
+    }
+    suspend fun clearAttendance(day: String) { call("DELETE", "/api/chat/attendance/$day") }
+    suspend fun saveWeeklyOff(days: List<Int>) { call("POST", "/api/chat/attendance/settings", jsonBody("weekly_off" to days)) }
+
     // ---- reactions, stars, info, forward ----
     suspend fun react(messageId: String, emoji: String): List<Reaction> =
         json.decodeFromString<ReactReply>(call("POST", "/api/chat/messages/$messageId/react", jsonBody("emoji" to emoji))).reactions
