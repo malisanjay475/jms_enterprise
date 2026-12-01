@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.231.2 - Label Printer app: only Print to TSC
+- Billing Barcode inside the JMS Label Printer app hides the browser Print button and the history browser reprint (Windows print window has no preview there and is not the TSC path); Print to TSC + Download PRN stay, with a hint to choose the TSC printer. Normal browsers unchanged.
+
 ### 1.231.1 - JMS Label Printer 1.1.0: factory server + location
 - App 1.1.0: first start asks Main JMS or Factory server (LOCAL, e.g. 192.168.1.20:3000); App > Change server. Updates always come from Main.
 - App allows location for the chosen JMS server (no prompt) and uses the Windows location service, so the Main sign-in location check works (Electron default lookup failed).

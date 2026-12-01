@@ -90,7 +90,7 @@
                             <button class="btn btn-primary" id="btnBrowserPrint" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
                         </div>
-                        <div class="bb-hint" style="margin-top:8px">Print: choose the TSC printer, paper 150 x 100 mm (landscape), margins none. PRN: TSPL file for the TSC printer (send with <code>copy /b file.prn \\PC\TSC</code> or TSC tools).</div>
+                        <div class="bb-hint" id="printHint" style="margin-top:8px">Print: choose the TSC printer, paper 150 x 100 mm (landscape), margins none. PRN: TSPL file for the TSC printer (send with <code>copy /b file.prn \\PC\TSC</code> or TSC tools).</div>
                     </div>
                 </div>
 
@@ -242,7 +242,7 @@
                 <td>${esc(h.printed_by)}</td><td><b>${esc(h.barcode_no)}</b></td><td>${esc(h.item_name)}</td><td>${esc(h.po_no)}</td>
                 <td style="white-space:nowrap">${h.from_carton === 1 && h.to_carton === h.total_cartons ? 'All ' + h.total_cartons : `${h.from_carton}-${h.to_carton} of ${h.total_cartons}`}</td>
                 <td>${h.method === 'prn' ? 'PRN' : h.method === 'direct' ? 'TSC direct' : 'Print'}</td>
-                <td style="white-space:nowrap">${APP ? `<button class="btn btn-sm btn-primary" title="Print again to TSC" onclick="reprint(${h.id},'direct',${h.total_cartons})"><i class="bi bi-lightning-charge"></i></button> ` : ''}<button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>
+                <td style="white-space:nowrap">${APP ? `<button class="btn btn-sm btn-primary" title="Print again to TSC" onclick="reprint(${h.id},'direct',${h.total_cartons})"><i class="bi bi-lightning-charge"></i></button> ` : `<button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>`}
                     <button class="btn btn-sm btn-outline" title="Download PRN again" onclick="reprint(${h.id},'prn',${h.total_cartons})"><i class="bi bi-file-earmark-arrow-down"></i></button></td>
             </tr>`).join('') : '<tr><td colspan="8" class="bb-hint">No prints yet</td></tr>';
         }
@@ -279,8 +279,10 @@
                 if (guess && guess !== saved) APP.setPrinter(guess);
                 sel.addEventListener('change', () => APP.setPrinter(sel.value));
                 document.getElementById('directRow').style.display = '';
-                const b = document.getElementById('btnBrowserPrint');
-                b.classList.remove('btn-primary'); b.classList.add('btn-outline');
+                // In the app the Windows print window has no preview and is not the TSC path:
+                // only Print to TSC (+ Download PRN); the label preview is on the right.
+                document.getElementById('btnBrowserPrint').style.display = 'none';
+                document.getElementById('printHint').textContent = 'Print to TSC sends the labels straight to the chosen TSC printer (see the Label Preview on the right). Choose the TSC label printer above - not a receipt or office printer.';
             } catch (e) { console.warn('label printer app', e); }
         }
         initApp();
