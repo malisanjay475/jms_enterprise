@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.231.0 - Billing Barcode data syncs MAIN <-> factory LOCAL servers
+- billing_barcode_master (natural key barcode_no + po_no), billing_barcode_prints (sync_id, append-only) and billing_barcode_settings (PRN template, key) now sync both ways like Order Hold, no factory_id, so every server has the same master, history and template.
+- Master edits / removals travel by updated_at (removed rows stay active=FALSE). Print history keeps master_id only as a local reference.
+
 ### 1.230.1 - Billing label: PO No editable at print, carton as 1/136
 - Billing Barcode: PO No. is an input on the print page (prefilled from the master); the typed PO prints on the labels and is saved in Print History. The master is not changed.
 - Carton prints as one value 1/136 (no vertical line between number and total) on screen, browser Print, PRN and Print to TSC.

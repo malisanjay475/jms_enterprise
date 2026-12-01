@@ -12,7 +12,7 @@
  *                                (same columns as the customer sheet) and the
  *                                optional PRN template.
  *
- * Tables (per server, not synced):
+ * Tables (no factory_id; sync MAIN <-> every LOCAL, see services/sync.service.js):
  *   billing_barcode_master    one row per Barcode No + PO No
  *   billing_barcode_prints    print history (a copy of the label data, so the
  *                             history stays right after the master changes)
@@ -72,6 +72,10 @@ async function ensureBillingBarcodeSchema(pool) {
       printed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS ix_billing_barcode_prints_at ON billing_barcode_prints(printed_at DESC);
+    CREATE EXTENSION IF NOT EXISTS pgcrypto;
+    ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS sync_id UUID DEFAULT gen_random_uuid();
+    UPDATE billing_barcode_prints SET sync_id = gen_random_uuid() WHERE sync_id IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_billing_barcode_prints ON billing_barcode_prints(sync_id);
     CREATE TABLE IF NOT EXISTS billing_barcode_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT '',
