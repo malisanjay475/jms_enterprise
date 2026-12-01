@@ -6,30 +6,62 @@
 <title>JMS Label Printer</title>
 <style>
   body { font-family: Segoe UI, Arial, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; display: grid; place-items: center; min-height: 100vh; }
-  .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; width: 460px; }
-  h1 { font-size: 20px; margin: 0 0 6px; }
-  p { color: #475569; font-size: 14px; }
-  input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px; border: 1px solid #cbd5e1; border-radius: 8px; }
-  button { margin-top: 14px; padding: 10px 18px; font-size: 15px; background: #1d4ed8; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; width: 500px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #475569; font-size: 14px; margin: 0 0 20px; }
+  .opt { border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .opt h2 { font-size: 15px; margin: 0 0 4px; }
+  .opt p { color: #475569; font-size: 13px; margin: 0 0 10px; }
+  input { width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 15px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  button { padding: 9px 16px; font-size: 14px; background: #1d4ed8; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; }
+  .cur { font-size: 13px; color: #334155; margin-bottom: 14px; }
   .err { color: #b91c1c; font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
   <div class="box">
     <h1>JMS Label Printer</h1>
-    <p>JMS server address (the main JMS website):</p>
-    <input id="srv" placeholder="https://jmsocean.cloud">
-    <button id="go">Connect</button>
+    <p class="sub">Choose which JMS server this PC works with. You can change it later from App &rarr; Change server.</p>
+    <div class="cur" id="cur"></div>
+
+    <div class="opt">
+      <h2>Main JMS (internet)</h2>
+      <p>jmsocean.cloud &mdash; sign-in needs Windows location ON (inside the factory).</p>
+      <button id="goMain">Use Main JMS</button>
+    </div>
+
+    <div class="opt">
+      <h2>Factory server (LOCAL)</h2>
+      <p>The JMS server in this factory, e.g. 192.168.1.20:3000. Works without internet; data syncs with Main.</p>
+      <div class="row">
+        <input id="srv" placeholder="192.168.1.20:3000">
+        <button id="goLocal">Connect</button>
+      </div>
+    </div>
     <div class="err" id="err"></div>
   </div>
 <script>
   const q = new URLSearchParams(location.search);
-  document.getElementById('srv').value = q.get('server') || 'https://jmsocean.cloud';
-  if (q.get('error')) document.getElementById('err').textContent = 'Could not open JMS: ' + q.get('error') + '\nCheck the internet / address and press Connect.';
-  document.getElementById('go').onclick = async () => {
-    try { await window.jmsLabelPrinter.setServer(document.getElementById('srv').value); }
-    catch (e) { document.getElementById('err').textContent = e.message; }
+  const saved = q.get('server') || '';
+  if (saved) document.getElementById('cur').textContent = 'Now: ' + saved;
+  if (saved && !/jmsocean\.cloud/i.test(saved)) document.getElementById('srv').value = saved;
+  if (q.get('error')) document.getElementById('err').textContent = 'Could not open JMS: ' + q.get('error') + '\nCheck the network / address and try again.';
+
+  async function use(url) {
+    document.getElementById('err').textContent = '';
+    try { await window.jmsLabelPrinter.setServer(url); }
+    catch (e) { document.getElementById('err').textContent = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+  }
+  document.getElementById('goMain').onclick = () => use('https://jmsocean.cloud');
+  document.getElementById('goLocal').onclick = () => {
+    let v = document.getElementById('srv').value.trim();
+    if (!v) { document.getElementById('err').textContent = 'Enter the factory server address'; return; }
+    if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+    use(v);
   };
+  document.getElementById('srv').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('goLocal').click(); });
 </script>
 </body>
 </html>

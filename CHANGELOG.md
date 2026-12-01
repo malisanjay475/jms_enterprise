@@ -13,6 +13,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.231.1 - JMS Label Printer 1.1.0: factory server + location
+- App 1.1.0: first start asks Main JMS or Factory server (LOCAL, e.g. 192.168.1.20:3000); App > Change server. Updates always come from Main.
+- App allows location for the chosen JMS server (no prompt) and uses the Windows location service, so the Main sign-in location check works (Electron default lookup failed).
+- Billing Barcode on a factory server links the app download to Main (LOCAL has no installer feed).
+
 ### 1.231.0 - Billing Barcode data syncs MAIN <-> factory LOCAL servers
 - billing_barcode_master (natural key barcode_no + po_no), billing_barcode_prints (sync_id, append-only) and billing_barcode_settings (PRN template, key) now sync both ways like Order Hold, no factory_id, so every server has the same master, history and template.
 - Master edits / removals travel by updated_at (removed rows stay active=FALSE). Print history keeps master_id only as a local reference.

@@ -20,7 +20,16 @@ const { spawn } = require('child_process');
 const pkg = require('./package.json');
 
 const DEFAULT_SERVER = 'https://jmsocean.cloud';
+// Updates always come from MAIN, also when the app works on a factory LOCAL server
+// (LOCAL servers do not carry the installer feed).
+const UPDATE_SERVER = 'https://jmsocean.cloud';
 const START_PAGE = '/billing_barcode.html';
+
+// MAIN only lets people sign in from inside the factory (location check). Electron's
+// own location lookup needs a Google key and fails; Windows' location service works.
+app.commandLine.appendSwitch('enable-features', 'WinrtGeolocationImplementation');
+// Page permissions the JMS pages may use; everything else is refused.
+const ALLOWED_PERMISSIONS = new Set(['geolocation', 'notifications', 'clipboard-sanitized-write', 'fullscreen']);
 const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000;
 
 let win = null;
@@ -60,6 +69,15 @@ function createWindow() {
   });
   win.on('page-title-updated', e => e.preventDefault());
 
+  // Location (for the MAIN sign-in check) and the other allowed permissions: only for
+  // pages from the chosen JMS server, without asking each time.
+  const ses = win.webContents.session;
+  const okOrigin = url => { try { return new URL(url).origin === serverOrigin(); } catch (_) { return false; } };
+  ses.setPermissionRequestHandler((wc, permission, cb, details) =>
+    cb(ALLOWED_PERMISSIONS.has(permission) && okOrigin((details && details.requestingUrl) || wc.getURL())));
+  ses.setPermissionCheckHandler((wc, permission, requestingOrigin) =>
+    ALLOWED_PERMISSIONS.has(permission) && okOrigin(requestingOrigin || (wc && wc.getURL()) || ''));
+
   // Only the JMS server opens inside the app; any other link opens in the browser.
   const sameOrigin = url => { try { return new URL(url).origin === serverOrigin(); } catch (_) { return false; } };
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -73,11 +91,17 @@ function createWindow() {
   });
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     if (code === -3) return; // aborted by a redirect
-    win.loadFile(path.join(__dirname, 'setup.html'), { query: { error: `${desc} (${url})`, server: serverUrl() } });
+    openSetup(`${desc} (${url})`);
   });
 
-  openJms();
+  // First start: choose MAIN or the factory server
+  if (readCfg().server) openJms(); else openSetup();
   buildMenu();
+}
+function openSetup(error) {
+  const query = { server: readCfg().server || '' };
+  if (error) query.error = error;
+  win.loadFile(path.join(__dirname, 'setup.html'), { query });
 }
 function openJms() {
   if (win) win.loadURL(serverUrl() + START_PAGE);
@@ -90,7 +114,7 @@ function buildMenu() {
       submenu: [
         { label: 'Billing Barcode', click: openJms },
         { label: 'Reload', accelerator: 'F5', click: () => win && win.webContents.reload() },
-        { label: 'Server address...', click: () => win.loadFile(path.join(__dirname, 'setup.html'), { query: { server: serverUrl() } }) },
+        { label: 'Change server (Main / Factory)...', click: () => openSetup() },
         { label: 'Check for update', click: () => checkForUpdate(true) },
         { type: 'separator' },
         { label: 'Developer tools', accelerator: 'Ctrl+Shift+I', click: () => win && win.webContents.toggleDevTools() },
@@ -163,7 +187,7 @@ ipcMain.handle('lp:setServer', (event, url) => {
 async function checkForUpdate(manual) {
   if (updating) return;
   try {
-    const base = serverUrl() + '/qc-app/labelprinter/';
+    const base = UPDATE_SERVER + '/qc-app/labelprinter/';
     const res = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('no update feed yet (HTTP ' + res.status + ')');
     const meta = await res.json();
