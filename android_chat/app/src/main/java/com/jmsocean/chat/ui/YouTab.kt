@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -127,6 +128,7 @@ fun YouTab(
     onProfile: () -> Unit,
     onStarred: () -> Unit,
     onTasks: () -> Unit,
+    onAttendance: () -> Unit,
     onApprovals: () -> Unit,
     onFolders: () -> Unit,
     onDevices: () -> Unit,
@@ -146,6 +148,7 @@ fun YouTab(
         Group {
             SettingRow(Icons.Default.Star, "Starred messages", onStarred)
             SettingRow(Icons.Default.CheckCircle, "My tasks", onTasks)
+            SettingRow(Icons.Default.DateRange, "My attendance", onAttendance)
             SettingRow(Icons.Default.Info, "Approvals", onApprovals)
             SettingRow(Icons.Default.Folder, "Chat folders", onFolders)
             SettingRow(Icons.Default.Phone, "My devices", onDevices, last = true)

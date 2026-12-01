@@ -133,6 +133,7 @@ fun ChatListScreen(
     onProfile: () -> Unit,
     onStarred: () -> Unit,
     onTasks: () -> Unit,
+    onAttendance: () -> Unit = {},
     onApprovals: () -> Unit,
     onInfo: (String) -> Unit = {},
     vm: ChatListViewModel = viewModel()
@@ -207,6 +208,7 @@ fun ChatListScreen(
                                 DropdownMenuItem(text = { Text("New group") }, onClick = { menu = false; onNewGroup() })
                                 DropdownMenuItem(text = { Text("Starred messages") }, onClick = { menu = false; onStarred() })
                                 DropdownMenuItem(text = { Text("📋 My tasks") }, onClick = { menu = false; onTasks() })
+                                DropdownMenuItem(text = { Text("📅 My attendance") }, onClick = { menu = false; onAttendance() })
                                 DropdownMenuItem(text = { Text("✅ Approvals") }, onClick = { menu = false; onApprovals() })
                                 DropdownMenuItem(text = { Text("📁 Chat folders") }, onClick = { menu = false; showFolders = true })
                                 DropdownMenuItem(text = { Text("📱 My devices") }, onClick = { menu = false; showDevices = true })
@@ -229,7 +231,7 @@ fun ChatListScreen(
     ) { pad ->
         if (tab == 2) YouTab(
             Modifier.padding(top = pad.calculateTopPadding()).fillMaxSize(),
-            onProfile = onProfile, onStarred = onStarred, onTasks = onTasks, onApprovals = onApprovals,
+            onProfile = onProfile, onStarred = onStarred, onTasks = onTasks, onAttendance = onAttendance, onApprovals = onApprovals,
             onFolders = { showFolders = true }, onDevices = { showDevices = true }, onSignOut = onSignOut
         ) else if (tab == 1) CallsTab(Modifier.padding(pad).fillMaxSize()) else PullToRefreshBox(
             isRefreshing = refreshing,

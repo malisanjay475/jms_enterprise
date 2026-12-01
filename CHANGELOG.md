@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.226.0 - JMS Chat personal attendance tracker
+- JMS Chat app (Android 3.7.0): You > My attendance. Mark Present / Half day / Absent with in / out time and a note on a month calendar, set weekly off days, and see a dashboard (attendance %, days, hours worked, streak, year totals).
+- New chatAttendance.js: GET/POST /api/chat/attendance, DELETE /api/chat/attendance/:day, POST /api/chat/attendance/settings; tables chat_attendance and chat_attendance_settings (own rows only, not synced, separate from HR attendance).
+
 ### 1.225.0 - Factory Transfers page
 - New PUBLIC/plan_transfers.html (menu Planning Board > Factory Transfers): open-order moulds of the selected factory that another factory's Mould Master has (same family rule as the mould card strip), balance per mould from /api/planning/orders/:orderNo/details, Send popup and the Incoming / Sent lists from plan-transfers.js.
 - GET /api/plan-transfers/moulds; plan-transfers.js exposes openSend(order, rows, data, onDone) and mountPanel(el, which).

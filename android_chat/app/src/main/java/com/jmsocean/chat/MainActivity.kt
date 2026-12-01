@@ -114,6 +114,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             onProfile = { nav.navigate("profile") },
                             onStarred = { nav.navigate("starred") },
                             onTasks = { nav.navigate("tasks") },
+                            onAttendance = { nav.navigate("attendance") },
                             onApprovals = { nav.navigate("approvals") },
                             onInfo = { nav.navigate("info/$it") }
                         )
@@ -144,6 +145,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             }
                         }, onOpenChat = { cid -> nav.navigate("chat/$cid") { popUpTo("list") } })
                     }
+                    composable("attendance") { com.jmsocean.chat.ui.AttendanceScreen(onBack = { nav.popBackStack() }) }
                     composable("approvals") { com.jmsocean.chat.ui.ApprovalsScreen(onBack = { nav.popBackStack() }) }
                     composable("tasks") {
                         com.jmsocean.chat.ui.TasksScreen(onBack = { nav.popBackStack() }, onOpen = { id -> nav.navigate("chat/$id") })
