@@ -1,0 +1,14 @@
+'use strict';
+
+// window.jmsLabelPrinter - what the Billing Barcode page uses when it runs inside
+// the JMS Label Printer app. The main process refuses these calls unless the
+// page comes from the configured JMS server.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('jmsLabelPrinter', {
+  info: () => ipcRenderer.invoke('lp:info'),
+  printers: () => ipcRenderer.invoke('lp:printers'),
+  setPrinter: name => ipcRenderer.invoke('lp:setPrinter', name),
+  printRaw: text => ipcRenderer.invoke('lp:printRaw', text),
+  setServer: url => ipcRenderer.invoke('lp:setServer', url),
+});

@@ -14,6 +14,19 @@
   "latest": "1.218.0",
   "versions": [
     {
+      "version": "1.229.4",
+      "date": "2026-12-01",
+      "title": "Job Active Request page uses the full width",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {"type": "improvement", "text": "DPR > Job Active Request uses the full screen width like the other DPR pages, and shows 'Same job is still running' instead of repeating the job when nothing changed on the machine."}
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.229.3",
       "date": "2026-12-01",
       "title": "Fix: Job Active Request page",

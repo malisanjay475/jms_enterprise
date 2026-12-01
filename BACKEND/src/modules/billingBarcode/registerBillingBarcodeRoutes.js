@@ -296,7 +296,7 @@ function registerBillingBarcodeRoutes(app, pool) {
   });
 
   /* Print: saves history and returns the PRN text for cartons from..to of total.
-     body: { master_id, total_cartons, from_carton?, to_carton?, method: 'print'|'prn' }
+     body: { master_id, total_cartons, from_carton?, to_carton?, method: 'print'|'prn'|'direct' }
      or { reprint_id, from_carton?, to_carton?, method } to print again from history. */
   app.post('/api/billing-barcode/print', async (req, res) => {
     const user = requireUser(req, res); if (!user) return;
@@ -320,7 +320,7 @@ function registerBillingBarcodeRoutes(app, pool) {
       const from = parseInt(b.from_carton, 10) || 1;
       const to = parseInt(b.to_carton, 10) || total;
       if (from < 1 || to > total || from > to) return res.status(400).json({ ok: false, error: `Carton range must be within 1 to ${total}` });
-      const method = b.method === 'prn' ? 'prn' : 'print';
+      const method = ['prn', 'direct'].includes(b.method) ? b.method : 'print';
       const label = {};
       FIELDS.forEach(f => { label[f] = d[f] || ''; });
       const ins = await pool.query(
