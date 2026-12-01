@@ -80,8 +80,15 @@
                             </div>
                         </div>
                         <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N. Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
+                        <div class="bb-row" id="directRow" style="display:none;margin-bottom:10px">
+                            <div class="form-group">
+                                <label class="form-label">TSC printer (JMS Label Printer app)</label>
+                                <select id="selPrinter" class="form-control" style="min-width:260px"></select>
+                            </div>
+                            <button class="btn btn-primary" onclick="doPrint('direct')"><i class="bi bi-lightning-charge-fill"></i> Print to TSC</button>
+                        </div>
                         <div class="bb-row">
-                            <button class="btn btn-primary" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
+                            <button class="btn btn-primary" id="btnBrowserPrint" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
                         </div>
                         <div class="bb-hint" style="margin-top:8px">Print: choose the TSC printer, paper 150 x 100 mm (landscape), margins none. PRN: TSPL file for the TSC printer (send with <code>copy /b file.prn \\PC\TSC</code> or TSC tools).</div>
@@ -118,6 +125,7 @@
         JPSMS.auth.requireAuth();
         JPSMS.renderShell('bill_barcode');
 
+        const APP = window.jmsLabelPrinter || null;
         let rows = [];
         let current = null;
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -190,7 +198,10 @@
             body.method = method;
             const res = await JPSMS.api.post('/billing-barcode/print', body);
             const r = res.data;
-            if (method === 'prn') downloadPrn(r.prn, `${r.label.barcode_no}_${r.from}-${r.to}_of_${r.total}.prn`);
+            if (method === 'direct') {
+                try { await window.jmsLabelPrinter.printRaw(r.prn); }
+                catch (e) { JPSMS.toast('Printer error: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error'); loadHistory(); return; }
+            } else if (method === 'prn') downloadPrn(r.prn, `${r.label.barcode_no}_${r.from}-${r.to}_of_${r.total}.prn`);
             else printLabels(r.label, r.from, r.to, r.total);
             JPSMS.toast(`${r.to - r.from + 1} label(s) sent (${r.from}/${r.total} to ${r.to}/${r.total})`, 'success');
             loadHistory();
@@ -203,6 +214,7 @@
             const to = parseInt(document.getElementById('inTo').value, 10) || total;
             if (from < 1 || to > total || from > to) return JPSMS.toast(`From / To must be within 1 to ${total}`, 'error');
             if (to - from + 1 > 300 && !confirm(`Print ${to - from + 1} labels?`)) return;
+            if (method === 'direct' && !document.getElementById('selPrinter').value) return JPSMS.toast('Choose the TSC printer', 'error');
             await sendPrint({ master_id: current.id, total_cartons: total, from_carton: from, to_carton: to }, method);
         }
         async function reprint(id, method, total) {
@@ -222,8 +234,8 @@
                 <td style="white-space:nowrap">${esc(new Date(h.printed_at).toLocaleString('en-IN'))}</td>
                 <td>${esc(h.printed_by)}</td><td><b>${esc(h.barcode_no)}</b></td><td>${esc(h.item_name)}</td><td>${esc(h.po_no)}</td>
                 <td style="white-space:nowrap">${h.from_carton === 1 && h.to_carton === h.total_cartons ? 'All ' + h.total_cartons : `${h.from_carton}-${h.to_carton} of ${h.total_cartons}`}</td>
-                <td>${h.method === 'prn' ? 'PRN' : 'Print'}</td>
-                <td style="white-space:nowrap"><button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>
+                <td>${h.method === 'prn' ? 'PRN' : h.method === 'direct' ? 'TSC direct' : 'Print'}</td>
+                <td style="white-space:nowrap">${APP ? `<button class="btn btn-sm btn-primary" title="Print again to TSC" onclick="reprint(${h.id},'direct',${h.total_cartons})"><i class="bi bi-lightning-charge"></i></button> ` : ''}<button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>
                     <button class="btn btn-sm btn-outline" title="Download PRN again" onclick="reprint(${h.id},'prn',${h.total_cartons})"><i class="bi bi-file-earmark-arrow-down"></i></button></td>
             </tr>`).join('') : '<tr><td colspan="8" class="bb-hint">No prints yet</td></tr>';
         }
@@ -231,6 +243,38 @@
         document.getElementById('inBarcode').addEventListener('keydown', e => { if (e.key === 'Enter') lookup(); });
         document.getElementById('inTotal').addEventListener('input', renderPreview);
         let histT; document.getElementById('inHist').addEventListener('input', () => { clearTimeout(histT); histT = setTimeout(loadHistory, 300); });
+        /* Inside the JMS Label Printer desktop app: choose the TSC printer once,
+           then Print to TSC sends the PRN straight to it (no print window). */
+        async function initApp() {
+            if (!APP) {
+                // In a normal browser: offer the desktop app once it has been published
+                try {
+                    const r = await fetch('/qc-app/labelprinter/version.json', { cache: 'no-store' });
+                    if (r.ok) {
+                        const v = await r.json();
+                        const d = document.createElement('div');
+                        d.className = 'bb-hint'; d.style.marginTop = '8px';
+                        d.innerHTML = `Print straight to the TSC printer without the print window: <a href="/qc-app/labelprinter/jms-label-printer-setup.exe" download><b>Download JMS Label Printer app ${esc(v.versionName || '')}</b></a> (Windows, updates itself).`;
+                        document.getElementById('details').appendChild(d);
+                    }
+                } catch (_e) { /* no app published yet */ }
+                return;
+            }
+            try {
+                const [info, list] = await Promise.all([APP.info(), APP.printers()]);
+                const sel = document.getElementById('selPrinter');
+                const saved = (info && info.printer) || '';
+                const guess = saved || ((list.find(p => /tsc/i.test(p.name)) || {}).name || '');
+                sel.innerHTML = '<option value="">- choose printer -</option>' + list.map(p =>
+                    `<option ${p.name === guess ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+                if (guess && guess !== saved) APP.setPrinter(guess);
+                sel.addEventListener('change', () => APP.setPrinter(sel.value));
+                document.getElementById('directRow').style.display = '';
+                const b = document.getElementById('btnBrowserPrint');
+                b.classList.remove('btn-primary'); b.classList.add('btn-outline');
+            } catch (e) { console.warn('label printer app', e); }
+        }
+        initApp();
         const qs = new URLSearchParams(location.search).get('barcode');
         if (qs) { document.getElementById('inBarcode').value = qs; lookup(); }
         loadHistory();

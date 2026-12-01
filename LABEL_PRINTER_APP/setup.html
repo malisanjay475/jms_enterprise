@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>JMS Label Printer</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; background: #f1f5f9; color: #0f172a; margin: 0; display: grid; place-items: center; min-height: 100vh; }
+  .box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; width: 460px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { color: #475569; font-size: 14px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 15px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  button { margin-top: 14px; padding: 10px 18px; font-size: 15px; background: #1d4ed8; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  .err { color: #b91c1c; font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>JMS Label Printer</h1>
+    <p>JMS server address (the main JMS website):</p>
+    <input id="srv" placeholder="https://jmsocean.cloud">
+    <button id="go">Connect</button>
+    <div class="err" id="err"></div>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById('srv').value = q.get('server') || 'https://jmsocean.cloud';
+  if (q.get('error')) document.getElementById('err').textContent = 'Could not open JMS: ' + q.get('error') + '\nCheck the internet / address and press Connect.';
+  document.getElementById('go').onclick = async () => {
+    try { await window.jmsLabelPrinter.setServer(document.getElementById('srv').value); }
+    catch (e) { document.getElementById('err').textContent = e.message; }
+  };
+</script>
+</body>
+</html>

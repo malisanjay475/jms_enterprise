@@ -13,6 +13,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.230.0 - JMS Label Printer desktop app
+- New Windows app LABEL_PRINTER_APP (Electron): opens the MAIN JMS Billing Barcode page (live master data, signed-in session kept), and sends the PRN straight to the chosen TSC printer as RAW (winspool via PowerShell), no print window.
+- Billing Barcode page: inside the app shows a printer picker + Print to TSC (history type "TSC direct", reprint to TSC); in a normal browser shows a Download JMS Label Printer link once the app is published.
+- Self-update: the app reads /qc-app/labelprinter/version.json and installs a newer build silently. New feed app=labelprinter on /api/qc-app/publish (.exe only for that feed, .apk only for the phone feeds).
+- New workflow build-label-printer.yml: on push to main (LABEL_PRINTER_APP changes) builds the installer and publishes it to the MAIN feed. Bump version + versionCode in LABEL_PRINTER_APP/package.json for each app release.
+
 ### 1.229.4 - Job Active Request page layout
 - job_active_requests.html: full-width layout (was a centred 1500px column), wider card columns, medium-screen layout; Running now says Same job is still running when it matches Running when asked.
 

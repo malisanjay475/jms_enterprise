@@ -1,0 +1,99 @@
+name: Build JMS Label Printer
+
+# Builds the JMS Label Printer Windows app (LABEL_PRINTER_APP/) and publishes the
+# installer to the MAIN server's update feed (/api/qc-app/publish with
+# app=labelprinter -> /qc-app/labelprinter/). Every installed copy checks that
+# feed and updates itself. Bump "version" AND "versionCode" in
+# LABEL_PRINTER_APP/package.json for a new release.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'LABEL_PRINTER_APP/**'
+      - '.github/workflows/build-label-printer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-label-printer
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '20'
+
+      - name: Install
+        working-directory: LABEL_PRINTER_APP
+        run: npm install --no-audit --no-fund
+
+      - name: Build installer
+        working-directory: LABEL_PRINTER_APP
+        run: npx electron-builder --win --x64
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: JMS-Label-Printer-Setup
+          path: LABEL_PRINTER_APP/dist/JMS-Label-Printer-Setup.exe
+          retention-days: 30
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: JMS-Label-Printer-Setup
+          path: ./installer
+
+      # The labelprinter feed exists from JMS 1.230.0; the production deploy of
+      # the same merge may still be running, so wait for it.
+      - name: Wait for MAIN to support the labelprinter feed
+        run: |
+          MIN=1.230.0
+          for i in $(seq 1 50); do
+            V=$(curl -fsS "$PUBLISH_URL/api/version" | grep -oP '"version"\s*:\s*"\K[0-9.]+' || true)
+            if [ -n "$V" ] && [ "$(printf '%s\n%s\n' "$MIN" "$V" | sort -V | head -1)" = "$MIN" ]; then
+              echo "MAIN is on $V (>= $MIN)"; exit 0
+            fi
+            echo "MAIN is on '${V:-unknown}', waiting for >= $MIN ($i/50)"; sleep 30
+          done
+          echo "::error::MAIN never reached $MIN; not publishing"; exit 1
+        env:
+          PUBLISH_URL: https://jmsocean.cloud
+
+      - name: Publish to MAIN update feed
+        run: |
+          VC=$(node -p "require('./LABEL_PRINTER_APP/package.json').versionCode")
+          VN=$(node -p "require('./LABEL_PRINTER_APP/package.json').version")
+          echo "Publishing JMS Label Printer $VN ($VC)"
+          curl -fsS -X POST "$PUBLISH_URL/api/qc-app/publish" \
+            -F "app=labelprinter" \
+            -F "username=$QC_PUBLISH_USER" \
+            -F "password=$QC_PUBLISH_PASS" \
+            -F "versionCode=$VC" \
+            -F "versionName=$VN" \
+            -F "notes=JMS Label Printer $VN (${GITHUB_SHA:0:7})" \
+            -F "apk=@installer/JMS-Label-Printer-Setup.exe"
+        env:
+          PUBLISH_URL: https://jmsocean.cloud
+          QC_PUBLISH_USER: ${{ secrets.QC_PUBLISH_USER }}
+          QC_PUBLISH_PASS: ${{ secrets.QC_PUBLISH_PASS }}
