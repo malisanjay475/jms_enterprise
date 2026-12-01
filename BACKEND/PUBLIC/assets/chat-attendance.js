@@ -16,7 +16,7 @@
     s.id = 'jat-css';
     s.textContent = [
       '#jat{--bg:#f2f2f7;--card:#fff;--tx:#111b21;--mu:#667781;--bd:#e9edef;--hd:#008069;--p:#22a06b;--h:#e2a000;--a:#e5484d;--o:#8d99a6;--gd:#25d366;',
-      'position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
+      'position:fixed;inset:0;z-index:2147481000;background:var(--bg);color:var(--tx);display:flex;flex-direction:column;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
       'html.jc-dark #jat{--bg:#0b141a;--card:#1f2c34;--tx:#e9edef;--mu:#8696a0;--bd:#2a3942;--hd:#202c33}',
       '#jat .hd{background:var(--hd);color:#fff;display:flex;align-items:center;gap:8px;padding:10px 12px;flex:none}',
       '#jat .hd h1{font-size:18px;font-weight:600;margin:0;flex:1}',
@@ -46,7 +46,7 @@
       '#jat .lg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--mu)}#jat .lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}',
       '#jat .log{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--bd);cursor:pointer}#jat .log .dot{width:10px;height:10px;border-radius:50%;flex:none}',
       '#jat .err{color:var(--a);padding:24px}',
-      '#jat-dlg{position:fixed;inset:0;z-index:9001;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}',
+      '#jat-dlg{position:fixed;inset:0;z-index:2147481500;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}',
       '#jat-dlg .box{background:var(--card,#fff);color:var(--tx,#111b21);border-radius:20px;padding:20px;width:100%;max-width:380px;font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
       'html.jc-dark #jat-dlg .box{--card:#233138;--tx:#e9edef;--mu:#8696a0;--bd:#3b4a54}',
       '#jat-dlg h3{margin:0 0 12px;font-size:17px}#jat-dlg label{display:block;font-size:12px;color:var(--mu,#667781);margin:10px 0 4px}',
