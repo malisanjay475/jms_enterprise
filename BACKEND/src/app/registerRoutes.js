@@ -317,6 +317,10 @@ function registerRoutes(app, deps) {
   const { registerOrderHoldRoutes } = require('../modules/orderHold/registerOrderHoldRoutes');
   registerOrderHoldRoutes(app, pool);
 
+  // Job Active Request (Request Active on the supervisor app queue; DPR > Job Active Request)
+  const { registerJobActiveRequestRoutes } = require('../modules/jobActiveRequest/registerJobActiveRequestRoutes');
+  registerJobActiveRequestRoutes(app, pool);
+
   // Billing Barcode (Purchase menu: carton labels for the TSC printer + Billing Printing Master)
   const { registerBillingBarcodeRoutes } = require('../modules/billingBarcode/registerBillingBarcodeRoutes');
   registerBillingBarcodeRoutes(app, pool);
