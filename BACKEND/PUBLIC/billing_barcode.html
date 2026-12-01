@@ -9,7 +9,6 @@
     <meta name="theme-color" content="#1e293b">
     <link rel="stylesheet" href="/assets/app.css?v=12">
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
-    <script src="/assets/vendor/jsdelivr/jsbarcode@3.11.5/JsBarcode.all.min.js"></script>
     <style>
         .bb-grid { display: grid; grid-template-columns: minmax(320px, 1fr) 400px; gap: 16px; align-items: start; }
         @media (max-width: 900px) { .bb-grid { grid-template-columns: 1fr; } }
@@ -21,28 +20,22 @@
         .bb-pick { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; margin: 6px 0; cursor: pointer; }
         .bb-pick:hover, .bb-pick.on { border-color: #2563eb; background: #eff6ff; }
         .bb-preview-wrap { background: #f1f5f9; border-radius: 10px; padding: 14px; display: flex; justify-content: center; }
-        .bb-preview-wrap .bb-label { transform: scale(0.95); transform-origin: top center; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+        .bb-preview-wrap .bb-label { zoom: 0.6; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
 
-        /* One label = 100 x 150 mm */
-        .bb-label { width: 100mm; height: 150mm; box-sizing: border-box; background: #fff; color: #000;
-            font-family: Arial, Helvetica, sans-serif; padding: 2.5mm; }
-        .bb-label .bx { border: 0.5mm solid #000; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
-        .bb-label .sec { border-bottom: 0.4mm solid #000; padding: 2mm 3mm; }
-        .bb-label .sec:last-child { border-bottom: 0; }
-        .bb-label .lb { font-size: 9pt; font-weight: 700; }
-        .bb-label .client { font-size: 15pt; font-weight: 800; line-height: 1.15; }
-        .bb-label .ln { font-size: 11pt; line-height: 1.5; }
-        .bb-label .ln b { display: inline-block; min-width: 20mm; }
-        .bb-label .item { font-size: 14pt; font-weight: 800; line-height: 1.2; }
-        .bb-label .bc { flex: 1; display: flex; align-items: center; justify-content: center; padding: 1mm; }
-        .bb-label .bc svg { max-width: 100%; height: 34mm; }
-        .bb-label .big { font-size: 16pt; font-weight: 800; line-height: 1.4; }
-        .bb-label .carton { display: flex; justify-content: space-between; align-items: center; }
-        .bb-label .carton .no { font-size: 28pt; font-weight: 900; }
+        /* One label = 150 x 100 mm (landscape), same table as the customer label */
+        .bb-label { width: 150mm; height: 100mm; box-sizing: border-box; background: #fff; color: #000;
+            font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: 2mm; }
+        .bb-label table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; border: 0.5mm solid #000; }
+        .bb-label td { border: 0.35mm solid #000; padding: 0 2.5mm; font-size: 12pt; white-space: nowrap; overflow: hidden; }
+        .bb-label td.k { width: 36%; }
+        .bb-label td.head { text-align: center; font-size: 22pt; font-weight: 900; height: 13mm; }
+        .bb-label td.item { font-size: 10pt; }
+        .bb-label td.no { text-align: right; font-size: 18pt; }
+        .bb-label td.tot { width: 24%; font-size: 18pt; }
 
         #printArea { display: none; }
         @media print {
-            @page { size: 100mm 150mm; margin: 0; }
+            @page { size: 150mm 100mm; margin: 0; }
             html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
             body > *:not(#printArea) { display: none !important; }
             #printArea { display: block; }
@@ -91,7 +84,7 @@
                             <button class="btn btn-primary" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
                         </div>
-                        <div class="bb-hint" style="margin-top:8px">Print: choose the TSC printer, paper 100 x 150 mm, margins none. PRN: TSPL file for the TSC printer (send with <code>copy /b file.prn \\PC\TSC</code> or TSC tools).</div>
+                        <div class="bb-hint" style="margin-top:8px">Print: choose the TSC printer, paper 150 x 100 mm (landscape), margins none. PRN: TSPL file for the TSC printer (send with <code>copy /b file.prn \\PC\TSC</code> or TSC tools).</div>
                     </div>
                 </div>
 
@@ -112,7 +105,7 @@
             </div>
 
             <div class="card">
-                <h3 style="margin-top:0">Label Preview (100 x 150 mm)</h3>
+                <h3 style="margin-top:0">Label Preview (150 x 100 mm)</h3>
                 <div class="bb-preview-wrap" id="preview"><div class="bb-hint" style="padding:40px">Fetch a Barcode No to see the label</div></div>
             </div>
         </div>
@@ -130,22 +123,15 @@
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         function labelHtml(d, n, total) {
-            return `<div class="bb-label"><div class="bx">
-                <div class="sec"><div class="lb">CLIENT</div><div class="client">${esc(d.client_name)}</div></div>
-                <div class="sec ln"><div><b>VENDOR</b>: ${esc(d.vendor_name)}</div><div><b>PO NO.</b>: ${esc(d.po_no)}</div><div><b>ASN NO.</b>: ${esc(d.asn_no)}</div></div>
-                <div class="sec"><div class="lb">ITEM NAME</div><div class="item">${esc(d.item_name)}</div></div>
-                <div class="sec bc"><svg class="bcsvg" data-code="${esc(d.barcode_no)}"></svg></div>
-                <div class="sec big"><div>MRP: ${esc(d.mrp)}</div><div>PACK QTY: ${esc(d.pack_qty)}</div></div>
-                <div class="sec carton"><div class="lb">CARTON NO.</div><div class="no">${n} / ${total}</div></div>
-            </div></div>`;
+            const r = (k, v, cls) => '<tr><td class="k">' + k + '</td><td colspan="2" class="' + (cls || '') + '">' + esc(v) + '</td></tr>';
+            return '<div class="bb-label"><table>'
+                + '<tr><td colspan="3" class="head">' + esc(d.client_name) + '</td></tr>'
+                + r('VENDER NAME', d.vendor_name) + r('PO No.', d.po_no) + r('ASN No.', d.asn_no)
+                + r('ITEM NAME', d.item_name, 'item') + r('BARCODE No.', d.barcode_no) + r('MRP', d.mrp) + r('PACK QTY.', d.pack_qty)
+                + '<tr><td class="k">No. OF CARTON</td><td class="no">' + n + '</td><td class="tot">/ ' + total + '</td></tr>'
+                + '</table></div>';
         }
-        function drawBarcodes(root) {
-            root.querySelectorAll('svg.bcsvg').forEach(svg => {
-                try {
-                    JsBarcode(svg, svg.dataset.code || ' ', { format: 'CODE128', displayValue: true, fontSize: 22, height: 90, margin: 4, width: 2.2 });
-                } catch (e) { svg.outerHTML = `<div class="big">${esc(svg.dataset.code)}</div>`; }
-            });
-        }
+        function drawBarcodes() { /* the label has no barcode graphic */ }
         function renderPreview() {
             const p = document.getElementById('preview');
             if (!current) return;

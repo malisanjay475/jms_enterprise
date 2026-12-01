@@ -85,35 +85,42 @@ async function ensureBillingBarcodeSchema(pool) {
    string early, so it becomes a single quote. */
 const tsplText = v => String(v == null ? '' : v).replace(/"/g, "'").replace(/[\r\n]+/g, ' ');
 
-/* Built-in 100 x 150 mm layout (TSC at 203 dpi = 8 dots per mm). */
+/* Built-in 100 x 150 mm layout (landscape) (TSC at 203 dpi = 8 dots per mm). */
 function defaultTsplLabel(d, cartonNo, total) {
   const t = k => tsplText(d[k]);
+  /* Same as the label the customer uses: 150 wide x 100 high, client name as
+     the heading, then a two-column table, carton "3 | / 136" in the last row. */
+  const X0 = 16; const X1 = 1184; const XC = 440; const XS = 900;
+  const top = 130; const rowH = 81; // 8 rows: 130 .. 778
+  const rows = [
+    ['VENDER NAME', t('vendor_name')], ['PO No.', t('po_no')], ['ASN No.', t('asn_no')],
+    ['ITEM NAME', t('item_name')], ['BARCODE No.', t('barcode_no')], ['MRP', t('mrp')],
+    ['PACK QTY.', t('pack_qty')], ['No. OF CARTON', null],
+  ];
   const lines = [
-    'SIZE 100 mm, 150 mm',
+    'SIZE 150 mm, 100 mm',
     'GAP 3 mm, 0 mm',
     'DIRECTION 1',
     'REFERENCE 0,0',
     'CLS',
-    'BOX 16,16,784,1184,3',
-    `TEXT 32,36,"3",0,1,1,"CLIENT:"`,
-    `BLOCK 32,70,736,70,"4",0,1,1,0,"${t('client_name')}"`,
-    'BAR 16,150,768,3',
-    `TEXT 32,172,"3",0,1,1,"VENDOR: ${t('vendor_name')}"`,
-    `TEXT 32,222,"3",0,1,1,"PO NO : ${t('po_no')}"`,
-    `TEXT 32,272,"3",0,1,1,"ASN NO: ${t('asn_no')}"`,
-    'BAR 16,320,768,3',
-    `TEXT 32,340,"3",0,1,1,"ITEM:"`,
-    `BLOCK 32,378,736,110,"4",0,1,1,0,"${t('item_name')}"`,
-    'BAR 16,500,768,3',
-    `BARCODE 80,530,"128",180,1,0,3,6,"${t('barcode_no')}"`,
-    'BAR 16,780,768,3',
-    `TEXT 32,805,"4",0,1,1,"MRP: ${t('mrp')}"`,
-    `TEXT 32,875,"4",0,1,1,"PACK QTY: ${t('pack_qty')}"`,
-    'BAR 16,950,768,3',
-    `TEXT 32,975,"3",0,1,1,"CARTON NO."`,
-    `TEXT 32,1030,"5",0,1,1,"${cartonNo} / ${total}"`,
-    'PRINT 1,1',
+    `BOX ${X0},16,${X1},${top + rowH * 8},3`,
+    `BLOCK 24,40,1152,80,"5",0,1,1,0,2,"${t('client_name')}"`,
   ];
+  rows.forEach(([name, val], i) => {
+    const y = top + rowH * i;
+    lines.push(`BAR ${X0},${y},${X1 - X0},3`);
+    lines.push(`TEXT 32,${y + 24},"4",0,1,1,"${name}"`);
+    if (val != null) {
+      // Item names are long: smaller font so they fit like on the old label
+      lines.push(i === 3 ? `TEXT ${XC + 16},${y + 20},"3",0,1,2,"${val}"` : `TEXT ${XC + 16},${y + 24},"4",0,1,1,"${val}"`);
+    }
+  });
+  const yc = top + rowH * 7;
+  lines.push(`BAR ${XC},${top},3,${rowH * 8}`);
+  lines.push(`BAR ${XS},${yc},3,${rowH}`);
+  lines.push(`BLOCK ${XC + 8},${yc + 16},${XS - XC - 24},60,"5",0,1,1,0,3,"${cartonNo}"`);
+  lines.push(`TEXT ${XS + 20},${yc + 16},"5",0,1,1,"/ ${total}"`);
+  lines.push('PRINT 1,1');
   return lines.join('\r\n') + '\r\n';
 }
 
