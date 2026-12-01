@@ -35,6 +35,7 @@ function escHtml(value) {
         { id: 'raw_material', label: 'Raw Material', href: 'raw_material_jobwise.html' },
         { id: 'dpr', label: 'DPR', href: 'dpr.html?view=summary' },
         { id: 'purchase', label: 'Purchase', href: 'purchase_orders.html' },
+        { id: 'billing_barcode', label: 'Billing Barcode', href: 'billing_barcode.html' },
         { id: 'masters', label: 'Masters', href: 'masters.html' },
         { id: 'management', label: 'Management', href: 'management.html' },
         { id: 'maintenance', label: 'Maintenance', href: 'maintenance.html?type=machine' },
@@ -77,6 +78,8 @@ function escHtml(value) {
         'purchase_orders.html': 'purchase',
         'purchase_vendors.html': 'purchase',
         'purchase_grn.html': 'purchase',
+        'billing_barcode.html': 'billing_barcode',
+        'billing_barcode_master.html': 'billing_barcode',
         'masters.html': 'masters',
         'management.html': 'management',
         'maintenance.html': 'maintenance',
@@ -1423,6 +1426,16 @@ function escHtml(value) {
             ]
         },
         {
+            id: 'billing_barcode',
+            label: 'Billing Barcode',
+            icon: 'bi-upc-scan',
+            href: 'billing_barcode.html',
+            items: [
+                { id: 'bill_barcode', label: 'Billing Barcode', icon: 'bi-printer-fill', href: 'billing_barcode.html' },
+                { id: 'bill_master', label: 'Billing Printing Master', icon: 'bi-database', href: 'billing_barcode_master.html' }
+            ]
+        },
+        {
             id: 'masters',
             label: 'Masters',
             icon: 'bi-database-fill',
@@ -2486,7 +2499,7 @@ function escHtml(value) {
     'raw_material_jobwise.html': 'raw_material', 'dpr.html': 'dpr',
     'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'job_summary.html': 'dpr', 'job_active_requests.html': 'dpr',
     'purchase_orders.html': 'purchase', 'purchase_vendors.html': 'purchase',
-    'purchase_grn.html': 'purchase', 'masters.html': 'masters',
+    'purchase_grn.html': 'purchase', 'billing_barcode.html': 'billing_barcode', 'billing_barcode_master.html': 'billing_barcode', 'masters.html': 'masters',
     'quality.html': 'quality', 'qc_memo.html': 'quality', 'fpa.html': 'quality', 'qc_setup_report.html': 'quality', 'hr.html': 'hr', 'hr_performance.html': 'hr',
     'hr_interview_panel.html': 'hr', 'shifting_reports.html': 'shifting_module',
     'shifting_logs.html': 'shifting_module', 'shifting_summary.html': 'shifting_module',
