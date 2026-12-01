@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.229.3 - Fix: Job Active Request page stuck on Loading
+- job_active_requests.html: a line break inside the Approve & Start confirm text broke the whole page script, so the side menu never drew and the list stayed on Loading... Fixed; count badges get darker text for contrast.
+
 ### 1.229.2 - Billing label: VENDOR NAME spelling
 - Billing Barcode label (screen, Print and PRN) now prints VENDOR NAME instead of VENDER NAME.
 
