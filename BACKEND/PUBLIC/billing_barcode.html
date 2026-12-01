@@ -30,8 +30,7 @@
         .bb-label td.k { width: 36%; }
         .bb-label td.head { text-align: center; font-size: 22pt; font-weight: 900; height: 13mm; }
         .bb-label td.item { font-size: 10pt; }
-        .bb-label td.no { text-align: right; font-size: 18pt; }
-        .bb-label td.tot { width: 24%; font-size: 18pt; }
+        .bb-label td.no { font-size: 18pt; }
 
         #printArea { display: none; }
         @media print {
@@ -136,24 +135,32 @@
                 + '<tr><td colspan="3" class="head">' + esc(d.client_name) + '</td></tr>'
                 + r('VENDOR NAME', d.vendor_name) + r('PO No.', d.po_no) + r('ASN No.', d.asn_no)
                 + r('ITEM NAME', d.item_name, 'item') + r('BARCODE No.', d.barcode_no) + r('MRP', d.mrp) + r('PACK QTY.', d.pack_qty)
-                + '<tr><td class="k">No. OF CARTON</td><td class="no">' + n + '</td><td class="tot">/ ' + total + '</td></tr>'
+                + '<tr><td class="k">No. OF CARTON</td><td colspan="2" class="no">' + n + '/' + total + '</td></tr>'
                 + '</table></div>';
         }
         function drawBarcodes() { /* the label has no barcode graphic */ }
+        function poValue() {
+            const el = document.getElementById('inPo');
+            return el ? el.value.trim() : (current ? current.po_no : '');
+        }
         function renderPreview() {
             const p = document.getElementById('preview');
             if (!current) return;
             const total = parseInt(document.getElementById('inTotal').value, 10) || 1;
-            p.innerHTML = labelHtml(current, 1, total);
+            p.innerHTML = labelHtml({ ...current, po_no: poValue() }, 1, total);
             drawBarcodes(p);
         }
         function select(i) {
             current = rows[i];
             document.querySelectorAll('.bb-pick').forEach((el, k) => el.classList.toggle('on', k === i));
-            const kv = [['Client Name', current.client_name], ['Vendor Name', current.vendor_name], ['PO No.', current.po_no],
+            const kv = [['Client Name', current.client_name], ['Vendor Name', current.vendor_name], ['PO No.', null],
                 ['ASN No.', current.asn_no], ['Item Name', current.item_name], ['Barcode No.', current.barcode_no],
                 ['MRP', current.mrp], ['Pack Qty.', current.pack_qty]];
-            document.getElementById('kv').innerHTML = kv.map(([k, v]) => `<div>${k}</div><div>${esc(v) || '-'}</div>`).join('');
+            // PO No can be changed here for this print; the master keeps its own value
+            document.getElementById('kv').innerHTML = kv.map(([k, v]) => v === null
+                ? `<div>${k}</div><div><input id="inPo" class="form-control" style="max-width:320px" value="${esc(current.po_no)}" title="Change the PO No for this print"></div>`
+                : `<div>${k}</div><div>${esc(v) || '-'}</div>`).join('');
+            document.getElementById('inPo').addEventListener('input', renderPreview);
             document.getElementById('details').style.display = '';
             renderPreview();
             document.getElementById('inTotal').focus();
@@ -215,7 +222,7 @@
             if (from < 1 || to > total || from > to) return JPSMS.toast(`From / To must be within 1 to ${total}`, 'error');
             if (to - from + 1 > 300 && !confirm(`Print ${to - from + 1} labels?`)) return;
             if (method === 'direct' && !document.getElementById('selPrinter').value) return JPSMS.toast('Choose the TSC printer', 'error');
-            await sendPrint({ master_id: current.id, total_cartons: total, from_carton: from, to_carton: to }, method);
+            await sendPrint({ master_id: current.id, total_cartons: total, from_carton: from, to_carton: to, po_no: poValue() }, method);
         }
         async function reprint(id, method, total) {
             const ans = prompt(`Reprint which cartons? (1-${total}, e.g. "1-${total}" or "5" or "5-8")`, `1-${total}`);

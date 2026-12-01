@@ -89,8 +89,8 @@ const tsplText = v => String(v == null ? '' : v).replace(/"/g, "'").replace(/[\r
 function defaultTsplLabel(d, cartonNo, total) {
   const t = k => tsplText(d[k]);
   /* Same as the label the customer uses: 150 wide x 100 high, client name as
-     the heading, then a two-column table, carton "3 | / 136" in the last row. */
-  const X0 = 16; const X1 = 1184; const XC = 440; const XS = 900;
+     the heading, then a two-column table, carton "3/136" in the last row. */
+  const X0 = 16; const X1 = 1184; const XC = 440;
   const top = 130; const rowH = 81; // 8 rows: 130 .. 778
   const rows = [
     ['VENDOR NAME', t('vendor_name')], ['PO No.', t('po_no')], ['ASN No.', t('asn_no')],
@@ -117,9 +117,8 @@ function defaultTsplLabel(d, cartonNo, total) {
   });
   const yc = top + rowH * 7;
   lines.push(`BAR ${XC},${top},3,${rowH * 8}`);
-  lines.push(`BAR ${XS},${yc},3,${rowH}`);
-  lines.push(`BLOCK ${XC + 8},${yc + 16},${XS - XC - 24},60,"5",0,1,1,0,3,"${cartonNo}"`);
-  lines.push(`TEXT ${XS + 20},${yc + 16},"5",0,1,1,"/ ${total}"`);
+  // Carton as one value "1/136" (no line in between)
+  lines.push(`TEXT ${XC + 16},${yc + 16},"5",0,1,1,"${cartonNo}/${total}"`);
   lines.push('PRINT 1,1');
   return lines.join('\r\n') + '\r\n';
 }
@@ -296,7 +295,7 @@ function registerBillingBarcodeRoutes(app, pool) {
   });
 
   /* Print: saves history and returns the PRN text for cartons from..to of total.
-     body: { master_id, total_cartons, from_carton?, to_carton?, method: 'print'|'prn'|'direct' }
+     body: { master_id, total_cartons, from_carton?, to_carton?, po_no?, method: 'print'|'prn'|'direct' }
      or { reprint_id, from_carton?, to_carton?, method } to print again from history. */
   app.post('/api/billing-barcode/print', async (req, res) => {
     const user = requireUser(req, res); if (!user) return;
@@ -323,6 +322,8 @@ function registerBillingBarcodeRoutes(app, pool) {
       const method = ['prn', 'direct'].includes(b.method) ? b.method : 'print';
       const label = {};
       FIELDS.forEach(f => { label[f] = d[f] || ''; });
+      // PO No can be changed on the print page for this print (the master stays as it is)
+      if (typeof b.po_no === 'string') label.po_no = clean(b.po_no);
       const ins = await pool.query(
         `INSERT INTO billing_barcode_prints (master_id, client_name, vendor_name, po_no, asn_no, item_name, barcode_no, mrp, pack_qty,
             total_cartons, from_carton, to_carton, method, printed_by)
