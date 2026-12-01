@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.226.2 - Fix: desktop My attendance opened behind the chat
+- chat-attendance.js z-index raised above the chat panes (below the lock and splash screens), so the side-bar button visibly opens it.
+
 ### 1.226.1 - My attendance on desktop / web chat
 - New PUBLIC/assets/chat-attendance.js (window.JMSAttendance.open()): today buttons, dashboard, month calendar, in/out time + note, weekly off; same /api/chat/attendance data as the Android app.
 - chat_app.html: My attendance on the desktop side rail and on the You page.
