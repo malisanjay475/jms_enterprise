@@ -940,6 +940,29 @@
     .jar-done { text-align: center; padding: 12px 4px 4px }
     .jar-done-ico { margin: 0 auto; background: #ecfdf5; color: #059669; width: 56px; height: 56px; font-size: 28px; border-radius: 18px }
 
+    /* ── DPR tab: job card with full details ── */
+    .dpr-job { margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface) }
+    .dpr-job-head { display: flex; align-items: flex-start; gap: 10px }
+    .dpr-job-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+    .dpr-job-title b { font-size: 18px; letter-spacing: -0.01em; overflow-wrap: anywhere }
+    .dpr-job-title span { font-size: 13px; color: var(--muted) }
+    .dpr-job-title .dpr-job-client { color: #15803d; font-weight: 700 }
+    .dpr-job-status { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #475569 }
+    .dpr-job-status.run { background: #ecfdf5; color: #047857 }
+    .dpr-job-more { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px }
+    .dpr-job-more > summary { cursor: pointer; font-weight: 700; font-size: 14px; color: #334155; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 32px }
+    .dpr-job-more > summary::-webkit-details-marker { display: none }
+    .dpr-job-more > summary::after { content: "Hide"; font-size: 13px; font-weight: 600; color: var(--primary) }
+    .dpr-job-more:not([open]) > summary::after { content: "Show"; }
+    .dpr-job-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px }
+    .dpr-job-grid > div { background: var(--surface-elevated); border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; min-width: 0 }
+    .dpr-job-grid > div.wide { grid-column: 1 / -1 }
+    .dpr-job-grid span, .dpr-job-note > span { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em }
+    .dpr-job-grid b { display: block; font-size: 14px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+    .dpr-job-note { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a }
+    .dpr-job-note > div { font-size: 14px; color: #78350f; overflow-wrap: anywhere; white-space: pre-wrap }
+    .dpr-job-sum { width: 100%; margin-top: 10px; min-height: 44px }
+
     /* ── DPR tab: compact job line (full details stay on the Queue card) ── */
     .dpr-jobline {
       display: flex; align-items: center; gap: 10px; margin-top: 10px;
@@ -1707,7 +1730,7 @@
   </div>
 
   <script>window.JMS_NO_CHAT = true; /* no floating chat button on the Supervisor app */</script>
-  <script src="/assets/supervisor-script-1.js?v=mob4"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob5"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 
