@@ -2390,22 +2390,19 @@
         const last = mine.find(r => r.status !== 'PENDING' && r.status !== 'CANCELLED');
         if (pend) {
           const canCancel = pend.requested_by === session.username;
-          slot.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:12px;color:#92400e">
-              <i class="bi bi-hourglass-split"></i>
-              <span style="flex:1"><b>Active requested</b> by ${_jarEsc(pend.requested_by || '')} · ${_jarFmt(pend.requested_at)}</span>
-              ${canCancel ? `<button class="small" style="font-size:11px;padding:2px 8px" onclick="cancelActiveRequest('${_jarEsc(pend.sync_id)}')">Cancel</button>` : ''}
+          slot.innerHTML = `<div class="jar-pending">
+              <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+              <div class="jar-pending-txt"><b>Active request sent</b><span>by ${_jarEsc(pend.requested_by || '')} · ${_jarFmt(pend.requested_at)}</span>${pend.reason ? `<span class="jar-reason">"${_jarEsc(pend.reason)}"</span>` : ''}</div>
+              ${canCancel ? `<button class="small ghost jar-cancel" type="button" onclick="cancelActiveRequest('${_jarEsc(pend.sync_id)}')">Cancel</button>` : ''}
             </div>`;
           return;
         }
         let lastNote = '';
         if (last) {
           const ok = last.status === 'APPROVED';
-          lastNote = `<span style="font-size:11px;font-weight:700;color:${ok ? '#15803d' : '#b91c1c'}">${ok ? 'Approved' : 'Rejected'} by ${_jarEsc(last.decided_by || '')}${last.decision_note ? ' – ' + _jarEsc(last.decision_note) : ''}</span>`;
+          lastNote = `<div class="jar-last ${ok ? 'ok' : 'no'}"><i class="bi ${ok ? 'bi-check-circle-fill' : 'bi-x-circle'}" aria-hidden="true"></i> ${ok ? 'Approved' : 'Rejected'} by ${_jarEsc(last.decided_by || '')}${last.decision_note ? ' – ' + _jarEsc(last.decision_note) : ''}</div>`;
         }
-        slot.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <button class="small" style="border:1px solid #2563eb;color:#2563eb;background:#eff6ff;font-weight:700" onclick="openActiveRequest('${_jarEsc(plan)}')"><i class="bi bi-lightning-charge-fill"></i> Request Active</button>
-            ${lastNote}
-          </div>`;
+        slot.innerHTML = `${lastNote}<button class="jar-btn" type="button" onclick="openActiveRequest('${_jarEsc(plan)}')"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Request Active</button>`;
       });
     }
     function loadActiveRequests() {
@@ -2416,21 +2413,65 @@
         .then(r => { _jarRows = (r && r.ok && Array.isArray(r.data)) ? r.data : []; _jarPaint(); })
         .catch(() => { _jarRows = []; _jarPaint(); });
     }
+    let _jarPlan = null;
     window.openActiveRequest = function (planId) {
-      const reason = prompt('Why should this job be made active now?\n(This goes to Admin / JMS Supervisor for approval)');
-      if (reason === null) return;
-      if (!reason.trim()) { alert('Please write the reason.'); return; }
+      _jarPlan = String(planId);
+      const j = (window._jarJobs || {})[_jarPlan] || {};
+      const rows = [
+        ['Order', j.orderNo], ['Job card', j.jcNo], ['Mould', j.mould],
+        ['Plan qty', j.qty ? fmtN(j.qty) + ' pcs' : ''], ['Planned start', j.start && j.start !== '—' ? j.start : '']
+      ].filter(r => r[1]);
+      el('jar-job').innerHTML = rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('') ||
+        `<div><span>Plan</span><b>${_jarEsc(_jarPlan)}</b></div>`;
+      el('jar-machine').textContent = session.machine || '';
+      el('jar-reason').value = '';
+      el('jar-err').textContent = '';
+      el('jar-count').textContent = '0 / 300';
+      document.querySelectorAll('#jar-chips button').forEach(b => b.classList.remove('on'));
+      el('jar-form').classList.remove('hidden');
+      el('jar-done').classList.add('hidden');
+      const send = el('jar-send'); send.disabled = false; send.textContent = 'Send request';
+      show('modal-jar');
+      setTimeout(() => { try { el('jar-reason').focus({ preventScroll: true }); } catch (_) { } }, 250);
+    };
+    window.jarPickReason = function (btn) {
+      const box = el('jar-reason');
+      const txt = btn.textContent.trim();
+      const parts = box.value.split(/\s*;\s*/).filter(Boolean);
+      const i = parts.indexOf(txt);
+      if (i >= 0) { parts.splice(i, 1); btn.classList.remove('on'); } else { parts.push(txt); btn.classList.add('on'); }
+      box.value = parts.join('; ');
+      jarReasonInput();
+    };
+    window.jarReasonInput = function () {
+      const v = el('jar-reason').value;
+      el('jar-count').textContent = `${v.length} / 300`;
+      if (v.trim()) el('jar-err').textContent = '';
+    };
+    window.sendActiveRequest = function () {
+      const reason = el('jar-reason').value.trim();
+      if (!reason) { el('jar-err').textContent = 'Write why this job should run now, or tap a reason above.'; el('jar-reason').focus(); return; }
+      const send = el('jar-send');
+      send.disabled = true; send.textContent = 'Sending…';
       apiFetch('/api/job-active-requests', {
         method: 'POST',
-        body: JSON.stringify({ plan_id: planId, machine: session.machine, reason: reason.trim() })
+        body: JSON.stringify({ plan_id: _jarPlan, machine: session.machine, reason })
       })
         .then(r => r.json())
         .then(r => {
-          if (!r || !r.ok) { alert((r && r.error) || 'Request failed'); }
-          else alert('Request sent. Admin / JMS Supervisor will see it in DPR > Job Active Request.');
+          if (!r || !r.ok) {
+            el('jar-err').textContent = (r && r.error) || 'Request failed. Try again.';
+            send.disabled = false; send.textContent = 'Send request';
+            return;
+          }
+          el('jar-form').classList.add('hidden');
+          el('jar-done').classList.remove('hidden');
           loadActiveRequests();
         })
-        .catch(() => alert('Request failed - check the network and try again.'));
+        .catch(() => {
+          el('jar-err').textContent = 'No connection. Check the Wi-Fi and try again.';
+          send.disabled = false; send.textContent = 'Send request';
+        });
     };
     window.cancelActiveRequest = function (syncId) {
       if (!confirm('Cancel this active request?')) return;
@@ -2585,6 +2626,10 @@
 
             const card = document.createElement('div');
             card.className = 'job' + (showButton ? ' is-active' : '');
+            if (job.PlanID != null) {
+              window._jarJobs = window._jarJobs || {};
+              window._jarJobs[String(job.PlanID)] = { orderNo, jcNo, mould: mouldName, qty: _svQty, start: st };
+            }
             // Plan vs done (same PlanQty/BalQty already used for the end-date maths above)
             const _svDone = Math.max(0, _svQty - Math.max(0, _svBal));
             const _svPct = _svQty > 0 ? Math.min(100, Math.round((_svDone / _svQty) * 100)) : 0;
@@ -2728,25 +2773,24 @@
     }
 
     function renderDPRBind(job) {
-      el('active-job').innerHTML = `<span class="pill">PlanID: ${safe(job.PlanID)}</span> <span class="pill">Machine: ${safe(job.Machine || job.machine)}</span>`;
+      // Job details live on the Queue card; the DPR tab only shows the compact job line.
+      el('active-job').innerHTML = '';
     }
     function renderJobSummary(job) {
       const box = el('job-summary');
       const mouldName = safe((job.Mould) || (job._all && (job._all['Mould'] || job._all['Mould Name'] || job._all['SFG Name'])));
+      const _jq = Number(job.PlanQty || job.planQty || (job._all || {})['Plan Qty'] || 0);
+      const _jb = Number(job.BalQty || job.balQty || (job._all || {})['Bal Qty'] || _jq);
+      box.className = 'dpr-jobline';
       box.innerHTML = `
-    <div class="inline" style="justify-content:space-between; align-items: flex-start;">
-      <div>
-        <div style="font-weight: 800; font-size: 1.1rem; color: var(--ink);">${safe(job.OrderNo)}</div>
-        <div class="muted" style="font-size: 12px; margin-top: 2px;">
-          ${job.JobCardNo ? (job.JobCardNo) : ''}${mouldName ? (' • ' + mouldName) : ''}
-        </div>
-      </div>
-      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
-        <span class="tag" style="margin-right:0; font-weight: 700;">${safe(job.MouldNo)}</span>
-        <button class="small primary" onclick="openJobSummaryModal()" style="padding: 6px 10px; font-size: 12px; border-radius: 8px; min-height: 0;">View Summary</button>
-      </div>
+    <div class="dpr-jobline-main">
+      <b>${safe(job.JobCardNo || job.OrderNo || '')}</b>
+      <span>${[mouldName, job.JobCardNo ? safe(job.OrderNo) : ''].filter(Boolean).join(' · ')}</span>
     </div>
-    <div style="font-size:var(--fs-sm);margin-top:10px; padding-top:10px; border-top: 1px dashed var(--line);">${orderedDetails(job)}</div>`;
+    <div class="dpr-jobline-side">
+      ${_jq ? `<span class="dpr-jobline-bal">Bal <b>${fmtN(Math.max(0, _jb))}</b></span>` : ''}
+      <button class="small ghost" type="button" onclick="openJobSummaryModal()">Summary</button>
+    </div>`;
       const all = job._all || {};
       el('std-article').value = safe(all['Article STD Weight'] || all['Article Std Weight'] || '');
       el('std-runner').value = safe(all['Runner STD Weight'] || all['Runner Std Weight'] || '');

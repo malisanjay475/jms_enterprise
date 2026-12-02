@@ -2664,6 +2664,7 @@ function escHtml(value) {
 // JMS Chat: floating chat button on every page (PUBLIC/assets/chat-widget.js).
 (function () {
   if (typeof document === 'undefined' || !document.querySelector) return;
+  if (window.JMS_NO_CHAT) return; // page opted out (e.g. the Supervisor phone app)
   if (window.__jmsChatLoaded || document.querySelector('script[data-jms-chat]')) return;
   var s = document.createElement('script');
   s.src = '/assets/chat-widget.js?v=13';

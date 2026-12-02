@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.234.0",
+  "latest": "1.235.0",
   "versions": [
+    {
+      "version": "1.235.0",
+      "date": "2026-12-02",
+      "title": "Supervisor: Request Active sheet, cleaner DPR tab, no chat button",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "feature", "text": "Request Active opens a proper sheet: it shows the job (order, job card, mould, plan qty, planned start), has quick reason buttons plus a box to write your own reason, and confirms when the request is sent."},
+            {"type": "improvement", "text": "Request Active is now a full-width button on queued jobs; a sent request shows who sent it, when, and the reason, with a Cancel button."},
+            {"type": "improvement", "text": "DPR tab no longer repeats the long job information: one short line shows the job card, mould, order and balance, with a Summary button."},
+            {"type": "improvement", "text": "The floating chat button no longer loads on the Supervisor page, so the page opens faster on phones."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.234.0",
       "date": "2026-12-02",
