@@ -24,13 +24,14 @@
 
         /* One label = 150 x 100 mm (landscape), same table as the customer label */
         .bb-label { width: 150mm; height: 100mm; box-sizing: border-box; background: #fff; color: #000;
-            font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: 2mm; }
+            font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: 2mm; overflow: hidden; }
         .bb-label table { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; border: 0.5mm solid #000; }
-        .bb-label td { border: 0.35mm solid #000; padding: 0 2.5mm; font-size: 12pt; white-space: nowrap; overflow: hidden; }
-        .bb-label td.k { width: 36%; }
-        .bb-label td.head { text-align: center; font-size: 22pt; font-weight: 900; height: 13mm; }
-        .bb-label td.item { font-size: 10pt; }
-        .bb-label td.no { font-size: 18pt; }
+        .bb-label td { border: 0.35mm solid #000; padding: 0 2.5mm !important; font-size: 18pt; line-height: 1.05; white-space: nowrap; overflow: hidden; }
+        .bb-label td.k { width: 34%; font-size: 14pt; }
+        .bb-label tr { height: 8.6mm; } .bb-label tr.h { height: 14mm; } .bb-label tr.i { height: 14mm; } .bb-label tr.c { height: 11mm; }
+        .bb-label td.head { text-align: center; font-size: 30pt; font-weight: 900; }
+        .bb-label td.item { font-size: 17pt; white-space: normal; }
+        .bb-label td.no { font-size: 26pt; }
 
         #printArea { display: none; }
         @media print {
@@ -123,15 +124,37 @@
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         function labelHtml(d, n, total) {
-            const r = (k, v, cls) => '<tr><td class="k">' + k + '</td><td colspan="2" class="' + (cls || '') + '">' + esc(v) + '</td></tr>';
+            const r = (k, v, cls) => '<tr' + (cls ? ' class="i"' : '') + '><td class="k">' + k + '</td><td colspan="2" class="' + (cls || '') + '">' + esc(v) + '</td></tr>';
             return '<div class="bb-label"><table>'
-                + '<tr><td colspan="3" class="head">' + esc(d.client_name) + '</td></tr>'
+                + '<tr class="h"><td colspan="3" class="head">' + esc(d.client_name) + '</td></tr>'
                 + r('VENDOR NAME', d.vendor_name) + r('PO No.', d.po_no) + r('ASN No.', d.asn_no)
                 + r('ITEM NAME', d.item_name, 'item') + r('BARCODE No.', d.barcode_no) + r('MRP', d.mrp) + r('PACK QTY.', d.pack_qty)
-                + '<tr><td class="k">No. OF CARTON</td><td colspan="2" class="no">' + n + '/' + total + '</td></tr>'
+                + '<tr class="c"><td class="k">No. OF CARTON</td><td colspan="2" class="no">' + n + '/' + total + '</td></tr>'
                 + '</table></div>';
         }
-        function drawBarcodes() { /* the label has no barcode graphic */ }
+        /* the label has no barcode graphic: shrink any text that does not fit its cell */
+        function drawBarcodes(root) {
+            (root || document).querySelectorAll('.bb-label').forEach(lab => {
+                const tbl = lab.querySelector('table');
+                const tds = [...lab.querySelectorAll('td')];
+                // 1) each cell: shrink until its text fits the width
+                tds.forEach(td => {
+                    let f = parseFloat(getComputedStyle(td).fontSize), i = 0;
+                    while (i++ < 40 && f > 8 && td.scrollWidth > td.clientWidth + 1) { f -= 1; td.style.fontSize = f + 'px'; }
+                });
+                // 2) a long item name: shrink until it takes at most two lines
+                const item = lab.querySelector('td.item');
+                const lines = () => { const r = document.createRange(); r.selectNodeContents(item); return r.getBoundingClientRect().height / parseFloat(getComputedStyle(item).lineHeight); };
+                let i = 0;
+                while (item && i++ < 30 && parseFloat(getComputedStyle(item).fontSize) > 10 && lines() > 2.2) {
+                    item.style.fontSize = (parseFloat(getComputedStyle(item).fontSize) - 1) + 'px';
+                }
+                i = 0;
+                while (i++ < 40 && tbl.offsetHeight > lab.clientHeight + 1) {
+                    tds.forEach(td => { td.style.fontSize = Math.max(8, parseFloat(getComputedStyle(td).fontSize) - 1) + 'px'; });
+                }
+            });
+        }
         function poValue() {
             const el = document.getElementById('inPo');
             return el ? el.value.trim() : (current ? current.po_no : '');
