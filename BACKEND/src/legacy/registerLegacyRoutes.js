@@ -2955,6 +2955,9 @@ function isSuperadminRole(user) {
 const DPR_DELETE_ENTRY_ROLES = new Set(['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
 function canDeleteDprEntry(user) {
   if (isAdminLikeRole(user)) return true;
+  // JMS Supervisor ('jms_supervisor' / 'JMS Supervisor') may delete too.
+  const plain = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (plain(user?.role_code) === 'jmssupervisor' || plain(user?.role_label) === 'jmssupervisor') return true;
   return DPR_DELETE_ENTRY_ROLES.has(String(user?.role_code || '').toLowerCase());
 }
 
