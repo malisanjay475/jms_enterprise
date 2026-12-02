@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.237.0 - One Page Report
+- New page `one_page_report.html` (DPR menu > One Page Report), the daily "ONE PAGE REPORT UNIT x" sheet. AUTO blocks are worked out in the browser from the same APIs and maths as Daily Report (Detailed) (calc / loader code copied unchanged): production summary for the date and the day before (Estimated = achievable target kg, gross / net / rejection kg, Efficiency = good / achievable), major mould (downtime code 7) and machine (code 5) breakdowns of 2 h or more, material shortage hours (code 4), machines not running per line and shift (no DPR entry, or entries with no production; remark from the main downtime reason or No plan), moulds planned (Running on the board) but with no production.
+- Typed fields and remark overrides: `GET/POST /api/one-page-report` (`src/modules/onePageReport`), table `one_page_report_manual` (factory_id, report_date, data JSONB). Saving needs a signed-in Planner, Admin or Superadmin and one factory selected. The table syncs LOCAL <-> MAIN by (factory_id, report_date); sync schema version `2026-12-02-one-page-report-v26`.
+
 ### 1.236.1 - DPR allows only the plan's colours
 - `POST /api/dpr/submit` quick-action continuity: hours auto-filled after a downtime entry (`SYSTEM-AUTOFILL`) now get a colour of that row's plan (`resolveDowntimeColour`: kept if it is a plan colour, else the last produced plan colour, else the plan's first colour). Before, the last row's colour was copied as is, so one downtime hour saved with the previous job's colour spread it over the whole shift (e.g. Infra Blue / RK Blue on order JR/JGUI/2627/4549, plan only SPM Grey).
 - Order parts view (`orderParts.js`): a colour with no requirement and nothing made or rejected is no longer listed.
