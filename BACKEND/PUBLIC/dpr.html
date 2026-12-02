@@ -459,13 +459,15 @@
     </div>
     <script>
         // Who may delete a DPR entry from the Compliance Summary: admin/superadmin
-        // plus planner, ppc_ass_manager, ppc_manager. Mirrors the backend gate
+        // plus planner, ppc_ass_manager, ppc_manager, JMS Supervisor. Mirrors the backend gate
         // (canDeleteDprEntry in registerLegacyRoutes.js). The server enforces this too.
         window.canDeleteDprEntry = () => {
             const u = (window.JPSMS && JPSMS.auth && JPSMS.auth.getUser && JPSMS.auth.getUser()) || {};
             const r = String(u.role_code || u.role || '').toLowerCase();
             const adminLike = (JPSMS.auth.isAdminLike ? JPSMS.auth.isAdminLike(u) : (r === 'admin' || r === 'superadmin'));
-            return adminLike || ['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
+            const plain = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const jmsSupervisor = plain(u.role_code || u.role) === 'jmssupervisor' || plain(u.role_label) === 'jmssupervisor';
+            return adminLike || jmsSupervisor || ['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
         };
 
         // Who may delete an FPA image in the Compliance Summary job modal:
