@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.235.1",
+  "latest": "1.235.2",
   "versions": [
+    {
+      "version": "1.235.2",
+      "date": "2026-12-02",
+      "title": "Supervisor DPR tab: full job details card",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "improvement", "text": "DPR tab shows the job in one clear card: job card, order and order date, client, status, a produced / plan progress bar, and all details (SFG name, mould, mould code, FG code, plan and target qty, STD SFG qty, mixing ratio, cavity, cycle time, start and plan end) with remarks highlighted. Tap Hide to fold the details; the phone remembers it."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.235.1",
       "date": "2026-12-02",
