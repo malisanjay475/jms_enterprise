@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('jmsLabelPrinter', {
   printers: () => ipcRenderer.invoke('lp:printers'),
   setPrinter: name => ipcRenderer.invoke('lp:setPrinter', name),
   printRaw: text => ipcRenderer.invoke('lp:printRaw', text),
+  printPreview: opts => ipcRenderer.invoke('lp:printPreview', opts),
   setServer: url => ipcRenderer.invoke('lp:setServer', url),
 });
