@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.235.0",
+  "latest": "1.235.1",
   "versions": [
+    {
+      "version": "1.235.1",
+      "date": "2026-12-02",
+      "title": "Backups use much less server disk",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {"type": "improvement", "text": "Uploaded photos are now backed up by copying only new files; a full photo archive is made once a week instead of every 6 hours, so the server disk no longer fills up."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.235.0",
       "date": "2026-12-02",
