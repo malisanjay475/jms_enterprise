@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.232.0",
+  "latest": "1.232.1",
   "versions": [
+    {
+      "version": "1.232.1",
+      "date": "2026-12-02",
+      "title": "Supervisor page: no more tiny text",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "Small labels on the Supervisor page (Recent job cards, job summary, timeline) are now at least 11px, so they are easy to read on a phone."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.232.0",
       "date": "2026-12-02",
