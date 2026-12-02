@@ -192,6 +192,7 @@ const SYNC_ALL = [
     'billing_barcode_master',
     'billing_barcode_prints',
     'billing_barcode_settings',
+    'one_page_report_manual',
     'or_jr_report',
     'orders',
     'packing_boxes',
@@ -494,6 +495,8 @@ const CONFLICT_KEYS = {
     billing_barcode_master: 'barcode_no, po_no',
     billing_barcode_prints: 'sync_id',
     billing_barcode_settings: 'key',
+    // One Page Report (src/modules/onePageReport): typed fields per factory per day, both ways.
+    one_page_report_manual: 'factory_id, report_date',
     order_completion_history: 'factory_id, order_no, action_type, changed_at',
     raw_material_issues: 'factory_id, plan_id, created_at',
     wip_stock_movements: 'factory_id, source_type, source_ref, movement_type, created_at',
@@ -732,7 +735,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-11-27: order_holds per mould, natural key (order_no, mould_no); history gets the mould too.
 // 2026-12-01: job_active_requests (sync_id, factory_id), both ways.
 // 2026-12-01: billing_barcode_master (barcode_no, po_no) / _prints (sync_id) / _settings (key), both ways.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-01-billing-barcode-v25';
+// 2026-12-02: one_page_report_manual (factory_id, report_date), both ways.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-02-one-page-report-v26';
 
 // "Sync token" columns: app-schema UNIQUE columns that carry a per-row identity
 // token (a UUID) MAIN considers authoritative, but which a LOCAL row may have been

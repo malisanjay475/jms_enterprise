@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>One Page Report · JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-5710dd5f5b.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <!--
+      One Page Report. The factory's daily one-page summary (the "ONE PAGE REPORT UNIT x" sheet).
+      Blocks marked AUTO are worked out live from DPR hourly entries with the same maths as
+      Daily Report (Detailed) (the calc / loader code below is copied from that page unchanged):
+      Estimated = achievable target kg, Net = good kg, Efficiency = good / achievable target.
+      Everything else is typed by Planner / Admin / Superadmin and saved per factory per day
+      (/api/one-page-report, table one_page_report_manual, syncs LOCAL <-> MAIN).
+    -->
+    <style>
+.opr{--ink:#17384c;--muted:#5d778a;--line:#cfdde7;--soft:#f4f8fb;--primary:#024c81;--auto:#e3f5ee;--autoink:#0f7a54;--bad:#d6453d;
+  max-width:1280px;margin:0 auto;padding:14px 16px 40px;color:var(--ink);font-size:13px}
+.opr .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.opr .top h1{font-size:19px;font-weight:700;margin:0;flex:1 1 320px}
+.opr .top .sub{font-size:12px;color:var(--muted);font-weight:500;display:block}
+.opr .top input[type=date]{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.opr .btn2{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:600;color:var(--ink);cursor:pointer}
+.opr .btn2.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.opr .btn2:disabled{opacity:.5;cursor:not-allowed}
+.opr .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opr .card{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.opr .card h2{font-size:12.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin:0;padding:8px 10px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.opr .tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;letter-spacing:.04em}
+.opr .tag.a{background:var(--auto);color:var(--autoink)}
+.opr .tag.m{background:#fdf1dc;color:#9a6200}
+.opr table{width:100%;border-collapse:collapse}
+.opr th,.opr td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:middle}
+.opr th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fff}
+.opr td.n,.opr th.n{text-align:right;font-variant-numeric:tabular-nums}
+.opr tr.tot td{font-weight:700;background:var(--soft)}
+.opr input.f,.opr textarea.f{width:100%;border:1px solid transparent;border-radius:6px;padding:4px 6px;font:inherit;color:inherit;background:#fbfdfe}
+.opr input.f:hover,.opr textarea.f:hover{border-color:var(--line)}
+.opr input.f:focus,.opr textarea.f:focus{outline:none;border-color:var(--primary);background:#fff}
+.opr input.f.n{text-align:right}
+.opr textarea.f{min-height:44px;resize:vertical}
+.opr .ro input.f,.opr .ro textarea.f{background:transparent;border-color:transparent;pointer-events:none}
+.opr .empty{color:var(--muted);padding:8px 10px;font-style:italic}
+.opr .pad{padding:8px 10px}
+.opr .full{grid-column:1/-1}
+.opr td.nw{white-space:nowrap}
+.opr .note{font-size:11.5px;color:var(--muted);margin-top:10px}
+.opr .bad{color:var(--bad);font-weight:600}
+@media (max-width:900px){.opr .grid{grid-template-columns:1fr}}
+@media print{
+  @page{size:A4 portrait;margin:8mm}
+  .no-print,.sidebar,.topbar,nav{display:none!important}
+  .main-content{margin:0!important;padding:0!important}
+  .opr{max-width:none;padding:0;font-size:10px}
+  .opr .grid{gap:6px}
+  .opr th,.opr td{padding:2px 5px}
+  .opr .card{break-inside:avoid;border-radius:0}
+  .opr input.f,.opr textarea.f{border:0;background:none;padding:0}
+  .opr textarea.f{min-height:0}
+}
+    </style>
+</head>
+<body>
+<div class="main-content">
+<div class="opr" id="opr">
+  <div class="top">
+    <h1><i class="bi bi-file-earmark-text-fill"></i> <span id="ttl">One Page Report</span><span class="sub" id="sub">Loading…</span></h1>
+    <input type="date" id="repDate" class="no-print" aria-label="Report date">
+    <button class="btn2 no-print" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+    <button class="btn2 no-print" id="btnPrint"><i class="bi bi-printer"></i> Print / PDF</button>
+    <button class="btn2 pri no-print" id="btnSave" disabled><i class="bi bi-save"></i> Save</button>
+  </div>
+  <div id="view"><div class="card empty">Loading…</div></div>
+  <div class="note no-print"><span class="tag a">AUTO</span> filled from DPR hourly entries (same maths as Daily Report (Detailed)), refreshes every 5 minutes on today's date.
+    <span class="tag m">MANUAL</span> typed by Planner / Admin / Superadmin, then Save. Remarks on AUTO rows can be typed over.</div>
+</div>
+</div>
+<script src="/assets/app.min.js?v=1583"></script>
+<script>
+/* ---- copied from dpr_daily_report_detail.html (keep in step with that page) ---- */
+const DT_NAMES={'1':'Manpower shortage','2':'Mould change-over','3':'Accessories shortage','4':'Material shortage','5':'Machine maintenance (water/oil/air leak)','6':'Nozzle block / change','7':'Mould problem','8':'Power failure / pre-heating','9':'Colour change','10':'Process setting','11':'Mould trial','12':'Crane / HRTC','13':'No plan','O':'Other (typed by supervisor)'};
+const REJ_NAMES={A:'Short moulding',B:'Shrinkage mark',C:'Silver streak / colour variation',D:'Flow mark / weld line',E:'Fitment issue',F:'Dent mark / air bubble',G:'Warpage',H:'Black / water marks',I:'Start-up / colour-change pcs',J:'Bottom bulging',K:'Scratch',L:'Over lapping',M:'Punching hole issue'};
+const SLOTS=['07','08','09','10','11','12','01','02','03','04','05','06'];
+const HL=(s,i)=>String(s?(19+i)%24:7+i).padStart(2,'0');   // 24-hour clock: Day 07–18, Night 19–06
+const state={design:'D',shift:'all',np:'exclude',wt:'std',buf:'off',eff:'ach',dview:'line',tab:'overview',mline:'',mfilt:'all',q:''};
+try{const s=JSON.parse(localStorage.getItem('jms-daily-detail')||'{}');['shift','np','wt','buf','eff','tab'].forEach(k=>{if(s[k]!=null)state[k]=s[k];});}catch(e){}
+state.design='D';
+const save=()=>{try{const o={};['shift','np','wt','buf','eff','tab'].forEach(k=>o[k]=state[k]);localStorage.setItem('jms-daily-detail',JSON.stringify(o));}catch(e){}};
+
+const fmt=(v,d=0)=>(v==null||!isFinite(v))?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:d,minimumFractionDigits:d});
+const pct=(v,d=1)=>(v==null||!isFinite(v))?'—':fmt(v*100,d)+'%';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const band=e=>!(e>0)?'z':e>=.85?'g':e>=.65?'a':'r';
+const bandVar=e=>({g:'var(--good)',a:'var(--warn)',r:'var(--bad)',z:'var(--idle)'})[band(e)];
+const rejBand=x=>!(x>0)?'z':x>.05?'r':x>.02?'a':'g';
+
+/* ---------- data ---------- */
+let P=null,HRS={},HUS={},DONE=[12,12],MACH=[],RUNS=[],byMS={},LINES=[],lineOf,lineCmp,machCmp,teamFor;
+function buildIndex(){
+MACH=P.machines.map(([name,line,lu,ton],i)=>({i,name,line:String(line).replace(/\s+/g,' ').trim(),lu:+lu||0,ton,no:+((String(name).match(/(\d+)\s*$/)||[0,0])[1])}));
+lineOf=l=>{const m=String(l).match(/^([A-Z])\s*-?\s*L-?\s*(\d+)/i);return m?[m[1].toUpperCase(),+m[2]]:[l,0];};
+lineCmp=(a,b)=>{const x=lineOf(a),y=lineOf(b);return x[0]<y[0]?-1:x[0]>y[0]?1:x[1]-y[1];};
+machCmp=(a,b)=>lineCmp(a.line,b.line)||a.no-b.no||a.name.localeCompare(b.name);
+RUNS=P.runs.map(r=>({m:r[0],s:r[1],mould:P.moulds[r[2]],plan:r[3],stdWt:+r[4]||0,actWt:+r[5]||0,ct:+r[6]||0,cav:+r[7]||0,acav:+r[8]||0,pcshr:+r[9]||0,actCt:+r[10]||0,client:r[11],jc:r[12],order:r[13],h:+r[14]||0,g:+r[15]||0,rj:+r[16]||0,dt:r[17]||{},rej:r[18]||{},unm:+r[19]||0,slots:String(r[20]||'').split('.').filter(x=>x!=='').map(Number),src:r[21]||'setup'}));
+byMS={};RUNS.forEach(r=>{(byMS[r.m+'|'+r.s]=byMS[r.m+'|'+r.s]||[]).push(r);});
+LINES=[...new Set(MACH.map(m=>m.line))].sort(lineCmp);
+}
+teamFor=(line,s)=>{const k=Object.keys(P.team||{}).find(t=>t.replace(/[\s-]/g,'').toUpperCase()===line.replace(/[\s-]/g,'').toUpperCase());return k?(P.team[k][s]||''):'';};
+
+/* ---------- maths ---------- */
+const NUM=['full','noPlan','missing','planned','stdCO','buffer','ach','overrun','down','npLoss','speed','gross','good','rej','goodPcs','rejPcs','fullH','npH','missH','stdCOH','actCOH','downH','runH','mc','cc','jc','actCOkg','machines','qv','hold','nEnt','unmatched'];
+function rateOf(r){const cav=r.cav||r.acav||1;if(r.ct>0)return {v:3600/r.ct*cav,src:'std cycle '+r.ct+' s × '+cav+' cav'};if(r.pcshr>0)return {v:r.pcshr,src:'setup pcs/hr (no std cycle)'};return {v:0,src:'no rate'};}
+function wtOf(r){const g=state.wt==='std'?(r.stdWt||r.actWt):(r.actWt||r.stdWt);return g/1000;}
+function calcMS([m,s,miss,mc,cc,jc]){
+  const runs=byMS[m+'|'+s]||[];const lu=MACH[m].lu;
+  let main=runs[0];runs.forEach(r=>{if(r.h>main.h)main=r;});
+  const o={m,s,runs:[],downBy:{},rejBy:{}};NUM.forEach(k=>o[k]=0);
+  o.mc=mc;o.cc=cc;o.jc=jc;o.machines=1;o.missH=miss;o.fullH=Math.max(DONE[s],runs.reduce((a,r)=>a+r.h,0));
+  runs.forEach(r=>{
+    const rate=rateOf(r),wt=wtOf(r),R=rate.v*wt;
+    const np=(+r.dt['13']||0)/60,co=(+r.dt['2']||0)/60;let dn=0;
+    Object.entries(r.dt).forEach(([c,v])=>{if(c==='13'||c==='2')return;const h=(+v||0)/60;dn+=h;o.downBy[c]=(o.downBy[c]||0)+h;});
+    Object.entries(r.rej).forEach(([c,v])=>{o.rejBy[c]=(o.rejBy[c]||0)+(+v||0);});
+    const rr={...r,rate:rate.v,rateSrc:rate.src,wt,R,np,co,dn,full:R*r.h,gross:(r.g+r.rj)*wt,good:r.g*wt,rejKg:r.rj*wt};
+    rr.runH=Math.max(0,r.h-np-co-dn);rr.speedPct=rr.runH>0&&rate.v>0?(r.g+r.rj)/(rate.v*rr.runH):0;
+    o.runs.push(rr);
+    o.full+=R*r.h;o.noPlan+=R*np;o.npH+=np;o.actCOkg+=R*co;o.actCOH+=co;o.down+=R*dn;o.downH+=dn;
+    o.gross+=rr.gross;o.good+=rr.good;o.rej+=rr.rejKg;o.goodPcs+=r.g;o.rejPcs+=r.rj;o.runH+=rr.runH;
+  });
+  const Rm=main?rateOf(main).v*wtOf(main):0;
+  o.missing=Rm*miss;o.full+=o.missing;
+  o.stdCOH=mc*lu/60;o.stdCO=Math.min(Rm*o.stdCOH,Math.max(0,o.full-o.missing-o.noPlan));
+  o.planned=o.full-o.missing-(state.np==='exclude'?o.noPlan:0);
+  o.npLoss=state.np==='loss'?o.noPlan:0;
+  o.buffer=state.buf==='on'?0.05*Math.max(0,o.planned-o.stdCO):0;
+  o.ach=Math.max(0,o.planned-o.stdCO-o.buffer);
+  o.overrun=Math.max(0,o.actCOkg-o.stdCO);
+  o.speed=o.ach-o.overrun-o.down-o.npLoss-o.gross;
+  o.unmatched=runs.reduce((a,r)=>a+r.unm,0);
+  o.hr=HRS[MACH[m].name+'|'+s]||[];
+  o.hr.forEach(x=>{if(x){o.qv+=x[5];o.hold+=x[6];o.nEnt+=x[7];}});
+  o.users=HUS[MACH[m].name+'|'+s]||[];
+  // per-hour detail: owner runs of each hour give its rate and piece weight
+  o.slots=[];for(let i=0;i<12;i++){const x=o.hr[i];const own=o.runs.filter(r=>r.slots.includes(i));const k=own.length||1;
+    const R=own.reduce((a,r)=>a+r.R,0)/k,rate=own.reduce((a,r)=>a+r.rate,0)/k,wt=own.reduce((a,r)=>a+r.wt,0)/k;
+    if(!x){o.slots.push(i<DONE[s]?{miss:1,R,rate,wt,mould:own[0]?own[0].mould:''}:{fut:1,R,rate,wt,mould:''});continue;}
+    const [g,r,dt,np,co,qv,hold,n]=x;const useMin=Math.max(0,60-np);
+    o.slots.push({g,r,dt,np,co,qv,hold,n,R,rate,wt,gk:g*wt,rk:r*wt,plan:R*(state.np==='exclude'?useMin/60:1),eff:rate>0&&useMin>0?(g+r)/(rate*useMin/60):0,mould:own.map(r=>r.mould).join(' + ')});}
+  return o;
+}
+function sum(list){const o={downBy:{},rejBy:{}};NUM.forEach(k=>o[k]=0);list.forEach(x=>{NUM.forEach(k=>o[k]+=x[k]||0);Object.entries(x.downBy).forEach(([c,v])=>o.downBy[c]=(o.downBy[c]||0)+v);Object.entries(x.rejBy).forEach(([c,v])=>o.rejBy[c]=(o.rejBy[c]||0)+v);});return derive(o);}
+function derive(o){
+  o.eff=(state.eff==='ach'?o.ach:o.full)>0?o.good/(state.eff==='ach'?o.ach:o.full):0;
+  o.rejPct=o.gross>0?o.rej/o.gross:0;
+  // OEE is measured against the Planned target, so change-over time counts as an availability loss.
+  o.runKg=o.ach-o.overrun-o.down-o.npLoss;
+  o.avail=o.planned>0?Math.max(0,o.runKg/o.planned):0;o.perf=o.runKg>0?o.gross/o.runKg:0;o.qual=o.gross>0?o.good/o.gross:0;
+  o.oee=o.planned>0?o.good/o.planned:0;
+  o.coLoss=o.stdCO+o.buffer+o.overrun;o.dtLoss=o.down+o.npLoss;o.totalLoss=o.planned-o.good;
+  o.gap=o.good-o.ach;
+  return o;
+}
+let MS=[],R={};
+function recompute(){
+  MS=P.ms.map(calcMS).map(derive);
+  const inShift=x=>state.shift==='all'||x.s===+state.shift;
+  const sel=MS.filter(inShift);
+  R={sel,fac:sum(sel),day:sum(MS.filter(x=>x.s===0)),night:sum(MS.filter(x=>x.s===1)),lines:{},machines:[]};
+  LINES.forEach(l=>{R.lines[l]={all:sum(sel.filter(x=>MACH[x.m].line===l)),d:sum(MS.filter(x=>x.s===0&&MACH[x.m].line===l)),n:sum(MS.filter(x=>x.s===1&&MACH[x.m].line===l))};});
+  const seen=new Set(MS.map(x=>x.m));
+  R.idle=MACH.filter(m=>!seen.has(m.i)).sort(machCmp);
+  R.machines=MACH.filter(m=>seen.has(m.i)).sort(machCmp).map(m=>({m,all:sum(sel.filter(x=>x.m===m.i)),d:MS.find(x=>x.m===m.i&&x.s===0),n:MS.find(x=>x.m===m.i&&x.s===1)}));
+  R.running=new Set(sel.filter(x=>x.gross>0).map(x=>x.m)).size;
+}
+const DPR_SLOTS=['07-08','08-09','09-10','10-11','11-12','12-01','01-02','02-03','03-04','04-05','05-06','06-07'];
+state.process=(()=>{try{return localStorage.getItem('jpsms_dpr_process')||'Moulding';}catch(e){return 'Moulding';}})();
+let REP_DATE='',LOADED_AT='',MOULDS=null,LOAD_SEQ=0;
+const dateLabel=()=>REP_DATE?new Date(REP_DATE+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+const isLive=()=>DONE[0]<12||DONE[1]<12;
+// Hours of a shift that have finished by now. Day = 07:00-19:00 on the date, Night = 19:00 to 07:00 next day.
+function hoursDone(date,s){const start=new Date(date+'T07:00:00');start.setHours(start.getHours()+12*s);return Math.max(0,Math.min(12,Math.floor((Date.now()-start.getTime())/3600000)));}
+const normName=s=>String(s||'').trim().replace(/\s+/g,' ').toUpperCase();
+function mouldIndex(list){const byNo={},byName={};(list||[]).forEach(m=>{if(!(+m.cycle_time>0)&&!(+m.std_wt_kg>0))return;const no=String(m.mould_number||'').trim();if(no&&!byNo[no])byNo[no]=m;const nm=normName(m.mould_name);if(nm&&!byName[nm])byName[nm]=m;});return {byNo,byName};}
+function mouldStd(e){if(!MOULDS||!e)return null;const no=String(e.mould_no||'').trim();return (no&&MOULDS.byNo[no])||MOULDS.byName[normName(e.mould_name)]||null;}
+
+// Turns the API responses into the run / hour tables the report works from.
+function buildPack(D,day,night,mm,cc,td,tn){
+  const mList=((mm&&mm.data)||[]).filter(m=>m.is_active!==false);
+  const mIdx={};const machines=mList.map((m,i)=>{mIdx[m.machine]=i;return [m.machine,m.line||m.building||'General',(+m.mould_load_time||0)+(+m.mould_unload_time||0),m.tonnage||''];});
+  const moulds=[],mouldIdx={};const mi=n=>{n=n||'?';if(!(n in mouldIdx)){mouldIdx[n]=moulds.length;moulds.push(n);}return mouldIdx[n];};
+  const runs=[],ms=[],others={},rejCodes={},hours={},users={};
+  [[day,0],[night,1]].forEach(([res,s])=>{
+    const dd=(((res&&res.data)||{}).dates||{})[D]||{};const setups=dd.setups||[];
+    for(const [m,slots] of Object.entries(dd.entries||{})){
+      if(!(m in mIdx))continue;
+      const su=setups.filter(x=>x.machine===m);const runMap={};
+      const runFor=e=>{
+        let st=e&&e.plan_id?su.find(x=>String(x.plan_id)===String(e.plan_id)):null;const matched=!!st;let mst=null;
+        if(!st){mst=mouldStd(e);if(!mst)st=su[0]||null;}
+        const key=st?('S'+st.id):mst?('M'+mst.id+'|'+((e&&e.plan_id)||'')):('N'+((e&&e.mould_name)||'?'));
+        if(!runMap[key]){
+          let r;
+          if(st)r={m:mIdx[m],s,mould:mi(st.mould_name||(e&&e.mould_name)),plan:st.plan_id,
+            stdWt:Math.round((+st.std_weight||0)*10000)/10,actWt:Math.round(((+st.article_act>=10?st.article_act/1000:+st.article_act)||0)*10000)/10,
+            ct:+st.std_cycle_time||0,cav:+st.std_cavity||0,acav:+st.act_cavity||0,pcshr:+st.pcshr_act||0,actCt:+st.cycle_act||0,
+            client:st.client_name||'',jc:st.job_card_no||'',order:st.order_no||'',src:matched?'setup':'first-setup'};
+          else if(mst)r={m:mIdx[m],s,mould:mi(e.mould_name||mst.mould_name),plan:e.plan_id||'',
+            stdWt:Math.round((+mst.std_wt_kg||0)*10000)/10,actWt:0,ct:+mst.cycle_time||0,cav:+mst.no_of_cav||0,acav:0,pcshr:0,actCt:0,
+            client:e.client_name||'',jc:e.job_card_no||'',order:e.order_no||'',src:'master'};
+          else r={m:mIdx[m],s,mould:mi(e&&e.mould_name),plan:(e&&e.plan_id)||'',stdWt:0,actWt:0,ct:0,cav:0,acav:0,pcshr:0,actCt:0,
+            client:(e&&e.client_name)||'',jc:(e&&e.job_card_no)||'',order:(e&&e.order_no)||'',src:'none'};
+          if(e&&e.transfer_from)r.order=(r.order||'')+' · Transfer from '+e.transfer_from;
+          Object.assign(r,{h:0,g:0,r:0,dt:{},rej:{},unm:0,slots:[]});runMap[key]=r;
+        }
+        if(e&&e.plan_id&&!matched)runMap[key].unm++;
+        return runMap[key];
+      };
+      let miss=0;const hr=[];const us={};
+      DPR_SLOTS.forEach((sl,si)=>{
+        let arr=slots[sl];arr=arr?(Array.isArray(arr)?arr:[arr]).filter(Boolean):[];
+        if(!arr.length){if(si<DONE[s])miss++;hr.push(0);return;}
+        const rs=arr.map(runFor);const uniq=[...new Set(rs)];uniq.forEach(r=>{r.h+=1/uniq.length;r.slots.push(si);});
+        let g=0,rj=0,dt=0,np=0,co=0,qv=0,hold=0;
+        arr.forEach((e,k)=>{const r=rs[k];const eg=+e.good_qty||0,er=+e.reject_qty||0;r.g+=eg;r.r+=er;g+=eg;rj+=er;
+          if(e.qc_verified)qv++;if(e.qc_hold)hold++;if(e.user_name)us[e.user_name]=1;
+          if(e.downtime_breakup&&typeof e.downtime_breakup==='object')for(const [c,v] of Object.entries(e.downtime_breakup)){const mins=+v||0;let key=c;
+            if(!/^\d+$/.test(c)){const t=c.replace(/^OTHER_/,'').trim()||'Other';key='O';others[t]=(others[t]||0)+mins;}
+            r.dt[key]=(r.dt[key]||0)+mins;if(key==='13')np+=mins;else if(key==='2')co+=mins;else dt+=mins;}
+          if(e.reject_breakup&&typeof e.reject_breakup==='object')for(const [c,v] of Object.entries(e.reject_breakup)){r.rej[c]=(r.rej[c]||0)+(+v||0);rejCodes[c]=1;}
+        });
+        hr.push([g,rj,dt,np,co,qv,hold,arr.length]);
+      });
+      Object.values(runMap).forEach(r=>{r.h=Math.round(r.h*100)/100;runs.push([r.m,r.s,r.mould,r.plan,r.stdWt,r.actWt,r.ct,r.cav,r.acav,r.pcshr,r.actCt,r.client,r.jc,r.order,r.h,r.g,r.r,r.dt,r.rej,r.unm,r.slots.join('.'),r.src]);});
+      const c=(((cc&&cc.machines)||{})[m]||{})[s?'Night':'Day']||{};
+      ms.push([mIdx[m],s,miss,+c.mc||0,+c.cc||0,+c.jc||0]);
+      hours[m+'|'+s]=hr;users[m+'|'+s]=Object.keys(us);
+    }
+  });
+  const team={};[[td,0],[tn,1]].forEach(([res,s])=>(((res&&res.data)||{})[D]||[]).forEach(t=>{(team[t.line]=team[t.line]||[null,null])[s]=t.prod_supervisor||t.entry_person||'';}));
+  return {pack:{date:D,machines,moulds,runs,ms,team,others:Object.entries(others).sort((a,b)=>b[1]-a[1]),rejCodes:Object.keys(rejCodes)},hours:{hours,users}};
+}
+
+/* ================= One Page Report ================= */
+const BREAK_MIN_H=2;   // a mould / machine counts as a "major" breakdown from 2 hours in the day
+const DT_MOULD='7',DT_MACHINE='5',DT_MATERIAL='4',DT_NOPLAN='13';
+let MAN={},CAN_EDIT=false,PLANS=[],DIRTY=false,SNAP=null,PREV=null,UPD=null;
+function render(){}   // the copied loader calls render(); this page draws in drawReport()
+
+const g=u=>JPSMS.api.get(u);
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const prevDay=d=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()-1);return ymd(t);};
+const dmy=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'';
+const lineName=l=>{const x=lineOf(l);return x[1]?`${x[0]} LINE ${x[1]}`:String(l);};
+const getK=(o,p)=>p.split('.').reduce((a,k)=>a&&a[k],o);
+const setK=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{if(!a[k]||typeof a[k]!=='object')a[k]={};a=a[k];});a[ks[ks.length-1]]=v;};
+const inp=(k,num,ph,auto)=>{const v=getK(MAN,k);return `<input class="f${num?' n':''}" data-k="${k}" ${num?'inputmode="decimal"':''} value="${esc(v!=null&&v!==''?v:(auto||''))}" placeholder="${ph||''}">`;};
+const txt=(k,ph)=>`<textarea class="f" data-k="${k}" placeholder="${ph||''}">${esc(getK(MAN,k)??'')}</textarea>`;
+const hrs=v=>v>0?fmt(v,v<10?1:0):'0';
+
+/* Loads one day's DPR with the copied loader and returns a snapshot of its results. */
+async function loadDay(date){
+  const pq='&process=Moulding';
+  const [day,night,mm,cc,td,tn,mo]=await Promise.all([
+    g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Day${pq}`),
+    g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Night${pq}`),
+    g(`/masters/machines?process=Moulding`),
+    g(`/dpr/change-counts?date=${date}`).catch(()=>null),
+    g(`/shift/team-range?fromDate=${date}&toDate=${date}&shift=Day`).catch(()=>null),
+    g(`/shift/team-range?fromDate=${date}&toDate=${date}&shift=Night`).catch(()=>null),
+    MOULDS?Promise.resolve(null):g('/masters/moulds').catch(()=>null)
+  ]);
+  if(mo)MOULDS=mouldIndex(mo.data||mo);
+  REP_DATE=date;DONE=[hoursDone(date,0),hoursDone(date,1)];
+  const b=buildPack(date,day,night,mm,cc,td,tn);
+  P=b.pack;HRS=b.hours.hours;HUS=b.hours.users;
+  buildIndex();state.shift='all';recompute();
+  return {date,done:DONE.slice(),fac:R.fac,MS:MS.slice(),MACH:MACH.slice(),LINES:LINES.slice(),RUNS:RUNS.slice()};
+}
+
+async function loadAll(){
+  const date=document.getElementById('repDate').value;if(!date)return;
+  if(DIRTY&&!confirm('You have unsaved changes. Load anyway and lose them?'))return;
+  const seq=++LOAD_SEQ;
+  if(JPSMS.toggleLoader)JPSMS.toggleLoader(true);
+  try{
+    const man=await g(`/one-page-report?date=${date}`);
+    const prev=await loadDay(prevDay(date));
+    const cur=await loadDay(date);           // last, so the globals hold the report date
+    if(seq!==LOAD_SEQ)return;
+    MAN=(man&&man.data)||{};CAN_EDIT=!!(man&&man.can_edit);PLANS=(man&&man.plans)||[];UPD=man;
+    SNAP=cur;PREV=prev;DIRTY=false;
+    drawReport();
+  }catch(e){
+    console.error('one page report:',e);
+    document.getElementById('view').innerHTML='<div class="card empty">Could not load the report. '+esc(e&&e.message||e)+'</div>';
+  }finally{if(JPSMS.toggleLoader)JPSMS.toggleLoader(false);}
+}
+
+/* ---------- automatic blocks ---------- */
+function breakdowns(code){
+  const out={};
+  SNAP.MS.forEach(x=>x.runs.forEach(r=>{const h=(+r.dt[code]||0)/60;if(!h)return;const m=SNAP.MACH[x.m];
+    const k=m.name+'|'+r.mould;const o=out[k]||(out[k]={m,mould:r.mould,h:0});o.h+=h;}));
+  return Object.values(out).filter(o=>o.h>=BREAK_MIN_H).sort((a,b)=>machCmp(a.m,b.m));
+}
+const DT_REMARK={'1':'MP SHORTAGE','2':'MOULD CHANGE','3':'ACCESSORIES SHORTAGE','4':'MATERIAL SHORTAGE','5':'MC UNDER MAINT','6':'NOZZLE PROBLEM','7':'MOULD UNDER MAINT','8':'POWER FAILURE','9':'COLOUR CHANGE','10':'PROCESS SETTING','11':'MOULD TRIAL','12':'CRANE / HRTC','13':'NO PLAN','O':'OTHER'};
+/* Machine not running in a shift = no DPR entry, or entries with no production (whole shift down / no plan).
+   Today's shifts that have not started yet are not judged. */
+function notRunning(){
+  const planOn=new Set(PLANS.map(p=>String(p.machine||'').trim().toUpperCase()));
+  const rows={};SNAP.LINES.forEach(l=>rows[l]={c:[0,0],why:{}});
+  SNAP.MACH.forEach(m=>{[0,1].forEach(s=>{
+    if(SNAP.done[s]===0)return;
+    const x=SNAP.MS.find(y=>y.m===m.i&&y.s===s);
+    if(x&&(x.goodPcs+x.rejPcs)>0)return;
+    const r=rows[m.line];r.c[s]++;
+    let why;
+    if(x){const top=Object.entries(x.runs.reduce((a,u)=>{Object.entries(u.dt).forEach(([c,v])=>a[c]=(a[c]||0)+(+v||0));return a;},{})).sort((a,b)=>b[1]-a[1])[0];why=top?DT_REMARK[top[0]]||'DOWN':'NO PRODUCTION';}
+    else why=planOn.has(m.name.trim().toUpperCase())?'NO DPR ENTRY':'NO PLAN';
+    r.why[why]=(r.why[why]||0)+1;
+  });});
+  return SNAP.LINES.map(l=>({l,d:rows[l].c[0],n:rows[l].c[1],why:Object.entries(rows[l].why).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).join(' & ')}));
+}
+function plannedNotStarted(){
+  const ran=new Set(SNAP.MS.filter(x=>(x.goodPcs+x.rejPcs)>0).map(x=>SNAP.MACH[x.m].name.trim().toUpperCase()));
+  const lineOfM={};SNAP.MACH.forEach(m=>lineOfM[m.name.trim().toUpperCase()]=m);
+  return PLANS.filter(p=>!ran.has(String(p.machine||'').trim().toUpperCase())).map(p=>({p,m:lineOfM[String(p.machine||'').trim().toUpperCase()]}))
+    .filter(x=>x.m).sort((a,b)=>machCmp(a.m,b.m));
+}
+const mLabel=m=>`${lineOf(m.line)[0]} -L${lineOf(m.line)[1]}-MC-${m.no||m.name}`;
+
+/* ---------- drawing ---------- */
+function card(title,auto,body,cls){return `<section class="card ${cls||''}"><h2>${title} <span class="tag ${auto?'a':'m'}">${auto?'AUTO':'MANUAL'}</span></h2>${body}</section>`;}
+function breakTable(list,kind){
+  if(!list.length)return '<div class="empty">No '+kind+' breakdown of '+BREAK_MIN_H+' hours or more</div>';
+  return `<table><thead><tr><th>Unit / MC no.</th><th>Mould / item</th><th class="n">Hours</th><th>Remarks</th></tr></thead><tbody>${
+    list.map(o=>{const k=kind+'Rem.'+(o.m.name+'_'+o.mould).replace(/[^A-Za-z0-9]/g,'_');
+      return `<tr><td class="nw">${esc(mLabel(o.m))}</td><td>${esc(o.mould)}</td><td class="n">${hrs(o.h)}</td><td>${inp(k,0,'',kind==='mould'?'MOULD UNDER MAINT':'MC UNDER MAINT')}</td></tr>`;}).join('')}</tbody></table>`;
+}
+function prodRow(sn,label){
+  if(!sn)return '';const f=sn.fac;
+  return `<tr><td>${esc(label)}</td><td class="n">${fmt(f.ach)}</td><td class="n">${fmt(f.gross)}</td><td class="n">${fmt(f.good)}</td><td class="n">${fmt(f.rej)}</td><td class="n">${pct(f.eff)}</td><td class="n">${pct(f.rejPct,2)}</td></tr>`;
+}
+function drawReport(){
+  const live=SNAP.done[0]<12||SNAP.done[1]<12;
+  let fac='';try{fac=localStorage.getItem('jpsms_factory_name')||'';}catch(_){}
+  document.getElementById('ttl').textContent='One Page Report'+(fac?' · '+fac:'');
+  document.getElementById('sub').textContent=`As on ${dmy(SNAP.date)}`+(live?` · live, updated ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false})}`:'')+
+    (UPD&&UPD.updated_by?` · manual fields saved by ${UPD.updated_by}`:'');
+  const nr=notRunning();const tD=nr.reduce((a,x)=>a+x.d,0),tN=nr.reduce((a,x)=>a+x.n,0);
+  const mat=(SNAP.fac.downBy[DT_MATERIAL]||0);
+  const pns=plannedNotStarted();
+  const mp=(dep,sh)=>`<tr><td>${sh===0?dep:''}</td><td>${sh?'NIGHT':'DAY'}</td><td>${inp(`mp.${dep}.${sh}.req`,1)}</td><td>${inp(`mp.${dep}.${sh}.act`,1)}</td><td>${inp(`mp.${dep}.${sh}.rem`)}</td></tr>`;
+  const pk=(row,label)=>{const v=k=>+(getK(MAN,`pack.${row}.${k}`)||0);
+    return `<tr><td>${label}</td><td>${inp(`pack.${row}.gt`,1)}</td><td>${inp(`pack.${row}.mt`,1)}</td><td>${inp(`pack.${row}.cmx`,1)}</td><td class="n" data-sum="${row}">${fmt(v('gt')+v('mt')+v('cmx'))}</td><td>${inp(`pack.${row}.ton`,1)}</td></tr>`;};
+  const ord=(k,l)=>`<tr><td>${l}</td><td style="width:40%">${inp('order.'+k,1)}</td></tr>`;
+  const html=`<div class="grid ${CAN_EDIT?'':'ro'}">
+  ${card('Manpower',0,`<table><thead><tr><th>Department</th><th>Shift</th><th>Required</th><th>Actual</th><th>Remarks</th></tr></thead><tbody>${mp('MOULDING',0)}${mp('MOULDING',1)}${mp('PACKING',0)}${mp('PACKING',1)}</tbody></table>
+     <div class="pad"><b>Admin issues</b>${txt('adminIssues','-')}</div>`)}
+  ${card('Major mould breakdown',1,breakTable(breakdowns(DT_MOULD),'mould'))}
+  ${card('M/C not running',1,`<table><thead><tr><th>Unit</th><th class="n">Day</th><th class="n">Night</th><th>Remarks</th></tr></thead><tbody>${
+     nr.map(x=>`<tr><td>${esc(lineName(x.l))}</td><td class="n">${SNAP.done[0]?x.d:'–'}</td><td class="n">${SNAP.done[1]?x.n:'–'}</td><td>${inp('lineRem.'+x.l.replace(/[^A-Za-z0-9]/g,'_'),0,'',x.why||'')}</td></tr>`).join('')}
+     <tr class="tot"><td>TOTAL</td><td class="n">${SNAP.done[0]?tD:'–'}</td><td class="n">${SNAP.done[1]?tN:'–'}</td><td></td></tr></tbody></table>`)}
+  ${card('Major machine breakdown',1,breakTable(breakdowns(DT_MACHINE),'machine'))}
+  ${card('Job drop / QC / production',0,`<div class="pad"><b>Job drop today (reason)</b>${txt('jobDrop','0 / NO')}
+     <b>Product stop due to major QC issues today</b>${txt('qcStop','-')}<b>Production error</b>${txt('prodError','-')}</div>`)}
+  ${card('Mould planned but not started',1,pns.length?`<table><thead><tr><th>Unit / MC no.</th><th>Mould / item</th><th>Order</th></tr></thead><tbody>${
+     pns.map(x=>`<tr><td class="nw">${esc(mLabel(x.m))}</td><td>${esc(x.p.mould_name||x.p.item_name||'')}</td><td>${esc(x.p.order_no||'')}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No data found</div>')}
+  ${card('Material shortage &amp; problem',1,`<div class="pad">Total downtime for material shortage today: <b>${hrs(mat)} hrs</b></div>`)}
+  ${card('Mould trial conducted',0,`<table><thead><tr><th>No. of trials</th><th>Mould name</th></tr></thead><tbody><tr><td style="width:25%">${inp('trial.count',1)}</td><td>${inp('trial.names',0,'NO MOULD TRIAL')}</td></tr></tbody></table>`)}
+  ${card('Pending order status - GT',0,`<table><tbody>${ord('total','Total order (ctns)')}${ord('noOr','No OR')}${ord('jcPending','JC pending')}${ord('jcRunning','JC done - moulding / packing running')}${ord('jcNotRunning','JC done - moulding not running')}${ord('available','Available')}</tbody></table>`)}
+  ${card('Packing &amp; dispatch',0,`<table><thead><tr><th></th><th>GT</th><th>MT</th><th>CMX</th><th class="n">Total</th><th>Tonnage</th></tr></thead><tbody>${pk('packed','Total bundle packed')}${pk('repacked','Total bundle repacked')}${pk('dispatched','Total bundle dispatched')}</tbody></table>
+     <table><tbody><tr><td>No. of S.O. pending</td><td>${inp('so.pending',0,'Report not received')}</td></tr><tr><td>No. of bundle pending</td><td>${inp('so.bundles',1)}</td></tr><tr><td>Stamping / screen printing issue today</td><td>${inp('stamping',0,'-')}</td></tr></tbody></table>`)}
+  ${card('Production summary (moulding)',1,`<table><thead><tr><th>Date</th><th class="n">Estimated prod. (kg)</th><th class="n">Act. gross wt (kg)</th><th class="n">Act. net wt (kg)</th><th class="n">Rejn. wt (kg)</th><th class="n">Efficiency %</th><th class="n">Rejn. %</th></tr></thead><tbody>
+     ${prodRow(PREV,dmy(PREV&&PREV.date))}${prodRow(SNAP,dmy(SNAP.date)+(live?' (so far)':''))}</tbody></table>`,'full')}
+  ${card('Warehouse / dispatch / billing',0,`<table><thead><tr><th>Warehouse / dispatch / billing issue today</th><th>No. of billing</th><th>Customer complaints received today</th></tr></thead><tbody><tr><td>${inp('wh.issue',0,'-')}</td><td>${inp('wh.billing',1)}</td><td>${inp('wh.complaints',0,'-')}</td></tr></tbody></table>`,'full')}
+  </div>`;
+  document.getElementById('view').innerHTML=html;
+  document.getElementById('btnSave').disabled=!CAN_EDIT;
+  document.querySelectorAll('#view [data-k]').forEach(el=>{if(!CAN_EDIT)el.readOnly=true;el.addEventListener('input',()=>{
+    setK(MAN,el.dataset.k,el.value);DIRTY=true;
+    const m=el.dataset.k.match(/^pack\.(\w+)\./);if(m){const v=k=>+(getK(MAN,`pack.${m[1]}.${k}`)||0);const c=document.querySelector(`[data-sum="${m[1]}"]`);if(c)c.textContent=fmt(v('gt')+v('mt')+v('cmx'));}
+  });});
+}
+
+async function saveManual(){
+  if(!CAN_EDIT||!SNAP)return;
+  try{
+    const r=await JPSMS.api.post('/one-page-report',{date:SNAP.date,data:MAN});
+    if(r&&r.ok===false)throw new Error(r.error||'Save failed');
+    DIRTY=false;UPD={updated_by:r&&r.updated_by};drawReport();
+    if(JPSMS.toast)JPSMS.toast('One Page Report saved','success');
+  }catch(e){if(JPSMS.toast)JPSMS.toast('Save failed: '+(e&&e.message||e),'error');}
+}
+
+function initPage(){
+  try{if(JPSMS.auth)JPSMS.auth.requireAuth();}catch(e){console.error('requireAuth:',e);}
+  try{if(JPSMS.renderShell)JPSMS.renderShell('dpr');}catch(e){console.error('renderShell:',e);}
+  const t=new Date();if(t.getHours()<8)t.setDate(t.getDate()-1);   // before 08:00 the night shift is still yesterday's
+  document.getElementById('repDate').value=ymd(t);
+  document.getElementById('repDate').addEventListener('change',loadAll);
+  document.getElementById('btnRefresh').addEventListener('click',loadAll);
+  document.getElementById('btnPrint').addEventListener('click',()=>window.print());
+  document.getElementById('btnSave').addEventListener('click',saveManual);
+  window.addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue='';}});
+  // Live day: refresh the automatic blocks every 5 minutes while nobody is typing.
+  setInterval(()=>{if(!DIRTY&&SNAP&&(SNAP.done[0]<12||SNAP.done[1]<12)&&document.visibilityState==='visible')loadAll();},300000);
+  loadAll();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initPage);else initPage();
+</script>
+</body>
+</html>

@@ -14,6 +14,26 @@
   "latest": "1.236.1",
   "versions": [
     {
+      "version": "1.237.0",
+      "date": "2026-12-02",
+      "title": "One Page Report",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New DPR > One Page Report: the daily one-page sheet fills itself from DPR hourly entries (production summary for today and yesterday, major mould and machine breakdowns of 2 hours or more, machines not running per line Day/Night, material shortage hours, moulds planned but not started)."
+            },
+            {
+              "type": "feat",
+              "text": "Manpower, job drop, QC stop, pending orders, packing & dispatch, trials, billing and complaints are typed on the same page and saved per factory per day by Planner, Admin and Superadmin. Print / PDF gives the one-page layout."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.236.1",
       "date": "2026-12-02",
       "title": "DPR only allows the plan's colours",
