@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.236.0",
+  "latest": "1.236.1",
   "versions": [
+    {
+      "version": "1.236.1",
+      "date": "2026-12-02",
+      "title": "No more wrong colours on downtime hours",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {"type": "fix", "text": "Missed hours filled after a downtime entry now get the job's own plan colour, not a colour left over from the previous job on the machine."},
+            {"type": "fix", "text": "Order popup (Planning Board and Machine Timeline) no longer lists a colour that is not in the order and has nothing made or rejected."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.236.0",
       "date": "2026-12-02",

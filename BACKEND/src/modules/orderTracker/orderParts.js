@@ -177,6 +177,9 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
       });
     });
     const colourRows = [...col.values()]
+      /* a colour that is not in the order and has nothing made or rejected only comes from
+         downtime hours saved with a wrong colour: leave it out */
+      .filter(c => c.required > 0 || c.produced > 0 || c.reject > 0)
       .map(({ wip, ...c }) => ({ ...c, ...(wip > 0 ? { wip } : {}), required: Math.round(c.required), balance: Math.max(0, Math.round(c.required) - c.produced) }))
       .sort((a, b) => b.required - a.required || a.colour.localeCompare(b.colour));
 

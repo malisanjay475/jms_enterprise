@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.236.1 - Downtime hours keep the job's own colour
+- `POST /api/dpr/submit` quick-action continuity: hours auto-filled after a downtime entry (`SYSTEM-AUTOFILL`) now get a colour of that row's plan (`resolveDowntimeColour`: kept if it is a plan colour, else the last produced plan colour, else the plan's first colour). Before, the last row's colour was copied as is, so one downtime hour saved with the previous job's colour spread it over the whole shift (e.g. Infra Blue / RK Blue on order JR/JGUI/2627/4549, plan only SPM Grey).
+- Order parts view (`orderParts.js`): a colour with no requirement and nothing made or rejected is no longer listed.
+
 ### 1.235.1 - Incremental uploads backup
 - `scripts/vps-backup-to-cloud.sh`: each run now rsyncs only new/changed uploaded files from the app's uploads volume into `uploads-mirror/` (never deletes) instead of tarring all ~18 GB of uploads every 6 hours.
 - A full uploads tar is made only every `FULL_ARCHIVE_DAYS` (default 7), built from the mirror, and only that one is sent to Google Drive; `KEEP_UPLOAD_TARS` default 2 -> 1. Frees ~18 GB on the VPS and cuts daily 18 GB Drive uploads to weekly.
