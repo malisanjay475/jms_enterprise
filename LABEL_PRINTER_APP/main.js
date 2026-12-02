@@ -211,7 +211,8 @@ ipcMain.handle('pv:init', async event => {
   return {
     printers: list.map(p => ({ name: p.name, isDefault: !!p.isDefault })),
     printer: c.printer || '',
-    orientation: c.orientation === 'rotated' ? 'rotated' : 'landscape',
+    // v1.3.0: TSC prints the label right with the rotated page, so that is the default now
+    orientation: c.orient2 === 'landscape' ? 'landscape' : 'rotated',
   };
 });
 ipcMain.handle('pv:print', (event, o) => {
@@ -219,7 +220,7 @@ ipcMain.handle('pv:print', (event, o) => {
   const printer = String((o && o.printer) || '');
   if (!printer) throw new Error('Choose the printer');
   const orientation = o && o.orientation === 'rotated' ? 'rotated' : 'landscape';
-  writeCfg({ printer, orientation });
+  writeCfg({ printer, orient2: orientation });
   return new Promise((resolve, reject) => {
     previewSource.print({
       silent: true,
