@@ -316,6 +316,8 @@ function registerRoutes(app, deps) {
   // Order Hold (Hold button on the Planning Excel View Timeline)
   const { registerOrderHoldRoutes } = require('../modules/orderHold/registerOrderHoldRoutes');
   registerOrderHoldRoutes(app, pool);
+  const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
+  registerOnePageReportRoutes(app, pool);
 
   // Job Active Request (Request Active on the supervisor app queue; DPR > Job Active Request)
   const { registerJobActiveRequestRoutes } = require('../modules/jobActiveRequest/registerJobActiveRequestRoutes');
