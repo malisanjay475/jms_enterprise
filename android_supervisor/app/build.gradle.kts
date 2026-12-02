@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // CI sets APP_VERSION_CODE = 1000 + run number so it always increases.
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.1.0"
+        versionName = "1.2.0"
 
         // The server (Main or a factory LOCAL IP) is picked on the phone at first launch
         // (ServerConfig.kt), so one APK serves every factory.

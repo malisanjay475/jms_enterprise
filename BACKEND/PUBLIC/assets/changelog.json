@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.235.2",
+  "latest": "1.236.0",
   "versions": [
+    {
+      "version": "1.236.0",
+      "date": "2026-12-02",
+      "title": "Supervisor: new Job Summary, updates reach phones",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "feature", "text": "Job Summary redesigned: progress ring with good / plan pieces and balance, shots, rejection %, downtime and hours at a glance, top rejection and downtime reasons with bars, QC weights next to the supervisor weight, and an hour-by-hour list grouped by day."},
+            {"type": "fix", "text": "Phones now get a new Supervisor page release the next time they open it (no 5-minute wait). JMS Supervisor app 1.2.0 also reloads the page after 10 minutes in the background, but never while you are typing or a popup is open."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.235.2",
       "date": "2026-12-02",
