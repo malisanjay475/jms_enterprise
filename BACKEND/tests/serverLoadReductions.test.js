@@ -16,6 +16,8 @@ describe('Static cache policy', () => {
     expect(cacheControlForAsset(['D:', 'x', 'PUBLIC', 'assets', 'app.css'].join('\\'))).toBe('no-cache');
     expect(cacheControlForAsset('/assets/vendor/jquery/3.7.1/jquery.min.js')).toMatch(/immutable/);
     expect(cacheControlForAsset('/planning.html')).toMatch(/max-age=300/);
+    expect(cacheControlForAsset('/supervisor.html')).toBe('no-cache');
+    expect(cacheControlForAsset('/Supervisor.html?x=1')).toBe('no-cache');
     expect(cacheControlForAsset('/assets/fonts/inter.woff2')).toBe('public, max-age=604800');
     expect(cacheControlForAsset('/assets/jms-logo.png')).toBe('public, max-age=604800');
   });
