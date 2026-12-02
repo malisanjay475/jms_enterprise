@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.236.1",
+  "latest": "1.237.1",
   "versions": [
+    {
+      "version": "1.237.1",
+      "date": "2026-12-02",
+      "title": "JMS Supervisor can delete DPR entries",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {"type": "improvement", "text": "JMS Supervisor can now delete DPR entries from the DPR Compliance Summary."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.237.0",
       "date": "2026-12-02",
