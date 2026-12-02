@@ -4,7 +4,8 @@
 # ============================================================
 # Runs on the VPS. Called by .github/workflows/scheduled-backup.yml over SSH.
 #   bash scripts/vps-backup-to-cloud.sh
-# Steps: pg_dump+gzip, tar uploads, rotate, rclone->Google Drive (if set), disk check.
+# Steps: pg_dump+gzip, incremental uploads mirror (rsync), weekly full uploads tar,
+#        rotate, rclone->Google Drive (if set), disk check.
 # Exit 0 = DB backup created (and on Drive, if configured). Exit 1 = DB backup or its
 # Drive upload FAILED (workflow alerts). Uploaded-files copies are best-effort.
 # One-time VPS setup (docs/OPS-SETUP.md): install rclone, `rclone config` remote "gdrive".
@@ -17,7 +18,9 @@ APP_CONTAINER="${APP_CONTAINER:-jms-enterprise-v1-app-1}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 RCLONE_DEST="${RCLONE_DEST:-JMS-Backups}"
 KEEP_DB_DUMPS="${KEEP_DB_DUMPS:-28}"   # 7 days at 4/day (Drive keeps 35 days)
-KEEP_UPLOAD_TARS="${KEEP_UPLOAD_TARS:-2}"   # ~4.7 GB each (Oct-2026); Drive keeps 35 days
+KEEP_UPLOAD_TARS="${KEEP_UPLOAD_TARS:-1}"   # ~18 GB each (Dec-2026); Drive keeps 35 days
+FULL_ARCHIVE_DAYS="${FULL_ARCHIVE_DAYS:-7}"  # make a full uploads tar only every N days
+UPLOADS_MOUNT="/app/PUBLIC/uploads"
 DISK_WARN_PCT="${DISK_WARN_PCT:-85}"
 
 # --- Throttling: keep the backup from starving the live site --------------
@@ -34,7 +37,8 @@ DUMP_DIR="$BACKUP_ROOT/dumps"; UPLOAD_DIR="$BACKUP_ROOT/uploads"
 mkdir -p "$DUMP_DIR" "$UPLOAD_DIR"
 TS="$(date +%Y-%m-%d_%H-%M)"
 DB_FILE="$DUMP_DIR/jms_db_${TS}.sql.gz"
-UP_FILE="$UPLOAD_DIR/jms_uploads_${TS}.tar.gz"
+MIRROR_DIR="$BACKUP_ROOT/uploads-mirror"
+UP_FILE=""   # set only on runs that make a full archive
 
 log()  { echo "[backup] $*"; }
 fail() { echo "[backup][ERROR] $*" >&2; exit 1; }
@@ -52,12 +56,39 @@ else
   rm -f "$DB_FILE"; fail "pg_dump failed."
 fi
 
-log "Archiving uploaded files..."
+# --- Uploaded files ------------------------------------------------------
+# Before Dec-2026 every run tarred ALL uploads (~18 GB, mostly qc-images) and
+# kept 2 tars + an unpacked mirror on the VPS: the same photos sat on disk 4-6
+# times and an 18 GB archive went to Drive every day. Now:
+#   1. every run: rsync only new/changed files into uploads-mirror/ (seconds);
+#   2. every FULL_ARCHIVE_DAYS: one full tar for Drive (KEEP_UPLOAD_TARS kept).
+# The mirror never deletes files, so a photo removed in the app can still be
+# restored from it.
+log "Updating uploaded-files mirror..."
+mkdir -p "$MIRROR_DIR/uploads"
+MIRROR_OK=0
+UP_SRC=""
 if docker ps --format '{{.Names}}' | grep -q "^${APP_CONTAINER}$"; then
-  if $LOWPRIO docker exec "$APP_CONTAINER" sh -c 'cd /app/PUBLIC && tar -czf - uploads 2>/dev/null' > "$UP_FILE" 2>/dev/null; then
-    log "Uploads backup OK: $(basename "$UP_FILE") ($(du -k "$UP_FILE" | cut -f1) KB)"
-  else log "WARN: uploads archive failed."; rm -f "$UP_FILE"; fi
+  UP_SRC="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "'"$UPLOADS_MOUNT"'"}}{{.Source}}{{end}}{{end}}' "$APP_CONTAINER" 2>/dev/null)"
+  if [ -n "$UP_SRC" ] && [ -d "$UP_SRC" ] && command -v rsync >/dev/null 2>&1; then
+    if $LOWPRIO rsync -a "$UP_SRC/" "$MIRROR_DIR/uploads/"; then MIRROR_OK=1; fi
+  else
+    # No host volume or no rsync: stream from the container (slower, still incremental on disk).
+    if $LOWPRIO docker exec "$APP_CONTAINER" sh -c 'cd /app/PUBLIC && tar -cf - uploads 2>/dev/null'          | $LOWPRIO tar -xf - -C "$MIRROR_DIR" --keep-newer-files 2>/dev/null; then MIRROR_OK=1; fi
+  fi
+  [ "$MIRROR_OK" = 1 ] && log "Uploads mirror OK ($(du -sh "$MIRROR_DIR/uploads" 2>/dev/null | cut -f1))" || log "WARN: uploads mirror update failed."
 else log "WARN: app container not running — skipping uploads."; fi
+
+LATEST_TAR="$(find "$UPLOAD_DIR" -name 'jms_uploads_*.tar.gz' -type f -mtime "-${FULL_ARCHIVE_DAYS}" 2>/dev/null | sort | tail -1)"
+if [ "$MIRROR_OK" = 1 ] && [ -z "$LATEST_TAR" ]; then
+  UP_FILE="$UPLOAD_DIR/jms_uploads_${TS}.tar.gz"
+  log "Making full uploads archive (every ${FULL_ARCHIVE_DAYS} days)..."
+  if $LOWPRIO tar -czf "$UP_FILE.part" -C "$MIRROR_DIR" uploads 2>/dev/null && mv "$UP_FILE.part" "$UP_FILE"; then
+    log "Full uploads archive OK: $(basename "$UP_FILE") ($(du -k "$UP_FILE" | cut -f1) KB)"
+  else log "WARN: full uploads archive failed."; rm -f "$UP_FILE.part" "$UP_FILE"; UP_FILE=""; fi
+else
+  log "Full uploads archive not due (latest: $(basename "${LATEST_TAR:-none}"))."
+fi
 
 rotate() {
   local dir="$1" pat="$2" keep="$3" n
@@ -94,32 +125,25 @@ if command -v rclone >/dev/null 2>&1 && rclone listremotes 2>/dev/null | grep -q
     DB_OFFSITE="failed"; log "WARN: Drive DB upload failed."
   fi
 
-  if [ -f "$UP_FILE" ]; then
-    # The full archive (~15.5 GB in Nov-2026) goes up once a day. At 8 MB/s that takes ~33 min;
-    # 60m leaves room for growth to ~28 GB. rclone cannot resume a stopped upload, so too short
-    # a limit wastes the whole transfer. Raise it together with the workflow timeouts.
-    TODAY="$(date +%Y-%m-%d)"; FULL_MARK="$BACKUP_ROOT/.last-full-uploads-drive"
-    if [ "$(cat "$FULL_MARK" 2>/dev/null)" != "$TODAY" ]; then
-      if $LOWPRIO timeout "${FULL_UPLOAD_TIMEOUT:-60m}" rclone copy "$UP_FILE" "${RCLONE_REMOTE}:${RCLONE_DEST}/uploads/${M}/" --no-traverse $RC_FLAGS 2>&1; then
-        echo "$TODAY" > "$FULL_MARK"; log "Drive: full uploads archive uploaded (daily)."
-      else log "WARN: Drive full uploads archive failed or ran out of time (retries next run)."; fi
-    else log "Drive: full uploads archive already sent today — skipped."; fi
+  if [ -n "$UP_FILE" ] && [ -f "$UP_FILE" ]; then
+    # Full archive (~18 GB in Dec-2026) goes up only on the days one is made.
+    # At 8 MB/s that is ~40 min; rclone cannot resume, so keep the limit generous.
+    if $LOWPRIO timeout "${FULL_UPLOAD_TIMEOUT:-60m}" rclone copy "$UP_FILE" "${RCLONE_REMOTE}:${RCLONE_DEST}/uploads/${M}/" --no-traverse $RC_FLAGS 2>&1; then
+      log "Drive: full uploads archive uploaded."
+    else log "WARN: Drive full uploads archive failed or ran out of time."; fi
+  fi
 
-    # Uploaded files are also mirrored one by one (only new/changed files) so a
-    # single photo can be restored without the full archive. Thumbnail caches
-    # are skipped: the app rebuilds them and they are thousands of tiny files
-    # that burn Drive's request quota. --max-duration + soft cutoff stops
-    # starting new files when time is up; the rest go up next run.
-    MIRROR_DIR="$BACKUP_ROOT/uploads-mirror"
-    mkdir -p "$MIRROR_DIR"
-    if $LOWPRIO tar -xzf "$UP_FILE" -C "$MIRROR_DIR" 2>/dev/null; then
-      MIRROR_MIN="${MIRROR_MAX_MIN:-15}"
-      MIRROR_FLAGS="--fast-list --max-duration ${MIRROR_MIN}m --cutoff-mode soft --log-level ERROR"
-      if $LOWPRIO timeout "$((MIRROR_MIN + 5))m" rclone copy "$MIRROR_DIR/uploads" "${RCLONE_REMOTE}:${RCLONE_DEST}/uploads-files/" \
-           $RC_FLAGS $MIRROR_FLAGS --exclude "/thumbs/**" --exclude ".thumbs/**" 2>&1 | tail -n 20; then
-        log "Drive: uploaded-files mirror synced (or partly, if time ran out — continues next run)."
-      else log "WARN: Drive uploaded-files mirror sync incomplete (continues next run)."; fi
-    else log "WARN: could not unpack uploads archive for incremental sync."; fi
+  # Uploaded files are mirrored one by one (only new/changed files) so a
+  # single photo can be restored without the full archive. Thumbnail caches
+  # are skipped: the app rebuilds them and they are thousands of tiny files
+  # that burn Drive's request quota. --max-duration + soft cutoff stops
+  # starting new files when time is up; the rest go up next run.
+  if [ "$MIRROR_OK" = 1 ]; then
+    MIRROR_MIN="${MIRROR_MAX_MIN:-15}"
+    MIRROR_FLAGS="--fast-list --max-duration ${MIRROR_MIN}m --cutoff-mode soft --log-level ERROR"
+    if $LOWPRIO timeout "$((MIRROR_MIN + 5))m" rclone copy "$MIRROR_DIR/uploads" "${RCLONE_REMOTE}:${RCLONE_DEST}/uploads-files/"          $RC_FLAGS $MIRROR_FLAGS --exclude "/thumbs/**" --exclude ".thumbs/**" 2>&1 | tail -n 20; then
+      log "Drive: uploaded-files mirror synced (or partly, if time ran out — continues next run)."
+    else log "WARN: Drive uploaded-files mirror sync incomplete (continues next run)."; fi
   fi
   # Retention: delete for real instead of moving to Drive's trash (trash
   # counts against storage and had grown past 1 TiB).

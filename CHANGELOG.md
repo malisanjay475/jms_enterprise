@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.235.1 - Incremental uploads backup
+- `scripts/vps-backup-to-cloud.sh`: each run now rsyncs only new/changed uploaded files from the app's uploads volume into `uploads-mirror/` (never deletes) instead of tarring all ~18 GB of uploads every 6 hours.
+- A full uploads tar is made only every `FULL_ARCHIVE_DAYS` (default 7), built from the mirror, and only that one is sent to Google Drive; `KEEP_UPLOAD_TARS` default 2 -> 1. Frees ~18 GB on the VPS and cuts daily 18 GB Drive uploads to weekly.
+
 ### 1.233.1 - Billing label: bigger font; Label Printer app 1.3.0 prints rotated by default
 - Label text bigger (values 18pt, heading 30pt, carton 26pt) with fixed row heights; long text shrinks only as needed so a label always fits one 150 x 100 mm page.
 - App 1.3.0: the orientation that prints correctly on the TSC (rotated page) is now the default, shown as "TSC label 150 x 100 mm (normal)".
