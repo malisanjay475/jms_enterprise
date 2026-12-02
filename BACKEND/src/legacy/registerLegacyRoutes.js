@@ -8168,7 +8168,7 @@ app.post('/api/dpr/submit', async (req, res) => {
           }
         }
         // Plan colours may be named "A-B-COLOUR"; accept the full name or the trailing segment.
-        const colourKey = v => String(v || '').trim().toUpperCase();
+        const colourKey = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
         const planKeys = new Set();
         planColours.forEach(n => { planKeys.add(colourKey(n)); planKeys.add(colourKey(n.split('-').pop())); });
         const isPlanColour = v => planKeys.has(colourKey(v));
@@ -8178,7 +8178,9 @@ app.post('/api/dpr/submit', async (req, res) => {
             if (!String(Colour || '').trim()) {
               return res.json({ ok: false, error: 'Colour is required for this plan. Please select a colour before saving.' });
             }
-            // Production with an unplanned colour ("Other") is left as the operator chose it.
+            // Only the plan's colours are allowed: an unplanned colour would show up in every
+            // colour-wise list of the order as a colour the order does not have.
+            return res.json({ ok: false, error: `Colour "${String(Colour).trim()}" is not in this plan. Allowed colours: ${planColours.join(', ')}.` });
           } else {
             // Non-production (Quick Action / downtime): use the last colour this job actually
             // produced (same machine first), else the plan's first colour.
@@ -8321,6 +8323,10 @@ app.post('/api/dpr/submit', async (req, res) => {
             const currIdx = SHIFT_SLOTS.indexOf(HourSlot);
 
             if (lastIdx !== -1 && currIdx !== -1 && currIdx > lastIdx + 1) {
+              // The filled hours belong to the last row's job, so they must carry one of
+              // THAT plan's colours. Copying last.colour blindly spread a wrong colour (left
+              // over from the previous job on the machine) into every missed hour.
+              const gapColour = await resolveDowntimeColour(last.plan_id, last.colour, Machine, saveFactoryId);
               for (let i = lastIdx + 1; i < currIdx; i++) {
                 const gapSlot = SHIFT_SLOTS[i];
                 // Check if already filled
@@ -8340,7 +8346,7 @@ app.post('/api/dpr/submit', async (req, res) => {
                         Date, Shift, gapSlot, 0, 0, 0, 60,
                         (last.remarks ? (last.remarks.includes('[Auto-Filled]') ? last.remarks : last.remarks + ' [Auto-Filled]') : '[Auto-Filled]'),
                         session?.line || null, Machine, last.plan_id, last.order_no, last.mould_no, last.jobcard_no,
-                        last.colour, last.reject_breakup, last.downtime_breakup, last.entry_type,
+                        gapColour, last.reject_breakup, last.downtime_breakup, last.entry_type,
                         'SYSTEM-AUTOFILL', last.supervisor, saveFactoryId
                       ]
                     );
@@ -12168,6 +12174,17 @@ app.post('/api/dpr/edit', async (req, res) => {
     const qtyError = validateDprQuantities({ shots: newShots, reject: newReject, downtime: newDowntime });
     if (qtyError) return res.status(400).json({ ok: false, error: qtyError });
 
+    // Colour must be one of the entry's plan colours (plans without colours: anything goes).
+    if (String(newColour || '').trim()) {
+      const cur = await q('SELECT plan_id, factory_id FROM dpr_hourly WHERE id = $1', [uniqueId]);
+      if (cur.length && cur[0].plan_id) {
+        const pc = await getPlanColours(cur[0].plan_id, cur[0].factory_id);
+        if (pc.list.length && !pc.isPlan(newColour)) {
+          return res.status(400).json({ ok: false, error: `Colour "${String(newColour).trim()}" is not in this plan. Allowed colours: ${pc.list.join(', ')}.` });
+        }
+      }
+    }
+
     // Recalculate Good Qty
     const s = Number(newShots) || 0;
     const r = Number(newReject) || 0;
@@ -13875,6 +13892,48 @@ function colourRowPlanQty(row) {
 // so a bare `plan_id = $1 LIMIT 1` can return another plant's (or an older) row
 // with different colour qtys. Prefer the exact PK, then this factory's row,
 // then the newest.
+/**
+ * Colour for a downtime row (good = 0) of a plan: keep `colour` when it is one of the
+ * plan's colours, else the last plan colour this plan actually produced (same machine
+ * first), else the plan's first colour. Plans without colours keep `colour` as it is.
+ */
+async function getPlanColours(planId, factoryId) {
+  const row = await findDprPlanRow(planId, factoryId);
+  let cd = row ? row.colour_details : null;
+  if (typeof cd === 'string') { try { cd = JSON.parse(cd); } catch (_) { cd = null; } }
+  const list = Array.isArray(cd)
+    ? [...new Set(cd.map(c => String(c.colourName || c.itemColour || c.colour || c.color || c.name || '').trim()).filter(Boolean))]
+    : [];
+  const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const keys = new Set();
+  list.forEach(n => { keys.add(norm(n)); keys.add(norm(n.split('-').pop())); });
+  return { list, isPlan: v => keys.has(norm(v)) };
+}
+
+async function resolveDowntimeColour(planId, colour, machine, factoryId) {
+  if (!planId) return colour;
+  try {
+    const { list: planColours, isPlan } = await getPlanColours(planId, factoryId);
+    if (!planColours.length) return colour;
+    if (String(colour || '').trim() && isPlan(colour)) return colour;
+    for (const withMachine of [true, false]) {
+      const params = [String(planId)];
+      let sql = `SELECT colour FROM dpr_hourly
+                  WHERE plan_id = $1 AND is_deleted = false
+                    AND colour IS NOT NULL AND TRIM(colour) <> ''
+                    AND (COALESCE(good_qty, 0) > 0 OR COALESCE(shots, 0) > 0)`;
+      if (withMachine && machine) { params.push(machine); sql += ` AND machine = $2`; }
+      sql += ` ORDER BY dpr_date DESC, created_at DESC, id DESC LIMIT 5`;
+      const hit = (await q(sql, params)).find(x => isPlan(x.colour));
+      if (hit) return hit.colour;
+    }
+    return planColours[0];
+  } catch (err) {
+    console.error('resolveDowntimeColour', err.message);
+    return colour;
+  }
+}
+
 async function findDprPlanRow(planId, factoryId, columns = 'id, plan_id, colour_details') {
   const rows = await q(
     `SELECT ${columns}
@@ -30647,6 +30706,9 @@ app.get('/api/job/colors', async (req, res) => {
           applyExtraGrants(result, await fetchExtraGrantsByColour(plan_id));
           return res.json({ ok: true, data: result });
         }
+        // The plan exists but has no colours: do not offer job-card colours. Their loose
+        // mould match (4255-BODY ~ 4255-LID) offered colours of other parts of the order.
+        return res.json({ ok: true, data: [] });
       }
     }
 
