@@ -173,12 +173,26 @@ class MainActivity : ComponentActivity() {
         web.saveState(outState)
     }
 
+    private var pausedAt = 0L
+
     override fun onResume() {
         super.onResume()
         web.onResume()
+        // After a long time in the background, reload so the newest page release shows,
+        // but only when nothing is being typed and no popup is open.
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 10 * 60 * 1000L && web.url != null) {
+            val js = "(function(){try{var a=document.activeElement;" +
+                "if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return 'busy';" +
+                "if(document.querySelector('.modal:not(.hidden)'))return 'busy';" +
+                "var f=['d-shots','jar-reason'];for(var i=0;i<f.length;i++){var e=document.getElementById(f[i]);if(e&&e.value)return 'busy';}" +
+                "return 'ok';}catch(e){return 'busy';}})()"
+            web.evaluateJavascript(js) { r -> if (r == "\"ok\"") web.reload() }
+        }
+        pausedAt = 0L
     }
 
     override fun onPause() {
+        pausedAt = System.currentTimeMillis()
         web.onPause()
         super.onPause()
     }

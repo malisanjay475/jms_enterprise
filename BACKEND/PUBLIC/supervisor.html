@@ -940,6 +940,76 @@
     .jar-done { text-align: center; padding: 12px 4px 4px }
     .jar-done-ico { margin: 0 auto; background: #ecfdf5; color: #059669; width: 56px; height: 56px; font-size: 28px; border-radius: 18px }
 
+    /* ── Job summary popup ── */
+    .jsm { max-width: 480px; width: 95vw; max-height: 92vh; padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; background: var(--surface, #fff) }
+    .jsm-header { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line) }
+    .jsm-title { flex: 1; min-width: 0 }
+    .jsm-title small { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+    #js-head b { display: block; font-size: 19px; letter-spacing: -0.01em; overflow-wrap: anywhere }
+    #js-head span { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
+    .jsm-x { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-elevated, #f8fafc); display: grid; place-items: center; padding: 0; color: #334155 }
+    .jsm-body { flex: 1; overflow-y: auto; padding: 14px 18px 18px; -webkit-overflow-scrolling: touch }
+    .jsm-foot { display: flex; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--surface-elevated, #f8fafc) }
+    .jsm-foot button { flex: 1; min-height: 46px }
+    .jsm-hero { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #eff6ff, #f0fdf4) }
+    .jsm-ring { --p: 0; flex: 0 0 auto; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#16a34a calc(var(--p) * 1%), #e2e8f0 0) }
+    .jsm-ring > div { width: 72px; height: 72px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center }
+    .jsm-ring b { font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums }
+    .jsm-ring span { font-size: 11px; color: var(--muted); font-weight: 600 }
+    .jsm-hero-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px }
+    .jsm-hero-txt > span { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em }
+    .jsm-hero-txt > b { font-size: 24px; font-variant-numeric: tabular-nums; line-height: 1.15 }
+    .jsm-hero-txt small { font-size: 15px; color: var(--muted); font-weight: 600 }
+    .jsm-hero-txt em { font-style: normal; font-size: 13px; font-weight: 700; color: #b45309 }
+    .jsm-hero-txt em.ok { color: #15803d }
+    .jsm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px }
+    .jsm-stats > div { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; min-width: 0 }
+    .jsm-stats span { display: block; font-size: 11px; font-weight: 700; color: var(--muted) }
+    .jsm-stats b { display: block; font-size: 17px; font-variant-numeric: tabular-nums }
+    .jsm-stats small { display: block; font-size: 11px; color: var(--muted) }
+    .jsm-stats .bad { background: #fef2f2; border-color: #fecaca } .jsm-stats .bad b { color: #b91c1c }
+    .jsm-stats .warn { background: #fff7ed; border-color: #fed7aa } .jsm-stats .warn b { color: #c2410c }
+    .jsm-sec { margin-top: 16px }
+    .jsm .jsm-sec > h4 { background: none !important; padding: 0 !important; box-shadow: none !important; margin: 0 0 8px !important; font-size: 12px !important; font-weight: 800 !important; color: var(--muted) !important; text-transform: uppercase; letter-spacing: .06em !important; line-height: 1.4 !important }
+    .jsm-reason { margin-bottom: 8px }
+    .jsm-reason-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px }
+    .jsm-reason-top span { min-width: 0; overflow-wrap: anywhere }
+    .jsm-reason-top b { flex: 0 0 auto; font-variant-numeric: tabular-nums }
+    .jsm-reason-bar { height: 6px; border-radius: 99px; background: #f1f5f9; margin-top: 4px; overflow: hidden }
+    .jsm-reason-bar i { display: block; height: 100% }
+    .jsm-reason.rej i { background: #ef4444 } .jsm-reason.dt i { background: #f97316 }
+    .jsm-qc { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px }
+    .jsm-qc > div { border: 1px solid var(--line); border-radius: 12px; padding: 8px; min-width: 0; background: var(--surface-elevated, #f8fafc) }
+    .jsm-qc > div.sup { background: #eff6ff; border-color: #bfdbfe }
+    .jsm-qc span { display: block; font-size: 11px; font-weight: 700; color: var(--muted) }
+    .jsm-qc b { display: block; font-size: 15px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+    .jsm-note { margin-top: 8px; font-size: 12px; color: var(--muted) }
+    .jsm-fpa { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 10px }
+    .jsm-fpa img { width: 100%; height: 88px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block }
+    .jsm-day { position: sticky; top: -14px; z-index: 1; background: var(--surface, #fff); padding: 6px 0; font-size: 12px; font-weight: 800; color: #334155 }
+    .jsm-hour { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line) }
+    .jsm-hour-slot { flex: 0 0 64px; display: flex; flex-direction: column }
+    .jsm-hour-slot b { font-size: 13px; overflow-wrap: anywhere }
+    .jsm-hour-slot span { font-size: 11px; color: var(--muted) }
+    .jsm-hour-main { flex: 1; min-width: 0 }
+    .jsm-hour-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap }
+    .jsm-hour-top b { font-size: 16px; color: #15803d; font-variant-numeric: tabular-nums }
+    .jsm-hour-top b small { font-size: 12px; font-weight: 600 }
+    .jsm-hour-top span { font-size: 12px; color: var(--muted) }
+    .jsm-hour-top i { font-style: normal; font-weight: 700 } .jsm-hour-top i.r { color: #b91c1c } .jsm-hour-top i.d { color: #c2410c }
+    .jsm-hour-bar { height: 5px; border-radius: 99px; background: #f1f5f9; margin-top: 5px; overflow: hidden }
+    .jsm-hour-bar i { display: block; height: 100%; background: #22c55e }
+    .jsm-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px }
+    .jsm-tags span { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px }
+    .jsm-tags .r { background: #fee2e2; color: #b91c1c } .jsm-tags .d { background: #ffedd5; color: #9a3412 }
+    .jsm-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px }
+    .jsm-empty.err { color: #b91c1c; border-color: #fecaca }
+    .jsm-loading { display: flex; gap: 6px; justify-content: center; padding: 28px }
+    .jsm-loading span { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; animation: jsmDot 1s infinite ease-in-out }
+    .jsm-loading span:nth-child(2) { animation-delay: .15s } .jsm-loading span:nth-child(3) { animation-delay: .3s }
+    @keyframes jsmDot { 0%, 80%, 100% { opacity: .3 } 40% { opacity: 1 } }
+    @media (max-width: 380px) { .jsm-stats, .jsm-qc { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+
     /* ── DPR tab: job card with full details ── */
     .dpr-job { margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface) }
     .dpr-job-head { display: flex; align-items: flex-start; gap: 10px }
@@ -1489,24 +1559,18 @@
 
       <!-- NEW: JOB COMPLIANCE SUMMARY MODAL -->
       <div id="modal-job-summary" class="modal hidden">
-        <div class="panel premium-card" style="max-width: 440px; width: 95vw; background: #fff; padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: 95vh;">
-          <div class="glass-header" style="padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: #0f172a;">Job Summary</h2>
-            <button class="small ghost" onclick="hide('modal-job-summary')" style="border-radius: 50%; width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center;">✕</button>
+        <div class="panel jsm">
+          <div class="jsm-header">
+            <div class="jsm-title"><small>Job summary</small><div id="js-head"></div></div>
+            <button class="jsm-x" type="button" aria-label="Close" onclick="hide('modal-job-summary')"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
           </div>
-          
-          <div style="flex: 1; overflow-y: auto; padding: 20px;">
-            <!-- Snapshot / Donut Section -->
-            <div id="js-snapshot" class="row" style="margin-bottom: 24px;"></div>
-            
-            <div style="margin-bottom: 12px; font-weight: 700; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;">Hourly Timeline</div>
-            <!-- Timeline Container -->
-            <div id="js-timeline" style="margin-top: 10px;"></div>
+          <div class="jsm-body">
+            <div id="js-snapshot"></div>
+            <div class="jsm-sec"><h4>Hour by hour</h4><div id="js-timeline"></div></div>
           </div>
-
-          <div style="padding: 16px 20px; border-top: 1px solid var(--line); background: #f8fafc; display: flex; gap: 10px;">
-            <button class="primary" onclick="loadJobSummary()" style="flex: 1;">Refresh View</button>
-            <button class="ghost" onclick="hide('modal-job-summary')" style="flex: 1;">Close</button>
+          <div class="jsm-foot">
+            <button class="ghost" type="button" onclick="hide('modal-job-summary')">Close</button>
+            <button class="primary" type="button" onclick="loadJobSummary()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh</button>
           </div>
         </div>
       </div>
@@ -1730,7 +1794,7 @@
   </div>
 
   <script>window.JMS_NO_CHAT = true; /* no floating chat button on the Supervisor app */</script>
-  <script src="/assets/supervisor-script-1.js?v=mob5"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob6"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 

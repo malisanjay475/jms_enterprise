@@ -2863,41 +2863,36 @@
     }
 
     async function loadJobSummary(targetJC = null) {
-      // If targetJC is provided, we need to find the job data in recent history if it's not active
       const job = session.activeJob;
       const jcToUse = targetJC || (job && job.JobCardNo);
       if (!jcToUse) return;
 
+      const head = el('js-head');
       const jsSnapshot = el('js-snapshot');
       const jsTimeline = el('js-timeline');
-      jsSnapshot.innerHTML = '<div class="muted">Loading summary...</div>';
+      jsSnapshot.innerHTML = '<div class="jsm-loading"><span></span><span></span><span></span></div>';
       jsTimeline.innerHTML = '';
+      const _n = x => { const v = Number(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(v) ? v : 0; };
+      const _obj = v => { if (!v) return {}; if (typeof v === 'string') { try { return JSON.parse(v) || {}; } catch (_) { return {}; } } return v; };
 
       try {
         const res = await apiFetch(`/api/dpr/recent?limit=300&machine=${encodeURIComponent(session.machine)}`);
         const json = await res.json();
         const recent = json.data?.rows || [];
-        
         const jobEntries = recent.filter(r => r.JobCardNo === jcToUse);
-        
-        // Find job details from entries if not active job
+
         let jobMeta = job && job.JobCardNo === jcToUse ? job : null;
         if (!jobMeta && jobEntries.length > 0) {
           const first = jobEntries[0];
-          jobMeta = {
-            OrderNo: first.OrderNo,
-            JobCardNo: first.JobCardNo,
-            MouldNo: first.MouldNo,
-            Mould: first.Mould,
-            Client: first.Client,
-            _all: { 'Total Order Qty': first.JobQty || 0 } // Fallback
-          };
+          jobMeta = { OrderNo: first.OrderNo, JobCardNo: first.JobCardNo, MouldNo: first.MouldNo, Mould: first.Mould, Client: first.Client, _all: { 'Total Order Qty': first.JobQty || 0 } };
         }
-
         if (!jobMeta) {
-          jsSnapshot.innerHTML = '<div class="err">Job details not found.</div>';
+          if (head) head.innerHTML = `<b>${safe(jcToUse)}</b>`;
+          jsSnapshot.innerHTML = '<div class="jsm-empty">Job details not found.</div>';
           return;
         }
+        const all = jobMeta._all || {};
+        if (head) head.innerHTML = `<b>${safe(jobMeta.JobCardNo || jcToUse)}</b><span>${[safe(jobMeta.OrderNo || ''), safe(jobMeta.Mould || all['Mould Name'] || jobMeta.MouldNo || ''), session.machine ? safe(session.machine) : ''].filter(Boolean).join(' · ')}</span>`;
 
         let qcChecks = [];
         try {
@@ -2906,103 +2901,91 @@
           qcChecks = (qcJson && qcJson.ok && Array.isArray(qcJson.data)) ? qcJson.data : [];
         } catch (_) { qcChecks = []; }
 
-        // Calculate Compliance
-        const target = parseFloat(jobMeta.JobQty || (jobMeta._all && (jobMeta._all['Total Order Qty'] || jobMeta._all['Order Qty'])) || 0);
-        const actual = jobEntries.reduce((sum, r) => sum + (parseFloat(r.GoodQty) || 0), 0);
-        const compliance = target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0;
+        // Totals
+        const target = _n(jobMeta.PlanQty || jobMeta.planQty || all['Plan Qty'] || jobMeta.JobQty || all['Total Order Qty'] || all['Order Qty']);
+        let good = 0, rej = 0, shots = 0, dt = 0;
+        const rejBy = {}, dtBy = {};
+        jobEntries.forEach(e => {
+          good += _n(e.GoodQty); rej += _n(e.RejectQty); shots += _n(e.Shots); dt += _n(e.DowntimeMin);
+          Object.entries(_obj(e.RejectBreakup)).forEach(([k, v]) => { if (_n(v) > 0) rejBy[k] = (rejBy[k] || 0) + _n(v); });
+          Object.entries(_obj(e.DowntimeBreakup)).forEach(([k, v]) => { if (_n(v) > 0) dtBy[k] = (dtBy[k] || 0) + _n(v); });
+        });
+        const pct = target > 0 ? Math.min(100, Math.round((good / target) * 100)) : 0;
+        const rejPct = (good + rej) > 0 ? ((rej / (good + rej)) * 100) : 0;
+        const bal = Math.max(0, target - good);
+
         const latestQc = qcChecks[0] || {};
-        const supervisorActual = jobEntries.find(r => r.ArticleACTWeight)?.ArticleACTWeight || document.getElementById('act-article')?.value || '-';
-        const qcWeights = qcChecks
-          .flatMap(r => [r.qc_weight_1, r.qc_weight_2, r.qc_weight_3])
-          .filter(v => v !== null && v !== undefined && String(v) !== '')
-          .slice(0, 3);
+        const supervisorActual = jobEntries.find(r => r.ArticleACTWeight)?.ArticleACTWeight || document.getElementById('act-article')?.value || '';
+        const qcWeights = qcChecks.flatMap(r => [r.qc_weight_1, r.qc_weight_2, r.qc_weight_3]).filter(v => v !== null && v !== undefined && String(v) !== '').slice(0, 3);
         const fpaRecord = qcChecks.find(r => r.fpa_form_image || (Array.isArray(r.product_images) && r.product_images.length));
         const fpaImages = fpaRecord ? [fpaRecord.fpa_form_image, ...((Array.isArray(fpaRecord.product_images) ? fpaRecord.product_images : []))].filter(Boolean) : [];
 
-        // Render Snapshot
-        jsSnapshot.innerHTML = `
-          <div class="premium-card" style="padding: 20px; display: flex; align-items: center; gap: 20px; background: #f8fbff; border: none;">
-            <div class="donut-container">
-              <svg viewBox="0 0 36 36" style="width: 100%; height: 100%;">
-                <circle class="donut-ring" cx="18" cy="18" r="15.915"></circle>
-                <circle class="donut-segment" cx="18" cy="18" r="15.915" stroke-dasharray="${compliance} ${100 - compliance}" stroke-dashoffset="25"></circle>
-              </svg>
-              <div class="donut-text">${compliance}%</div>
-            </div>
-            <div>
-              <div style="font-size: 14px; font-weight: 700; color: var(--muted);">Job Progress</div>
-              <div style="font-size: 20px; font-weight: 800; color: var(--ink);">${actual} / ${target}</div>
-              <div class="muted" style="font-size: 12px;">Good Pcs Produced</div>
-            </div>
-          </div>
-          <div class="premium-card" style="padding:16px; margin-top:12px; background:#fff; border:1px solid #e2e8f0;">
-            <div style="font-weight:800; margin-bottom:10px; color:var(--ink);">QC Weight & FPA Evidence</div>
-            <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;">
-              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px;">
-                <div class="muted" style="font-size:11px; font-weight:700;">Supervisor ACT</div>
-                <div style="font-weight:800;">${safe(supervisorActual)}</div>
-              </div>
-              ${[0,1,2].map(i => `
-                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px;">
-                  <div class="muted" style="font-size:11px; font-weight:700;">QC Weight ${i + 1}</div>
-                  <div style="font-weight:800;">${safe(qcWeights[i] || '-')}</div>
-                </div>
-              `).join('')}
-            </div>
-            ${fpaImages.length ? `
-              <div style="font-weight:800; margin:12px 0 8px; color:var(--ink);">FPA Images</div>
-              <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(86px,1fr)); gap:8px;">
-                ${fpaImages.map((src, i) => `<a href="${src}" target="_blank"><img src="${src}" alt="FPA image ${i + 1}" style="width:100%; height:96px; object-fit:cover; border-radius:10px; border:1px solid #e2e8f0;"></a>`).join('')}
-              </div>
-            ` : '<div class="muted" style="font-size:12px; margin-top:10px;">No FPA images saved yet.</div>'}
-          </div>
-        `;
+        const reasonList = (map, nameFn, unit, cls) => {
+          const rows = Object.entries(map).sort((x, y) => y[1] - x[1]).slice(0, 5);
+          if (!rows.length) return '';
+          const max = rows[0][1] || 1;
+          return rows.map(([k, v]) => `<div class="jsm-reason ${cls}"><div class="jsm-reason-top"><span>${safe(nameFn(k))}</span><b>${fmtN(v)}${unit}</b></div><div class="jsm-reason-bar"><i style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></div></div>`).join('');
+        };
+        const rejHtml = reasonList(rejBy, getRejName, ' pcs', 'rej');
+        const dtHtml = reasonList(dtBy, getDtName, ' min', 'dt');
 
-        // Render Timeline (Last 12 slots)
-        // We can get slots from the entries, but better to show a fixed or relevant range.
-        // For simplicity, showing entries found for this job.
+        jsSnapshot.innerHTML = `
+          <div class="jsm-hero">
+            <div class="jsm-ring" style="--p:${pct}">
+              <div><b>${pct}%</b><span>done</span></div>
+            </div>
+            <div class="jsm-hero-txt">
+              <span>Good pieces</span>
+              <b>${fmtN(good)}${target ? ` <small>/ ${fmtN(target)}</small>` : ''}</b>
+              ${target ? `<em class="${bal ? '' : 'ok'}">${bal ? `Balance ${fmtN(bal)} pcs` : 'Target reached'}</em>` : ''}
+            </div>
+          </div>
+          <div class="jsm-stats">
+            <div><span>Shots</span><b>${fmtN(shots)}</b></div>
+            <div class="${rej ? 'bad' : ''}"><span>Rejection</span><b>${fmtN(rej)}</b><small>${rejPct.toFixed(1)}%</small></div>
+            <div class="${dt ? 'warn' : ''}"><span>Downtime</span><b>${fmtN(dt)}</b><small>min</small></div>
+            <div><span>Entries</span><b>${fmtN(jobEntries.length)}</b><small>hours</small></div>
+          </div>
+          ${rejHtml || dtHtml ? `<div class="jsm-sec"><h4>Top reasons</h4>${rejHtml}${dtHtml}</div>` : ''}
+          <div class="jsm-sec">
+            <h4>QC weight &amp; FPA</h4>
+            <div class="jsm-qc">
+              <div class="sup"><span>Supervisor</span><b>${supervisorActual ? safe(supervisorActual) : '—'}</b></div>
+              ${[0, 1, 2].map(i => `<div><span>QC ${i + 1}</span><b>${qcWeights[i] != null ? safe(qcWeights[i]) : '—'}</b></div>`).join('')}
+            </div>
+            ${latestQc.created_at || latestQc.checked_at ? `<div class="jsm-note">Last QC check ${fmtDT(latestQc.checked_at || latestQc.created_at)}</div>` : ''}
+            ${fpaImages.length
+              ? `<div class="jsm-fpa">${fpaImages.map((src, i) => `<a href="${safe(src)}" target="_blank" rel="noopener"><img src="${safe(src)}" alt="FPA image ${i + 1}" loading="lazy"></a>`).join('')}</div>`
+              : '<div class="jsm-note">No FPA images saved yet.</div>'}
+          </div>`;
+
         if (jobEntries.length === 0) {
-          jsTimeline.innerHTML = '<div class="no-jobs">No entries found for this job yet.</div>';
+          jsTimeline.innerHTML = '<div class="jsm-empty">No hourly entries for this job yet.</div>';
           return;
         }
 
-        // Sort by date/slot reverse
-        const sorted = jobEntries.sort((a,b) => new Date(b.DateTime) - new Date(a.DateTime));
-        
+        const sorted = jobEntries.slice().sort((x, y) => new Date(y.DateTime) - new Date(x.DateTime));
+        const maxGood = Math.max(1, ...sorted.map(e => _n(e.GoodQty)));
+        let lastDay = '', html = '';
         sorted.forEach(e => {
-          const div = document.createElement('div');
-          div.className = 'timeline-item filled';
-          
-          const dt = new Date(e.DateTime);
-          const timeLabel = fmtTime(dt);
-          const dateLabel = fmtDM(dt);
-
-          const rejections = Object.keys(e.RejectBreakup || {}).map(k => ({ reason: k, qty: e.RejectBreakup[k] }));
-          const downtimes = Object.keys(e.DowntimeBreakup || {}).map(k => ({ reason: k, min: e.DowntimeBreakup[k] }));
-
-          div.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-              <div>
-                <div style="font-weight: 700; font-size: 14px;">Slot: ${e.HourSlot || 'N/A'}</div>
-                <div class="muted" style="font-size: 12px;">${dateLabel} • ${timeLabel}</div>
-              </div>
-              <div style="text-align: right;">
-                <div style="font-weight: 700; font-size: 14px; color: var(--ok);">${e.GoodQty} Good</div>
-                <div class="muted" style="font-size: 11px;">Shots: ${e.Shots} | Rej: ${e.RejectQty}</div>
-              </div>
+          const d = new Date(e.DateTime);
+          const day = fmtD(d);
+          if (day !== lastDay) { html += `<div class="jsm-day">${safe(day)}</div>`; lastDay = day; }
+          const rj = Object.entries(_obj(e.RejectBreakup)).filter(([, v]) => _n(v) > 0);
+          const dw = Object.entries(_obj(e.DowntimeBreakup)).filter(([, v]) => _n(v) > 0);
+          const g = _n(e.GoodQty);
+          html += `<div class="jsm-hour">
+            <div class="jsm-hour-slot"><b>${safe(e.HourSlot || fmtTime(d))}</b><span>${fmtTime(d)}</span></div>
+            <div class="jsm-hour-main">
+              <div class="jsm-hour-top"><b>${fmtN(g)} <small>good</small></b><span>${fmtN(_n(e.Shots))} shots${_n(e.RejectQty) ? ` · <i class="r">${fmtN(_n(e.RejectQty))} rej</i>` : ''}${_n(e.DowntimeMin) ? ` · <i class="d">${fmtN(_n(e.DowntimeMin))}m down</i>` : ''}</span></div>
+              <div class="jsm-hour-bar"><i style="width:${Math.round(g / maxGood * 100)}%"></i></div>
+              ${rj.length || dw.length ? `<div class="jsm-tags">${rj.map(([k, v]) => `<span class="r">${safe(getRejName(k))} · ${fmtN(_n(v))}</span>`).join('')}${dw.map(([k, v]) => `<span class="d">${safe(getDtName(k))} · ${fmtN(_n(v))}m</span>`).join('')}</div>` : ''}
             </div>
-            ${rejections.length || downtimes.length ? `
-              <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">
-                ${rejections.map(r => `<span style="font-size: 11px; color: var(--err); font-weight: 500; background: #fee2e2; padding: 2px 8px; border-radius: 99px;">Rej: ${getRejName(r.reason)} (${r.qty})</span>`).join('')}
-                ${downtimes.map(d => `<span style="font-size: 11px; color: #9a3412; font-weight: 500; background: #fff7ed; padding: 2px 8px; border-radius: 99px;">Downtime: ${getDtName(d.reason)} (${d.min}m)</span>`).join('')}
-              </div>
-            ` : ''}
-          `;
-          jsTimeline.appendChild(div);
+          </div>`;
         });
-
+        jsTimeline.innerHTML = html;
       } catch (err) {
-        jsSnapshot.innerHTML = `<div class="err">Failed to load summary: ${err.message}</div>`;
+        jsSnapshot.innerHTML = `<div class="jsm-empty err">Could not load summary: ${safe(err.message)}</div>`;
       }
     }
 

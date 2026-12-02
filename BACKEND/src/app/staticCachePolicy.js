@@ -13,10 +13,16 @@ const path = require('path');
 // they stay cached for a year; fonts and images keep 7 days; HTML keeps 5 minutes.
 // App installers (.apk) keep one URL across releases, so they are never stored: a phone
 // opening the link again used to reinstall the old app from its 7-day copy.
+const NO_CACHE_PAGES = new Set(['supervisor.html']);
+
 function cacheControlForAsset(urlOrFilePath) {
   const p = String(urlOrFilePath || '').split('\\').join('/');
   if (p.includes('/assets/vendor/')) return 'public, max-age=31536000, immutable';
   const ext = path.extname(p.split('?')[0]).toLowerCase();
+  // Phone app pages (the JMS Supervisor app shows supervisor.html) must pick up a
+  // release on the next open, so they are revalidated every time (a tiny 304 when
+  // unchanged) instead of being kept for 5 minutes.
+  if (ext === '.html' && NO_CACHE_PAGES.has(path.basename(p.split('?')[0]).toLowerCase())) return 'no-cache';
   if (ext === '.html') return 'public, max-age=300, stale-while-revalidate=60';
   if (ext === '.js' || ext === '.css' || ext === '.json') return 'no-cache';
   if (ext === '.apk') return 'no-store';
