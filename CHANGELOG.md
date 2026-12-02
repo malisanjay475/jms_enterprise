@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.233.1 - Billing label: bigger font; Label Printer app 1.3.0 prints rotated by default
+- Label text bigger (values 18pt, heading 30pt, carton 26pt) with fixed row heights; long text shrinks only as needed so a label always fits one 150 x 100 mm page.
+- App 1.3.0: the orientation that prints correctly on the TSC (rotated page) is now the default, shown as "TSC label 150 x 100 mm (normal)".
+
 ### 1.232.2 - Label Printer app 1.2.0: print preview, landscape
 - In the JMS Label Printer app, Print opens the app's own print preview (labels shown exactly as printed, choose printer, Landscape 150 x 100 mm by default, Rotated option) and prints silently to the chosen printer. Print to TSC button and its history reprint removed. Browsers unchanged.
 
