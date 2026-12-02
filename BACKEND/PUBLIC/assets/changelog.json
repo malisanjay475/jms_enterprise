@@ -11,8 +11,39 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.233.0",
+  "latest": "1.235.0",
   "versions": [
+    {
+      "version": "1.235.0",
+      "date": "2026-12-02",
+      "title": "Supervisor: Request Active sheet, cleaner DPR tab, no chat button",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "feature", "text": "Request Active opens a proper sheet: it shows the job (order, job card, mould, plan qty, planned start), has quick reason buttons plus a box to write your own reason, and confirms when the request is sent."},
+            {"type": "improvement", "text": "Request Active is now a full-width button on queued jobs; a sent request shows who sent it, when, and the reason, with a Cancel button."},
+            {"type": "improvement", "text": "DPR tab no longer repeats the long job information: one short line shows the job card, mould, order and balance, with a Summary button."},
+            {"type": "improvement", "text": "The floating chat button no longer loads on the Supervisor page, so the page opens faster on phones."}
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.234.0",
+      "date": "2026-12-02",
+      "title": "Supervisor app works for every factory, Local or Main",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "feature", "text": "JMS Supervisor app 1.1.0: on first open you choose the server: Main (internet), Dungra, Shivani or Premier Local, or type any factory IP. Hold the app icon and tap Change server to switch later."},
+            {"type": "improvement", "text": "Supervisor page on phones: every pop-up opens as a full-width sheet with equal Save/Cancel buttons, and the login screen is centred with a large Login button."},
+            {"type": "fix", "text": "Supervisor page shows dates, times and quantities the same way on every phone: 02 Dec 2026, 08:10 AM (12-hour like the hour slots) and 1,00,000."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.233.0",
       "date": "2026-12-02",

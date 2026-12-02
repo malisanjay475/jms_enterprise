@@ -895,6 +895,65 @@
       }
     }
 
+    /* ── Job Active Request ── */
+    .jar-btn {
+      width: 100%; margin-top: 4px; min-height: 48px;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe;
+      border-radius: 14px; font-weight: 700; font-size: 15px; box-shadow: none;
+    }
+    .jar-btn:hover:not([disabled]) { background: #dbeafe; border-color: #93c5fd }
+    .jar-pending {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; color: #92400e;
+    }
+    .jar-pending > i { font-size: 18px; margin-top: 1px }
+    .jar-pending-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px }
+    .jar-pending-txt b { font-size: 14px }
+    .jar-reason { color: #78350f; font-style: italic; overflow-wrap: anywhere }
+    .jar-cancel { min-height: 36px !important; padding: 6px 12px !important; font-size: 13px !important; color: #92400e !important; border-color: #fcd34d !important }
+    .jar-last { font-size: 13px; font-weight: 700; margin-bottom: 6px; display: flex; gap: 6px; align-items: center }
+    .jar-last.ok { color: #15803d } .jar-last.no { color: #b91c1c }
+    .jar-sheet { padding: 20px 18px }
+    .jar-head h3 { font-size: 18px !important; line-height: 1.25 }
+    .jar-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px }
+    .jar-ico, .jar-done-ico {
+      width: 44px; height: 44px; flex: 0 0 auto; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      background: #eff6ff; color: #2563eb; font-size: 22px;
+    }
+    .jar-job { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px }
+    .jar-job > div { background: var(--surface-elevated); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; min-width: 0 }
+    .jar-job span { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em }
+    .jar-job b { display: block; font-size: 14px; overflow-wrap: anywhere }
+    .jar-label { font-weight: 700; font-size: 15px; margin-bottom: 8px }
+    .jar-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px }
+    .jar-chips button {
+      min-height: 44px; padding: 6px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; line-height: 1.2;
+      background: #fff; color: #334155; border: 1.5px solid var(--line-bright); box-shadow: none;
+    }
+    .jar-chips button.on { background: #eff6ff; color: #1d4ed8; border-color: #60a5fa }
+    .jar-reason-box { resize: vertical; min-height: 76px !important; line-height: 1.45; font-size: 16px }
+    .jar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; min-height: 20px; margin: 6px 0 12px }
+    .jar-actions { gap: 10px; position: sticky; bottom: -16px; background: var(--surface); padding: 10px 0 4px; margin-bottom: -4px; z-index: 2 }
+    .jar-actions > button { flex: 1 1 0; min-height: 50px }
+    .jar-done { text-align: center; padding: 12px 4px 4px }
+    .jar-done-ico { margin: 0 auto; background: #ecfdf5; color: #059669; width: 56px; height: 56px; font-size: 28px; border-radius: 18px }
+
+    /* ── DPR tab: compact job line (full details stay on the Queue card) ── */
+    .dpr-jobline {
+      display: flex; align-items: center; gap: 10px; margin-top: 10px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-elevated);
+    }
+    .dpr-jobline-main { flex: 1; min-width: 0; display: flex; flex-direction: column }
+    .dpr-jobline-main b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .dpr-jobline-main span { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .dpr-jobline-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto }
+    .dpr-jobline-bal { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+    .dpr-jobline-bal b { color: var(--ink) }
+    .dpr-jobline .small { min-height: 38px !important; padding: 6px 12px !important }
+    #active-job:empty { display: none }
+
     /* ══ Mobile app layout (phones and small tablets) ══
        Desktop (>= 800px) keeps the old look. Only layout/visuals change here:
        every field, id and handler is the same, so the data is the same. */
@@ -972,7 +1031,38 @@
         margin-bottom: 0 !important;
         padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
         animation: supSheetUp .22s ease-out;
+        width: 100% !important;
+        max-width: 100% !important;
+        position: relative;
+        padding-top: 22px !important;
       }
+      /* Drag-handle bar so it reads as a phone sheet */
+      .modal > .panel::before, .modal > div:first-child::before {
+        content: "";
+        position: absolute;
+        top: 8px; left: 50%;
+        width: 40px; height: 4px;
+        margin-left: -20px;
+        border-radius: 999px;
+        background: #cbd5e1;
+      }
+      /* Footer button pairs (Save / Cancel, Update / Cancel…) share the width equally */
+      .modal div:has(> button + button):not(:has(> span)):not(:has(> select)):not(.jar-chips) > button {
+        flex: 1 1 0;
+        min-height: 50px;
+      }
+
+      /* Login: centred card, full-width Login button */
+      #view-login {
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      #view-login #login-card { padding: 22px 18px; border-radius: 22px }
+      #view-login .inline:has(> .inline > button.primary) { flex-direction: column; align-items: stretch; gap: 10px }
+      #view-login .inline > .inline:has(> button.primary) { width: 100% }
+      #view-login button.primary { flex: 1; min-height: 52px; font-size: 17px }
     }
 
     @keyframes supSheetUp { from { transform: translateY(40px); opacity: .4 } to { transform: none; opacity: 1 } }
@@ -1565,6 +1655,42 @@
   </div>
 
   <!-- RECENT SLOTS MODAL -->
+  <!-- JOB ACTIVE REQUEST -->
+  <div id="modal-jar" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="jar-title" onclick="if(event.target===this)hide('modal-jar')">
+    <div class="panel sup-card jar-sheet">
+      <div id="jar-form">
+        <div class="jar-head">
+          <div class="jar-ico"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i></div>
+          <div>
+            <h3 id="jar-title" style="margin:0">Request this job to run now</h3>
+            <div class="muted" style="font-size:13px">Machine <b id="jar-machine"></b> · goes to Admin / JMS Supervisor for approval</div>
+          </div>
+        </div>
+        <div id="jar-job" class="jar-job"></div>
+        <div class="jar-label">Why should it run now?</div>
+        <div id="jar-chips" class="jar-chips">
+          <button type="button" onclick="jarPickReason(this)">Urgent customer order</button>
+          <button type="button" onclick="jarPickReason(this)">Running job finished</button>
+          <button type="button" onclick="jarPickReason(this)">Running mould has a problem</button>
+          <button type="button" onclick="jarPickReason(this)">Material is ready</button>
+          <button type="button" onclick="jarPickReason(this)">Mould is ready on machine</button>
+          <button type="button" onclick="jarPickReason(this)">Planner told to change</button>
+        </div>
+        <textarea id="jar-reason" class="jar-reason-box" rows="3" maxlength="300" placeholder="Write the reason in your own words" oninput="jarReasonInput()"></textarea>
+        <div class="jar-meta"><span id="jar-err" class="err" role="alert"></span><span id="jar-count" class="muted">0 / 300</span></div>
+        <div class="inline jar-actions">
+          <button class="ghost" type="button" onclick="hide('modal-jar')">Cancel</button>
+          <button id="jar-send" class="primary" type="button" onclick="sendActiveRequest()">Send request</button>
+        </div>
+      </div>
+      <div id="jar-done" class="jar-done hidden" role="status">
+        <div class="jar-done-ico"><i class="bi bi-check-circle-fill" aria-hidden="true"></i></div>
+        <h3 style="margin:8px 0 4px">Request sent</h3>
+        <div class="muted" style="font-size:14px">Admin / JMS Supervisor will see it in DPR &gt; Job Active Request. The job card shows when it is approved or rejected.</div>
+        <button class="primary" type="button" style="width:100%;margin-top:16px" onclick="hide('modal-jar')">Done</button>
+      </div>
+    </div>
+  </div>
   <div id="modal-recent-slots" class="modal hidden" onclick="if(event.target===this)hide('modal-recent-slots')" aria-hidden="true">
     <div class="panel" style="max-width:400px;width:96vw;border-radius:16px;overflow:hidden">
       <div class="glass-header" style="padding:16px 16px 12px">
@@ -1580,7 +1706,8 @@
     </div>
   </div>
 
-  <script src="/assets/supervisor-script-1.js?v=mob2"></script>
+  <script>window.JMS_NO_CHAT = true; /* no floating chat button on the Supervisor app */</script>
+  <script src="/assets/supervisor-script-1.js?v=mob4"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 

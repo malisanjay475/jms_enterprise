@@ -1,14 +1,15 @@
 # JMS Supervisor (Android)
 
-Full-screen app around the factory LOCAL server's Supervisor page
-(`http://192.168.1.173:3001/supervisor.html`). The page itself comes from the
-server, so design and logic changes reach phones with each server update; a new
-APK is only needed to change the address or the app shell.
+Full-screen app around the JMS Supervisor page. On first launch the phone picks
+its server: Main (https://jmsocean.cloud), a factory LOCAL server (Dungra,
+Shivani, Premier) or any other factory IP typed in. Hold the app icon > Change
+server to switch later. The page itself comes from the server, so design and
+logic changes reach phones with each server update; one APK serves every factory.
 
 - Back goes back inside the page; the page has its own Refresh button.
-- If the factory server can't be reached (phone not on factory Wi-Fi), a retry screen shows.
+- If the server can't be reached, a screen offers Try again and Change server.
 - Location permission is asked only when the page needs it (geofence on).
 
 Built in CI only: `.github/workflows/android-supervisor-apk.yml` (debug APK
 artifact on every run; signed release APK when the keystore secrets exist).
-Change the address in `app/build.gradle.kts` (`START_URL`).
+Factory presets live in `ServerConfig.kt` (same list as the QC app).
