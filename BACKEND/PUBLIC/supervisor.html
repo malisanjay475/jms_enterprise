@@ -894,6 +894,89 @@
           var(--bg);
       }
     }
+
+    /* ══ Mobile app layout (phones and small tablets) ══
+       Desktop (>= 800px) keeps the old look. Only layout/visuals change here:
+       every field, id and handler is the same, so the data is the same. */
+    .nav-ic { display: none }
+    .job-progress { margin-top: 10px }
+    .job-progress-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden }
+    .job-progress-fill { height: 100%; border-radius: 999px; background: var(--primary) }
+    .job-progress-fill.done { background: var(--ok) }
+    .job-progress-txt { display: flex; justify-content: space-between; margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+    .job-progress-txt b { color: var(--ink) }
+    .job.is-active { border: 2px solid var(--primary); box-shadow: 0 4px 18px rgba(37,99,235,0.12) }
+    .job .fill-dpr-btn { width: 100%; margin-top: 12px; min-height: 50px; font-size: 17px }
+
+    @media (max-width: 799px) {
+      /* Room for the bottom tab bar + iPhone home bar */
+      #view-app .shell { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) }
+
+      /* Bottom tab bar: same buttons, same showPage(), just docked to the bottom */
+      #view-app .segmented-tabs {
+        position: fixed;
+        left: 0; right: 0; bottom: 0;
+        z-index: 40;
+        margin: 0;
+        padding: 6px max(10px, calc((100vw - var(--phone)) / 2 + 10px)) calc(6px + env(safe-area-inset-bottom, 0px));
+        border-radius: 18px 18px 0 0;
+        border: 0;
+        border-top: 1px solid var(--line-bright);
+        background: rgba(255,255,255,0.96);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 -4px 20px rgba(15,23,42,0.08);
+      }
+      #view-app .segmented-tabs button {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 2px; min-height: 56px; padding: 6px 4px; font-size: 13px; border-radius: 14px;
+      }
+      #view-app .segmented-tabs .nav-ic { display: block; font-size: 22px; line-height: 1 }
+      #view-app .segmented-tabs button.active {
+        background: var(--primary-bg); color: var(--primary); box-shadow: none;
+      }
+
+      /* Topbar: tighter now that the tabs moved out */
+      .topbar { padding: 12px; margin-bottom: 12px }
+      .control-actions .action-chip { min-height: 48px; font-size: 13px }
+
+      /* Pages: a little more compact */
+      .page.sup-card { padding: 14px; border-radius: 18px }
+      .page.sup-card > h2:first-child { font-size: 20px !important; margin-top: 0 }
+
+      /* Setup STD/ACT: label + two boxes in one row instead of stacked pairs */
+      .std-card { padding: 8px }
+      .std-pair > div { padding: 6px 8px; gap: 4px }
+
+      /* DPR: big, easy number boxes */
+      #d-shots, #d-good { font-size: 22px !important; font-weight: 800 !important; min-height: 56px !important; text-align: center }
+      #d-good { background: var(--ok-bg) !important; color: var(--ok) !important; border-color: rgba(5,150,105,0.25) !important }
+      #dpr-form label { font-weight: 700; font-size: 14px; color: #334155 }
+      #dpr-form .grid-2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px }
+
+      /* Submit stays in reach above the tab bar while scrolling the form */
+      #btn-submit {
+        position: sticky;
+        bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+        z-index: 5;
+        min-height: 54px;
+        font-size: 17px;
+        border-radius: 16px;
+      }
+
+      /* Pop-ups slide up from the bottom like a phone sheet */
+      .modal { align-items: flex-end; z-index: 60 }
+      .modal > .panel, .modal > div:first-child {
+        max-height: 92vh;
+        border-radius: 22px 22px 0 0 !important;
+        margin-bottom: 0 !important;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        animation: supSheetUp .22s ease-out;
+      }
+    }
+
+    @keyframes supSheetUp { from { transform: translateY(40px); opacity: .4 } to { transform: none; opacity: 1 } }
+    @media (prefers-reduced-motion: reduce) { .modal > .panel, .modal > div:first-child { animation: none } }
   </style>
 </head>
 
@@ -1007,10 +1090,10 @@
 
         <div class="tabs segmented-tabs" role="tablist" aria-label="Navigation tabs">
           <button class="active" id="tab-queue" role="tab" aria-selected="true"
-            onclick="showPage('sec-queue', this)">Queue</button>
-          <button id="tab-dpr" role="tab" aria-selected="false" onclick="showPage('sec-dpr', this)">DPR</button>
+            onclick="showPage('sec-queue', this)"><i class="bi bi-list-task nav-ic" aria-hidden="true"></i><span>Queue</span></button>
+          <button id="tab-dpr" role="tab" aria-selected="false" onclick="showPage('sec-dpr', this)"><i class="bi bi-pencil-square nav-ic" aria-hidden="true"></i><span>DPR</span></button>
           <button id="tab-recent" role="tab" aria-selected="false"
-            onclick="showPage('sec-recent', this)">Recent</button>
+            onclick="showPage('sec-recent', this)"><i class="bi bi-clock-history nav-ic" aria-hidden="true"></i><span>Recent</span></button>
         </div>
       </div>
 
@@ -1295,7 +1378,7 @@
       <div id="modal-job-summary" class="modal hidden">
         <div class="panel premium-card" style="max-width: 440px; width: 95vw; background: #fff; padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: 95vh;">
           <div class="glass-header" style="padding: 16px 20px; display: flex; justify-content: space-between; align-items: center;">
-            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 800; background: linear-gradient(135deg, #0f172a, #2563eb); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;">Job Summary</h2>
+            <h2 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: #0f172a;">Job Summary</h2>
             <button class="small ghost" onclick="hide('modal-job-summary')" style="border-radius: 50%; width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center;">✕</button>
           </div>
           
@@ -1497,7 +1580,7 @@
     </div>
   </div>
 
-  <script src="/assets/supervisor-script-1.js?v=jar1"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob1"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 

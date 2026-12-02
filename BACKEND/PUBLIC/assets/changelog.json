@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.218.0",
+  "latest": "1.232.0",
   "versions": [
+    {
+      "version": "1.232.0",
+      "date": "2026-12-02",
+      "title": "Supervisor page redesigned for phones",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "improvement", "text": "On phones, Queue, DPR and Recent are now big buttons in a bar at the bottom of the screen, easy to reach with your thumb."},
+            {"type": "improvement", "text": "The running job in the Queue is highlighted, shows a progress bar (produced / plan pcs, balance and %) and has a large Fill DPR button."},
+            {"type": "improvement", "text": "DPR entry has larger Shots and Good Qty boxes, the Submit button stays in reach while you scroll, and pop-ups slide up from the bottom."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.229.4",
       "date": "2026-12-01",

@@ -884,6 +884,8 @@
         b.classList.toggle('active', b === btn);
         b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
       });
+      // Bottom tab bar on phones: start each tab at the top
+      if (window.innerWidth < 800) { try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); } }
     }
 
     function isoDate(d) {
@@ -2565,7 +2567,15 @@
               : '';
 
             const card = document.createElement('div');
-            card.className = 'job';
+            card.className = 'job' + (showButton ? ' is-active' : '');
+            // Plan vs done (same PlanQty/BalQty already used for the end-date maths above)
+            const _svDone = Math.max(0, _svQty - Math.max(0, _svBal));
+            const _svPct = _svQty > 0 ? Math.min(100, Math.round((_svDone / _svQty) * 100)) : 0;
+            const progressHtml = _svQty > 0 ? `
+          <div class="job-progress" aria-label="Produced ${_svDone.toLocaleString()} of ${_svQty.toLocaleString()}">
+            <div class="job-progress-bar"><div class="job-progress-fill${_svPct >= 100 ? ' done' : ''}" style="width:${_svPct}%"></div></div>
+            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString()}</b> / ${_svQty.toLocaleString()} pcs</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString()}</b> · ${_svPct}%</span></div>
+          </div>` : '';
             card.innerHTML = `
           <div class="inline" style="justify-content:space-between;align-items:flex-start">
             <div class="row" style="gap:6px">
@@ -2585,7 +2595,7 @@
             </div>
 
             ${showButton
-                ? '<button class="small primary" onclick="goFillDPR()">Fill DPR</button>'
+                ? '<span class="pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;font-size:13px">Running</span>'
                 : `<span class="pill muted" style="background:#f1f5f9; color:#64748b; font-size:13px; font-weight:600">${statusLabel}</span>`
               }
           </div>
@@ -2602,6 +2612,8 @@
             <small class="muted">Exp. End (remaining)</small><br><strong style="color:#2563eb">${planExpStr}</strong>
             ${_svDurFmt ? `<span style="float:right;font-size:0.72rem;font-weight:800;color:#16a34a"><i class="bi bi-clock-fill"></i> ${_svDurFmt}</span>` : ''}
           </div>` : _svDurFmt ? `<div style="font-size:0.72rem;margin-top:4px;font-weight:800;color:${isRunning?'#16a34a':'#3b82f6'}"><i class="bi bi-clock-fill"></i> ${_svDurFmt}</div>` : ''}
+          ${progressHtml}
+          ${showButton ? '<button class="primary fill-dpr-btn" onclick="goFillDPR()"><i class="bi bi-pencil-square"></i> Fill DPR</button>' : ''}
         `;
 
             frag.appendChild(card);
