@@ -14,6 +14,26 @@
   "latest": "1.237.1",
   "versions": [
     {
+      "version": "1.237.2",
+      "date": "2026-12-02",
+      "title": "One Page Report loads faster",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {
+              "type": "perf",
+              "text": "One Page Report loads much faster: everything loads at once, machine and mould masters are kept on the device for 6 hours, and yesterday's finished figures are kept too, so a refresh only fetches today's DPR."
+            },
+            {
+              "type": "improvement",
+              "text": "Production summary moved to the top. Efficiency is Net weight ÷ Estimated production, as in the Excel sheet. Remarks are no longer cut off."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.237.1",
       "date": "2026-12-02",
       "title": "JMS Supervisor can delete DPR entries",

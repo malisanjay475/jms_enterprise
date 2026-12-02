@@ -11,7 +11,7 @@
       One Page Report. The factory's daily one-page summary (the "ONE PAGE REPORT UNIT x" sheet).
       Blocks marked AUTO are worked out live from DPR hourly entries with the same maths as
       Daily Report (Detailed) (the calc / loader code below is copied from that page unchanged):
-      Estimated = achievable target kg, Net = good kg, Efficiency = good / achievable target.
+      Estimated = achievable target kg, Net = good kg, Efficiency = Net / Estimated (as in the Excel sheet).
       Everything else is typed by Planner / Admin / Superadmin and saved per factory per day
       (/api/one-page-report, table one_page_report_manual, syncs LOCAL <-> MAIN).
     -->
@@ -46,6 +46,8 @@
 .opr .pad{padding:8px 10px}
 .opr .full{grid-column:1/-1}
 .opr td.nw{white-space:nowrap}
+.opr td:last-child input.f{min-width:170px}
+.opr .card.full table td.n{font-size:14px;font-weight:600}
 .opr .note{font-size:11.5px;color:var(--muted);margin-top:10px}
 .opr .bad{color:var(--bad);font-weight:600}
 @media (max-width:900px){.opr .grid{grid-template-columns:1fr}}
@@ -259,43 +261,63 @@ const inp=(k,num,ph,auto)=>{const v=getK(MAN,k);return `<input class="f${num?' n
 const txt=(k,ph)=>`<textarea class="f" data-k="${k}" placeholder="${ph||''}">${esc(getK(MAN,k)??'')}</textarea>`;
 const hrs=v=>v>0?fmt(v,v<10?1:0):'0';
 
-/* Loads one day's DPR with the copied loader and returns a snapshot of its results. */
-async function loadDay(date){
-  const pq='&process=Moulding';
-  const [day,night,mm,cc,td,tn,mo]=await Promise.all([
-    g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Day${pq}`),
-    g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Night${pq}`),
-    g(`/masters/machines?process=Moulding`),
-    g(`/dpr/change-counts?date=${date}`).catch(()=>null),
-    g(`/shift/team-range?fromDate=${date}&toDate=${date}&shift=Day`).catch(()=>null),
-    g(`/shift/team-range?fromDate=${date}&toDate=${date}&shift=Night`).catch(()=>null),
-    MOULDS?Promise.resolve(null):g('/masters/moulds').catch(()=>null)
-  ]);
-  if(mo)MOULDS=mouldIndex(mo.data||mo);
+/* ---------- loading (fast path) ----------
+   Everything is fetched in parallel. Masters (machines, slim mould std list) are kept in
+   localStorage for 6 hours, so the 2.4 MB mould master is not downloaded on every visit.
+   A finished past day never changes, so its production summary is kept too: "yesterday"
+   costs no request after the first load. Only today's DPR is fetched on refresh. */
+const LS_TTL=6*3600*1000;
+const facKey=()=>{try{return localStorage.getItem('jpsms_factory_id')||'all';}catch(_){return 'all';}};
+function lsGet(k,ttl){try{const o=JSON.parse(localStorage.getItem(k)||'null');if(o&&(!ttl||Date.now()-o.t<ttl))return o.v;}catch(_){}return null;}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify({t:Date.now(),v}));}catch(_){}}
+let MM=null;
+async function loadMasters(force){
+  const k='opr-masters|'+facKey();
+  if(!force){const c=MM||lsGet(k,LS_TTL);if(c){MM=c;MOULDS=mouldIndex(c.moulds);return c;}}
+  const [mm,mo]=await Promise.all([g('/masters/machines?process=Moulding'),g('/masters/moulds').catch(()=>null)]);
+  const moulds=(((mo&&(mo.data||mo))||[])).filter(m=>+m.cycle_time>0||+m.std_wt_kg>0)
+    .map(m=>({id:m.id,mould_number:m.mould_number,mould_name:m.mould_name,cycle_time:m.cycle_time,std_wt_kg:m.std_wt_kg,no_of_cav:m.no_of_cav}));
+  MM={mm:{data:((mm&&mm.data)||[]).map(m=>({machine:m.machine,line:m.line,building:m.building,is_active:m.is_active,mould_load_time:m.mould_load_time,mould_unload_time:m.mould_unload_time,tonnage:m.tonnage}))},moulds};
+  lsSet(k,MM);MOULDS=mouldIndex(moulds);return MM;
+}
+const fetchDay=date=>Promise.all([
+  g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Day&process=Moulding`),
+  g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Night&process=Moulding`),
+  g(`/dpr/change-counts?date=${date}`).catch(()=>null)]);
+/* Runs the copied Daily Report (Detailed) maths on one day's responses. */
+function computeDay(date,[day,night,cc]){
   REP_DATE=date;DONE=[hoursDone(date,0),hoursDone(date,1)];
-  const b=buildPack(date,day,night,mm,cc,td,tn);
+  const b=buildPack(date,day,night,MM.mm,cc,null,null);
   P=b.pack;HRS=b.hours.hours;HUS=b.hours.users;
   buildIndex();state.shift='all';recompute();
   return {date,done:DONE.slice(),fac:R.fac,MS:MS.slice(),MACH:MACH.slice(),LINES:LINES.slice(),RUNS:RUNS.slice()};
 }
-
-async function loadAll(){
+const slimFac=f=>({ach:f.ach,gross:f.gross,good:f.good,rej:f.rej});
+async function loadAll(opts){
   const date=document.getElementById('repDate').value;if(!date)return;
   if(DIRTY&&!confirm('You have unsaved changes. Load anyway and lose them?'))return;
-  const seq=++LOAD_SEQ;
-  if(JPSMS.toggleLoader)JPSMS.toggleLoader(true);
+  const seq=++LOAD_SEQ;const quiet=opts&&opts.quiet;
+  if(!quiet&&JPSMS.toggleLoader)JPSMS.toggleLoader(true);
   try{
-    const man=await g(`/one-page-report?date=${date}`);
-    const prev=await loadDay(prevDay(date));
-    const cur=await loadDay(date);           // last, so the globals hold the report date
+    const pd=prevDay(date),pk='opr-day|'+facKey()+'|'+pd;
+    const prevCached=lsGet(pk);
+    const [man,,curRaw,prevRaw]=await Promise.all([
+      g(`/one-page-report?date=${date}`),
+      loadMasters(opts&&opts.force),
+      fetchDay(date),
+      prevCached?Promise.resolve(null):fetchDay(pd)]);
     if(seq!==LOAD_SEQ)return;
+    let prev;
+    if(prevCached)prev=prevCached;
+    else{const p=computeDay(pd,prevRaw);prev={date:pd,fac:slimFac(p.fac)};if(p.done[0]===12&&p.done[1]===12)lsSet(pk,prev);}
+    const cur=computeDay(date,curRaw);
     MAN=(man&&man.data)||{};CAN_EDIT=!!(man&&man.can_edit);PLANS=(man&&man.plans)||[];UPD=man;
     SNAP=cur;PREV=prev;DIRTY=false;
     drawReport();
   }catch(e){
     console.error('one page report:',e);
-    document.getElementById('view').innerHTML='<div class="card empty">Could not load the report. '+esc(e&&e.message||e)+'</div>';
-  }finally{if(JPSMS.toggleLoader)JPSMS.toggleLoader(false);}
+    if(!quiet)document.getElementById('view').innerHTML='<div class="card empty">Could not load the report. '+esc(e&&e.message||e)+'</div>';
+  }finally{if(!quiet&&JPSMS.toggleLoader)JPSMS.toggleLoader(false);}
 }
 
 /* ---------- automatic blocks ---------- */
@@ -341,7 +363,7 @@ function breakTable(list,kind){
 }
 function prodRow(sn,label){
   if(!sn)return '';const f=sn.fac;
-  return `<tr><td>${esc(label)}</td><td class="n">${fmt(f.ach)}</td><td class="n">${fmt(f.gross)}</td><td class="n">${fmt(f.good)}</td><td class="n">${fmt(f.rej)}</td><td class="n">${pct(f.eff)}</td><td class="n">${pct(f.rejPct,2)}</td></tr>`;
+  return `<tr><td>${esc(label)}</td><td class="n">${fmt(f.ach)}</td><td class="n">${fmt(f.gross)}</td><td class="n">${fmt(f.good)}</td><td class="n">${fmt(f.rej)}</td><td class="n">${pct(f.ach>0?f.good/f.ach:0)}</td><td class="n">${pct(f.gross>0?f.rej/f.gross:0,2)}</td></tr>`;
 }
 function drawReport(){
   const live=SNAP.done[0]<12||SNAP.done[1]<12;
@@ -357,6 +379,8 @@ function drawReport(){
     return `<tr><td>${label}</td><td>${inp(`pack.${row}.gt`,1)}</td><td>${inp(`pack.${row}.mt`,1)}</td><td>${inp(`pack.${row}.cmx`,1)}</td><td class="n" data-sum="${row}">${fmt(v('gt')+v('mt')+v('cmx'))}</td><td>${inp(`pack.${row}.ton`,1)}</td></tr>`;};
   const ord=(k,l)=>`<tr><td>${l}</td><td style="width:40%">${inp('order.'+k,1)}</td></tr>`;
   const html=`<div class="grid ${CAN_EDIT?'':'ro'}">
+  ${card('Production summary (moulding)',1,`<table><thead><tr><th>Date</th><th class="n">Estimated prod. (kg)</th><th class="n">Act. gross wt (kg)</th><th class="n">Act. net wt (kg)</th><th class="n">Rejn. wt (kg)</th><th class="n" title="Net weight ÷ Estimated production">Efficiency %<br><small>(net ÷ est.)</small></th><th class="n">Rejn. %</th></tr></thead><tbody>
+     ${prodRow(PREV,dmy(PREV&&PREV.date))}${prodRow(SNAP,dmy(SNAP.date)+(live?' (so far)':''))}</tbody></table>`,'full')}
   ${card('Manpower',0,`<table><thead><tr><th>Department</th><th>Shift</th><th>Required</th><th>Actual</th><th>Remarks</th></tr></thead><tbody>${mp('MOULDING',0)}${mp('MOULDING',1)}${mp('PACKING',0)}${mp('PACKING',1)}</tbody></table>
      <div class="pad"><b>Admin issues</b>${txt('adminIssues','-')}</div>`)}
   ${card('Major mould breakdown',1,breakTable(breakdowns(DT_MOULD),'mould'))}
@@ -373,8 +397,6 @@ function drawReport(){
   ${card('Pending order status - GT',0,`<table><tbody>${ord('total','Total order (ctns)')}${ord('noOr','No OR')}${ord('jcPending','JC pending')}${ord('jcRunning','JC done - moulding / packing running')}${ord('jcNotRunning','JC done - moulding not running')}${ord('available','Available')}</tbody></table>`)}
   ${card('Packing &amp; dispatch',0,`<table><thead><tr><th></th><th>GT</th><th>MT</th><th>CMX</th><th class="n">Total</th><th>Tonnage</th></tr></thead><tbody>${pk('packed','Total bundle packed')}${pk('repacked','Total bundle repacked')}${pk('dispatched','Total bundle dispatched')}</tbody></table>
      <table><tbody><tr><td>No. of S.O. pending</td><td>${inp('so.pending',0,'Report not received')}</td></tr><tr><td>No. of bundle pending</td><td>${inp('so.bundles',1)}</td></tr><tr><td>Stamping / screen printing issue today</td><td>${inp('stamping',0,'-')}</td></tr></tbody></table>`)}
-  ${card('Production summary (moulding)',1,`<table><thead><tr><th>Date</th><th class="n">Estimated prod. (kg)</th><th class="n">Act. gross wt (kg)</th><th class="n">Act. net wt (kg)</th><th class="n">Rejn. wt (kg)</th><th class="n">Efficiency %</th><th class="n">Rejn. %</th></tr></thead><tbody>
-     ${prodRow(PREV,dmy(PREV&&PREV.date))}${prodRow(SNAP,dmy(SNAP.date)+(live?' (so far)':''))}</tbody></table>`,'full')}
   ${card('Warehouse / dispatch / billing',0,`<table><thead><tr><th>Warehouse / dispatch / billing issue today</th><th>No. of billing</th><th>Customer complaints received today</th></tr></thead><tbody><tr><td>${inp('wh.issue',0,'-')}</td><td>${inp('wh.billing',1)}</td><td>${inp('wh.complaints',0,'-')}</td></tr></tbody></table>`,'full')}
   </div>`;
   document.getElementById('view').innerHTML=html;
@@ -401,12 +423,12 @@ function initPage(){
   const t=new Date();if(t.getHours()<8)t.setDate(t.getDate()-1);   // before 08:00 the night shift is still yesterday's
   document.getElementById('repDate').value=ymd(t);
   document.getElementById('repDate').addEventListener('change',loadAll);
-  document.getElementById('btnRefresh').addEventListener('click',loadAll);
+  document.getElementById('btnRefresh').addEventListener('click',()=>loadAll({force:true}));
   document.getElementById('btnPrint').addEventListener('click',()=>window.print());
   document.getElementById('btnSave').addEventListener('click',saveManual);
   window.addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue='';}});
   // Live day: refresh the automatic blocks every 5 minutes while nobody is typing.
-  setInterval(()=>{if(!DIRTY&&SNAP&&(SNAP.done[0]<12||SNAP.done[1]<12)&&document.visibilityState==='visible')loadAll();},300000);
+  setInterval(()=>{if(!DIRTY&&SNAP&&(SNAP.done[0]<12||SNAP.done[1]<12)&&document.visibilityState==='visible')loadAll({quiet:true});},300000);
   loadAll();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initPage);else initPage();
