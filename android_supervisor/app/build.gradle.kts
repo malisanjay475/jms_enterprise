@@ -13,12 +13,10 @@ android {
         targetSdk = 34
         // CI sets APP_VERSION_CODE = 1000 + run number so it always increases.
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0.0"
+        versionName = "1.1.0"
 
-        // The app is a full-screen shell around the factory LOCAL server's Supervisor page,
-        // so page changes reach phones with every server update, no new APK needed.
-        //  - LOCAL factory server (Wi-Fi):  http://192.168.1.173:3001/supervisor.html  <- active
-        buildConfigField("String", "START_URL", "\"http://192.168.1.173:3001/supervisor.html\"")
+        // The server (Main or a factory LOCAL IP) is picked on the phone at first launch
+        // (ServerConfig.kt), so one APK serves every factory.
     }
 
     // Release signing comes from CI secrets only. NEVER commit a keystore or password.
