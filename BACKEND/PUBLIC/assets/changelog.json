@@ -25,6 +25,12 @@
             {"type": "fix", "text": "Order popup (Planning Board and Machine Timeline) no longer lists a colour that is not in the order and has nothing made or rejected."},
             {"type": "fix", "text": "DPR entries (production, downtime and admin edit) only accept the job's plan colours. A colour that is not in the plan is refused with the list of allowed colours."}
           ]
+        },
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "The Supervisor app shows only the job's plan colours: the colour list never offers colours of other parts of the order, and colour summaries hide a colour that is not in the plan and made nothing."}
+          ]
         }
       ]
     },

@@ -30706,6 +30706,9 @@ app.get('/api/job/colors', async (req, res) => {
           applyExtraGrants(result, await fetchExtraGrantsByColour(plan_id));
           return res.json({ ok: true, data: result });
         }
+        // The plan exists but has no colours: do not offer job-card colours. Their loose
+        // mould match (4255-BODY ~ 4255-LID) offered colours of other parts of the order.
+        return res.json({ ok: true, data: [] });
       }
     }
 
