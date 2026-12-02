@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.232.2 - Label Printer app 1.2.0: print preview, landscape
+- In the JMS Label Printer app, Print opens the app's own print preview (labels shown exactly as printed, choose printer, Landscape 150 x 100 mm by default, Rotated option) and prints silently to the chosen printer. Print to TSC button and its history reprint removed. Browsers unchanged.
+
 ### 1.231.2 - Label Printer app: only Print to TSC
 - Billing Barcode inside the JMS Label Printer app hides the browser Print button and the history browser reprint (Windows print window has no preview there and is not the TSC path); Print to TSC + Download PRN stay, with a hint to choose the TSC printer. Normal browsers unchanged.
 
