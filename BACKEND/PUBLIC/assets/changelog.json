@@ -16,13 +16,14 @@
     {
       "version": "1.236.1",
       "date": "2026-12-02",
-      "title": "No more wrong colours on downtime hours",
+      "title": "DPR only allows the plan's colours",
       "modules": [
         {
           "app": "planning",
           "changes": [
             {"type": "fix", "text": "Missed hours filled after a downtime entry now get the job's own plan colour, not a colour left over from the previous job on the machine."},
-            {"type": "fix", "text": "Order popup (Planning Board and Machine Timeline) no longer lists a colour that is not in the order and has nothing made or rejected."}
+            {"type": "fix", "text": "Order popup (Planning Board and Machine Timeline) no longer lists a colour that is not in the order and has nothing made or rejected."},
+            {"type": "fix", "text": "DPR entries (production, downtime and admin edit) only accept the job's plan colours. A colour that is not in the plan is refused with the list of allowed colours."}
           ]
         }
       ]

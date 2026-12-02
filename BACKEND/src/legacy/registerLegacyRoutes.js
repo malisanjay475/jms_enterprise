@@ -8168,7 +8168,7 @@ app.post('/api/dpr/submit', async (req, res) => {
           }
         }
         // Plan colours may be named "A-B-COLOUR"; accept the full name or the trailing segment.
-        const colourKey = v => String(v || '').trim().toUpperCase();
+        const colourKey = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
         const planKeys = new Set();
         planColours.forEach(n => { planKeys.add(colourKey(n)); planKeys.add(colourKey(n.split('-').pop())); });
         const isPlanColour = v => planKeys.has(colourKey(v));
@@ -8178,7 +8178,9 @@ app.post('/api/dpr/submit', async (req, res) => {
             if (!String(Colour || '').trim()) {
               return res.json({ ok: false, error: 'Colour is required for this plan. Please select a colour before saving.' });
             }
-            // Production with an unplanned colour ("Other") is left as the operator chose it.
+            // Only the plan's colours are allowed: an unplanned colour would show up in every
+            // colour-wise list of the order as a colour the order does not have.
+            return res.json({ ok: false, error: `Colour "${String(Colour).trim()}" is not in this plan. Allowed colours: ${planColours.join(', ')}.` });
           } else {
             // Non-production (Quick Action / downtime): use the last colour this job actually
             // produced (same machine first), else the plan's first colour.
@@ -12172,6 +12174,17 @@ app.post('/api/dpr/edit', async (req, res) => {
     const qtyError = validateDprQuantities({ shots: newShots, reject: newReject, downtime: newDowntime });
     if (qtyError) return res.status(400).json({ ok: false, error: qtyError });
 
+    // Colour must be one of the entry's plan colours (plans without colours: anything goes).
+    if (String(newColour || '').trim()) {
+      const cur = await q('SELECT plan_id, factory_id FROM dpr_hourly WHERE id = $1', [uniqueId]);
+      if (cur.length && cur[0].plan_id) {
+        const pc = await getPlanColours(cur[0].plan_id, cur[0].factory_id);
+        if (pc.list.length && !pc.isPlan(newColour)) {
+          return res.status(400).json({ ok: false, error: `Colour "${String(newColour).trim()}" is not in this plan. Allowed colours: ${pc.list.join(', ')}.` });
+        }
+      }
+    }
+
     // Recalculate Good Qty
     const s = Number(newShots) || 0;
     const r = Number(newReject) || 0;
@@ -13884,20 +13897,24 @@ function colourRowPlanQty(row) {
  * plan's colours, else the last plan colour this plan actually produced (same machine
  * first), else the plan's first colour. Plans without colours keep `colour` as it is.
  */
+async function getPlanColours(planId, factoryId) {
+  const row = await findDprPlanRow(planId, factoryId);
+  let cd = row ? row.colour_details : null;
+  if (typeof cd === 'string') { try { cd = JSON.parse(cd); } catch (_) { cd = null; } }
+  const list = Array.isArray(cd)
+    ? [...new Set(cd.map(c => String(c.colourName || c.itemColour || c.colour || c.color || c.name || '').trim()).filter(Boolean))]
+    : [];
+  const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const keys = new Set();
+  list.forEach(n => { keys.add(norm(n)); keys.add(norm(n.split('-').pop())); });
+  return { list, isPlan: v => keys.has(norm(v)) };
+}
+
 async function resolveDowntimeColour(planId, colour, machine, factoryId) {
   if (!planId) return colour;
   try {
-    const row = await findDprPlanRow(planId, factoryId);
-    let cd = row ? row.colour_details : null;
-    if (typeof cd === 'string') { try { cd = JSON.parse(cd); } catch (_) { cd = null; } }
-    const planColours = Array.isArray(cd)
-      ? [...new Set(cd.map(c => String(c.colourName || c.itemColour || c.colour || c.color || c.name || '').trim()).filter(Boolean))]
-      : [];
+    const { list: planColours, isPlan } = await getPlanColours(planId, factoryId);
     if (!planColours.length) return colour;
-    const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
-    const keys = new Set();
-    planColours.forEach(n => { keys.add(norm(n)); keys.add(norm(n.split('-').pop())); });
-    const isPlan = v => keys.has(norm(v));
     if (String(colour || '').trim() && isPlan(colour)) return colour;
     for (const withMachine of [true, false]) {
       const params = [String(planId)];
