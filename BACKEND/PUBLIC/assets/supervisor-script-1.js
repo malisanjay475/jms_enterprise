@@ -4343,7 +4343,9 @@
         if (Array.isArray(cp)) cp.forEach(c=>{ prodMap[c.colour||'Default']=(prodMap[c.colour||'Default']||0)+Number(c.produced||0); });
       } catch(_){}
       if (!Object.keys(planMap).length) planMap['Default']=totalPlanQty||0;
-      const all=new Set([...Object.keys(planMap),...Object.keys(prodMap)]);
+      // Only plan colours, plus a colour that really produced pieces. A colour that is not
+      // in the plan and has 0 produced comes from a downtime hour saved with a wrong colour.
+      const all=new Set([...Object.keys(planMap),...Object.keys(prodMap).filter(c=>prodMap[c]>0)]);
       return Array.from(all).map(colour=>({
         colour,
         planQty:planMap[colour]||0,

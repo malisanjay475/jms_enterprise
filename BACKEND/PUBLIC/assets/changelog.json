@@ -11,8 +11,29 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.236.0",
+  "latest": "1.236.1",
   "versions": [
+    {
+      "version": "1.236.1",
+      "date": "2026-12-02",
+      "title": "DPR only allows the plan's colours",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {"type": "fix", "text": "Missed hours filled after a downtime entry now get the job's own plan colour, not a colour left over from the previous job on the machine."},
+            {"type": "fix", "text": "Order popup (Planning Board and Machine Timeline) no longer lists a colour that is not in the order and has nothing made or rejected."},
+            {"type": "fix", "text": "DPR entries (production, downtime and admin edit) only accept the job's plan colours. A colour that is not in the plan is refused with the list of allowed colours."}
+          ]
+        },
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "The Supervisor app shows only the job's plan colours: the colour list never offers colours of other parts of the order, and colour summaries hide a colour that is not in the plan and made nothing."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.236.0",
       "date": "2026-12-02",

@@ -70,6 +70,13 @@ describe('order parts', () => {
     expect(v.sets).toBe(60);
   });
 
+  test('a colour not in the order with nothing made is left out', () => {
+    const v = buildParts(sample(), { items, drops, colours: [{ mould_no: 'BODY 1', colour: 'Infra Blue', good: '0', reject: '0' }, { mould_no: 'BODY 1', colour: 'Green', good: '3', reject: '0' }] });
+    const names = part(v, 'Body').colours.map(c => c.colour);
+    expect(names).not.toContain('Infra Blue');
+    expect(names).toContain('Green');
+  });
+
   test('colour need comes from one mould only, production from all', () => {
     const v = buildParts(sample(), { items, drops, colours: [{ mould_no: 'BODY 1', colour: 'red', good: '40', reject: '1' }, { mould_no: 'BODY 2', colour: 'Red', good: '5', reject: '0' }] });
     expect(part(v, 'Body').colours).toEqual([
