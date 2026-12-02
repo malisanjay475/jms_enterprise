@@ -353,7 +353,7 @@
           }
 
           // Format Label
-          const dLabel = s.labelDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+          const dLabel = fmtDM(s.labelDate);
           let timeRange = '';
 
           // Generate 24h Time Range Label
@@ -659,8 +659,25 @@
     }
     window.openRecentSlots = openRecentSlots;
     const safe = v => (v === null || v === undefined) ? '' : String(v);
-    const fmtDT = v => { try { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString(); } catch (_) { return '' } };
-    const fmtD = v => { try { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(); } catch (_) { return '' } };
+    /* One display format on every phone, whatever its language setting:
+       dates "02 Dec 2026", date+time "02 Dec, 08:10 AM", times "08:10 AM" (same 12-hour
+       style as the hour slots), quantities Indian grouping "1,00,000". */
+    const _MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const _toDate = v => {
+      if (v == null || v === '') return null;
+      if (v instanceof Date) return isNaN(v) ? null : v;
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v)); // plain date = that local day, not UTC midnight
+      const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(v);
+      return isNaN(d) ? null : d;
+    };
+    const _p2 = n => String(n).padStart(2, '0');
+    const fmtTime = v => { const d = _toDate(v); if (!d) return ''; const h = d.getHours(); return `${_p2(h % 12 || 12)}:${_p2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`; };
+    const fmtDM = v => { const d = _toDate(v); return d ? `${_p2(d.getDate())} ${_MON[d.getMonth()]}` : ''; };
+    const fmtD = v => { const d = _toDate(v); return d ? `${fmtDM(d)} ${d.getFullYear()}` : ''; };
+    const fmtDT = v => { const d = _toDate(v); return d ? `${fmtDM(d)}, ${fmtTime(d)}` : ''; };
+    const fmtN = v => { const n = Number(v); return isFinite(n) ? n.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : String(v == null ? '' : v); };
+    /* A date-looking text field (e.g. Order Date "2026-11-28T00:00:00Z") shown as "28 Nov 2026"; other text unchanged. */
+    const fmtDateText = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && _toDate(v)) ? fmtD(v) : v;
     function distMeters(a, b) { const R = 6371000, toRad = x => x * Math.PI / 180; const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng); const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); }
     function insideGeofence(lat, lng, acc) { if (lat == null || lng == null) return false; const d = distMeters({ lat, lng }, GEOFENCE.center); const margin = Math.max(50, Math.min(400, Number(acc || 0))); return (d - margin) <= GEOFENCE.radiusMeters; }
 
@@ -1233,7 +1250,7 @@
       } catch (e) { console.error(e); }
 
       // Not found -> Block
-      alert(`Shift Team Details Missing!\n\nLine: ${line}\nDate: ${date}\nShift: ${shift}\n\nPlease enter Shift Team details first.`);
+      alert(`Shift Team Details Missing!\n\nLine: ${line}\nDate: ${fmtD(date) || date}\nShift: ${shift}\n\nPlease enter Shift Team details first.`);
       openShiftTeamModal(true); // true = isBlocking
       return false;
     }
@@ -2363,7 +2380,7 @@
       return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
     function _jarFmt(ts) {
-      return ts ? new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return ts ? fmtDT(ts) : '';
     }
     function _jarPaint() {
       document.querySelectorAll('#jobs .jar-slot').forEach(slot => {
@@ -2527,7 +2544,7 @@
             const _svExpTs   = item.statusNorm && item.statusNorm.startsWith('RUN')
               ? (Date.now() + (Math.max(0, _svBal) * 3600000) / _svPcsHr)
               : (_svStartTs ? (_svStartTs + (Math.max(0, _svBal) * 3600000) / _svPcsHr) : null);
-            const _fmtTs = (ts) => ts ? new Date(ts).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '—';
+            const _fmtTs = (ts) => ts ? fmtDT(ts) : '—';
             const planEndStr = _fmtTs(_svEndTs);
             const planExpStr = _fmtTs(_svExpTs);
             const showExp = _svExpTs && _svEndTs && Math.abs(_svExpTs - _svEndTs) > 60000;
@@ -2543,7 +2560,7 @@
             })();
 
             const orderNo = safe(job.OrderNo || all['Order No'] || all['ORDER NO'] || '');
-            const orderDate = safe(all['Order Date'] || all['ORDER DATE'] || '');
+            const orderDate = safe(fmtDateText(all['Order Date'] || all['ORDER DATE'] || ''));
             const jcNo = safe(job.JobCardNo || all['JobCardNo'] || '');
             const mouldName = safe(
               job.Mould ||
@@ -2572,9 +2589,9 @@
             const _svDone = Math.max(0, _svQty - Math.max(0, _svBal));
             const _svPct = _svQty > 0 ? Math.min(100, Math.round((_svDone / _svQty) * 100)) : 0;
             const progressHtml = _svQty > 0 ? `
-          <div class="job-progress" aria-label="Produced ${_svDone.toLocaleString()} of ${_svQty.toLocaleString()}">
+          <div class="job-progress" aria-label="Produced ${_svDone.toLocaleString('en-IN')} of ${_svQty.toLocaleString('en-IN')}">
             <div class="job-progress-bar"><div class="job-progress-fill${_svPct >= 100 ? ' done' : ''}" style="width:${_svPct}%"></div></div>
-            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString()}</b> / ${_svQty.toLocaleString()} pcs</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString()}</b> · ${_svPct}%</span></div>
+            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString('en-IN')}</b> / ${_svQty.toLocaleString('en-IN')} pcs</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString('en-IN')}</b> · ${_svPct}%</span></div>
           </div>` : '';
             card.innerHTML = `
           <div class="inline" style="justify-content:space-between;align-items:flex-start">
@@ -2863,8 +2880,8 @@
           div.className = 'timeline-item filled';
           
           const dt = new Date(e.DateTime);
-          const timeLabel = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const dateLabel = dt.toLocaleDateString([], { day: '2-digit', month: 'short' });
+          const timeLabel = fmtTime(dt);
+          const dateLabel = fmtDM(dt);
 
           const rejections = Object.keys(e.RejectBreakup || {}).map(k => ({ reason: k, qty: e.RejectBreakup[k] }));
           const downtimes = Object.keys(e.DowntimeBreakup || {}).map(k => ({ reason: k, min: e.DowntimeBreakup[k] }));
@@ -3393,7 +3410,7 @@
 
         if (selDate !== curDate || selShift !== curShift) {
           // Mismatch: form shows a different date/shift than "now"
-          const msg = `Form is set to <b>${selShift} shift — ${selDate}</b> but the current shift is <b>${curShift} — ${curDate}</b>.<br><br>
+          const msg = `Form is set to <b>${selShift} shift — ${fmtD(selDate) || selDate}</b> but the current shift is <b>${curShift} — ${fmtD(curDate)}</b>.<br><br>
                        <span style="color:#dc2626; font-weight:600">Click YES to update to today's shift, or NO to submit as-is (backfill).</span>`;
 
           el('confirm-msg').innerHTML = msg;
@@ -3943,7 +3960,7 @@
               <div style="font-size:0.9rem;font-weight:700;color:#475569;margin-bottom:4px;">
                 ${currentRecentFilter === 'active' ? 'No entries in this shift yet' : 'No jobs on this machine'}
               </div>
-              <div style="font-size:0.72rem;color:#94a3b8;">${safe(curDate)} · ${safe(curShift)} Shift</div>
+              <div style="font-size:0.72rem;color:#94a3b8;">${safe(fmtD(curDate) || curDate)} · ${safe(curShift)} Shift</div>
             </div>`;
           return;
         }
@@ -3981,22 +3998,22 @@
               ${cols.slice(0,5).map(c=>`
                 <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.72rem;padding:3px 0;border-bottom:1px solid #f8fafc;">
                   <div style="font-weight:600;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(c.colour)}</div>
-                  <div style="text-align:right;color:#64748b;">${c.planQty.toLocaleString()}</div>
-                  <div style="text-align:right;color:#0284c7;font-weight:700;">${c.produced.toLocaleString()}</div>
-                  <div style="text-align:right;font-weight:700;color:${c.bal<=0?'#15803d':'#ea580c'};">${c.bal.toLocaleString()}</div>
+                  <div style="text-align:right;color:#64748b;">${c.planQty.toLocaleString('en-IN')}</div>
+                  <div style="text-align:right;color:#0284c7;font-weight:700;">${c.produced.toLocaleString('en-IN')}</div>
+                  <div style="text-align:right;font-weight:700;color:${c.bal<=0?'#15803d':'#ea580c'};">${c.bal.toLocaleString('en-IN')}</div>
                 </div>`).join('')}
               ${cols.length>5?`<div style="font-size:0.72rem;color:#94a3b8;padding-top:3px;">+${cols.length-5} more colours</div>`:''}
               <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.73rem;padding:5px 0 2px;border-top:1.5px solid #e2e8f0;font-weight:800;margin-top:2px;">
                 <div style="color:#1e293b;">TOTAL</div>
-                <div style="text-align:right;color:#334155;">${(job.plan_qty||0).toLocaleString()}</div>
-                <div style="text-align:right;color:#0284c7;">${(job.produced_qty||0).toLocaleString()}</div>
-                <div style="text-align:right;color:${(job.balance_qty||0)<=0?'#15803d':'#ea580c'};">${(job.balance_qty||0).toLocaleString()}</div>
+                <div style="text-align:right;color:#334155;">${(job.plan_qty||0).toLocaleString('en-IN')}</div>
+                <div style="text-align:right;color:#0284c7;">${(job.produced_qty||0).toLocaleString('en-IN')}</div>
+                <div style="text-align:right;color:${(job.balance_qty||0)<=0?'#15803d':'#ea580c'};">${(job.balance_qty||0).toLocaleString('en-IN')}</div>
               </div>
             </div>
             ${String(job.status||'').toUpperCase()==='COMPLETED' && (job.remarks||job.completed_by||job.completed_at) ? `
             <div style="margin-top:8px;padding:7px 9px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:0.72rem;color:#334155;">
               <div style="font-weight:700;"><i class="bi bi-chat-left-text"></i> Remarks: <span style="font-weight:500;font-style:italic;">${job.remarks ? safe(job.remarks) : '<span style="color:#94a3b8;">no remark</span>'}</span></div>
-              ${(job.completed_by||job.completed_at) ? `<div style="font-size:0.72rem;color:#64748b;margin-top:2px;">Completed${job.completed_by ? ' by ' + safe(job.completed_by) : ''}${job.completed_at ? ' · ' + safe(new Date(job.completed_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : ''}</div>` : ''}
+              ${(job.completed_by||job.completed_at) ? `<div style="font-size:0.72rem;color:#64748b;margin-top:2px;">Completed${job.completed_by ? ' by ' + safe(job.completed_by) : ''}${job.completed_at ? ' · ' + safe(fmtDT(job.completed_at)) : ''}</div>` : ''}
             </div>` : ''}
             <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #f1f5f9;text-align:right;">
               <span style="font-size:0.72rem;color:#2563eb;font-weight:700;">📊 View Details →</span>
@@ -4046,7 +4063,7 @@
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">JC NO</div><div style="font-size:0.78rem;font-weight:700;word-break:break-all;">${safe(job.job_card_no||'—')}</div></div>
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">MOULD</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(job.mould_name||'—')}</div></div>
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">CLIENT</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(dd.clientName||job.client_name||'—')}</div></div>
-              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString()} pcs</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString('en-IN')} pcs</div></div>
             </div>
           </div>
 
@@ -4076,7 +4093,7 @@
             html += `<tr style="border-bottom:1px solid #f1f5f9;">
               <td style="padding:10px;vertical-align:top;">
                 <div style="font-weight:700;color:#1e293b;font-size:0.78rem;">${safe(c.colour)}</div>
-                <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>
+                <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString('en-IN')} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>
               </td>
               <td colspan="4" style="padding:10px 8px;text-align:center;color:#94a3b8;font-style:italic;font-size:0.72rem;">No entries yet</td>
             </tr>`;
@@ -4086,7 +4103,7 @@
               runBal -= (s.goodQty||0);
               const balNeg = runBal < 0;
               const rowBg  = isCur ? '#f0fdf4' : (si%2===0?'#fff':'#fafafa');
-              const dl     = s.date ? s.date.split('-').reverse().join('-') : '—';
+              const dl     = s.date ? (fmtD(s.date) || s.date) : '—';
               html += `
                 <tr onclick="window._rvOpenShift('${safe(job.plan_id)}','${safe(s.date)}','${safe(s.shift)}')"
                     style="background:${rowBg};${isCur?'border-left:3px solid #22c55e;outline:1.5px solid #bbf7d0;':''}cursor:pointer;border-bottom:1px solid #f1f5f9;"
@@ -4094,10 +4111,10 @@
                     onmouseleave="this.style.background='${rowBg}'">
                   <td style="padding:${si===0?'10px':'6px'} 10px ${si===0&&shifts.length>1?'2px':'8px'};vertical-align:top;">
                     ${si===0?`<div style="font-weight:700;color:#1e293b;font-size:0.78rem;">${safe(c.colour)}</div>
-                              <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>`:''}
+                              <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString('en-IN')} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>`:''}
                   </td>
-                  <td style="padding:8px;text-align:right;font-weight:700;color:#0284c7;">${(s.goodQty||0).toLocaleString()}</td>
-                  <td style="padding:8px;text-align:right;font-weight:700;color:${balNeg?'#dc2626':runBal===0?'#15803d':'#334155'};">${runBal.toLocaleString()}</td>
+                  <td style="padding:8px;text-align:right;font-weight:700;color:#0284c7;">${(s.goodQty||0).toLocaleString('en-IN')}</td>
+                  <td style="padding:8px;text-align:right;font-weight:700;color:${balNeg?'#dc2626':runBal===0?'#15803d':'#334155'};">${runBal.toLocaleString('en-IN')}</td>
                   <td style="padding:8px;text-align:center;color:#475569;white-space:nowrap;font-size:0.72rem;">${safe(dl)}</td>
                   <td style="padding:8px;text-align:center;white-space:nowrap;">
                     ${isCur
@@ -4167,12 +4184,12 @@
         if (rows.length) {
           html += `<div style="background:#f0f9ff;border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:0.72rem;color:#0284c7;font-weight:700;">${icon} Shift Total</span>
-            <span style="font-size:1.1rem;font-weight:800;color:#0284c7;">${shiftTotal.toLocaleString()} <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">GOOD</span></span>
+            <span style="font-size:1.1rem;font-weight:800;color:#0284c7;">${shiftTotal.toLocaleString('en-IN')} <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">GOOD</span></span>
           </div>`;
 
           rows.forEach((r, i) => {
             const dt  = new Date(r.DateTime);
-            const tm  = dt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+            const tm  = fmtTime(dt);
             const { rejections, downtimes } = parseReasons(r.Remarks);
             const canEdit = isCur && (i===0);
             const sRem = (r.Remarks||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');

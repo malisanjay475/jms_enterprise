@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold the app icon > "Change server" opens the server picker. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="change_server"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/change_server"
+        android:shortcutLongLabel="@string/change_server">
+        <intent
+            android:action="com.jmsocean.supervisor.CHANGE_SERVER"
+            android:targetPackage="com.jmsocean.supervisor"
+            android:targetClass="com.jmsocean.supervisor.MainActivity" />
+    </shortcut>
+</shortcuts>

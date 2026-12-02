@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">JMS Supervisor</string>
+    <string name="change_server">Change server</string>
 </resources>

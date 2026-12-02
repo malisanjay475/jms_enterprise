@@ -972,7 +972,38 @@
         margin-bottom: 0 !important;
         padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
         animation: supSheetUp .22s ease-out;
+        width: 100% !important;
+        max-width: 100% !important;
+        position: relative;
+        padding-top: 22px !important;
       }
+      /* Drag-handle bar so it reads as a phone sheet */
+      .modal > .panel::before, .modal > div:first-child::before {
+        content: "";
+        position: absolute;
+        top: 8px; left: 50%;
+        width: 40px; height: 4px;
+        margin-left: -20px;
+        border-radius: 999px;
+        background: #cbd5e1;
+      }
+      /* Footer button pairs (Save / Cancel, Update / Cancel…) share the width equally */
+      .modal div:has(> button + button):not(:has(> span)):not(:has(> select)) > button {
+        flex: 1 1 0;
+        min-height: 50px;
+      }
+
+      /* Login: centred card, full-width Login button */
+      #view-login {
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      #view-login #login-card { padding: 22px 18px; border-radius: 22px }
+      #view-login .inline:has(> .inline > button.primary) { flex-direction: column; align-items: stretch; gap: 10px }
+      #view-login .inline > .inline:has(> button.primary) { width: 100% }
+      #view-login button.primary { flex: 1; min-height: 52px; font-size: 17px }
     }
 
     @keyframes supSheetUp { from { transform: translateY(40px); opacity: .4 } to { transform: none; opacity: 1 } }
@@ -1580,7 +1611,7 @@
     </div>
   </div>
 
-  <script src="/assets/supervisor-script-1.js?v=mob2"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob3"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 
