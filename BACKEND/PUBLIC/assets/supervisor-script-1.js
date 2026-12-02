@@ -2779,18 +2779,68 @@
     function renderJobSummary(job) {
       const box = el('job-summary');
       const mouldName = safe((job.Mould) || (job._all && (job._all['Mould'] || job._all['Mould Name'] || job._all['SFG Name'])));
-      const _jq = Number(job.PlanQty || job.planQty || (job._all || {})['Plan Qty'] || 0);
-      const _jb = Number(job.BalQty || job.balQty || (job._all || {})['Bal Qty'] || _jq);
-      box.className = 'dpr-jobline';
+      const _a = job._all || {};
+      const _v = (...keys) => lookup(_a, job, keys);
+      const _num = x => { const n = Number(String(x == null ? '' : x).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+      const _jq = _num(_v('PlanQty', 'planQty', 'Plan Qty', 'Planned Qty', 'PLANQTY'));
+      const _jbRaw = _v('BalQty', 'balQty', 'Bal Qty');
+      const _jb = _jbRaw === '' ? _jq : Math.max(0, _num(_jbRaw));
+      const _done = Math.max(0, _jq - _jb);
+      const _pct = _jq > 0 ? Math.min(100, Math.round((_done / _jq) * 100)) : 0;
+      const _qty = x => { const n = _num(x); return x === '' ? '' : (n ? fmtN(n) : safe(x)); };
+      const _cav = _num(_v('Cavity', 'cavity', 'STD Cavity'));
+      const _ct = _num(_v('CycleTime', 'cycleTime', 'Cycle Time', 'STD Cycle Time'));
+      const _startTs = job.StartDateTime ? new Date(job.StartDateTime).getTime() : null;
+      const _pcsHr = (_ct > 0) ? (3600 / _ct) * (_cav || 1) : 0;
+      const _endTs = (_startTs && _pcsHr && _jq) ? _startTs + (_jq * 3600000) / _pcsHr : null;
+      const orderDate = fmtDateText(_v('Order Date', 'ORDER DATE'));
+      const status = getJobStatus(job);
+      const isRun = /^run/i.test(status);
+
+      // [label, value, wide?] - empty values are left out
+      const facts = [
+        ['SFG name', safe(_v('SFG Name', 'Our Name', 'OurName', 'SFG NAME', 'SFGNAME', 'Item Name', 'SFG')), true],
+        ['Mould', mouldName, true],
+        ['Mould code', safe(_v('Mould Code', 'Mould code', 'Mould No', 'MouldNo', 'Mouldno', 'MOULD CODE'))],
+        ['FG code', safe(_v('FG CODE', 'FG Code'))],
+        ['Plan qty', _jq ? fmtN(_jq) + ' pcs' : ''],
+        ['JC target qty', _qty(_v('Jc Target Qty', 'JC Targeted Qty', 'JC Target Qty', 'Target Qty', 'TargetQty'))],
+        ['STD SFG qty', _qty(_v('SFG Qty', 'Sfg Qty', 'STD SFG Qty'))],
+        ['Mixing ratio', safe(_v('Mixing Ratio', 'MIXING RATIO', 'Mix Ratio'))],
+        ['Cavity', _cav ? String(_cav) : ''],
+        ['Cycle time', _ct ? _ct + ' sec' : ''],
+        ['Start', job.StartDateTime ? fmtDT(job.StartDateTime) : ''],
+        ['Plan end', _endTs ? fmtDT(_endTs) : '']
+      ].filter(f => f[1] !== '' && f[1] != null);
+      const notes = [
+        ['Order remarks', safe(_v('OR Remarks', 'Or Remarks', 'Order Remarks'))],
+        ['Special remarks', safe(_v('Special Remarks', 'Special Remark'))],
+        ['Operator activities', safe(_v('Operator Activities', 'Operator Activity', 'Ops Activities'))]
+      ].filter(n => n[1]);
+      const client = safe(_v('Client', 'Client Name', 'Customer', 'Party'));
+
+      box.className = 'dpr-job';
       box.innerHTML = `
-    <div class="dpr-jobline-main">
-      <b>${safe(job.JobCardNo || job.OrderNo || '')}</b>
-      <span>${[mouldName, job.JobCardNo ? safe(job.OrderNo) : ''].filter(Boolean).join(' · ')}</span>
+    <div class="dpr-job-head">
+      <div class="dpr-job-title">
+        <b>${safe(job.JobCardNo || job.OrderNo || '')}</b>
+        <span>${[job.JobCardNo ? safe(job.OrderNo) : '', orderDate ? safe(orderDate) : ''].filter(Boolean).join(' · ')}</span>
+        ${client ? `<span class="dpr-job-client">${client}</span>` : ''}
+      </div>
+      ${status ? `<span class="dpr-job-status ${isRun ? 'run' : ''}">${safe(status)}</span>` : ''}
     </div>
-    <div class="dpr-jobline-side">
-      ${_jq ? `<span class="dpr-jobline-bal">Bal <b>${fmtN(Math.max(0, _jb))}</b></span>` : ''}
-      <button class="small ghost" type="button" onclick="openJobSummaryModal()">Summary</button>
-    </div>`;
+    ${_jq ? `<div class="job-progress">
+      <div class="job-progress-bar"><div class="job-progress-fill${_pct >= 100 ? ' done' : ''}" style="width:${_pct}%"></div></div>
+      <div class="job-progress-txt"><span><b>${fmtN(_done)}</b> / ${fmtN(_jq)} pcs</span><span>Bal <b>${fmtN(_jb)}</b> · ${_pct}%</span></div>
+    </div>` : ''}
+    <details class="dpr-job-more" ${localStorage.getItem('supJobDetailsClosed') === '1' ? '' : 'open'} ontoggle="try{localStorage.setItem('supJobDetailsClosed', this.open ? '0' : '1')}catch(_){}">
+      <summary>Job details</summary>
+      <div class="dpr-job-grid">
+        ${facts.map(f => `<div class="${f[2] ? 'wide' : ''}"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
+      </div>
+      ${notes.map(n => `<div class="dpr-job-note"><span>${n[0]}</span><div>${n[1]}</div></div>`).join('')}
+    </details>
+    <button class="small ghost dpr-job-sum" type="button" onclick="openJobSummaryModal()"><i class="bi bi-clock-history" aria-hidden="true"></i> Hourly summary</button>`;
       const all = job._all || {};
       el('std-article').value = safe(all['Article STD Weight'] || all['Article Std Weight'] || '');
       el('std-runner').value = safe(all['Runner STD Weight'] || all['Runner Std Weight'] || '');
