@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Print preview</title>
+<style>
+  html, body { height: 100%; margin: 0; font-family: Segoe UI, Arial, sans-serif; color: #0f172a; }
+  body { display: flex; }
+  .side { width: 290px; padding: 20px; box-sizing: border-box; background: #f8fafc; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 18px; margin: 0; }
+  .count { color: #334155; font-size: 14px; }
+  label { font-size: 13px; font-weight: 600; color: #334155; display: block; margin-bottom: 4px; }
+  select { width: 100%; padding: 8px; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+  .radio { font-weight: 400; font-size: 14px; display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .hint { font-size: 12px; color: #475569; }
+  .btns { margin-top: auto; display: flex; gap: 8px; }
+  button { flex: 1; padding: 11px; font-size: 15px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+  button.primary { background: #1d4ed8; color: #fff; border-color: #1d4ed8; font-weight: 600; }
+  button:disabled { opacity: .6; cursor: default; }
+  .msg { font-size: 13px; min-height: 18px; }
+  .msg.err { color: #b91c1c; } .msg.ok { color: #15803d; }
+  .view { flex: 1; background: #525659; }
+  iframe { width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+  <div class="side">
+    <h1>Print preview</h1>
+    <div class="count" id="count"></div>
+    <div>
+      <label for="printer">Printer</label>
+      <select id="printer"></select>
+    </div>
+    <div>
+      <label>Orientation</label>
+      <div class="radio"><input type="radio" name="or" id="orL" value="landscape"><span>Landscape 150 &times; 100 mm</span></div>
+      <div class="radio"><input type="radio" name="or" id="orR" value="rotated"><span>Rotated (use only if it prints sideways)</span></div>
+    </div>
+    <div class="hint">Choose the TSC label printer. The preview on the right is exactly what prints.</div>
+    <div class="msg" id="msg"></div>
+    <div class="btns">
+      <button id="cancel">Close</button>
+      <button id="print" class="primary">Print</button>
+    </div>
+  </div>
+  <div class="view"><iframe id="pdf" title="Label preview"></iframe></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const pdf = q.get('pdf') || '';
+  if (/^file:\/\//i.test(pdf)) document.getElementById('pdf').src = pdf + '#toolbar=0&navpanes=0&view=Fit';
+  const n = parseInt(q.get('count'), 10);
+  if (n > 0) document.getElementById('count').textContent = n + ' label' + (n > 1 ? 's' : '');
+  const msg = (t, cls) => { const m = document.getElementById('msg'); m.textContent = t; m.className = 'msg ' + (cls || ''); };
+
+  (async () => {
+    const s = await window.jmsPreview.init();
+    const sel = document.getElementById('printer');
+    const pick = s.printer || ((s.printers.find(p => /tsc/i.test(p.name)) || s.printers.find(p => p.isDefault) || {}).name || '');
+    s.printers.forEach(p => {
+      const o = document.createElement('option');
+      o.textContent = p.name; o.value = p.name; if (p.name === pick) o.selected = true;
+      sel.appendChild(o);
+    });
+    document.getElementById(s.orientation === 'rotated' ? 'orR' : 'orL').checked = true;
+  })();
+
+  document.getElementById('cancel').onclick = () => window.jmsPreview.close();
+  document.getElementById('print').onclick = async () => {
+    const b = document.getElementById('print');
+    const printer = document.getElementById('printer').value;
+    const orientation = document.querySelector('input[name=or]:checked').value;
+    b.disabled = true; msg('Printing...');
+    try {
+      await window.jmsPreview.print(printer, orientation);
+      msg('Sent to ' + printer, 'ok');
+      setTimeout(() => window.jmsPreview.close(), 900);
+    } catch (e) {
+      msg(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'err');
+      b.disabled = false;
+    }
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') window.jmsPreview.close(); });
+</script>
+</body>
+</html>

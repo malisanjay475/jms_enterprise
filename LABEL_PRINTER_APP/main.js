@@ -173,6 +173,66 @@ ipcMain.handle('lp:printRaw', async (event, text) => {
   await rawPrint(printer, text);
   return true;
 });
+/* ---------- print preview (own window; the Windows print dialog has no preview) ----------
+   The page lays the labels out in its print area (@page 150 x 100 mm) and calls
+   printPreview(). We render that to a PDF, show it in a preview window with printer +
+   orientation, and print the page silently to the chosen printer. */
+let preview = null;
+let previewSource = null;
+const PAGE_LANDSCAPE = { width: 150000, height: 100000 }; // microns
+const PAGE_ROTATED = { width: 100000, height: 150000 };
+
+ipcMain.handle('lp:printPreview', async (event, opts) => {
+  if (!fromJms(event)) throw new Error('Not allowed');
+  if (preview) { preview.focus(); return true; }
+  const src = event.sender;
+  const pdf = await src.printToPDF({ preferCSSPageSize: true, printBackground: true, margins: { marginType: 'none' } });
+  const file = path.join(os.tmpdir(), `jms-labels-preview-${Date.now()}.pdf`);
+  fs.writeFileSync(file, pdf);
+  previewSource = src;
+  preview = new BrowserWindow({
+    parent: win, modal: true, width: 1100, height: 780,
+    title: 'Print preview - JMS Label Printer',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preview-preload.js'), plugins: true, contextIsolation: true, sandbox: true },
+  });
+  preview.setMenu(null);
+  preview.loadFile(path.join(__dirname, 'preview.html'), {
+    query: { pdf: require('url').pathToFileURL(file).href, count: String((opts && opts.count) || '') },
+  });
+  preview.on('closed', () => { preview = null; previewSource = null; fs.unlink(file, () => {}); });
+  return true;
+});
+const fromPreview = event => !!preview && event.sender === preview.webContents;
+ipcMain.handle('pv:init', async event => {
+  if (!fromPreview(event)) return null;
+  const list = await event.sender.getPrintersAsync();
+  const c = readCfg();
+  return {
+    printers: list.map(p => ({ name: p.name, isDefault: !!p.isDefault })),
+    printer: c.printer || '',
+    orientation: c.orientation === 'rotated' ? 'rotated' : 'landscape',
+  };
+});
+ipcMain.handle('pv:print', (event, o) => {
+  if (!fromPreview(event) || !previewSource || previewSource.isDestroyed()) throw new Error('Nothing to print');
+  const printer = String((o && o.printer) || '');
+  if (!printer) throw new Error('Choose the printer');
+  const orientation = o && o.orientation === 'rotated' ? 'rotated' : 'landscape';
+  writeCfg({ printer, orientation });
+  return new Promise((resolve, reject) => {
+    previewSource.print({
+      silent: true,
+      deviceName: printer,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      pageSize: orientation === 'rotated' ? PAGE_ROTATED : PAGE_LANDSCAPE,
+      landscape: orientation === 'rotated',
+    }, (ok, reason) => (ok ? resolve(true) : reject(new Error(reason || 'Print failed'))));
+  });
+});
+ipcMain.handle('pv:close', event => { if (fromPreview(event)) preview.close(); return true; });
+
 ipcMain.handle('lp:setServer', (event, url) => {
   // only from the local setup page
   if (!String(event.senderFrame.url).startsWith('file:')) return false;

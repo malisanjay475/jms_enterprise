@@ -79,13 +79,6 @@
                             </div>
                         </div>
                         <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N. Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
-                        <div class="bb-row" id="directRow" style="display:none;margin-bottom:10px">
-                            <div class="form-group">
-                                <label class="form-label">TSC printer (JMS Label Printer app)</label>
-                                <select id="selPrinter" class="form-control" style="min-width:260px"></select>
-                            </div>
-                            <button class="btn btn-primary" onclick="doPrint('direct')"><i class="bi bi-lightning-charge-fill"></i> Print to TSC</button>
-                        </div>
                         <div class="bb-row">
                             <button class="btn btn-primary" id="btnBrowserPrint" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
@@ -199,16 +192,17 @@
             for (let n = from; n <= to; n++) parts.push(labelHtml(d, n, total));
             area.innerHTML = parts.join('');
             drawBarcodes(area);
-            setTimeout(() => { window.print(); }, 150);
+            // In the JMS Label Printer app: its own preview window (landscape 150 x 100, choose printer).
+            setTimeout(() => {
+                if (APP && APP.printPreview) APP.printPreview({ count: to - from + 1 }).catch(e => JPSMS.toast('Preview error: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error'));
+                else window.print();
+            }, 150);
         }
         async function sendPrint(body, method) {
             body.method = method;
             const res = await JPSMS.api.post('/billing-barcode/print', body);
             const r = res.data;
-            if (method === 'direct') {
-                try { await window.jmsLabelPrinter.printRaw(r.prn); }
-                catch (e) { JPSMS.toast('Printer error: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error'); loadHistory(); return; }
-            } else if (method === 'prn') downloadPrn(r.prn, `${r.label.barcode_no}_${r.from}-${r.to}_of_${r.total}.prn`);
+            if (method === 'prn') downloadPrn(r.prn, `${r.label.barcode_no}_${r.from}-${r.to}_of_${r.total}.prn`);
             else printLabels(r.label, r.from, r.to, r.total);
             JPSMS.toast(`${r.to - r.from + 1} label(s) sent (${r.from}/${r.total} to ${r.to}/${r.total})`, 'success');
             loadHistory();
@@ -221,7 +215,6 @@
             const to = parseInt(document.getElementById('inTo').value, 10) || total;
             if (from < 1 || to > total || from > to) return JPSMS.toast(`From / To must be within 1 to ${total}`, 'error');
             if (to - from + 1 > 300 && !confirm(`Print ${to - from + 1} labels?`)) return;
-            if (method === 'direct' && !document.getElementById('selPrinter').value) return JPSMS.toast('Choose the TSC printer', 'error');
             await sendPrint({ master_id: current.id, total_cartons: total, from_carton: from, to_carton: to, po_no: poValue() }, method);
         }
         async function reprint(id, method, total) {
@@ -242,7 +235,7 @@
                 <td>${esc(h.printed_by)}</td><td><b>${esc(h.barcode_no)}</b></td><td>${esc(h.item_name)}</td><td>${esc(h.po_no)}</td>
                 <td style="white-space:nowrap">${h.from_carton === 1 && h.to_carton === h.total_cartons ? 'All ' + h.total_cartons : `${h.from_carton}-${h.to_carton} of ${h.total_cartons}`}</td>
                 <td>${h.method === 'prn' ? 'PRN' : h.method === 'direct' ? 'TSC direct' : 'Print'}</td>
-                <td style="white-space:nowrap">${APP ? `<button class="btn btn-sm btn-primary" title="Print again to TSC" onclick="reprint(${h.id},'direct',${h.total_cartons})"><i class="bi bi-lightning-charge"></i></button> ` : `<button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>`}
+                <td style="white-space:nowrap"><button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>
                     <button class="btn btn-sm btn-outline" title="Download PRN again" onclick="reprint(${h.id},'prn',${h.total_cartons})"><i class="bi bi-file-earmark-arrow-down"></i></button></td>
             </tr>`).join('') : '<tr><td colspan="8" class="bb-hint">No prints yet</td></tr>';
         }
@@ -269,21 +262,8 @@
                 document.getElementById('details').appendChild(d);
                 return;
             }
-            try {
-                const [info, list] = await Promise.all([APP.info(), APP.printers()]);
-                const sel = document.getElementById('selPrinter');
-                const saved = (info && info.printer) || '';
-                const guess = saved || ((list.find(p => /tsc/i.test(p.name)) || {}).name || '');
-                sel.innerHTML = '<option value="">- choose printer -</option>' + list.map(p =>
-                    `<option ${p.name === guess ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-                if (guess && guess !== saved) APP.setPrinter(guess);
-                sel.addEventListener('change', () => APP.setPrinter(sel.value));
-                document.getElementById('directRow').style.display = '';
-                // In the app the Windows print window has no preview and is not the TSC path:
-                // only Print to TSC (+ Download PRN); the label preview is on the right.
-                document.getElementById('btnBrowserPrint').style.display = 'none';
-                document.getElementById('printHint').textContent = 'Print to TSC sends the labels straight to the chosen TSC printer (see the Label Preview on the right). Choose the TSC label printer above - not a receipt or office printer.';
-            } catch (e) { console.warn('label printer app', e); }
+            // In the app, Print opens the app's own print preview (landscape 150 x 100 mm, printer chosen there).
+            document.getElementById('printHint').textContent = 'Print opens the print preview: check the labels, choose the TSC label printer and press Print. Labels print landscape 150 x 100 mm.';
         }
         initApp();
         const qs = new URLSearchParams(location.search).get('barcode');

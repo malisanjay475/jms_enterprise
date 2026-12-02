@@ -643,8 +643,8 @@
             // sub-row: colour + reject + downtime details
             + ((colVal || rejDetail || dtDetail) ? '<div style="padding:0 12px 8px 12px;display:flex;flex-direction:column;gap:3px;border-top:1px solid var(--line)">'
             + (colVal ? '<span style="font-size:0.7rem;color:var(--muted);padding-top:4px">🎨 <b style="color:var(--text)">' + colVal + '</b></span>' : '')
-            + (rejDetail ? '<span style="font-size:0.67rem;color:#ef4444">✗ ' + rejDetail + '</span>' : '')
-            + (dtDetail  ? '<span style="font-size:0.67rem;color:#f59e0b">⏱ ' + dtDetail  + '</span>' : '')
+            + (rejDetail ? '<span style="font-size:0.72rem;color:#ef4444">✗ ' + rejDetail + '</span>' : '')
+            + (dtDetail  ? '<span style="font-size:0.72rem;color:#f59e0b">⏱ ' + dtDetail  + '</span>' : '')
             + '</div>' : '')
             + '</div>';
         } else {
@@ -884,6 +884,8 @@
         b.classList.toggle('active', b === btn);
         b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
       });
+      // Bottom tab bar on phones: start each tab at the top
+      if (window.innerWidth < 800) { try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); } }
     }
 
     function isoDate(d) {
@@ -1862,10 +1864,10 @@
             // element is the newest grant. Built with DOM text APIs — allowed_by and
             // remarks are user-stored strings and must never hit innerHTML raw.
             const lastGrant = extraGrants.length ? extraGrants[extraGrants.length - 1] : null;
-            tr.innerHTML = `<td><span class="${badgeClass}">${r.name}${isOver ? ' <span style="font-size:10px;color:#dc2626;font-weight:700">⚠ OVER</span>' : ''}</span></td><td><span class="qty-pill">${q}</span></td><td>${balHtml}</td>`;
+            tr.innerHTML = `<td><span class="${badgeClass}">${r.name}${isOver ? ' <span style="font-size:11px;color:#dc2626;font-weight:700">⚠ OVER</span>' : ''}</span></td><td><span class="qty-pill">${q}</span></td><td>${balHtml}</td>`;
             if (extraAllowed > 0) {
               const badge = document.createElement('span');
-              badge.style.cssText = 'font-size:10px;background:#f5f3ff;color:#7c3aed;border:1px solid #c4b5fd;border-radius:5px;padding:1px 5px;font-weight:800;white-space:nowrap;margin-left:4px';
+              badge.style.cssText = 'font-size:11px;background:#f5f3ff;color:#7c3aed;border:1px solid #c4b5fd;border-radius:5px;padding:1px 5px;font-weight:800;white-space:nowrap;margin-left:4px';
               badge.textContent = `+${extraAllowed} by ${lastGrant ? lastGrant.allowed_by : 'PPC'}`;
               badge.title = extraGrants.map(g => `+${g.extra_qty} by ${g.allowed_by} (${g.allowed_role}) — ${g.remarks}`).join('\n');
               tr.cells[0].appendChild(badge);
@@ -2561,11 +2563,19 @@
             const machinePri = job.machinePriority || job['MachinePriority'] || null;
             const _priColors = { P1: '#2563eb', P2: '#16a34a', P3: '#f59e0b', P4: '#dc2626' };
             const priBadge = machinePri
-              ? `<span style="display:inline-block;font-size:0.62rem;font-weight:900;color:#fff;padding:1px 6px;border-radius:4px;background:${_priColors[machinePri] || '#64748b'};margin-left:5px;vertical-align:middle;">${machinePri}</span>`
+              ? `<span style="display:inline-block;font-size:0.72rem;font-weight:900;color:#fff;padding:1px 6px;border-radius:4px;background:${_priColors[machinePri] || '#64748b'};margin-left:5px;vertical-align:middle;">${machinePri}</span>`
               : '';
 
             const card = document.createElement('div');
-            card.className = 'job';
+            card.className = 'job' + (showButton ? ' is-active' : '');
+            // Plan vs done (same PlanQty/BalQty already used for the end-date maths above)
+            const _svDone = Math.max(0, _svQty - Math.max(0, _svBal));
+            const _svPct = _svQty > 0 ? Math.min(100, Math.round((_svDone / _svQty) * 100)) : 0;
+            const progressHtml = _svQty > 0 ? `
+          <div class="job-progress" aria-label="Produced ${_svDone.toLocaleString()} of ${_svQty.toLocaleString()}">
+            <div class="job-progress-bar"><div class="job-progress-fill${_svPct >= 100 ? ' done' : ''}" style="width:${_svPct}%"></div></div>
+            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString()}</b> / ${_svQty.toLocaleString()} pcs</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString()}</b> · ${_svPct}%</span></div>
+          </div>` : '';
             card.innerHTML = `
           <div class="inline" style="justify-content:space-between;align-items:flex-start">
             <div class="row" style="gap:6px">
@@ -2585,7 +2595,7 @@
             </div>
 
             ${showButton
-                ? '<button class="small primary" onclick="goFillDPR()">Fill DPR</button>'
+                ? '<span class="pill" style="background:#ecfdf5;color:#047857;border-color:#a7f3d0;font-size:13px">Running</span>'
                 : `<span class="pill muted" style="background:#f1f5f9; color:#64748b; font-size:13px; font-weight:600">${statusLabel}</span>`
               }
           </div>
@@ -2602,6 +2612,8 @@
             <small class="muted">Exp. End (remaining)</small><br><strong style="color:#2563eb">${planExpStr}</strong>
             ${_svDurFmt ? `<span style="float:right;font-size:0.72rem;font-weight:800;color:#16a34a"><i class="bi bi-clock-fill"></i> ${_svDurFmt}</span>` : ''}
           </div>` : _svDurFmt ? `<div style="font-size:0.72rem;margin-top:4px;font-weight:800;color:${isRunning?'#16a34a':'#3b82f6'}"><i class="bi bi-clock-fill"></i> ${_svDurFmt}</div>` : ''}
+          ${progressHtml}
+          ${showButton ? '<button class="primary fill-dpr-btn" onclick="goFillDPR()"><i class="bi bi-pencil-square"></i> Fill DPR</button>' : ''}
         `;
 
             frag.appendChild(card);
@@ -3947,23 +3959,23 @@
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
               <div style="flex:1;min-width:0;padding-right:8px;">
                 <div style="display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-bottom:2px;">
-                  <span style="font-size:0.6rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">OR No.</span>
+                  <span style="font-size:0.7rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">OR No.</span>
                   <span style="font-weight:800;font-size:0.9rem;color:#1e3a5f;word-break:break-all;">${safe(job.order_no||'—')}</span>
-                  <span style="font-size:0.6rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">JC No.</span>
+                  <span style="font-size:0.7rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">JC No.</span>
                   <span style="font-weight:800;font-size:0.9rem;color:#1d4ed8;word-break:break-all;">${safe(job.job_card_no||'—')}</span>
-                  <span style="font-size:0.6rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">Mould</span>
+                  <span style="font-size:0.7rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">Mould</span>
                   <span style="font-weight:700;font-size:0.8rem;color:#334155;word-break:break-all;">${safe(job.mould_name||'—')}</span>
-                  <span style="font-size:0.6rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">Client</span>
+                  <span style="font-size:0.7rem;color:#94a3b8;font-weight:600;text-transform:uppercase;padding-top:2px;white-space:nowrap;">Client</span>
                   <span style="font-weight:700;font-size:0.8rem;color:#15803d;word-break:break-all;">${safe(job.client_name||'—')}</span>
                 </div>
               </div>
               <div style="flex-shrink:0;text-align:right;">
-                <span style="font-size:0.62rem;font-weight:700;padding:3px 8px;border-radius:20px;background:${si.bg};color:${si.color};white-space:nowrap;">${si.icon} ${si.label}</span>
-                ${job.has_today_entry?'<div style="font-size:0.6rem;color:#0284c7;margin-top:4px;">● Entry today</div>':''}
+                <span style="font-size:0.72rem;font-weight:700;padding:3px 8px;border-radius:20px;background:${si.bg};color:${si.color};white-space:nowrap;">${si.icon} ${si.label}</span>
+                ${job.has_today_entry?'<div style="font-size:0.7rem;color:#0284c7;margin-top:4px;">● Entry today</div>':''}
               </div>
             </div>
             <div style="border-top:1px solid #f1f5f9;padding-top:8px;">
-              <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.6rem;color:#94a3b8;font-weight:700;text-transform:uppercase;padding:2px 0 5px;">
+              <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.7rem;color:#94a3b8;font-weight:700;text-transform:uppercase;padding:2px 0 5px;">
                 <div>Colour</div><div style="text-align:right;">Plan</div><div style="text-align:right;">Prod</div><div style="text-align:right;">Bal</div>
               </div>
               ${cols.slice(0,5).map(c=>`
@@ -3973,7 +3985,7 @@
                   <div style="text-align:right;color:#0284c7;font-weight:700;">${c.produced.toLocaleString()}</div>
                   <div style="text-align:right;font-weight:700;color:${c.bal<=0?'#15803d':'#ea580c'};">${c.bal.toLocaleString()}</div>
                 </div>`).join('')}
-              ${cols.length>5?`<div style="font-size:0.62rem;color:#94a3b8;padding-top:3px;">+${cols.length-5} more colours</div>`:''}
+              ${cols.length>5?`<div style="font-size:0.72rem;color:#94a3b8;padding-top:3px;">+${cols.length-5} more colours</div>`:''}
               <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.73rem;padding:5px 0 2px;border-top:1.5px solid #e2e8f0;font-weight:800;margin-top:2px;">
                 <div style="color:#1e293b;">TOTAL</div>
                 <div style="text-align:right;color:#334155;">${(job.plan_qty||0).toLocaleString()}</div>
@@ -3984,7 +3996,7 @@
             ${String(job.status||'').toUpperCase()==='COMPLETED' && (job.remarks||job.completed_by||job.completed_at) ? `
             <div style="margin-top:8px;padding:7px 9px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:0.72rem;color:#334155;">
               <div style="font-weight:700;"><i class="bi bi-chat-left-text"></i> Remarks: <span style="font-weight:500;font-style:italic;">${job.remarks ? safe(job.remarks) : '<span style="color:#94a3b8;">no remark</span>'}</span></div>
-              ${(job.completed_by||job.completed_at) ? `<div style="font-size:0.64rem;color:#64748b;margin-top:2px;">Completed${job.completed_by ? ' by ' + safe(job.completed_by) : ''}${job.completed_at ? ' · ' + safe(new Date(job.completed_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : ''}</div>` : ''}
+              ${(job.completed_by||job.completed_at) ? `<div style="font-size:0.72rem;color:#64748b;margin-top:2px;">Completed${job.completed_by ? ' by ' + safe(job.completed_by) : ''}${job.completed_at ? ' · ' + safe(new Date(job.completed_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : ''}</div>` : ''}
             </div>` : ''}
             <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #f1f5f9;text-align:right;">
               <span style="font-size:0.72rem;color:#2563eb;font-weight:700;">📊 View Details →</span>
@@ -4028,26 +4040,26 @@
           <div style="background:linear-gradient(135deg,#0f172a,#1e3a5f);border-radius:14px;padding:14px 16px;margin-bottom:14px;color:#fff;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
               <div style="font-weight:800;font-size:0.92rem;word-break:break-all;padding-right:8px;">${safe(job.order_no||'—')}</div>
-              <span style="font-size:0.62rem;font-weight:700;padding:2px 8px;border-radius:20px;background:${si.bg};color:${si.color};flex-shrink:0;">${si.icon} ${si.label}</span>
+              <span style="font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:20px;background:${si.bg};color:${si.color};flex-shrink:0;">${si.icon} ${si.label}</span>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;">
-              <div><div style="font-size:0.58rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">JC NO</div><div style="font-size:0.78rem;font-weight:700;word-break:break-all;">${safe(job.job_card_no||'—')}</div></div>
-              <div><div style="font-size:0.58rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">MOULD</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(job.mould_name||'—')}</div></div>
-              <div><div style="font-size:0.58rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">CLIENT</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(dd.clientName||job.client_name||'—')}</div></div>
-              <div><div style="font-size:0.58rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString()} pcs</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">JC NO</div><div style="font-size:0.78rem;font-weight:700;word-break:break-all;">${safe(job.job_card_no||'—')}</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">MOULD</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(job.mould_name||'—')}</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">CLIENT</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(dd.clientName||job.client_name||'—')}</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString()} pcs</div></div>
             </div>
           </div>
 
-          <div style="font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#475569;margin-bottom:8px;">📊 Colour × Shift Breakdown</div>
+          <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#475569;margin-bottom:8px;">📊 Colour × Shift Breakdown</div>
           <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;border:1px solid #e2e8f0;background:#fff;">
             <table style="width:100%;min-width:340px;border-collapse:collapse;font-size:0.72rem;">
               <thead>
                 <tr style="background:#f8fafc;">
-                  <th style="padding:9px 10px;text-align:left;color:#64748b;font-weight:700;font-size:0.6rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;min-width:100px;">COLOUR / PLAN</th>
-                  <th style="padding:9px 8px;text-align:right;color:#0284c7;font-weight:700;font-size:0.6rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">PROD.</th>
-                  <th style="padding:9px 8px;text-align:right;color:#64748b;font-weight:700;font-size:0.6rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">BAL.</th>
-                  <th style="padding:9px 8px;text-align:center;color:#64748b;font-weight:700;font-size:0.6rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">DATE</th>
-                  <th style="padding:9px 8px;text-align:center;color:#64748b;font-weight:700;font-size:0.6rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">SHIFT</th>
+                  <th style="padding:9px 10px;text-align:left;color:#64748b;font-weight:700;font-size:0.7rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;min-width:100px;">COLOUR / PLAN</th>
+                  <th style="padding:9px 8px;text-align:right;color:#0284c7;font-weight:700;font-size:0.7rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">PROD.</th>
+                  <th style="padding:9px 8px;text-align:right;color:#64748b;font-weight:700;font-size:0.7rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">BAL.</th>
+                  <th style="padding:9px 8px;text-align:center;color:#64748b;font-weight:700;font-size:0.7rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">DATE</th>
+                  <th style="padding:9px 8px;text-align:center;color:#64748b;font-weight:700;font-size:0.7rem;border-bottom:2px solid #e2e8f0;white-space:nowrap;">SHIFT</th>
                 </tr>
               </thead>
               <tbody>`;
@@ -4064,9 +4076,9 @@
             html += `<tr style="border-bottom:1px solid #f1f5f9;">
               <td style="padding:10px;vertical-align:top;">
                 <div style="font-weight:700;color:#1e293b;font-size:0.78rem;">${safe(c.colour)}</div>
-                <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.58rem;font-weight:600;color:#94a3b8;">PLAN</span></div>
+                <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>
               </td>
-              <td colspan="4" style="padding:10px 8px;text-align:center;color:#94a3b8;font-style:italic;font-size:0.68rem;">No entries yet</td>
+              <td colspan="4" style="padding:10px 8px;text-align:center;color:#94a3b8;font-style:italic;font-size:0.72rem;">No entries yet</td>
             </tr>`;
           } else {
             shifts.forEach((s, si) => {
@@ -4082,15 +4094,15 @@
                     onmouseleave="this.style.background='${rowBg}'">
                   <td style="padding:${si===0?'10px':'6px'} 10px ${si===0&&shifts.length>1?'2px':'8px'};vertical-align:top;">
                     ${si===0?`<div style="font-weight:700;color:#1e293b;font-size:0.78rem;">${safe(c.colour)}</div>
-                              <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.58rem;font-weight:600;color:#94a3b8;">PLAN</span></div>`:''}
+                              <div style="font-size:0.82rem;font-weight:800;color:#475569;margin-top:2px;">${(c.planQty||0).toLocaleString()} <span style="font-size:0.7rem;font-weight:600;color:#94a3b8;">PLAN</span></div>`:''}
                   </td>
                   <td style="padding:8px;text-align:right;font-weight:700;color:#0284c7;">${(s.goodQty||0).toLocaleString()}</td>
                   <td style="padding:8px;text-align:right;font-weight:700;color:${balNeg?'#dc2626':runBal===0?'#15803d':'#334155'};">${runBal.toLocaleString()}</td>
-                  <td style="padding:8px;text-align:center;color:#475569;white-space:nowrap;font-size:0.68rem;">${safe(dl)}</td>
+                  <td style="padding:8px;text-align:center;color:#475569;white-space:nowrap;font-size:0.72rem;">${safe(dl)}</td>
                   <td style="padding:8px;text-align:center;white-space:nowrap;">
                     ${isCur
-                      ?`<span style="font-size:0.6rem;font-weight:700;background:#dcfce7;color:#15803d;padding:2px 7px;border-radius:20px;">${safe(s.shift)} ✓</span>`
-                      :`<span style="font-size:0.68rem;color:#64748b;">${safe(s.shift)}</span>`}
+                      ?`<span style="font-size:0.7rem;font-weight:700;background:#dcfce7;color:#15803d;padding:2px 7px;border-radius:20px;">${safe(s.shift)} ✓</span>`
+                      :`<span style="font-size:0.72rem;color:#64748b;">${safe(s.shift)}</span>`}
                   </td>
                 </tr>`;
             });
@@ -4102,7 +4114,7 @@
         }
 
         html += `</tbody></table></div>
-          <div style="margin-top:8px;font-size:0.62rem;color:#94a3b8;text-align:center;">Tap any row to view hourly entries</div>`;
+          <div style="margin-top:8px;font-size:0.72rem;color:#94a3b8;text-align:center;">Tap any row to view hourly entries</div>`;
 
         wrap.innerHTML = html;
 
@@ -4145,17 +4157,17 @@
           </button>
           <div style="background:${isCur?'linear-gradient(135deg,#14532d,#16a34a)':'linear-gradient(135deg,#1e293b,#334155)'};border-radius:12px;padding:12px 14px;margin-bottom:12px;color:#fff;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:0.62rem;color:rgba(255,255,255,0.6);margin-bottom:2px;">${safe(job.order_no)}</div>
+              <div style="font-size:0.72rem;color:rgba(255,255,255,0.6);margin-bottom:2px;">${safe(job.order_no)}</div>
               <div style="font-weight:800;font-size:1rem;">${icon} ${safe(shift)} Shift</div>
               <div style="font-size:0.72rem;color:rgba(255,255,255,0.7);margin-top:2px;">${dl}</div>
             </div>
-            ${isCur?'<span style="font-size:0.68rem;font-weight:700;background:rgba(255,255,255,0.2);padding:4px 10px;border-radius:20px;">● Current</span>':''}
+            ${isCur?'<span style="font-size:0.72rem;font-weight:700;background:rgba(255,255,255,0.2);padding:4px 10px;border-radius:20px;">● Current</span>':''}
           </div>`;
 
         if (rows.length) {
           html += `<div style="background:#f0f9ff;border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
             <span style="font-size:0.72rem;color:#0284c7;font-weight:700;">${icon} Shift Total</span>
-            <span style="font-size:1.1rem;font-weight:800;color:#0284c7;">${shiftTotal.toLocaleString()} <span style="font-size:0.65rem;font-weight:600;color:#94a3b8;">GOOD</span></span>
+            <span style="font-size:1.1rem;font-weight:800;color:#0284c7;">${shiftTotal.toLocaleString()} <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">GOOD</span></span>
           </div>`;
 
           rows.forEach((r, i) => {
@@ -4174,7 +4186,7 @@
                     <div style="font-weight:800;font-size:0.85rem;color:#1e293b;display:flex;align-items:center;gap:6px;">
                       <span style="background:#0f172a;color:#fff;padding:1px 7px;border-radius:5px;font-size:0.7rem;">${safe(r.HourSlot)}</span>
                       <span>${tm}</span>
-                      ${r.Colour?`<span style="font-size:0.63rem;color:#64748b;">${safe(r.Colour)}</span>`:''}
+                      ${r.Colour?`<span style="font-size:0.72rem;color:#64748b;">${safe(r.Colour)}</span>`:''}
                     </div>
                   </div>
                   <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
@@ -4183,17 +4195,17 @@
                       <button style="padding:6px;border:1.5px solid #fecaca;border-radius:8px;background:#fff;color:#dc2626;cursor:pointer;" onclick="deleteEntry('${r.UniqueID}')"><i class="bi bi-trash" style="font-size:14px;"></i></button>
                     </div>`:''}
                     <div style="text-align:right;">
-                      <div style="font-weight:800;font-size:1.1rem;color:#16a34a;">${r.GoodQty} <span style="font-size:0.62rem;font-weight:600;color:#94a3b8;">GOOD</span></div>
-                      <div style="font-size:0.63rem;color:#94a3b8;">Shots:${r.Shots} Rej:${r.RejectQty}</div>
+                      <div style="font-weight:800;font-size:1.1rem;color:#16a34a;">${r.GoodQty} <span style="font-size:0.72rem;font-weight:600;color:#94a3b8;">GOOD</span></div>
+                      <div style="font-size:0.72rem;color:#94a3b8;">Shots:${r.Shots} Rej:${r.RejectQty}</div>
                     </div>
                   </div>
                 </div>
                 ${rejections.length||downtimes.length?`
                   <div style="display:flex;flex-wrap:wrap;gap:5px;padding-top:7px;border-top:1px dashed #e2e8f0;margin-top:4px;">
-                    ${rejections.map(x=>`<span style="font-size:0.63rem;background:#fee2e2;color:#991b1b;border:1px solid #fecaca;padding:1px 6px;border-radius:20px;"><i class="bi bi-x-circle"></i> ${getRejName(x.reason)} (${x.qty})</span>`).join('')}
-                    ${downtimes.map(x=>`<span style="font-size:0.63rem;background:#fff7ed;color:#9a3412;border:1px solid #ffedd5;padding:1px 6px;border-radius:20px;"><i class="bi bi-clock-history"></i> ${getDtName(x.reason)} (${x.min}m)</span>`).join('')}
+                    ${rejections.map(x=>`<span style="font-size:0.72rem;background:#fee2e2;color:#991b1b;border:1px solid #fecaca;padding:1px 6px;border-radius:20px;"><i class="bi bi-x-circle"></i> ${getRejName(x.reason)} (${x.qty})</span>`).join('')}
+                    ${downtimes.map(x=>`<span style="font-size:0.72rem;background:#fff7ed;color:#9a3412;border:1px solid #ffedd5;padding:1px 6px;border-radius:20px;"><i class="bi bi-clock-history"></i> ${getDtName(x.reason)} (${x.min}m)</span>`).join('')}
                   </div>`:''}
-                ${r.OtherRemarks?`<div style="font-size:0.68rem;color:#64748b;margin-top:6px;font-style:italic;border-left:2px solid #e2e8f0;padding-left:8px;">"${safe(r.OtherRemarks)}"</div>`:''}
+                ${r.OtherRemarks?`<div style="font-size:0.72rem;color:#64748b;margin-top:6px;font-style:italic;border-left:2px solid #e2e8f0;padding-left:8px;">"${safe(r.OtherRemarks)}"</div>`:''}
               </div>`;
           });
         } else {
