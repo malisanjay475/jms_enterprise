@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.232.1",
+  "latest": "1.233.0",
   "versions": [
+    {
+      "version": "1.233.0",
+      "date": "2026-12-02",
+      "title": "JMS Supervisor Android app",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "feature", "text": "New JMS Supervisor app for Android phones: install it once and it opens the factory Supervisor page full screen from its own icon, with a Try again screen when the phone is not on the factory Wi-Fi."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.232.1",
       "date": "2026-12-02",
