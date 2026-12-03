@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.237.3",
+  "latest": "1.237.4",
   "versions": [
+    {
+      "version": "1.237.4",
+      "date": "2026-12-03",
+      "title": "Machine Grid: Running only with a DPR entry, Plant off from Settings",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "fix", "text": "A machine whose plan is marked Running but has no DPR entry this shift now shows No entry instead of Running, and is no longer counted as running on the line." },
+            { "type": "fix", "text": "Machines in a plant or line closed for the shift in Settings now show as Plant off in grey with the closure reason, unless they are actually producing." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.237.3",
       "date": "2026-12-03",
