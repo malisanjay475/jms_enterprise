@@ -9079,7 +9079,11 @@ app.get('/api/planning/machine-jobs', async (req, res) => {
         ) t
       ) colour_prod ON true
       WHERE TRIM(UPPER(pb.machine)) = $1
-        AND pb.status NOT IN ('REJECTED', 'COMPLETED')
+        AND UPPER(TRIM(COALESCE(pb.status, ''))) NOT IN ('REJECTED', 'COMPLETED', 'CANCELLED')
+        -- Old stopped plans with a broken start date (e.g. 1999) never show on the
+        -- Machine Timeline, so keep them off the Supervisor list too.
+        AND NOT (UPPER(TRIM(COALESCE(pb.status, ''))) = 'STOPPED'
+                 AND pb.start_date IS NOT NULL AND pb.start_date < DATE '2020-01-01')
         ${factoryClause}
       ORDER BY
         CASE pb.status WHEN 'RUNNING' THEN 0 ELSE 1 END,

@@ -13,6 +13,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.237.5 - Supervisor: stopped plans no longer show as "Planned"
+- Supervisor > Recent > All Jobs labels Stopped plans as **Stopped** (they were shown as Planned).
+- `/api/planning/machine-jobs` matches status case-insensitively, also hides Cancelled, and hides Stopped plans with a broken start date before 2020 (they never appear on the Machine Timeline). Example: PLN-2627-0665 (JR/JGUI/2627/1243, start 1999) on B -L1-OMEGA-350-5.
+
 ### 1.237.2 - One Page Report loads faster
 - `one_page_report.html`: today, yesterday and the masters load in parallel (they were loaded one after another). Machines and a slim mould std list (~280 KB instead of the 2.4 MB `/masters/moulds`) are cached in localStorage for 6 h (Refresh button reloads them). A finished past day's production summary is cached, so yesterday needs no request after the first load. The 5-minute auto refresh runs quietly and only fetches today's DPR. `team-range` calls dropped (not used on this page).
 - Production summary is first on the page. Efficiency = Net ÷ Estimated (achievable target), shown in the header. Remark inputs have a minimum width.

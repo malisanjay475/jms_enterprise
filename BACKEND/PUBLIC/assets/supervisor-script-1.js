@@ -4324,6 +4324,7 @@
       const s = (status||'').toUpperCase();
       if (s==='RUNNING')   return { label:'Running',   icon:'🟢', bg:'#dcfce7', color:'#15803d' };
       if (s==='COMPLETED') return { label:'Completed', icon:'⚫', bg:'#f1f5f9', color:'#475569' };
+      if (s==='STOPPED')   return { label:'Stopped',   icon:'⏸️', bg:'#fef3c7', color:'#b45309' };
       return                      { label:'Planned',   icon:'🔵', bg:'#dbeafe', color:'#1d4ed8' };
     }
 
