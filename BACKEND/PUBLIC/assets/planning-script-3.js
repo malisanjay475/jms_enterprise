@@ -1283,14 +1283,15 @@
           if (machine.is_maintenance) return 'maintenance';
           // Plant off (weekly off / holiday): only a machine actually producing stays
           // running; everything else is off, not "No plan" waiting to be loaded.
-          if (window._plantOff && machine.live_status !== 'running') return 'plantoff';
+          if ((window._plantOff || machine.plant_closed) && machine.live_status !== 'running') return 'plantoff';
           // DPR 'No Plan' entry: the machine has no job, so it belongs under No plan,
           // not under Stopped (live-status reports it as a stoppage).
           if (machine.live_entry_type === 'NoPlan') return 'available';
           if (machine.live_status === 'running') return 'running';
           if (machine.live_status === 'stopped') return 'blocked';
           const plans = getMachinePlans(machine);
-          if (plans.some(plan => String(plan.status || '').trim().toUpperCase() === 'RUNNING')) return 'running';
+          // A RUNNING plan alone is not proof: with no DPR entry this shift the card
+          // shows "No entry" (planned style), never Running.
           if (machine.is_active === false) return 'blocked';
           return plans.length ? 'planned' : 'available';
         }
@@ -3226,6 +3227,8 @@
                 // (live DPR status below still marks real stoppages).
                 status: planRunning ? 'Running' : 'Idle',
                 live_status: liveStatus,
+                // Plant / line closed for this shift in Settings (Plant closure)
+                plant_closed: (liveRes && liveRes.closed_machines && liveRes.closed_machines[machineCode]) || null,
                 live_problem: (live && live.problem_label) || null,
                 live_entry_type: (live && live.entry_type) || null,
                 live_since: (live && live.since_slot) || null,
@@ -3573,7 +3576,7 @@
           if (statusRaw === 'blocked') frontStatusText = m.live_problem || (m.is_active === false ? 'Off' : 'Stopped');
           else if (statusRaw === 'running') frontStatusText = 'Running';
           else if (statusRaw === 'maintenance') frontStatusText = 'Maintenance';
-          else if (statusRaw === 'planned') frontStatusText = 'Planned';
+          else if (statusRaw === 'planned') frontStatusText = runningPlan ? 'No entry' : 'Planned';
           else if (statusRaw === 'plantoff') frontStatusText = 'Plant off';
           else frontStatusText = 'No plan';
           const statusMeta = getMachineStatusMeta(m, statusRaw);
@@ -3607,7 +3610,7 @@
           const sinceText = (statusRaw === 'blocked' || statusRaw === 'available') && m.live_since ? formatSinceSlot(m.live_since) : '';
           let frontJobHtml;
           if (statusRaw === 'plantoff') {
-            frontJobHtml = `<div class="mc-front-job"><span class="mc-fj-sub">${esc(window._plantOff ? window._plantOff.reason : 'Plant off')}</span></div>`;
+            frontJobHtml = `<div class="mc-front-job"><span class="mc-fj-sub">${esc(m.plant_closed || (window._plantOff ? window._plantOff.reason : 'Plant off'))}</span></div>`;
           } else if (activePlan) {
             const jobName = activePlan.itemName || activePlan.mouldName || 'Job';
             frontJobHtml = `<div class="mc-front-job">
