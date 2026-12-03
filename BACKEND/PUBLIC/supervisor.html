@@ -1799,8 +1799,19 @@
   <script>
     /* Phones: while a field is being typed in, hide the bottom bar and keep the field in view */
     (function () {
-      var isField = function (e) { return e && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !/^(checkbox|radio|button|submit|file)$/i.test(e.type || ''); };
+      // Only fields that open the on-screen keyboard. Dropdowns and date/time pickers do not,
+      // and on Android a dropdown keeps focus after a pick, which hid the Queue/DPR/Recent bar.
+      var isField = function (e) { return e && /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(checkbox|radio|button|submit|file|date|time|datetime-local|month|week|color|range)$/i.test(e.type || ''); };
       var t;
+      // Keyboard closed with the Back key while the field keeps focus: show the bar again.
+      if (window.visualViewport) {
+        var fullH = window.innerHeight;
+        window.visualViewport.addEventListener('resize', function () {
+          var h = window.visualViewport.height;
+          if (h > fullH) fullH = h;
+          if (h >= fullH - 120) document.body.classList.remove('kb-open');
+        });
+      }
       document.addEventListener('focusin', function (ev) {
         if (!isField(ev.target) || window.innerWidth > 799) return;
         clearTimeout(t);
@@ -1814,7 +1825,7 @@
       });
     })();
   </script>
-  <script src="/assets/supervisor-script-1.js?v=mob8"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob9"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 

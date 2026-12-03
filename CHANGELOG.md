@@ -13,6 +13,9 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.237.6 - Supervisor: Queue / DPR / Recent bar no longer disappears
+- On phones the bottom tab bar was hidden whenever a dropdown had focus (it was treated as "keyboard open"). On Android the Machine dropdown keeps focus after a pick, so the bar stayed gone. Now only text/number fields hide it, and it comes back when the keyboard is closed with Back.
+
 ### 1.237.5 - Supervisor: stopped plans no longer show as "Planned"
 - Supervisor > Recent > All Jobs labels Stopped plans as **Stopped** (they were shown as Planned).
 - `/api/planning/machine-jobs` matches status case-insensitively, also hides Cancelled, and hides Stopped plans with a broken start date before 2020 (they never appear on the Machine Timeline). Example: PLN-2627-0665 (JR/JGUI/2627/1243, start 1999) on B -L1-OMEGA-350-5.
