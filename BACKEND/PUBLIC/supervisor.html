@@ -1106,15 +1106,17 @@
       #dpr-form label { font-weight: 700; font-size: 14px; color: #334155 }
       #dpr-form .grid-2 { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px }
 
-      /* Submit stays in reach above the tab bar while scrolling the form */
+      /* Submit sits at the end of the form (no floating button covering fields) */
       #btn-submit {
-        position: sticky;
-        bottom: calc(82px + env(safe-area-inset-bottom, 0px));
-        z-index: 5;
+        width: 100%;
         min-height: 54px;
         font-size: 17px;
         border-radius: 16px;
       }
+
+      /* Keyboard open: hide the bottom tab bar so it doesn't cover what you type */
+      body.kb-open #view-app .segmented-tabs { display: none }
+      body.kb-open #view-app .shell { padding-bottom: 24px }
 
       /* Pop-ups slide up from the bottom like a phone sheet */
       .modal { align-items: flex-end; z-index: 60 }
@@ -1794,6 +1796,24 @@
   </div>
 
   <script>window.JMS_NO_CHAT = true; /* no floating chat button on the Supervisor app */</script>
+  <script>
+    /* Phones: while a field is being typed in, hide the bottom bar and keep the field in view */
+    (function () {
+      var isField = function (e) { return e && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && !/^(checkbox|radio|button|submit|file)$/i.test(e.type || ''); };
+      var t;
+      document.addEventListener('focusin', function (ev) {
+        if (!isField(ev.target) || window.innerWidth > 799) return;
+        clearTimeout(t);
+        document.body.classList.add('kb-open');
+        var el = ev.target;
+        setTimeout(function () { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {} }, 300);
+      });
+      document.addEventListener('focusout', function () {
+        clearTimeout(t);
+        t = setTimeout(function () { if (!isField(document.activeElement)) document.body.classList.remove('kb-open'); }, 150);
+      });
+    })();
+  </script>
   <script src="/assets/supervisor-script-1.js?v=mob7"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>

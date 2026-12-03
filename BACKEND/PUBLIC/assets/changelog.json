@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.237.1",
+  "latest": "1.237.3",
   "versions": [
+    {
+      "version": "1.237.3",
+      "date": "2026-12-03",
+      "title": "Supervisor phone: nothing covers the DPR form while typing",
+      "modules": [
+        {
+          "app": "supervisor",
+          "changes": [
+            {"type": "fix", "text": "On phones the bottom tab bar hides while you type, and Submit DPR sits at the end of the form instead of floating over it, so fields are no longer covered. The field you tap scrolls to the middle of the screen."}
+          ]
+        }
+      ]
+    },
     {
       "version": "1.237.2",
       "date": "2026-12-02",
