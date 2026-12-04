@@ -6,6 +6,8 @@ jspm_packages/
 # Pre-compressed static assets (generated at boot/build by scripts/precompress-assets.js)
 BACKEND/PUBLIC/**/*.br
 BACKEND/PUBLIC/**/*.gz
+# ...except shipped data that is gzipped to begin with (OCR language data for PDF Tools)
+!BACKEND/PUBLIC/assets/vendor/pdf-tools/ocr/lang/*.traineddata.gz
 BACKEND/PUBLIC/**/.precompress-manifest.json
 
 # Minified assets (generated at boot/build by scripts/minify-assets.js).

@@ -1044,14 +1044,17 @@ function sha256File(filePath) {
 // NOTE: .precompress-manifest.json is the precompressor's own state file — it too
 // is regenerated on every LOCAL boot and must be excluded, else the loop recurs
 // on that single file (KAN-81 follow-up).
-const DERIVED_ASSET_RE = /(\.gz|\.br|\.min\.js|\.min\.css|\.map|\.precompress-manifest\.json)$/i;
+// Which files count as derived: src/local-servers/derivedAssets.js (a .min.js / .gz is only
+// derived when its source sits next to it, so shipped vendor libraries are still sent).
+const { isDerivedAsset } = require('./derivedAssets');
 
 function collectManifest() {
   const root = getBackendRoot();
   const manifest = {};
 
+  const existsRel = (rel) => fs.existsSync(path.join(root, rel));
   function addFile(relPath) {
-    if (DERIVED_ASSET_RE.test(relPath)) return;
+    if (isDerivedAsset(relPath, existsRel)) return;
     const absPath = path.join(root, relPath);
     const hash = sha256File(absPath);
     if (hash !== null) manifest[relPath.replace(/\\/g, '/')] = hash;
@@ -1063,7 +1066,6 @@ function collectManifest() {
     for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
       if (['node_modules', 'uploads', 'tmp'].includes(entry.name)) continue;
       if (entry.name === '.env' || entry.name.startsWith('.env.backup') || entry.name.endsWith('.log')) continue;
-      if (!entry.isDirectory() && DERIVED_ASSET_RE.test(entry.name)) continue;
       const rel = path.join(relDir, entry.name);
       if (entry.isDirectory()) { walkDir(rel); } else { addFile(rel); }
     }
