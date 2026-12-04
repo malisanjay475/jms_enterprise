@@ -13,6 +13,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.238.1 - PDF Tools: works under the app's security policy
+- Image thumbnails (Merge / JPG to PDF / Scan) use data: pictures instead of blob:, which the app CSP blocks.
+- Edit / Sign save signatures, drawings and images without `fetch()` of a data: URL (blocked by `connect-src`), so they no longer fail on the real server.
+- pdf.js runs with `isEvalSupported: false` (no `'unsafe-eval'` in the CSP).
+
 ### 1.238.0 - PDF Tools (our own iLovePDF)
 - New **PDF Tools** menu (`pdf_tools.html`, every logged-in user, MAIN and LOCAL). 29 tools that work inside the browser, so files are never uploaded and LOCAL needs no internet: Merge, Split, Remove / Extract pages, Organize (drag, rotate, delete, blank page), Scan to PDF (phone camera), Compress, Repair, JPG / Word / Excel / HTML to PDF, PDF to JPG / Word / PowerPoint / Excel / Markdown, Rotate, Page numbers, Watermark, Crop, Edit (text, box, highlight, white-out, line, draw, image), PDF Forms, Unlock, Protect (AES-256), Sign (draw / type / upload), Redact (search + boxes, removed for good), Compare (picture + text changes).
 - Shown as "Soon": OCR, PowerPoint to PDF, PDF/A, AI Summarizer, Translate (need server software or an outside service).
