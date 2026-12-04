@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.241.1",
+  "latest": "1.241.2",
   "versions": [
+    {
+      "version": "1.241.2",
+      "date": "2026-12-04",
+      "title": "PDF Tools on factory servers + OCR fix",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "PDF Tools now opens on factory (LOCAL) servers: the PDF libraries it needs were not being copied to them, so the page stayed blank." },
+            { "type": "fix", "text": "OCR PDF works again: its English and Hindi reading data was missing from the server." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.241.1",
       "date": "2026-12-04",
