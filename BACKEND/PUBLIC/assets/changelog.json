@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.241.0",
+  "latest": "1.241.1",
   "versions": [
+    {
+      "version": "1.241.1",
+      "date": "2026-12-04",
+      "title": "PDF Tools: cleaner tool list",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "The PDF Tools page is tidier: every tool card is the same size with a short description, each group shows how many tools it has, and the page fits the screen better on PCs and phones." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.241.0",
       "date": "2026-12-04",

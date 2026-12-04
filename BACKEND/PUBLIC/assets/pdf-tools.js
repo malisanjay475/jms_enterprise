@@ -196,39 +196,39 @@
   ];
   const T = (id, cat, name, icon, desc, extra) => Object.assign({ id, cat, name, icon, desc }, extra || {});
   const TOOLS = [
-    T('merge', 'organize', 'Merge PDF', 'bi-union', 'Join several PDFs into one, in the order you want.'),
-    T('split', 'organize', 'Split PDF', 'bi-scissors', 'Cut a PDF into parts by page ranges or every N pages.'),
+    T('merge', 'organize', 'Merge PDF', 'bi-union', 'Join several PDFs into one, in your order.'),
+    T('split', 'organize', 'Split PDF', 'bi-scissors', 'Cut a PDF by page ranges or every N pages.'),
     T('remove', 'organize', 'Remove pages', 'bi-file-earmark-minus', 'Delete the pages you do not need.'),
-    T('extract', 'organize', 'Extract pages', 'bi-file-earmark-arrow-up', 'Take chosen pages out into a new PDF.'),
-    T('organize', 'organize', 'Organize PDF', 'bi-grid-3x3-gap', 'Reorder, rotate, delete or add blank pages - drag and drop.'),
-    T('scan', 'organize', 'Scan to PDF', 'bi-camera', 'Take photos with the phone camera and turn them into a PDF.'),
+    T('extract', 'organize', 'Extract pages', 'bi-file-earmark-arrow-up', 'Copy chosen pages into a new PDF.'),
+    T('organize', 'organize', 'Organize PDF', 'bi-grid-3x3-gap', 'Reorder, rotate, delete or add pages.'),
+    T('scan', 'organize', 'Scan to PDF', 'bi-camera', 'Turn phone camera photos into a PDF.'),
     T('compress', 'optimize', 'Compress PDF', 'bi-file-zip', 'Make the file smaller for WhatsApp and email.'),
     T('repair', 'optimize', 'Repair PDF', 'bi-bandaid', 'Rebuild a damaged PDF so it opens again.'),
-    T('ocr', 'optimize', 'OCR PDF', 'bi-fonts', 'Read the text in scanned PDFs and photos - makes them searchable and copyable.'),
+    T('ocr', 'optimize', 'OCR PDF', 'bi-fonts', 'Make scanned PDFs searchable and copyable.'),
     T('jpg2pdf', 'to', 'JPG to PDF', 'bi-file-earmark-image', 'Turn photos and images into a PDF.'),
     T('word2pdf', 'to', 'Word to PDF', 'bi-file-earmark-word', 'Convert a .docx document to PDF.'),
-    T('ppt2pdf', 'to', 'PowerPoint to PDF', 'bi-file-earmark-slides', 'Convert a .pptx presentation to PDF, one slide per page.'),
+    T('ppt2pdf', 'to', 'PowerPoint to PDF', 'bi-file-earmark-slides', 'Convert .pptx slides to PDF, one per page.'),
     T('excel2pdf', 'to', 'Excel to PDF', 'bi-file-earmark-excel', 'Convert spreadsheet sheets to PDF.'),
     T('html2pdf', 'to', 'HTML to PDF', 'bi-filetype-html', 'Turn a web page or HTML into a PDF.'),
     T('pdf2jpg', 'from', 'PDF to JPG', 'bi-images', 'Save every page as a JPG or PNG picture.'),
     T('pdf2word', 'from', 'PDF to Word', 'bi-file-earmark-word', 'Get the text out into an editable .docx.'),
     T('pdf2ppt', 'from', 'PDF to PowerPoint', 'bi-file-earmark-slides', 'Make a .pptx with one slide per page.'),
     T('pdf2excel', 'from', 'PDF to Excel', 'bi-file-earmark-spreadsheet', 'Pull tables out into an .xlsx sheet.'),
-    T('pdf2md', 'from', 'PDF to Markdown', 'bi-markdown', 'Get the text as Markdown with headings and lists.'),
-    T('pdfa', 'from', 'PDF to PDF/A', 'bi-archive', 'Turn a PDF into PDF/A, the long-term archive format that portals ask for.'),
-    T('rotate', 'edit', 'Rotate PDF', 'bi-arrow-clockwise', 'Turn all pages or some pages.'),
-    T('pagenumbers', 'edit', 'Page numbers', 'bi-123', 'Print page numbers with your position and style.'),
+    T('pdf2md', 'from', 'PDF to Markdown', 'bi-markdown', 'Get the text as Markdown, with headings and lists.'),
+    T('pdfa', 'from', 'PDF to PDF/A', 'bi-archive', 'Long-term archive PDF that portals ask for.'),
+    T('rotate', 'edit', 'Rotate PDF', 'bi-arrow-clockwise', 'Turn all pages or only some of them.'),
+    T('pagenumbers', 'edit', 'Page numbers', 'bi-123', 'Add page numbers in your position and style.'),
     T('watermark', 'edit', 'Watermark', 'bi-droplet-half', 'Stamp text or a logo over the pages.'),
-    T('crop', 'edit', 'Crop PDF', 'bi-crop', 'Cut away margins or keep only an area.'),
-    T('edit', 'edit', 'Edit PDF', 'bi-pencil-square', 'Add text, boxes, highlight, white-out, images or drawing.'),
-    T('forms', 'edit', 'PDF Forms', 'bi-ui-checks', 'Fill in the form fields of a fillable PDF.'),
+    T('crop', 'edit', 'Crop PDF', 'bi-crop', 'Cut away margins or keep only one area.'),
+    T('edit', 'edit', 'Edit PDF', 'bi-pencil-square', 'Add text, shapes, highlights, images or drawing.'),
+    T('forms', 'edit', 'PDF Forms', 'bi-ui-checks', 'Fill in the fields of a fillable PDF.'),
     T('unlock', 'security', 'Unlock PDF', 'bi-unlock', 'Remove the password from a PDF.'),
-    T('protect', 'security', 'Protect PDF', 'bi-lock', 'Add a password and block printing / copying.'),
-    T('sign', 'security', 'Sign PDF', 'bi-pen', 'Draw, type or upload your signature and place it.'),
+    T('protect', 'security', 'Protect PDF', 'bi-lock', 'Add a password and block printing or copying.'),
+    T('sign', 'security', 'Sign PDF', 'bi-pen', 'Draw, type or upload your signature.'),
     T('redact', 'security', 'Redact PDF', 'bi-eraser-fill', 'Black out text and pictures for good.'),
-    T('compare', 'security', 'Compare PDF', 'bi-layout-split', 'Show what changed between two versions.'),
+    T('compare', 'security', 'Compare PDF', 'bi-layout-split', 'See what changed between two versions.'),
     T('summarize', 'smart', 'AI Summarizer', 'bi-stars', 'Short summary of a long PDF.', { soon: 'Needs the AI service and would send the file outside the factory - waiting for approval.' }),
-    T('translate', 'smart', 'Translate PDF', 'bi-translate', 'Translate keeping the layout.', { soon: 'Needs an online translation service - waiting for approval.' })
+    T('translate', 'smart', 'Translate PDF', 'bi-translate', 'Translate a PDF and keep its layout.', { soon: 'Needs an online translation service - waiting for approval.' })
   ];
   const TOOL = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
   const catOf = (t) => CATS.find((c) => c.id === t.cat);
@@ -237,17 +237,18 @@
   let activeCat = 'all';
   function renderHome() {
     const q = $('#q').value.trim().toLowerCase();
-    $('#cats').innerHTML = [{ id: 'all', label: 'All' }].concat(CATS).map((c) => `<button class="chip${activeCat === c.id ? ' on' : ''}" data-cat="${c.id}">${esc(c.label)}</button>`).join('');
+    const count = (cat) => TOOLS.filter((t) => cat === 'all' || t.cat === cat).length;
+    $('#cats').innerHTML = [{ id: 'all', label: 'All' }].concat(CATS).map((c) => `<button class="chip${activeCat === c.id ? ' on' : ''}" data-cat="${c.id}">${esc(c.label)}<span class="n">${count(c.id)}</span></button>`).join('');
     const html = CATS.filter((c) => activeCat === 'all' || activeCat === c.id).map((c) => {
       const items = TOOLS.filter((t) => t.cat === c.id && (!q || (t.name + ' ' + t.desc).toLowerCase().includes(q)));
       if (!items.length) return '';
-      return `<div class="catsec"><h2>${esc(c.label)}</h2><div class="grid">${items.map((t) => `
-        <button class="tool${t.soon ? ' off' : ''}" data-tool="${t.id}" title="${esc(t.soon || t.desc)}">
-          <div class="ic" style="background:${c.color}"><i class="bi ${t.icon}"></i></div>
-          <div><b>${esc(t.name)}${t.soon ? '<span class="soon">SOON</span>' : ''}</b><span>${esc(t.soon ? t.soon : t.desc)}</span></div>
-        </button>`).join('')}</div></div>`;
+      return `<section class="catsec"><h2><span class="dot" style="background:${c.color}"></span>${esc(c.label)} <small>${items.length} tool${items.length > 1 ? 's' : ''}</small></h2><div class="grid">${items.map((t) => `
+        <button class="tool${t.soon ? ' off' : ''}" data-tool="${t.id}" title="${esc(t.soon ? 'Coming soon: ' + t.soon : t.desc)}"${t.soon ? ' aria-disabled="true"' : ''}>
+          <div class="top"><div class="ic" style="background:${c.color}"><i class="bi ${t.icon}"></i></div><b>${esc(t.name)}</b></div>
+          <span class="d">${esc(t.desc)}</span>${t.soon ? '<span class="soon">SOON</span>' : ''}
+        </button>`).join('')}</div></section>`;
     }).join('');
-    $('#list').innerHTML = html || '<p class="muted">No tool matches your search.</p>';
+    $('#list').innerHTML = html || '<div class="empty"><i class="bi bi-search" style="font-size:26px"></i><div style="margin-top:6px">No tool matches your search.</div></div>';
   }
 
   /* ---------------------------------------------------------------- routing */
