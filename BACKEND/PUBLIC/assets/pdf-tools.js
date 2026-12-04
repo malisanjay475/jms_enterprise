@@ -41,6 +41,7 @@
   const needXlsx = () => window.XLSX ? Promise.resolve() : loadScript('/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js');
   const needMammoth = () => window.mammoth ? Promise.resolve() : loadScript(VENDOR + 'mammoth.browser.min.js');
   const needPptx = () => window.PptxGenJS ? Promise.resolve() : loadScript(VENDOR + 'pptxgen.bundle.js');
+  const needPptxPreview = () => window.pptxPreview ? Promise.resolve() : loadScript(VENDOR + 'pptx-preview.umd.js?v=2');
   const needOcr = () => window.Tesseract ? Promise.resolve() : loadScript(VENDOR + 'ocr/tesseract.min.js');
 
   const readBytes = (file) => file.arrayBuffer().then((b) => new Uint8Array(b));
@@ -206,7 +207,7 @@
     T('ocr', 'optimize', 'OCR PDF', 'bi-fonts', 'Read the text in scanned PDFs and photos - makes them searchable and copyable.'),
     T('jpg2pdf', 'to', 'JPG to PDF', 'bi-file-earmark-image', 'Turn photos and images into a PDF.'),
     T('word2pdf', 'to', 'Word to PDF', 'bi-file-earmark-word', 'Convert a .docx document to PDF.'),
-    T('ppt2pdf', 'to', 'PowerPoint to PDF', 'bi-file-earmark-slides', 'Convert slides to PDF.', { soon: 'Drawing PowerPoint slides needs Office / LibreOffice on the server. Until then use File > Save as PDF in PowerPoint.' }),
+    T('ppt2pdf', 'to', 'PowerPoint to PDF', 'bi-file-earmark-slides', 'Convert a .pptx presentation to PDF, one slide per page.'),
     T('excel2pdf', 'to', 'Excel to PDF', 'bi-file-earmark-excel', 'Convert spreadsheet sheets to PDF.'),
     T('html2pdf', 'to', 'HTML to PDF', 'bi-filetype-html', 'Turn a web page or HTML into a PDF.'),
     T('pdf2jpg', 'from', 'PDF to JPG', 'bi-images', 'Save every page as a JPG or PNG picture.'),
@@ -836,11 +837,14 @@
       <button id="pp-x" style="border:1px solid #d5e2eb;border-radius:8px;padding:7px 12px;background:#fff;cursor:pointer">Close</button></div><iframe></iframe></div></div>`);
     document.body.appendChild(m);
     const fr = m.querySelector('iframe');
-    const page = `@page{size:${opts.pageSize || 'A4'} ${opts.landscape ? 'landscape' : 'portrait'};margin:${opts.margin || '14mm'}}`;
+    const page = `@page{size:${opts.pageRule || `${opts.pageSize || 'A4'} ${opts.landscape ? 'landscape' : 'portrait'}`};margin:${opts.margin || '14mm'}}`;
     fr.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><base target="_blank"><style>${page}
       body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;margin:0;padding:0}
       @media screen{body{background:#f1f1f1;padding:18px}.doc{background:#fff;max-width:${opts.landscape ? '1100px' : '800px'};margin:0 auto;padding:40px;box-shadow:0 1px 6px rgba(0,0,0,.2)}}
       img{max-width:100%} table{border-collapse:collapse} ${opts.css || ''}</style></head><body><div class="doc">${html}</div></body></html>`;
+    if (opts.fitWidth) { // screen preview only: shrink wide pages (slides) to the window; print keeps full size
+      fr.onload = () => { const d = fr.contentDocument; if (!d) return; const st = d.createElement('style'); st.textContent = `@media screen{.doc{zoom:${Math.min(1, (fr.clientWidth - 40) / opts.fitWidth).toFixed(3)}}}`; d.head.appendChild(st); };
+    }
     m.querySelector('#pp-x').onclick = () => m.remove();
     m.querySelector('#pp-print').onclick = () => { fr.contentWindow.focus(); fr.contentWindow.print(); };
   }
@@ -852,6 +856,69 @@
       await needMammoth();
       const r = await window.mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() });
       printPreview(baseName(f.name), r.value, { pageSize: $('#o-ps').value, css: 'table td,table th{border:1px solid #999;padding:4px 6px} p{margin:0 0 8pt}' });
+    });
+  };
+  /* ---- PowerPoint to PDF: pptx-preview draws each slide as HTML/SVG at its real size,
+         then the slides go one per page through the same "Save as PDF" print window. */
+  /** Some .pptx files (pptxgenjs ones, so also our own PDF to PowerPoint) list parts in
+      [Content_Types].xml that are not in the zip; pptx-preview then drops every slide. */
+  async function cleanPptx(buf) {
+    const z = await window.JSZip.loadAsync(buf);
+    const f = z.file('[Content_Types].xml');
+    if (!f) throw new Error('This is not a PowerPoint (.pptx) file.');
+    const ct = await f.async('string');
+    const fixed = ct.replace(/<Override\b[^>]*PartName="\/([^"]+)"[^>]*\/>/g, (m, part) => (z.files[part] ? m : ''));
+    let cx = 9144000, cy = 5143500; // 16:9 when the size is missing
+    const pres = z.file('ppt/presentation.xml');
+    if (pres) {
+      const m = (await pres.async('string')).match(/<p:sldSz\b[^>]*>/);
+      if (m) { cx = +((m[0].match(/\bcx="(\d+)"/) || [])[1]) || cx; cy = +((m[0].match(/\bcy="(\d+)"/) || [])[1]) || cy; }
+    }
+    if (fixed !== ct) z.file('[Content_Types].xml', fixed);
+    return { buf: fixed !== ct ? await z.generateAsync({ type: 'arraybuffer' }) : buf, wPx: Math.round(cx / 9525), hPx: Math.round(cy / 9525) };
+  }
+  RUN.ppt2pdf = (ctx) => {
+    const fp = filePicker(ctx, { accept: '.pptx,.ppsx,.potx', label: 'Select PowerPoint file (.pptx)', note: 'Old .ppt files: open in PowerPoint and Save As .pptx first.' });
+    ctx.sidePanel(`<div class="fld"><label class="l">Slides</label><input type="text" id="o-rg" placeholder="All - or e.g. 1-5, 8"></div>
+      <label class="chk"><input type="checkbox" id="o-hid" checked> Leave out hidden slides</label>
+      <div class="note info">Slides are drawn here in the browser: text, shapes, tables, pictures and charts. Animations, video, SmartArt and some effects are not kept. Check the preview before saving.</div>`, 'Convert to PDF <i class="bi bi-arrow-right"></i>', async () => {
+      const f = fp.files[0]; if (!f) throw new Error('Pick a .pptx file first.');
+      if (!/\.(pptx|ppsx|potx)$/i.test(f.name)) throw new Error('Only .pptx files can be read. Open a .ppt file in PowerPoint and Save As .pptx first.');
+      ctx.busy(true, 'Reading slides…');
+      await needPptxPreview();
+      let info;
+      try { info = await cleanPptx(await f.arrayBuffer()); } catch (e) { throw new Error('This file could not be opened as a .pptx (' + e.message + ').'); }
+      const host = document.createElement('div');
+      host.style.cssText = `position:fixed;left:-${info.wPx + 200}px;top:0;width:${info.wPx}px;visibility:hidden`;
+      document.body.appendChild(host);
+      try {
+        const pres = await window.pptxPreview.init(host, { width: info.wPx, mode: 'list' }).preview(info.buf);
+        await sleep(300); // charts finish drawing
+        let slides = [...host.querySelectorAll('.pptx-preview-slide-wrapper')];
+        if (!slides.length) throw new Error('No slides could be drawn from this file.');
+        const meta = (pres && pres.slides) || [];
+        const isHidden = (sl) => { const a = sl && sl.source && sl.source['p:sld'] && sl.source['p:sld'].attrs; return !!a && (a.show === '0' || a.show === 'false'); };
+        const keep = slides.map((el, i) => ({ el, n: i + 1, hidden: isHidden(meta[i]) }));
+        let pick = keep;
+        if ($('#o-hid').checked) pick = pick.filter((s) => !s.hidden);
+        const rg = $('#o-rg').value.trim();
+        if (rg) {
+          let want;
+          try { want = new Set(parseRanges(rg, slides.length)); } catch (e) { throw new Error(e.message.replace(/PDF/g, 'file').replace(/[Pp]age/g, (w) => (w[0] === 'P' ? 'Slide' : 'slide'))); }
+          pick = pick.filter((s) => want.has(s.n - 1));
+        }
+        if (!pick.length) throw new Error('No slides left to print - check the slide numbers.');
+        const html = pick.map((s) => { s.el.style.margin = '0'; return s.el.outerHTML; }).join('');
+        const wIn = (info.wPx / 96).toFixed(4), hIn = (info.hPx / 96).toFixed(4);
+        printPreview(baseName(f.name), html, {
+          pageRule: `${wIn}in ${hIn}in`, margin: '0', fitWidth: info.wPx,
+          css: `body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+            .doc{padding:0!important;max-width:none!important;background:none!important;box-shadow:none!important}
+            .pptx-preview-slide-wrapper{break-after:page;page-break-after:always;overflow:hidden}
+            .pptx-preview-slide-wrapper:last-child{break-after:auto;page-break-after:auto}
+            @media screen{.pptx-preview-slide-wrapper{margin:0 auto 14px!important;box-shadow:0 1px 6px rgba(0,0,0,.25)}}`,
+        });
+      } finally { host.remove(); }
     });
   };
   RUN.excel2pdf = (ctx) => {

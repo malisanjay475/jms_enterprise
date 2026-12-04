@@ -7,3 +7,4 @@ jszip 3.10.1            - MIT or GPL-3.0 (jszip.min.js)
 tesseract.js 5.1.1      - Apache-2.0 (ocr/tesseract.min.js, ocr/worker.min.js)
 tesseract.js-core 5.1.1 - Apache-2.0 (ocr/core/*.wasm.js, LSTM builds with and without SIMD)
 @tesseract.js-data eng / hin 1.0.0 (4.0.0_best_int) - MIT / Apache-2.0 tessdata (ocr/lang/*.traineddata.gz)
+pptx-preview 1.0.7      - ISC  (pptx-preview.umd.js) - one change: the empty chart title default "图表标题" is replaced by "Chart Title"

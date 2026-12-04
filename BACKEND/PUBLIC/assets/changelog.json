@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.239.0",
+  "latest": "1.240.0",
   "versions": [
+    {
+      "version": "1.240.0",
+      "date": "2026-12-04",
+      "title": "PDF Tools: PowerPoint to PDF",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "PowerPoint to PDF now works: pick a .pptx file and save its slides as a PDF, one slide per page, with text, tables, pictures and charts. You can leave out hidden slides or choose which slides to keep." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.239.0",
       "date": "2026-12-04",
