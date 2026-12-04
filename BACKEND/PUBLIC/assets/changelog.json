@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.240.0",
+  "latest": "1.241.0",
   "versions": [
+    {
+      "version": "1.241.0",
+      "date": "2026-12-04",
+      "title": "PDF Tools: PDF to PDF/A",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New PDF to PDF/A tool: turns any PDF into PDF/A-2b, the archive format that court, tax and tender portals ask for. The PDF is kept as it is when possible; otherwise each page is redrawn and the text stays searchable." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.240.0",
       "date": "2026-12-04",
