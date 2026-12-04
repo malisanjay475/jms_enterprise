@@ -14,14 +14,14 @@
 const express = require('express');
 
 const MAX = '60mb';
-const fromB64 = (v) => Buffer.from(String(v || ''), 'base64').toString('utf8');
+const fromB64 = (v) => (typeof v === 'string' ? Buffer.from(v, 'base64').toString('utf8') : '');
 
 function registerPdfToolsRoutes(app) {
   app.post('/api/pdf-tools/protect', express.raw({ type: 'application/pdf', limit: MAX }), async (req, res) => {
     try {
       if (!req.auth && !req.get('x-user-name')) return res.status(401).json({ ok: false, error: 'Please log in again.' });
-      const body = req.body;
-      if (!Buffer.isBuffer(body) || body.length < 8 || body.subarray(0, 5).toString() !== '%PDF-') {
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (body.length < 8 || body.subarray(0, 5).toString() !== '%PDF-') {
         return res.status(400).json({ ok: false, error: 'Send the PDF as the request body (Content-Type: application/pdf).' });
       }
       const password = fromB64(req.get('x-pdf-password'));

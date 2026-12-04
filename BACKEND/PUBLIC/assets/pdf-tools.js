@@ -1405,7 +1405,7 @@
     function mount(it) {
       it.el && it.el.remove();
       const pg = pageEl(it.page); if (!pg) return;
-      const el = h(`<div class="it ${it.type}"><span class="rs"></span></div>`);
+      const el = h(`<div class="it ${esc(it.type)}"><span class="rs"></span></div>`);
       it.el = el; style(it); pg.querySelector('.ov').appendChild(el);
       let drag = null;
       el.addEventListener('pointerdown', (e) => {
@@ -1436,8 +1436,8 @@
         el.style.background = it.type === 'whiteout' ? '#fff' : it.type === 'highlight' ? 'rgba(255,230,0,.4)' : it.type === 'redact' ? '#000' : 'transparent';
         el.style.outline = it.type === 'rect' ? `${2 * s}px solid ${it.color}` : it.type === 'whiteout' ? '1px solid #ddd' : '';
         el.style.outlineOffset = it.type === 'rect' ? `-${2 * s}px` : '';
-        if (it.type === 'image') el.prepend(h(`<img src="${it.src}" alt="">`));
-        if (it.type === 'line') el.prepend(h(`<svg width="100%" height="100%" viewBox="0 0 ${it.w} ${it.h}" preserveAspectRatio="none" style="display:block;overflow:visible"><line x1="0" y1="${it.flip ? it.h : 0}" x2="${it.w}" y2="${it.flip ? 0 : it.h}" stroke="${it.color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`));
+        if (it.type === 'image') { const im = document.createElement('img'); im.alt = ''; im.src = it.src; el.prepend(im); }
+        if (it.type === 'line') el.prepend(h(`<svg width="100%" height="100%" viewBox="0 0 ${it.w} ${it.h}" preserveAspectRatio="none" style="display:block;overflow:visible"><line x1="0" y1="${it.flip ? it.h : 0}" x2="${it.w}" y2="${it.flip ? 0 : it.h}" stroke="${esc(it.color)}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`));
       }
     }
     function select(it) { sel = it; items.forEach((x) => x.el && x.el.classList.toggle('sel', x === it)); sideProps(); }
@@ -1458,9 +1458,9 @@
       const it = sel;
       box.innerHTML = `<div class="panel" style="padding:10px;margin-bottom:10px;background:var(--soft)"><b style="font-size:12px">Selected: ${esc(it.type)}</b>
         ${it.type === 'text' ? `<div class="fld" style="margin-top:6px"><textarea id="e-text" style="min-height:60px;font-family:inherit;font-size:13px">${esc(it.text)}</textarea></div>
-          <div class="row fld"><div><label class="l">Size</label><input type="number" id="e-size" value="${it.size}" min="5" max="120"></div><div><label class="l">Colour</label><input type="color" id="e-tcol" value="${it.color}" style="width:100%;height:32px"></div></div>
+          <div class="row fld"><div><label class="l">Size</label><input type="number" id="e-size" value="${Number(it.size) || 12}" min="5" max="120"></div><div><label class="l">Colour</label><input type="color" id="e-tcol" value="${esc(it.color)}" style="width:100%;height:32px"></div></div>
           <label class="chk"><input type="checkbox" id="e-bold" ${it.bold ? 'checked' : ''}> Bold</label>` : ''}
-        ${it.type === 'rect' || it.type === 'line' ? `<div class="fld"><label class="l">Colour</label><input type="color" id="e-tcol" value="${it.color}" style="width:100%;height:32px"></div>` : ''}
+        ${it.type === 'rect' || it.type === 'line' ? `<div class="fld"><label class="l">Colour</label><input type="color" id="e-tcol" value="${esc(it.color)}" style="width:100%;height:32px"></div>` : ''}
         <button class="btn sm" id="e-del" style="margin-top:4px"><i class="bi bi-trash"></i> Delete</button></div>`;
       const upd = () => { if ($('#e-text')) it.text = $('#e-text').value; if ($('#e-size')) it.size = +$('#e-size').value || 12; if ($('#e-tcol')) it.color = $('#e-tcol').value; if ($('#e-bold')) it.bold = $('#e-bold').checked; style(it); it.el.classList.add('sel'); };
       box.querySelectorAll('input,textarea').forEach((x) => x.addEventListener('input', upd));
