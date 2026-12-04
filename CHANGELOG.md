@@ -13,6 +13,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.240.0 - PDF Tools: PowerPoint to PDF
+- **PowerPoint to PDF** is no longer "Soon". The .pptx is drawn in the browser with pptx-preview 1.0.7 (ISC, vendored as `PUBLIC/assets/vendor/pdf-tools/pptx-preview.umd.js`, loaded only when the tool runs). Slides go one per page, at the slide's own size, through the same "Save as PDF" print window as Word to PDF, so text stays real text. Options: leave out hidden slides, and pick slides by number.
+- `[Content_Types].xml` entries for parts that are missing from the zip are dropped before drawing. pptxgenjs files have one (including our own PDF to PowerPoint output), and without the fix the renderer loses every slide.
+- No server or LibreOffice is needed, so it works the same on MAIN and LOCAL. Animations, video, SmartArt and some effects are not kept.
+
 ### 1.239.0 - PDF Tools: OCR PDF
 - New **OCR PDF** tool (PDF Tools > OCR PDF): reads the text in scanned PDFs and photos with tesseract.js in the browser (English and Hindi) and returns a searchable PDF (invisible text layer over each page, placed and stretched to the scanned words) plus a .txt. Pages that already have text are skipped.
 - Vendored in `PUBLIC/assets/vendor/pdf-tools/ocr/` (~12 MB: engine, LSTM cores with and without SIMD, eng + hin best_int data). Loaded only when OCR runs; the browser then caches the language data.
