@@ -13,6 +13,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.238.0 - PDF Tools (our own iLovePDF)
+- New **PDF Tools** menu (`pdf_tools.html`, every logged-in user, MAIN and LOCAL). 29 tools that work inside the browser, so files are never uploaded and LOCAL needs no internet: Merge, Split, Remove / Extract pages, Organize (drag, rotate, delete, blank page), Scan to PDF (phone camera), Compress, Repair, JPG / Word / Excel / HTML to PDF, PDF to JPG / Word / PowerPoint / Excel / Markdown, Rotate, Page numbers, Watermark, Crop, Edit (text, box, highlight, white-out, line, draw, image), PDF Forms, Unlock, Protect (AES-256), Sign (draw / type / upload), Redact (search + boxes, removed for good), Compare (picture + text changes).
+- Shown as "Soon": OCR, PowerPoint to PDF, PDF/A, AI Summarizer, Translate (need server software or an outside service).
+- Libraries vendored in `PUBLIC/assets/vendor/pdf-tools/` (@cantoo/pdf-lib 2.11.1, pdf.js 3.11.174 legacy, mammoth, pptxgenjs, jszip). `POST /api/pdf-tools/protect` encrypts on the server only when the page is plain http (LOCAL by IP has no Web Crypto); backend dependency `@cantoo/pdf-lib` added.
+
 ### 1.237.6 - Supervisor: Queue / DPR / Recent bar no longer disappears
 - On phones the bottom tab bar was hidden whenever a dropdown had focus (it was treated as "keyboard open"). On Android the Machine dropdown keeps focus after a pick, so the bar stayed gone. Now only text/number fields hide it, and it comes back when the keyboard is closed with Back.
 

@@ -1559,6 +1559,27 @@ function escHtml(value) {
             ]
         },
         {
+            // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
+            // sees it (no app permission needed). Runs in the browser on MAIN and LOCAL.
+            id: 'pdf_tools',
+            label: 'PDF Tools',
+            icon: 'bi-file-earmark-pdf-fill',
+            href: 'pdf_tools.html',
+            items: [
+                { id: 'pdf_all', label: 'All PDF Tools', icon: 'bi-grid-3x3-gap-fill', href: 'pdf_tools.html' },
+                { id: 'pdf_merge', label: 'Merge PDF', icon: 'bi-union', href: 'pdf_tools.html#merge' },
+                { id: 'pdf_split', label: 'Split PDF', icon: 'bi-scissors', href: 'pdf_tools.html#split' },
+                { id: 'pdf_compress', label: 'Compress PDF', icon: 'bi-file-zip', href: 'pdf_tools.html#compress' },
+                { id: 'pdf_organize', label: 'Organize PDF', icon: 'bi-grid-3x3-gap', href: 'pdf_tools.html#organize' },
+                { id: 'pdf_jpg2pdf', label: 'JPG to PDF', icon: 'bi-file-earmark-image', href: 'pdf_tools.html#jpg2pdf' },
+                { id: 'pdf_pdf2jpg', label: 'PDF to JPG', icon: 'bi-images', href: 'pdf_tools.html#pdf2jpg' },
+                { id: 'pdf_pdf2excel', label: 'PDF to Excel', icon: 'bi-file-earmark-spreadsheet', href: 'pdf_tools.html#pdf2excel' },
+                { id: 'pdf_edit', label: 'Edit PDF', icon: 'bi-pencil-square', href: 'pdf_tools.html#edit' },
+                { id: 'pdf_sign', label: 'Sign PDF', icon: 'bi-pen', href: 'pdf_tools.html#sign' },
+                { id: 'pdf_scan', label: 'Scan to PDF', icon: 'bi-camera', href: 'pdf_tools.html#scan' }
+            ]
+        },
+        {
             id: 'users',
             label: 'User Management',
             icon: 'bi-person-gear',

@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.237.6",
+  "version": "1.238.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -27,6 +27,7 @@
     "supertest": "^7.2.2"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@google/generative-ai": "^0.24.1",
     "@sentry/node": "^11.0.0",
     "adm-zip": "^0.6.1",

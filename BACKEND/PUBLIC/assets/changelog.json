@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.237.4",
+  "latest": "1.238.0",
   "versions": [
+    {
+      "version": "1.238.0",
+      "date": "2026-12-04",
+      "title": "New PDF Tools menu",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New PDF Tools menu: merge, split, compress, rotate, add page numbers or a watermark, sign, protect, unlock and much more, without going to outside websites." },
+            { "type": "feat", "text": "Convert photos, Word and Excel files to PDF, and PDF to JPG, Word, PowerPoint or Excel." },
+            { "type": "feat", "text": "Files stay on your computer - nothing is uploaded - and it also works on the factory server without internet." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.237.4",
       "date": "2026-12-03",
