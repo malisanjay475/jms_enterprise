@@ -13,6 +13,21 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.239.0 - PDF Tools: OCR PDF
+- New **OCR PDF** tool (PDF Tools > OCR PDF): reads the text in scanned PDFs and photos with tesseract.js in the browser (English and Hindi) and returns a searchable PDF (invisible text layer over each page, placed and stretched to the scanned words) plus a .txt. Pages that already have text are skipped.
+- Vendored in `PUBLIC/assets/vendor/pdf-tools/ocr/` (~12 MB: engine, LSTM cores with and without SIMD, eng + hin best_int data). Loaded only when OCR runs; the browser then caches the language data.
+- CSP: `'wasm-unsafe-eval'` added to `script-src` (lets pages compile WebAssembly only; still no `eval`). Rollback: remove that line in `registerCoreMiddleware.js` (OCR then stops working, nothing else changes).
+
+### 1.238.1 - PDF Tools: works under the app's security policy
+- Image thumbnails (Merge / JPG to PDF / Scan) use data: pictures instead of blob:, which the app CSP blocks.
+- Edit / Sign save signatures, drawings and images without `fetch()` of a data: URL (blocked by `connect-src`), so they no longer fail on the real server.
+- pdf.js runs with `isEvalSupported: false` (no `'unsafe-eval'` in the CSP).
+
+### 1.238.0 - PDF Tools (our own iLovePDF)
+- New **PDF Tools** menu (`pdf_tools.html`, every logged-in user, MAIN and LOCAL). 29 tools that work inside the browser, so files are never uploaded and LOCAL needs no internet: Merge, Split, Remove / Extract pages, Organize (drag, rotate, delete, blank page), Scan to PDF (phone camera), Compress, Repair, JPG / Word / Excel / HTML to PDF, PDF to JPG / Word / PowerPoint / Excel / Markdown, Rotate, Page numbers, Watermark, Crop, Edit (text, box, highlight, white-out, line, draw, image), PDF Forms, Unlock, Protect (AES-256), Sign (draw / type / upload), Redact (search + boxes, removed for good), Compare (picture + text changes).
+- Shown as "Soon": OCR, PowerPoint to PDF, PDF/A, AI Summarizer, Translate (need server software or an outside service).
+- Libraries vendored in `PUBLIC/assets/vendor/pdf-tools/` (@cantoo/pdf-lib 2.11.1, pdf.js 3.11.174 legacy, mammoth, pptxgenjs, jszip). `POST /api/pdf-tools/protect` encrypts on the server only when the page is plain http (LOCAL by IP has no Web Crypto); backend dependency `@cantoo/pdf-lib` added.
+
 ### 1.237.6 - Supervisor: Queue / DPR / Recent bar no longer disappears
 - On phones the bottom tab bar was hidden whenever a dropdown had focus (it was treated as "keyboard open"). On Android the Machine dropdown keeps focus after a pick, so the bar stayed gone. Now only text/number fields hide it, and it comes back when the keyboard is closed with Back.
 

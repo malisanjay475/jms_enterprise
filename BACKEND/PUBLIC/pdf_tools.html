@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Tools · JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-5710dd5f5b.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <!--
+      PDF Tools. Our own versions of the iLovePDF tool set (merge, split, compress, convert,
+      edit, sign, protect, ...). Everything runs in the user's browser with the libraries in
+      /assets/vendor/pdf-tools (pdf-lib for writing PDFs, pdf.js for reading / drawing pages),
+      so files never leave the PC and the page works the same on MAIN and on a factory LOCAL
+      server without internet. The only server call is Protect PDF on a plain-http page, where
+      the browser has no Web Crypto: then /api/pdf-tools/protect encrypts it instead.
+      Logic: /assets/pdf-tools.js
+    -->
+    <style>
+.pt{--ink:#17384c;--muted:#5d778a;--line:#d5e2eb;--soft:#f4f8fb;--primary:#024c81;--accent:#e5322d;--ok:#0f7a54;
+  max-width:1320px;margin:0 auto;padding:16px 18px 48px;color:var(--ink);font-size:13.5px}
+.pt h1{font-size:21px;font-weight:700;margin:0}
+.pt .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+.pt .head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px}
+.pt .head .grow{flex:1 1 320px}
+.pt .search{border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:260px;font:inherit}
+.pt .cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.pt .chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:5px 12px;font-weight:600;font-size:12.5px;cursor:pointer;color:var(--ink)}
+.pt .chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.pt .catsec h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:18px 0 8px;font-weight:700}
+.pt .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.pt .tool{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;display:flex;gap:12px;align-items:flex-start;text-align:left;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
+.pt .tool:hover{border-color:var(--primary);box-shadow:0 2px 10px rgba(2,76,129,.08)}
+.pt .tool .ic{flex:0 0 38px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:19px;color:#fff}
+.pt .tool b{display:block;font-size:14px;margin-bottom:2px}
+.pt .tool span{color:var(--muted);font-size:12px;line-height:1.35}
+.pt .tool.off{opacity:.55;cursor:default}
+.pt .tool.off:hover{border-color:var(--line);box-shadow:none}
+.pt .soon{display:inline-block;font-size:10px;font-weight:700;background:#fdf1dc;color:#9a6200;border-radius:99px;padding:1px 7px;margin-left:4px;vertical-align:middle}
+/* tool view */
+.pt .back{border:0;background:none;color:var(--primary);font-weight:700;cursor:pointer;padding:0;margin-bottom:8px;font:inherit}
+.pt .tv{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.pt .panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.pt .side{position:sticky;top:10px}
+.pt .side h3{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px}
+.pt .drop{border:2px dashed #b8cddb;border-radius:12px;padding:34px 16px;text-align:center;background:var(--soft);cursor:pointer}
+.pt .drop.over{border-color:var(--primary);background:#e8f1f8}
+.pt .drop i{font-size:34px;color:var(--primary)}
+.pt .drop.mini{padding:9px 12px;display:flex;gap:10px;align-items:center;justify-content:center}
+.pt .drop.mini i{font-size:18px}
+.pt .drop.mini b{display:inline;font-size:13px;margin:0}
+.pt .drop.mini span,.pt .drop.mini div{display:none}
+.pt .drop b{display:block;font-size:15px;margin:6px 0 2px}
+.pt .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 13px;font-weight:600;color:var(--ink);cursor:pointer;font:inherit;font-weight:600}
+.pt .btn:hover{border-color:var(--primary)}
+.pt .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.pt .btn.pri:hover{filter:brightness(.95)}
+.pt .btn.blue{background:var(--primary);border-color:var(--primary);color:#fff}
+.pt .btn:disabled{opacity:.5;cursor:not-allowed}
+.pt .btn.sm{padding:3px 8px;font-size:12px}
+.pt .btn.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.pt .go{width:100%;padding:11px;font-size:15px;margin-top:12px}
+.pt .fld{margin-bottom:11px}
+.pt .fld label.l{display:block;font-weight:600;font-size:12.5px;margin-bottom:4px}
+.pt .fld input[type=text],.pt .fld input[type=number],.pt .fld input[type=password],.pt .fld select,.pt .fld textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;background:#fff}
+.pt .fld textarea{min-height:90px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.pt .fld .hint{color:var(--muted);font-size:11.5px;margin-top:3px}
+.pt .seg{display:flex;flex-wrap:wrap;gap:4px}
+.pt .seg button{flex:1 1 auto}
+.pt .row{display:flex;gap:8px;align-items:center}
+.pt .row>*{flex:1}
+.pt .chk{display:flex;gap:7px;align-items:center;margin:4px 0;font-size:13px}
+.pt .flist{display:flex;flex-direction:column;gap:6px}
+.pt .fitem{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:#fff}
+.pt .fitem img,.pt .fitem canvas{width:44px;height:58px;object-fit:contain;border:1px solid var(--line);background:#fff;border-radius:4px}
+.pt .fitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pt .fitem .nm small{display:block;color:var(--muted);font-weight:400}
+.pt .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.pt .th{position:relative;border:2px solid var(--line);border-radius:10px;padding:6px;background:#fff;text-align:center;cursor:pointer;user-select:none}
+.pt .th img{width:100%;height:140px;object-fit:contain;display:block;transition:transform .2s}
+.pt .th .no{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:3px}
+.pt .th.sel{border-color:var(--primary);background:#e8f1f8}
+.pt .th.del{border-color:var(--accent);background:#fdeceb}
+.pt .th.del img{opacity:.35}
+.pt .th.drag{opacity:.4}
+.pt .th .acts{position:absolute;top:4px;right:4px;display:flex;gap:3px;opacity:0;transition:opacity .15s}
+.pt .th:hover .acts{opacity:1}
+.pt .th .acts button{border:0;border-radius:6px;background:rgba(23,56,76,.85);color:#fff;width:24px;height:24px;cursor:pointer;font-size:12px}
+.pt .th .badge{position:absolute;top:4px;left:4px;background:var(--primary);color:#fff;border-radius:6px;font-size:10.5px;font-weight:700;padding:1px 6px}
+.pt .result{text-align:center;padding:26px 10px}
+.pt .result i.big{font-size:46px;color:var(--ok)}
+.pt .result h2{font-size:18px;margin:6px 0}
+.pt .result .dl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.pt .note{background:#fff8e6;border:1px solid #f1d9a6;border-radius:9px;padding:8px 10px;font-size:12.5px;color:#7a5200;margin:8px 0}
+.pt .note.info{background:#eef5fb;border-color:#cfe0ee;color:#1d4d6e}
+.pt .err{background:#fdeceb;border:1px solid #f3c2bf;color:#9b1c16;border-radius:9px;padding:8px 10px;margin:8px 0}
+.pt .prog{height:6px;background:var(--soft);border-radius:99px;overflow:hidden;margin-top:8px}
+.pt .prog>div{height:100%;background:var(--primary);width:0;transition:width .2s}
+.pt .muted{color:var(--muted)}
+/* page editor (Edit / Sign / Redact) */
+.pt .ed-tools{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.pt .ed-pages{display:flex;flex-direction:column;align-items:center;gap:14px;background:#e9eff3;border-radius:10px;padding:14px;max-height:78vh;overflow:auto}
+.pt .ed-page{position:relative;box-shadow:0 2px 10px rgba(0,0,0,.15);background:#fff}
+.pt .ed-page canvas{display:block}
+.pt .ed-page .ov{position:absolute;inset:0;cursor:crosshair}
+.pt .ed-page .pn{position:absolute;left:-2px;top:-20px;font-size:11px;color:var(--muted);font-weight:700}
+.pt .it{position:absolute;box-sizing:border-box;cursor:move;border:1px dashed transparent}
+.pt .it.sel{border-color:#1c7ed6}
+.pt .it.text{white-space:pre;line-height:1.15;padding:0}
+.pt .it img{width:100%;height:100%;display:block;pointer-events:none}
+.pt .it .rs{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#1c7ed6;border-radius:3px;cursor:nwse-resize;display:none}
+.pt .it.sel .rs{display:block}
+.pt .drawing{position:absolute;inset:0;pointer-events:none}
+.pt .sigpad{border:1px solid var(--line);border-radius:8px;background:#fff;touch-action:none;width:100%;height:150px;display:block}
+.pt .cropwrap{position:relative;display:inline-block;max-width:100%}
+.pt .cropwrap canvas{display:block;max-width:100%}
+.pt .cropbox{position:absolute;border:2px solid var(--accent);background:rgba(229,50,45,.08);box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+/* compare */
+.pt .cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pt .cmp figure{margin:0;text-align:center}
+.pt .cmp canvas{width:100%;border:1px solid var(--line);background:#fff}
+.pt .cmp figcaption{font-weight:700;font-size:12px;color:var(--muted);margin-bottom:4px}
+.pt table.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.pt table.tbl td,.pt table.tbl th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+.pt .diff-del{background:#fdeceb;color:#9b1c16}
+.pt .diff-add{background:#e3f5ee;color:#0f5c41}
+@media (max-width:900px){.pt .tv{grid-template-columns:1fr}.pt .side{position:static}.pt .cmp{grid-template-columns:1fr}}
+/* print preview modal (Word / Excel / HTML to PDF) */
+.pt-modal{position:fixed;inset:0;background:rgba(10,25,35,.55);z-index:3000;display:flex;align-items:center;justify-content:center;padding:18px}
+.pt-modal .box{background:#fff;border-radius:12px;width:min(1000px,100%);height:min(92vh,1100px);display:flex;flex-direction:column;overflow:hidden}
+.pt-modal .bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #d5e2eb}
+.pt-modal .bar b{flex:1}
+.pt-modal iframe{flex:1;border:0;width:100%;background:#eee}
+    </style>
+</head>
+<body>
+<div class="main-content">
+<div class="pt" id="pt">
+  <div id="home">
+    <div class="head">
+      <div class="grow">
+        <h1><i class="bi bi-file-earmark-pdf-fill" style="color:#e5322d"></i> PDF Tools</h1>
+        <div class="sub">Every tool you need for PDFs, in one place. Files are worked on inside your browser and are never uploaded.</div>
+      </div>
+      <input type="search" class="search" id="q" placeholder="Search tools…  e.g. merge, sign, excel" aria-label="Search tools">
+    </div>
+    <div class="cats" id="cats"></div>
+    <div id="list"></div>
+  </div>
+  <div id="view" hidden></div>
+</div>
+</div>
+<script src="/assets/app.min.js?v=1583"></script>
+<script src="/assets/vendor/pdf-tools/pdf-lib.min.js"></script>
+<script src="/assets/vendor/pdf-tools/pdf.min.js"></script>
+<script src="/assets/vendor/pdf-tools/jszip.min.js"></script>
+<script src="/assets/pdf-tools.js?v=7"></script>
+</body>
+</html>

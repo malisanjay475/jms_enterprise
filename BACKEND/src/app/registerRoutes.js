@@ -319,6 +319,10 @@ function registerRoutes(app, deps) {
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 
+  // PDF Tools (PUBLIC/pdf_tools.html) - server fallback for Protect PDF on plain-http pages
+  const { registerPdfToolsRoutes } = require('../modules/pdfTools/registerPdfToolsRoutes');
+  registerPdfToolsRoutes(app);
+
   // Job Active Request (Request Active on the supervisor app queue; DPR > Job Active Request)
   const { registerJobActiveRequestRoutes } = require('../modules/jobActiveRequest/registerJobActiveRequestRoutes');
   registerJobActiveRequestRoutes(app, pool);

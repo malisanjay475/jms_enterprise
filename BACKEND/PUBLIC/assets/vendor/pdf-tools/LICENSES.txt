@@ -1,0 +1,9 @@
+Third-party libraries used by PDF Tools (pdf_tools.html). Copied unchanged from npm.
+@cantoo/pdf-lib 2.11.1  - MIT  (pdf-lib.min.js)
+pdfjs-dist 3.11.174     - Apache-2.0 (pdf.min.js, pdf.worker.min.js, cmaps/, standard_fonts/) - legacy build for older browsers
+mammoth 1.13.0          - BSD-2-Clause (mammoth.browser.min.js)
+pptxgenjs 4.0.1         - MIT  (pptxgen.bundle.js)
+jszip 3.10.1            - MIT or GPL-3.0 (jszip.min.js)
+tesseract.js 5.1.1      - Apache-2.0 (ocr/tesseract.min.js, ocr/worker.min.js)
+tesseract.js-core 5.1.1 - Apache-2.0 (ocr/core/*.wasm.js, LSTM builds with and without SIMD)
+@tesseract.js-data eng / hin 1.0.0 (4.0.0_best_int) - MIT / Apache-2.0 tessdata (ocr/lang/*.traineddata.gz)
