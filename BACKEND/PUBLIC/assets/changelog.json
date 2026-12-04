@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.238.1",
+  "latest": "1.239.0",
   "versions": [
+    {
+      "version": "1.239.0",
+      "date": "2026-12-04",
+      "title": "PDF Tools: OCR PDF",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New OCR PDF tool: reads the words in scanned PDFs and photos (English and Hindi), so you can search and copy the text, and gives you the text as a file too." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.238.1",
       "date": "2026-12-04",

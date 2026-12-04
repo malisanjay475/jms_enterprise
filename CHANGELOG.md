@@ -13,6 +13,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.239.0 - PDF Tools: OCR PDF
+- New **OCR PDF** tool (PDF Tools > OCR PDF): reads the text in scanned PDFs and photos with tesseract.js in the browser (English and Hindi) and returns a searchable PDF (invisible text layer over each page, placed and stretched to the scanned words) plus a .txt. Pages that already have text are skipped.
+- Vendored in `PUBLIC/assets/vendor/pdf-tools/ocr/` (~12 MB: engine, LSTM cores with and without SIMD, eng + hin best_int data). Loaded only when OCR runs; the browser then caches the language data.
+- CSP: `'wasm-unsafe-eval'` added to `script-src` (lets pages compile WebAssembly only; still no `eval`). Rollback: remove that line in `registerCoreMiddleware.js` (OCR then stops working, nothing else changes).
+
 ### 1.238.1 - PDF Tools: works under the app's security policy
 - Image thumbnails (Merge / JPG to PDF / Scan) use data: pictures instead of blob:, which the app CSP blocks.
 - Edit / Sign save signatures, drawings and images without `fetch()` of a data: URL (blocked by `connect-src`), so they no longer fail on the real server.

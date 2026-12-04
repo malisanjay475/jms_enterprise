@@ -120,6 +120,9 @@ function registerCoreMiddleware(app) {
         defaultSrc: ["'self'"],
         scriptSrc: [
           "'self'", "'unsafe-inline'",
+          // PDF Tools > OCR runs tesseract.js (WebAssembly). 'wasm-unsafe-eval' only lets
+          // pages compile WebAssembly; it does not allow eval() / new Function() of strings.
+          "'wasm-unsafe-eval'",
           'https://cdn.jsdelivr.net',
           'https://cdnjs.cloudflare.com',
           'https://code.jquery.com',
