@@ -16,7 +16,8 @@
   const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
   const pdfjsLib = window.pdfjsLib;
   pdfjsLib.GlobalWorkerOptions.workerSrc = VENDOR + 'pdf.worker.min.js';
-  const PDFJS_OPTS = { cMapUrl: VENDOR + 'cmaps/', cMapPacked: true, standardFontDataUrl: VENDOR + 'standard_fonts/' };
+  // isEvalSupported off: the app CSP has no 'unsafe-eval', so pdf.js should not even try new Function()
+  const PDFJS_OPTS = { cMapUrl: VENDOR + 'cmaps/', cMapPacked: true, standardFontDataUrl: VENDOR + 'standard_fonts/', isEvalSupported: false };
 
   /* ------------------------------------------------------------------ helpers */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -44,6 +45,8 @@
   const readBytes = (file) => file.arrayBuffer().then((b) => new Uint8Array(b));
   const readDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   const readText = (file) => file.text();
+  /** data: URL -> bytes without fetch() (the app CSP has no data: in connect-src). */
+  function dataUrlBytes(url) { const b = atob(String(url).split(',')[1] || ''); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   const isPdf = (f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
   const isImage = (f) => /^image\//i.test(f.type) || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name);
 
@@ -373,7 +376,7 @@
   async function fileThumb(f) {
     if (thumbCache.has(f)) return thumbCache.get(f).cloneNode();
     let img = null;
-    if (isImage(f)) { img = new Image(); img.src = URL.createObjectURL(f); }
+    if (isImage(f)) { img = new Image(); img.src = await readDataUrl(f); } // data: - the app CSP allows data: images, not blob:
     else if (isPdf(f)) {
       if (f.size > 40 * 1048576) return null;
       try { const d = await pdfjsLib.getDocument({ data: await readBytes(f), password: passwords.get(f), ...PDFJS_OPTS }).promise; const c = await renderPage(d, 1, 0.25); img = new Image(); img.src = c.toDataURL('image/jpeg', 0.7); d.destroy(); } catch (_) { return null; }
@@ -1557,7 +1560,7 @@
             const a = at(it.x, it.y + ti.h); p.drawImage(img, { x: a.x, y: a.y, width: ti.w, height: ti.h, rotate: a.rotate });
           }
         } else if (it.type === 'image') {
-          if (!imgCache.has(it.src)) imgCache.set(it.src, await d.embedPng(await (await fetch(it.src)).arrayBuffer()).catch(async () => d.embedJpg(await (await fetch(it.src)).arrayBuffer())));
+          if (!imgCache.has(it.src)) { const raw = dataUrlBytes(it.src); imgCache.set(it.src, /^data:image\/png/i.test(it.src) ? await d.embedPng(raw) : await d.embedJpg(raw)); }
           const a = at(it.x, it.y + it.h); p.drawImage(imgCache.get(it.src), { x: a.x, y: a.y, width: it.w, height: it.h, rotate: a.rotate });
         } else if (it.type === 'line') {
           const s = at(it.x, it.flip ? it.y + it.h : it.y), e = at(it.x + it.w, it.flip ? it.y : it.y + it.h);

@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.238.0",
+  "latest": "1.238.1",
   "versions": [
+    {
+      "version": "1.238.1",
+      "date": "2026-12-04",
+      "title": "PDF Tools fixes",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "PDF Tools: signatures, drawings and pictures added in Sign PDF and Edit PDF are now saved into the file, and picture previews show in the file list." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.238.0",
       "date": "2026-12-04",
