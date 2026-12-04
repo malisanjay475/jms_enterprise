@@ -41,6 +41,7 @@
   const needXlsx = () => window.XLSX ? Promise.resolve() : loadScript('/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js');
   const needMammoth = () => window.mammoth ? Promise.resolve() : loadScript(VENDOR + 'mammoth.browser.min.js');
   const needPptx = () => window.PptxGenJS ? Promise.resolve() : loadScript(VENDOR + 'pptxgen.bundle.js');
+  const needOcr = () => window.Tesseract ? Promise.resolve() : loadScript(VENDOR + 'ocr/tesseract.min.js');
 
   const readBytes = (file) => file.arrayBuffer().then((b) => new Uint8Array(b));
   const readDataUrl = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
@@ -202,7 +203,7 @@
     T('scan', 'organize', 'Scan to PDF', 'bi-camera', 'Take photos with the phone camera and turn them into a PDF.'),
     T('compress', 'optimize', 'Compress PDF', 'bi-file-zip', 'Make the file smaller for WhatsApp and email.'),
     T('repair', 'optimize', 'Repair PDF', 'bi-bandaid', 'Rebuild a damaged PDF so it opens again.'),
-    T('ocr', 'optimize', 'OCR PDF', 'bi-fonts', 'Make scanned pages searchable.', { soon: 'Needs a text-recognition engine (about 15 MB of language data) - planned as phase 2.' }),
+    T('ocr', 'optimize', 'OCR PDF', 'bi-fonts', 'Read the text in scanned PDFs and photos - makes them searchable and copyable.'),
     T('jpg2pdf', 'to', 'JPG to PDF', 'bi-file-earmark-image', 'Turn photos and images into a PDF.'),
     T('word2pdf', 'to', 'Word to PDF', 'bi-file-earmark-word', 'Convert a .docx document to PDF.'),
     T('ppt2pdf', 'to', 'PowerPoint to PDF', 'bi-file-earmark-slides', 'Convert slides to PDF.', { soon: 'Drawing PowerPoint slides needs Office / LibreOffice on the server. Until then use File > Save as PDF in PowerPoint.' }),
@@ -311,7 +312,9 @@
           <div class="dl"></div></div>`;
         const dl = main.querySelector('.dl');
         const btn = (label, cls, fn) => { const b = h(`<button class="btn ${cls}">${label}</button>`); b.onclick = fn; dl.appendChild(b); return b; };
-        if (many) {
+        if (many && opts.noZip) {
+          outs.forEach((o, i) => btn(`<i class="bi bi-download"></i> ${esc(o.name)}`, i === 0 ? 'pri' : '', () => download(o.blob, o.name)));
+        } else if (many) {
           btn(`<i class="bi bi-download"></i> Download all (.zip)`, 'pri', async () => download(await zipBlob(outs.map((o) => ({ name: o.name, data: o.blob }))), opts.zipName || 'pdf-tools.zip'));
           if (outs.length <= 12) outs.forEach((o) => btn(`<i class="bi bi-file-earmark"></i> ${esc(o.name)}`, 'sm', () => download(o.blob, o.name)));
         } else {
@@ -692,6 +695,123 @@
     return savePdf(out);
   }
 
+  /* ---- OCR PDF: read the words on scanned pages (tesseract.js, runs in the browser) and lay
+         them over the page as invisible text, so the PDF can be searched and copied. Needs
+         'wasm-unsafe-eval' in the app CSP (registerCoreMiddleware.js). */
+  const OCR_LANGS = [['eng', 'English'], ['hin', 'Hindi (हिन्दी)']];
+  async function ocrWorker(langs, onProgress) {
+    await needOcr();
+    const abs = (p) => new URL(VENDOR + p, location.href).href;
+    return window.Tesseract.createWorker(langs.join('+'), 1, {
+      workerPath: abs('ocr/worker.min.js'),
+      corePath: abs('ocr/core'),
+      langPath: abs('ocr/lang'),
+      gzip: true,
+      workerBlobURL: false, // a blob: worker is blocked by the app CSP
+      logger: (m) => onProgress && onProgress(m)
+    });
+  }
+  /** Tesseract result -> [{text, x0, y0, x1, y1, conf}] (pixels of the picture it read) */
+  function ocrWords(data) {
+    const out = [];
+    (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => (l.words || []).forEach((w) => {
+      const t = String(w.text || '').trim();
+      if (t) out.push({ text: t, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1, conf: w.confidence, lineY1: l.bbox.y1 });
+    }))));
+    return out;
+  }
+  /** Draw invisible, selectable words over a pdf-lib page. scale = picture px per visible pt. */
+  function addTextLayer(page, font, words, scale) {
+    const L = window.PDFLib;
+    const key = page.node.newFontDictionary(font.name, font.ref);
+    const cb = page.getCropBox();
+    const ops = [L.pushGraphicsState(), L.beginText(), L.setTextRenderingMode(L.TextRenderingMode.Invisible)];
+    let n = 0;
+    for (const w of words) {
+      if (w.conf < 25) continue;
+      // standard fonts cover Latin only; other scripts stay in the .txt output
+      const text = w.text.replace(/[^\x20-\x7E -ÿ]/g, '');
+      if (!text.trim()) continue;
+      const vx = w.x0 / scale, vw = (w.x1 - w.x0) / scale, vh = (w.y1 - w.y0) / scale;
+      const base = (w.lineY1 || w.y1) / scale; // line bottom = baseline area
+      const size = Math.max(3, Math.min(200, vh * 1.05));
+      const natural = font.widthOfTextAtSize(text, size);
+      if (!natural || vw <= 0) continue;
+      const at = visToPdf(page, vx, base - vh * 0.12);
+      const a = at.rotate.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      let enc; try { enc = font.encodeText(text); } catch (_) { continue; }
+      ops.push(
+        L.setFontAndSize(key, size),
+        L.setCharacterSqueeze(Math.max(10, Math.min(400, vw / natural * 100))),
+        L.setTextMatrix(c, s, -s, c, at.x + cb.x, at.y + cb.y),
+        L.showText(enc)
+      );
+      n++;
+    }
+    ops.push(L.endText(), L.popGraphicsState());
+    if (n) page.pushOperators(...ops);
+    return n;
+  }
+  RUN.ocr = (ctx) => {
+    const fp = filePicker(ctx, { multiple: true, accept: '.pdf,application/pdf,image/*', label: 'Select scanned PDF or photos', note: 'Photos are joined into one PDF, in the order shown.' });
+    ctx.sidePanel(`
+      <div class="fld"><label class="l">Language of the document</label>${OCR_LANGS.map(([k, n], i) => `<label class="chk"><input type="checkbox" name="ocr-lang" value="${k}" ${i === 0 ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+      <div class="fld"><label class="l">Reading quality</label><select id="o-dpi"><option value="200">Normal (faster)</option><option value="300" selected>High (small print)</option></select></div>
+      <label class="chk"><input type="checkbox" id="o-skip" checked> Skip pages that already have text</label>
+      <div class="note info">Reading happens on this computer: about 5-20 seconds a page. The first time, ~6 MB of reading data is loaded and then kept by the browser. Hindi words go into the text file; the search layer in the PDF holds English letters and numbers.</div>
+      <div class="muted" id="o-stage" style="font-size:12px;margin-top:6px"></div>`, 'OCR PDF <i class="bi bi-arrow-right"></i>', async () => {
+      const files = fp.files; if (!files.length) throw new Error('Pick a scanned PDF or photos first.');
+      const langs = [...ctx.side.querySelectorAll('input[name=ocr-lang]:checked')].map((x) => x.value);
+      if (!langs.length) throw new Error('Tick at least one language.');
+      const stage = (t) => { const el = $('#o-stage'); if (el) el.textContent = t; };
+      // 1. one PDF to work on (photos -> pages)
+      let src, srcFile;
+      const pdfs = files.filter(isPdf), imgs = files.filter(isImage);
+      if (pdfs.length > 1 || (pdfs.length && imgs.length)) throw new Error('Pick one PDF, or only photos.');
+      if (pdfs.length) { srcFile = pdfs[0]; src = await libDoc(srcFile); }
+      else { src = await PDFDocument.create(); for (const f of imgs) await addImagePage(src, f, { size: 'fit', margin: 0 }); srcFile = new File([await src.save()], baseName(imgs[0].name) + '.pdf', { type: 'application/pdf' }); }
+      const js = await jsDoc(srcFile, new Uint8Array(await srcFile.arrayBuffer()));
+      const n = js.numPages; const dpi = +$('#o-dpi').value; const scale = dpi / 72;
+      // 2. start the reader
+      let pageNo = 0;
+      stage('Loading the reading engine…');
+      const worker = await ocrWorker(langs, (m) => {
+        if (m.status === 'recognizing text') ctx.progress((pageNo - 1 + (m.progress || 0)) / n);
+        else if (/load/i.test(m.status || '')) stage(m.status.replace(/^./, (c) => c.toUpperCase()) + '…');
+      });
+      const out = src; const font = await out.embedFont(StandardFonts.Helvetica);
+      const texts = []; let done = 0, skipped = 0, words = 0;
+      try {
+        for (let i = 1; i <= n; i++) {
+          pageNo = i;
+          if ($('#o-skip').checked) {
+            const tc = await (await js.getPage(i)).getTextContent();
+            const have = tc.items.map((x) => x.str).join('').replace(/\s/g, '').length;
+            if (have > 20) { skipped++; texts.push(`--- Page ${i} (already had text) ---\n` + tc.items.map((x) => x.str).join(' ')); continue; }
+          }
+          stage(`Reading page ${i} of ${n}…`);
+          const c = await renderPage(js, i, scale, { intent: 'print' });
+          const r = await worker.recognize(c, {}, { text: true, blocks: true });
+          texts.push(`--- Page ${i} ---\n` + String(r.data.text || '').trim());
+          words += addTextLayer(out.getPage(i - 1), font, ocrWords(r.data), scale);
+          done++;
+          c.width = c.height = 0;
+        }
+      } finally { await worker.terminate().catch(() => {}); }
+      stage('');
+      if (!done) throw new Error(skipped ? 'Every page already has text - this PDF is searchable already.' : 'No pages were read.');
+      const txt = texts.join('\n\n') + '\n';
+      const name = baseName(srcFile.name);
+      ctx.result([
+        { name: name + '_ocr.pdf', blob: blobOf(await savePdf(out)) },
+        { name: name + '_text.txt', blob: new Blob([txt], { type: 'text/plain;charset=utf-8' }) }
+      ], {
+        title: 'Text found!', noZip: true, detail: `${done} page(s) read · ${words} words made searchable${skipped ? ` · ${skipped} page(s) already had text` : ''}`, zipName: name + '_ocr.zip',
+        extraHtml: `<textarea readonly style="width:100%;min-height:260px;margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12.5px">${esc(txt)}</textarea>`
+      });
+    });
+  };
+
   /* ---- Repair */
   RUN.repair = (ctx) => {
     const fp = filePicker(ctx, {});
@@ -849,12 +969,12 @@
   /* ---- PDF to Word (.docx built by hand: text, headings, page breaks) */
   RUN.pdf2word = (ctx) => {
     const fp = filePicker(ctx, {});
-    ctx.sidePanel(`<div class="note info">Text, headings (by size) and paragraphs are taken out so you can edit them. Pictures and exact layout are not kept. Scanned PDFs have no text - they need OCR.</div>
+    ctx.sidePanel(`<div class="note info">Text, headings (by size) and paragraphs are taken out so you can edit them. Pictures and exact layout are not kept. Scanned PDFs have no text - run <a href="#ocr">OCR PDF</a> first.</div>
       <label class="chk"><input type="checkbox" id="o-pb" checked> New page in Word for each PDF page</label>`, 'Convert to Word <i class="bi bi-arrow-right"></i>', async () => {
       const f = fp.files[0]; if (!f) throw new Error('Pick a PDF first.');
       const pages = await pageTexts(await jsDoc(f), ctx.progress);
       const body = median(pages.flatMap((p) => p.lines.map((l) => l.h)));
-      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF (pictures only).');
+      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF (pictures only). Run OCR PDF on it first.');
       const run = (t, sz, b) => `<w:r><w:rPr>${b ? '<w:b/>' : ''}<w:sz w:val="${Math.round(Math.min(72, Math.max(8, sz)) * 2)}"/></w:rPr><w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`;
       let xml = '';
       pages.forEach((p, pi) => {
@@ -907,7 +1027,7 @@
       const f = fp.files[0]; if (!f) throw new Error('Pick a PDF first.');
       await needXlsx();
       const pages = await pageTexts(await jsDoc(f), ctx.progress);
-      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF.');
+      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF. Run OCR PDF on it first.');
       const num = $('#o-num').checked;
       const toCell = (s) => { if (!num) return s; const t = s.replace(/,/g, ''); return /^-?\d+(\.\d+)?$/.test(t) && t.length < 16 ? +t : s; };
       const wb = window.XLSX.utils.book_new();
@@ -950,7 +1070,7 @@
       <label class="chk"><input type="checkbox" id="o-pg"> Mark where each page starts</label>`, 'Convert to Markdown <i class="bi bi-arrow-right"></i>', async () => {
       const f = fp.files[0]; if (!f) throw new Error('Pick a PDF first.');
       const pages = await pageTexts(await jsDoc(f), ctx.progress);
-      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF.');
+      if (!pages.some((p) => p.lines.length)) throw new Error('No text found - this looks like a scanned PDF. Run OCR PDF on it first.');
       const body = median(pages.flatMap((p) => p.lines.map((l) => l.h)));
       let md = '';
       pages.forEach((p, i) => {

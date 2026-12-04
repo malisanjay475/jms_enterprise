@@ -1570,6 +1570,7 @@ function escHtml(value) {
                 { id: 'pdf_merge', label: 'Merge PDF', icon: 'bi-union', href: 'pdf_tools.html#merge' },
                 { id: 'pdf_split', label: 'Split PDF', icon: 'bi-scissors', href: 'pdf_tools.html#split' },
                 { id: 'pdf_compress', label: 'Compress PDF', icon: 'bi-file-zip', href: 'pdf_tools.html#compress' },
+                { id: 'pdf_ocr', label: 'OCR PDF (scan to text)', icon: 'bi-fonts', href: 'pdf_tools.html#ocr' },
                 { id: 'pdf_organize', label: 'Organize PDF', icon: 'bi-grid-3x3-gap', href: 'pdf_tools.html#organize' },
                 { id: 'pdf_jpg2pdf', label: 'JPG to PDF', icon: 'bi-file-earmark-image', href: 'pdf_tools.html#jpg2pdf' },
                 { id: 'pdf_pdf2jpg', label: 'PDF to JPG', icon: 'bi-images', href: 'pdf_tools.html#pdf2jpg' },
