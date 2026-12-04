@@ -13,6 +13,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.241.0 - PDF Tools: PDF to PDF/A
+- **PDF to PDF/A** is no longer "Soon". It makes PDF/A-2b (ISO 19005-2, level B) in the browser, in one of two ways:
+  - **Kept as it is**, when every font is embedded and no CMYK colour is used. Scripts, page and document actions, attached files, video/sound/attachment notes, XFA, transfer functions and LZW compression are removed or fixed, notes are set to print, and objects nothing points to are dropped.
+  - **Picture pages**, for anything else or when the user chooses it. Each page is redrawn as a JPEG, with the pdf.js text laid over it as invisible text (no font embedding is needed for invisible text in PDF/A-2), so the file stays searchable.
+- Both ways add an sRGB OutputIntent, XMP metadata that matches the Info dictionary, a file ID and a PDF 1.7 header.
+- `PUBLIC/assets/vendor/pdf-tools/srgb.icc` is our own ICC v2 sRGB profile, made by `BACKEND/scripts/make-srgb-icc.js` from the published sRGB numbers. Windows' colour system (mscms `IsColorProfileValid`) accepts it.
+- Checked with our own rule checker (not veraPDF; there is no Java here). The checker covers the header and binary line, ID, encryption, XMP/pdfaid and Info match, OutputIntent and ICC, embedded fonts for drawn text, CMYK, actions and JavaScript, annotation flags and appearances, TR/TR2, Interpolate, and LZW/Crypt/external streams.
+
 ### 1.240.0 - PDF Tools: PowerPoint to PDF
 - **PowerPoint to PDF** is no longer "Soon". The .pptx is drawn in the browser with pptx-preview 1.0.7 (ISC, vendored as `PUBLIC/assets/vendor/pdf-tools/pptx-preview.umd.js`, loaded only when the tool runs). Slides go one per page, at the slide's own size, through the same "Save as PDF" print window as Word to PDF, so text stays real text. Options: leave out hidden slides, and pick slides by number.
 - `[Content_Types].xml` entries for parts that are missing from the zip are dropped before drawing. pptxgenjs files have one (including our own PDF to PowerPoint output), and without the fix the renderer loses every slide.

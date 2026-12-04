@@ -215,7 +215,7 @@
     T('pdf2ppt', 'from', 'PDF to PowerPoint', 'bi-file-earmark-slides', 'Make a .pptx with one slide per page.'),
     T('pdf2excel', 'from', 'PDF to Excel', 'bi-file-earmark-spreadsheet', 'Pull tables out into an .xlsx sheet.'),
     T('pdf2md', 'from', 'PDF to Markdown', 'bi-markdown', 'Get the text as Markdown with headings and lists.'),
-    T('pdfa', 'from', 'PDF to PDF/A', 'bi-archive', 'Archive-format PDF.', { soon: 'True PDF/A needs colour profiles and a validator on the server - planned.' }),
+    T('pdfa', 'from', 'PDF to PDF/A', 'bi-archive', 'Turn a PDF into PDF/A, the long-term archive format that portals ask for.'),
     T('rotate', 'edit', 'Rotate PDF', 'bi-arrow-clockwise', 'Turn all pages or some pages.'),
     T('pagenumbers', 'edit', 'Page numbers', 'bi-123', 'Print page numbers with your position and style.'),
     T('watermark', 'edit', 'Watermark', 'bi-droplet-half', 'Stamp text or a logo over the pages.'),
@@ -810,6 +810,258 @@
         title: 'Text found!', noZip: true, detail: `${done} page(s) read · ${words} words made searchable${skipped ? ` · ${skipped} page(s) already had text` : ''}`, zipName: name + '_ocr.zip',
         extraHtml: `<textarea readonly style="width:100%;min-height:260px;margin-top:12px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12.5px">${esc(txt)}</textarea>`
       });
+    });
+  };
+
+  /* ---- PDF to PDF/A (PDF/A-2b, ISO 19005-2 level B). Two ways:
+         keep  - the file itself is cleaned (no scripts, attachments, outside links...) and gets
+                 an sRGB colour profile (OutputIntent), XMP metadata and a file ID. Only when
+                 every font is embedded and no CMYK colour is used; otherwise:
+         picture - each page is redrawn as a picture, with the page text laid over it as
+                 invisible text (allowed without embedding: PDF/A-2 only needs embedded fonts
+                 for text that is drawn).
+         The colour profile is our own sRGB file, made by BACKEND/scripts/make-srgb-icc.js. */
+  let srgbIcc = null;
+  async function needSrgb() {
+    if (!srgbIcc) { const r = await fetch(VENDOR + 'srgb.icc'); if (!r.ok) throw new Error('The colour profile could not be loaded (HTTP ' + r.status + ').'); srgbIcc = new Uint8Array(await r.arrayBuffer()); }
+    return srgbIcc;
+  }
+  const PDFA_BAD_ANNOTS = new Set(['Sound', 'Movie', 'Screen', 'FileAttachment', '3D', 'RichMedia', 'TrapNet', 'PrinterMark']);
+  const PDFA_OK_ACTIONS = new Set(['GoTo', 'GoToR', 'GoToE', 'Thread', 'URI', 'Named', 'SubmitForm']);
+  /** Clean a pdf-lib doc for PDF/A-2b. Returns { blockers: [reason], fixed: [what] }; with
+      blockers the file must go the picture way. */
+  async function pdfaPrepare(doc) {
+    const L = window.PDFLib; const N = L.PDFName.of; const ctx = doc.context;
+    const blockers = new Set(); const fixed = new Set();
+    const nm = (v) => (v instanceof L.PDFName ? v.decodeText() : null);
+    const get = (d, k) => (d ? ctx.lookup(d.get(N(k))) : undefined);
+    const del = (d, k, why) => { if (d && d.has(N(k))) { d.delete(N(k)); if (why) fixed.add(why); } };
+    const filters = (d) => { const f = get(d, 'Filter'); return f instanceof L.PDFArray ? f.asArray().map((x) => nm(ctx.lookup(x))) : [nm(f)].filter(Boolean); };
+    const badFonts = new Set(); let cmyk = false;
+    const hasCmykName = (o, depth = 0) => {
+      if (depth > 6 || !o) return false;
+      if (o instanceof L.PDFName) return o.decodeText() === 'DeviceCMYK' || o.decodeText() === 'CMYK';
+      if (o instanceof L.PDFArray) return o.asArray().some((x) => hasCmykName(x, depth + 1));
+      if (o instanceof L.PDFDict) return [...o.entries()].some(([k, v]) => k.decodeText() !== 'Alternate' && hasCmykName(v, depth + 1));
+      return false;
+    };
+    const cleanAction = (d, key) => {
+      const a = get(d, key);
+      if (a instanceof L.PDFDict && !PDFA_OK_ACTIONS.has(nm(get(a, 'S')))) { d.delete(N(key)); fixed.add('scripts and other actions removed'); }
+    };
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      const d = obj instanceof L.PDFDict ? obj : (obj instanceof L.PDFStream ? obj.dict : null);
+      if (!d) continue;
+      const type = nm(get(d, 'Type')), sub = nm(get(d, 'Subtype'));
+      if (type === 'Font' || (!type && /^(Type1|MMType1|TrueType|CIDFontType[02])$/.test(sub || '') && d.has(N('BaseFont')))) {
+        if (sub !== 'Type3' && sub !== 'Type0') {
+          const fd = get(d, 'FontDescriptor');
+          if (!(fd instanceof L.PDFDict) || !['FontFile', 'FontFile2', 'FontFile3'].some((k) => fd.has(N(k)))) badFonts.add(nm(get(d, 'BaseFont')) || 'unnamed');
+        }
+      }
+      if (type === 'Annot' || (!type && d.has(N('Rect')) && sub && d.has(N('P')))) {
+        if (PDFA_BAD_ANNOTS.has(sub)) continue; // removed from the pages below
+        const f = get(d, 'F'); let flags = f instanceof L.PDFNumber ? f.asNumber() : 0;
+        const want = (flags | 4) & ~(1 | 2 | 32 | 256);
+        if (sub !== 'Popup' && want !== flags) { d.set(N('F'), L.PDFNumber.of(want)); fixed.add('notes and fields set to print'); }
+        cleanAction(d, 'A'); del(d, 'AA', 'scripts and other actions removed');
+        const ap = get(d, 'AP');
+        if (ap instanceof L.PDFDict) { del(ap, 'D'); del(ap, 'R'); }
+        const rect = get(d, 'Rect'); const r = rect instanceof L.PDFArray ? rect.asArray().map((x) => (ctx.lookup(x) || {}).asNumber?.() || 0) : [0, 0, 0, 0];
+        const visible = Math.abs(r[2] - r[0]) > 0 && Math.abs(r[3] - r[1]) > 0;
+        if (!(ap instanceof L.PDFDict) && visible && sub !== 'Popup' && sub !== 'Link') blockers.add('form fields or notes without a drawn look');
+      }
+      if (type === 'Action' || (d.has(N('S')) && d.has(N('JS')))) { /* reachable actions are cut at their owners */ }
+      if (type === 'ExtGState' || d.has(N('TR')) || d.has(N('TR2'))) {
+        del(d, 'TR', 'transfer functions removed');
+        const tr2 = get(d, 'TR2'); if (tr2 && nm(tr2) !== 'Default') { d.set(N('TR2'), N('Default')); fixed.add('transfer functions removed'); }
+      }
+      if (sub === 'Image') {
+        const ip = get(d, 'Interpolate'); if (ip && ip.asBoolean && ip.asBoolean()) { d.set(N('Interpolate'), L.PDFBool.False); fixed.add('image smoothing flag removed'); }
+        del(d, 'Alternates'); del(d, 'OPI');
+      }
+      if (sub === 'Form') { del(d, 'OPI'); if (nm(get(d, 'Subtype2')) === 'PS') blockers.add('PostScript content'); }
+      if (sub === 'PS') blockers.add('PostScript content');
+      if (obj instanceof L.PDFStream) {
+        if (d.has(N('F')) && (type !== 'Annot')) blockers.add('content kept in outside files');
+        const fl = filters(d);
+        if (fl.includes('Crypt')) blockers.add('encrypted parts');
+        if (fl.includes('LZWDecode') && obj instanceof L.PDFRawStream) {
+          const raw = L.decodePDFRawStream(obj).decode();
+          const extra = {}; for (const [k, v] of d.entries()) if (!['Filter', 'DecodeParms', 'Length'].includes(k.decodeText())) extra[k.decodeText()] = v;
+          ctx.assign(ref, ctx.flateStream(raw, extra)); fixed.add('old LZW compression replaced');
+        }
+        // DeviceCMYK set in page / form content (k, K operators or inline images)
+        if (!cmyk && (sub === 'Form' || (!type && !sub && !d.has(N('Length1')) && !d.has(N('N'))))) {
+          try {
+            const txt = new TextDecoder('latin1').decode(obj instanceof L.PDFRawStream ? L.decodePDFRawStream(obj).decode() : obj.getContents());
+            if (/(^|[\s\]>)])(-?[\d.]+\s+){4}[kK](?=[\s\[</(]|$)/.test(txt) || /\/CS\s*\/(DeviceCMYK|CMYK)\b/.test(txt)) cmyk = true;
+          } catch (_) { /* not decodable: not content */ }
+        }
+      }
+      if (!cmyk && (type === 'XObject' || sub === 'Image' || d.has(N('ColorSpace')))) { if (hasCmykName(get(d, 'ColorSpace'))) cmyk = true; }
+    }
+    if (badFonts.size) blockers.add('fonts not embedded (' + [...badFonts].slice(0, 4).join(', ') + (badFonts.size > 4 ? '…' : '') + ')');
+    if (cmyk) blockers.add('CMYK (print) colours');
+
+    // pages: remove media / attachment notes and page actions
+    doc.getPages().forEach((p) => {
+      del(p.node, 'AA', 'scripts and other actions removed'); del(p.node, 'PresSteps');
+      const annots = p.node.Annots();
+      if (annots) {
+        for (let i = annots.size() - 1; i >= 0; i--) {
+          const a = ctx.lookup(annots.get(i));
+          if (a instanceof L.PDFDict && PDFA_BAD_ANNOTS.has(nm(get(a, 'Subtype')))) { annots.remove(i); fixed.add('video, sound and attachment notes removed'); }
+        }
+      }
+    });
+    // catalog
+    const cat = doc.catalog;
+    del(cat, 'AA', 'scripts and other actions removed'); cleanAction(cat, 'OpenAction');
+    del(cat, 'Requirements'); del(cat, 'NeedsRendering'); del(cat, 'Collection');
+    const ver = nm(get(cat, 'Version')); if (ver && parseFloat(ver) > 1.7) del(cat, 'Version');
+    const names = get(cat, 'Names');
+    if (names instanceof L.PDFDict) { del(names, 'JavaScript', 'scripts and other actions removed'); del(names, 'EmbeddedFiles', 'attached files removed'); }
+    del(cat, 'AF', 'attached files removed');
+    const form = get(cat, 'AcroForm');
+    if (form instanceof L.PDFDict) { del(form, 'XFA', 'XFA form data removed'); del(form, 'NeedAppearances'); }
+    const ocp = get(cat, 'OCProperties');
+    if (ocp instanceof L.PDFDict) {
+      const cfgs = [get(ocp, 'D')]; const more = get(ocp, 'Configs'); if (more instanceof L.PDFArray) more.asArray().forEach((x) => cfgs.push(ctx.lookup(x)));
+      cfgs.forEach((c, i) => { if (c instanceof L.PDFDict) { del(c, 'AS'); if (!c.has(N('Name'))) c.set(N('Name'), L.PDFString.of(i ? 'Layers ' + i : 'Default')); } });
+    }
+    delete ctx.trailerInfo.Encrypt;
+    return { blockers: [...blockers], fixed: [...fixed] };
+  }
+  /** Colour profile, XMP and ID: the parts every PDF/A file needs. */
+  async function pdfaStamp(doc) {
+    const L = window.PDFLib; const N = L.PDFName.of; const ctx = doc.context; const cat = doc.catalog;
+    await doc.flush(); // embed pending fonts / pictures now, so the clean-up below sees them
+    const icc = ctx.register(ctx.flateStream(await needSrgb(), { N: 3 }));
+    const intent = ctx.obj({ Type: 'OutputIntent', S: 'GTS_PDFA1', OutputConditionIdentifier: L.PDFString.of('sRGB IEC61966-2.1'), Info: L.PDFString.of('sRGB IEC61966-2.1'), RegistryName: L.PDFString.of('http://www.color.org'), DestOutputProfile: icc });
+    cat.set(N('OutputIntents'), ctx.obj([intent]));
+    // Info and XMP must say the same thing
+    const info = { title: doc.getTitle(), author: doc.getAuthor(), subject: doc.getSubject(), keywords: doc.getKeywords(), creator: doc.getCreator() };
+    let created; try { created = doc.getCreationDate(); } catch (_) { created = null; }
+    const now = new Date(); now.setMilliseconds(0);
+    if (!created || isNaN(created)) created = now; created = new Date(Math.floor(created.getTime() / 1000) * 1000);
+    const infoDict = ctx.lookup(ctx.trailerInfo.Info);
+    if (infoDict instanceof L.PDFDict) for (const k of [...infoDict.keys()]) if (!['Title', 'Author', 'Subject', 'Keywords', 'Creator'].includes(k.decodeText())) infoDict.delete(k);
+    for (const [k, set] of [['title', 'setTitle'], ['author', 'setAuthor'], ['subject', 'setSubject'], ['keywords', 'setKeywords'], ['creator', 'setCreator']]) {
+      if (info[k]) doc[set](k === 'keywords' ? [info[k]] : info[k]); // setKeywords joins an array with spaces
+    }
+    doc.setProducer('JMS PDF Tools'); doc.setCreationDate(created); doc.setModificationDate(now);
+    if (info.keywords) info.keywords = doc.getKeywords();
+    const x = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const xmp = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">
+   <pdfaid:part>2</pdfaid:part>
+   <pdfaid:conformance>B</pdfaid:conformance>
+   <dc:format>application/pdf</dc:format>
+${info.title ? `   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">${x(info.title)}</rdf:li></rdf:Alt></dc:title>\n` : ''}${info.author ? `   <dc:creator><rdf:Seq><rdf:li>${x(info.author)}</rdf:li></rdf:Seq></dc:creator>\n` : ''}${info.subject ? `   <dc:description><rdf:Alt><rdf:li xml:lang="x-default">${x(info.subject)}</rdf:li></rdf:Alt></dc:description>\n` : ''}${info.keywords ? `   <pdf:Keywords>${x(info.keywords)}</pdf:Keywords>\n` : ''}${info.creator ? `   <xmp:CreatorTool>${x(info.creator)}</xmp:CreatorTool>\n` : ''}   <pdf:Producer>JMS PDF Tools</pdf:Producer>
+   <xmp:CreateDate>${iso(created)}</xmp:CreateDate>
+   <xmp:ModifyDate>${iso(now)}</xmp:ModifyDate>
+   <xmp:MetadataDate>${iso(now)}</xmp:MetadataDate>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+    const meta = ctx.register(ctx.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' }));
+    cat.set(N('Metadata'), meta);
+    const hex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    ctx.trailerInfo.ID = ctx.obj([L.PDFHexString.of(hex), L.PDFHexString.of(hex)]);
+    ctx.header = L.PDFHeader.forVersion(1, 7);
+    // pdf-lib writes every object it holds; drop the ones nothing points to any more
+    // (removed scripts, attachments, notes), so they are not in the file at all.
+    const seen = new Set(); const todo = [ctx.trailerInfo.Root, ctx.trailerInfo.Info].filter(Boolean);
+    while (todo.length) {
+      const o = todo.pop();
+      if (o instanceof L.PDFRef) { const k = o.toString(); if (seen.has(k)) continue; seen.add(k); todo.push(ctx.lookup(o)); }
+      else if (o instanceof L.PDFDict) { for (const [, v] of o.entries()) todo.push(v); }
+      else if (o instanceof L.PDFStream) todo.push(o.dict);
+      else if (o instanceof L.PDFArray) todo.push(...o.asArray());
+    }
+    for (const [ref] of ctx.enumerateIndirectObjects()) if (!seen.has(ref.toString())) ctx.delete(ref);
+  }
+  /** pdf.js text items -> invisible text over a picture page (rotation of the page included). */
+  function addPdfjsTextLayer(page, font, items, vp) {
+    const L = window.PDFLib; const Util = window.pdfjsLib.Util;
+    const key = page.node.newFontDictionary(font.name, font.ref);
+    const H = vp.height; const ops = [L.pushGraphicsState(), L.beginText(), L.setTextRenderingMode(L.TextRenderingMode.Invisible)];
+    let n = 0;
+    for (const it of items) {
+      const text = String(it.str || '').replace(/[^\x20-\x7E -ÿ]/g, '');
+      if (!text.trim()) continue;
+      const m = Util.transform([1, 0, 0, -1, 0, H], Util.transform(vp.transform, it.transform)); // page space, y up
+      const size = Math.hypot(m[2], m[3]); if (!(size > 0.5)) continue;
+      const along = Math.hypot(m[0], m[1]) || size;
+      const natural = font.widthOfTextAtSize(text, size); if (!natural) continue;
+      const width = (it.width || 0) * (vp.scale || 1) || natural;
+      let enc; try { enc = font.encodeText(text); } catch (_) { continue; }
+      ops.push(L.setFontAndSize(key, size), L.setCharacterSqueeze(Math.max(10, Math.min(400, width / natural * 100))),
+        L.setTextMatrix(m[0] / along, m[1] / along, m[2] / size, m[3] / size, m[4], m[5]), L.showText(enc));
+      n++;
+    }
+    ops.push(L.endText(), L.popGraphicsState());
+    if (n) page.pushOperators(...ops);
+    return n;
+  }
+  async function pdfaPictures(file, o) {
+    const js = await jsDoc(file); const n = js.numPages;
+    const out = await PDFDocument.create({ updateMetadata: false });
+    const font = o.text ? await out.embedFont(StandardFonts.Helvetica) : null;
+    for (let i = 1; i <= n; i++) {
+      o.progress && o.progress((i - 1) / n);
+      const page = await js.getPage(i);
+      const vp = page.getViewport({ scale: 1, rotation: page.rotate || 0 });
+      const c = await renderPage(js, i, o.dpi / 72, { intent: 'print' });
+      const img = await out.embedJpg(await canvasBytes(c, 'image/jpeg', o.quality));
+      c.width = c.height = 0;
+      const p = out.addPage([vp.width, vp.height]);
+      p.drawImage(img, { x: 0, y: 0, width: vp.width, height: vp.height });
+      if (font) addPdfjsTextLayer(p, font, (await page.getTextContent()).items, vp);
+      page.cleanup();
+      if (i % 4 === 0) await sleep(0);
+    }
+    js.destroy();
+    return out;
+  }
+  RUN.pdfa = (ctx) => {
+    const fp = filePicker(ctx, { multiple: true });
+    ctx.sidePanel(`
+      <div class="fld"><label class="l">How</label>
+        <label class="chk"><input type="radio" name="pa-how" value="auto" checked> <span><b>Automatic</b> - keep the PDF as it is when it can be archived, otherwise picture pages</span></label>
+        <label class="chk"><input type="radio" name="pa-how" value="pic"> <span><b>Always picture pages</b> - every page redrawn; works for any PDF</span></label></div>
+      <div class="fld"><label class="l">Picture quality</label><select id="pa-dpi"><option value="150">Normal (150 dpi)</option><option value="200" selected>Good (200 dpi)</option><option value="300">High (300 dpi)</option></select></div>
+      <label class="chk"><input type="checkbox" id="pa-text" checked> Keep text searchable on picture pages</label>
+      <div class="note info">Makes <b>PDF/A-2b</b>, the archive format that court, tax and tender portals ask for: colours and fonts are stored inside the file, and scripts, attachments and links to outside files are removed.</div>`, 'Convert to PDF/A <i class="bi bi-arrow-right"></i>', async () => {
+      const files = fp.files; if (!files.length) throw new Error('Pick a PDF first.');
+      const how = ctx.side.querySelector('input[name=pa-how]:checked').value;
+      const dpi = +$('#pa-dpi').value; const text = $('#pa-text').checked;
+      const outs = []; const notes = [];
+      for (let fi = 0; fi < files.length; fi++) {
+        const f = files[fi];
+        const prog = (x) => ctx.progress((fi + x) / files.length);
+        let doc = null; let why = [];
+        if (how === 'auto') {
+          doc = await libDoc(f);
+          const r = await pdfaPrepare(doc);
+          if (r.blockers.length) { why = r.blockers; doc = null; }
+          else notes.push({ name: f.name, how: 'kept as it is', detail: r.fixed });
+        }
+        if (!doc) {
+          doc = await pdfaPictures(f, { dpi, quality: dpi >= 300 ? 0.85 : 0.8, text, progress: prog });
+          notes.push({ name: f.name, how: 'picture pages', detail: why.length ? ['because of: ' + why.join('; ')] : [] });
+        }
+        await pdfaStamp(doc);
+        outs.push({ name: baseName(f.name) + '_pdfa.pdf', blob: blobOf(await doc.save({ useObjectStreams: true, updateFieldAppearances: false })) });
+        prog(1);
+      }
+      const list = notes.map((n) => `<li><b>${esc(n.name)}</b>: ${esc(n.how)}${n.detail.length ? ' - ' + esc(n.detail.join(', ')) : ''}</li>`).join('');
+      ctx.result(outs, { title: 'Your PDF/A is ready', detail: `PDF/A-2b · ${outs.length} file${outs.length > 1 ? 's' : ''}`, zipName: 'pdfa.zip', extraHtml: `<ul class="muted" style="text-align:left;max-width:640px;margin:10px auto 0;font-size:12.5px">${list}</ul>` });
     });
   };
 
