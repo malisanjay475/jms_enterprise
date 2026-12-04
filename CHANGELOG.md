@@ -13,6 +13,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.241.1 - PDF Tools: cleaner tool list
+- Home grid redone so every card is the same size: icon and name on one line, then a description held to two lines (all descriptions shortened to fit; the full text is in the tooltip). The SOON label sits in the card corner. Cards are 229×113 px in 6 columns at 1909 px, 4 columns at 1366, 1 column on phones, with nothing cut off and no sideways scroll.
+- Category chips show tool counts, section headings have a colour dot, a count and a rule, the search box has an icon and focus ring, and the page is up to 1480 px wide (was 1320).
+- Phones: app.css sets every h1-h3 to `1.5rem !important` under 768 px, which made the section labels huge. PDF Tools now keeps its own heading sizes there.
+- Sidebar: "OCR PDF (scan to text)" is now "OCR PDF" so it fits on one line.
+
 ### 1.241.0 - PDF Tools: PDF to PDF/A
 - **PDF to PDF/A** is no longer "Soon". It makes PDF/A-2b (ISO 19005-2, level B) in the browser, in one of two ways:
   - **Kept as it is**, when every font is embedded and no CMYK colour is used. Scripts, page and document actions, attached files, video/sound/attachment notes, XFA, transfer functions and LZW compression are removed or fixed, notes are set to print, and objects nothing points to are dropped.
