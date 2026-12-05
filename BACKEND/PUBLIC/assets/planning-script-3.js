@@ -10533,6 +10533,7 @@
                   <b>${esc(r.mould_name || r.mould_code || '-')}</b><br>
                   <span class="muted">${esc(r.machine || '-')}</span>
                   ${r.plan_type === 'Labour Job' ? `<br><span style="background:#fef9c3;color:#b45309;border:1px solid #fde68a;border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:800;display:inline-block;margin-top:3px"><i class="bi bi-people-fill"></i> LABOUR JOB</span>` : ''}
+                  ${r.transfer_from ? `<br><span title="Job Card and order details come from ${esc(r.transfer_from)}" style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:800;display:inline-block;margin-top:3px"><i class="bi bi-arrow-left-right"></i> Transfer from ${esc(r.transfer_from)}</span>` : ''}
                 </div>
                 <div>
                   ${linked

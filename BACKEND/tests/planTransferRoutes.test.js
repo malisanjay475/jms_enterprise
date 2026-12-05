@@ -49,7 +49,8 @@ dbDescribe('factory transfers', () => {
       CREATE TABLE labour_parties (id SERIAL PRIMARY KEY, party_name TEXT);
       CREATE TABLE or_jr_report (id SERIAL PRIMARY KEY, or_jr_no TEXT, or_jr_date DATE, job_card_no TEXT, job_card_date DATE,
         remarks_all TEXT, is_closed BOOLEAN DEFAULT false, created_date TIMESTAMPTZ,
-        mld_status TEXT, jr_close TEXT, client_name TEXT, product_name TEXT);
+        mld_status TEXT, jr_close TEXT, client_name TEXT, product_name TEXT,
+        factory_id INT, edited_date TIMESTAMPTZ, or_qty NUMERIC, or_remarks TEXT, jr_remarks TEXT);
       CREATE TABLE moulds (id SERIAL PRIMARY KEY, mould_number TEXT, mould_name TEXT, tonnage NUMERIC, no_of_cav NUMERIC,
         cycle_time NUMERIC, std_wt_kg NUMERIC, primary_machine TEXT, secondary_machine TEXT, moulding_sqn TEXT,
         consumption_ratio_qty NUMERIC, is_active BOOLEAN DEFAULT true, factory_id INT, code TEXT, pcs_per_hour NUMERIC, updated_at TIMESTAMPTZ DEFAULT NOW());
@@ -59,6 +60,8 @@ dbDescribe('factory transfers', () => {
       CREATE TABLE orders (id SERIAL PRIMARY KEY, order_no TEXT, item_name TEXT, client_name TEXT, factory_id INT, status TEXT, priority TEXT, updated_at TIMESTAMPTZ DEFAULT NOW(), created_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE planning_drops (id SERIAL PRIMARY KEY, order_no TEXT, mould_name TEXT, mould_no TEXT, item_code TEXT,
         remarks TEXT, dropped_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
+      CREATE TABLE mould_planning_report (id SERIAL PRIMARY KEY, or_jr_no TEXT, factory_id INT, mould_no TEXT, mould_name TEXT,
+        mould_item_name TEXT, product_name TEXT, mould_item_qty NUMERIC, plan_qty NUMERIC, item_code TEXT, mould_item_code TEXT, cycle_time NUMERIC, cavity NUMERIC);
       CREATE TABLE plan_audit_logs (id SERIAL PRIMARY KEY, factory_id INT, plan_id INT, action TEXT, details TEXT, user_name TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE job_card_label_print_log (id SERIAL PRIMARY KEY, plan_id TEXT, jc_no TEXT, factory_id INT, printed_at TIMESTAMPTZ);
       CREATE TABLE dpr_hourly (id SERIAL PRIMARY KEY, plan_id TEXT, factory_id INT, good_qty NUMERIC, reject_qty NUMERIC DEFAULT 0, is_deleted BOOLEAN DEFAULT false, created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -69,7 +72,9 @@ dbDescribe('factory transfers', () => {
         colour_details JSONB, created_by TEXT, created_at TIMESTAMPTZ, start_date TIMESTAMPTZ, end_date TIMESTAMPTZ,
         status TEXT, updated_at TIMESTAMPTZ, factory_id INT, job_no INT, job_qty NUMERIC, plan_type TEXT,
         source_factory_id INT, transfer_id INT, jc_approval_status TEXT, job_card_given BOOLEAN DEFAULT false,
-        job_card_no TEXT, machine_priority TEXT, completed_by TEXT, completed_at TIMESTAMPTZ, job_card_date DATE);
+        job_card_no TEXT, machine_priority TEXT, completed_by TEXT, completed_at TIMESTAMPTZ, job_card_date DATE,
+        jc_checked_by TEXT, jc_checked_at TIMESTAMPTZ, jc_approved_by TEXT, jc_approved_at TIMESTAMPTZ,
+        jc_rejected_by TEXT, jc_rejected_at TIMESTAMPTZ, ppc_remarks TEXT, moulding_remarks TEXT, jc_linked_at TIMESTAMPTZ);
       CREATE TABLE plan_transfers (
         id SERIAL PRIMARY KEY, order_no TEXT NOT NULL, mould_no TEXT NOT NULL, mould_name TEXT, item_code TEXT,
         item_name TEXT, client_name TEXT, qty NUMERIC NOT NULL, colour_details JSONB DEFAULT '[]'::jsonb,
@@ -102,7 +107,7 @@ dbDescribe('factory transfers', () => {
 
   beforeEach(async () => {
     await pool.query(`
-      TRUNCATE labour_parties, plan_audit_logs, job_card_label_print_log, or_jr_report, factories, roles, users, user_factories, machines, moulds, mould_planning_summary, orders,
+      TRUNCATE labour_parties, plan_audit_logs, mould_planning_report, job_card_label_print_log, or_jr_report, factories, roles, users, user_factories, machines, moulds, mould_planning_summary, orders,
                planning_drops, dpr_hourly, plan_board, plan_transfers RESTART IDENTITY;
       INSERT INTO factories (id, name) VALUES (1, 'Unit 1'), (2, 'Shivani'), (3, 'Premier');
       INSERT INTO roles VALUES ('ppc_manager', 'PPC Manager'), ('operator', 'Operator');
@@ -251,6 +256,32 @@ dbDescribe('factory transfers', () => {
     expect(created.body.ok).toBe(true);
     return (await pool.query('SELECT * FROM plan_board WHERE transfer_id = $1', [id])).rows[0];
   };
+
+  it('Pending Plan Approval finds the Job Card of a transfer plan in the sending factory', async () => {
+    const plan = await sendAcceptAssign({ qty: 400 });
+    // The Job Card is issued in Unit 1 (the order's factory) with the plan's id in the remarks.
+    await pool.query(
+      `INSERT INTO or_jr_report (or_jr_no, job_card_no, job_card_date, remarks_all, factory_id, client_name, product_name)
+       VALUES ('OR-1', 'JC-77', '2026-12-01', $1, 1, 'Acme', 'Bottle')`, [`Made at Premier ${plan.plan_id}`]);
+
+    const list = await as('get', '/api/planning/job-card-approvals', 'ppc3', 3);
+    expect(list.body.ok).toBe(true);
+    const row = list.body.data.find((r) => r.id === plan.id);
+    expect(row).toEqual(expect.objectContaining({
+      job_card_no: 'JC-77', jc_linked: true, transfer_from: 'Unit 1', client_name: 'Acme', product_name: 'Bottle'
+    }));
+
+    const detail = await as('get', `/api/planning/job-card-approvals/${plan.id}`, 'ppc3', 3);
+    expect(detail.status).toBe(200);
+    expect(JSON.stringify(detail.body)).toContain('JC-77');
+
+    // A Job Card in the receiving factory is used only when the sending factory has none.
+    await pool.query(`DELETE FROM or_jr_report`);
+    await pool.query(
+      `INSERT INTO or_jr_report (or_jr_no, job_card_no, remarks_all, factory_id) VALUES ('OR-1', 'JC-P3', $1, 3)`, [plan.plan_id]);
+    const again = (await as('get', '/api/planning/job-card-approvals', 'ppc3', 3)).body.data.find((r) => r.id === plan.id);
+    expect(again.job_card_no).toBe('JC-P3');
+  });
 
   it('the colour split goes with the transfer onto the plan', async () => {
     const bad = await as('post', '/api/plan-transfers', 'ppc1', 1).send({

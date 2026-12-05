@@ -3102,7 +3102,7 @@ async function sendApprovalNotificationToStage(stageCode, plan, resolved, factor
 }
 
 async function notifyIfNewPlanLinkedForApproval(plan, factoryId, createdBy) {
-  const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+  const resolved = await resolvePlanJobCard(plan, factoryId);
   if (!resolved?.job_card_no) return 0;
   return sendApprovalNotificationToStage('PPC', plan, resolved, factoryId, createdBy, 'New plan pending PPC check');
 }
@@ -15392,7 +15392,8 @@ app.post('/api/planning/create', async (req, res) => {
         machine: p.machine,
         mould_name: p.mouldName || null,
         mould_code: p.mouldCode || p.itemCode || null,
-        client_name: p.clientName || null
+        client_name: p.clientName || null,
+        source_factory_id: transfer ? Number(transfer.from_factory_id) : null
       });
       if (p.orderNo) {
         const orderKey = String(p.orderNo).trim();
@@ -18960,6 +18961,22 @@ async function resolveJobCardFromOrJrRemarks(orderNo, ourCode, planId, factorySc
   return allRows[0] || null;
 }
 
+// Job Card of a plan. A Factory Transfer plan (plan_board.source_factory_id set) runs in
+// the receiving factory, but its order and Job Card belong to the sending factory, so
+// that factory's OR-JR rows are searched first, then the plan's own factory.
+async function resolvePlanJobCard(plan, factoryScopeId) {
+  if (!plan) return null;
+  const source = Number(plan.source_factory_id) || null;
+  const own = factoryScopeId != null && factoryScopeId !== '' ? factoryScopeId : (plan.factory_id ?? null);
+  if (source && Number(own) !== source) {
+    const fromSource = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, source);
+    if (fromSource?.job_card_no) return fromSource;
+    const fromOwn = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, own);
+    return fromOwn?.job_card_no ? fromOwn : (fromSource || fromOwn);
+  }
+  return resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, own);
+}
+
 // Auto-connect plan_board plans to their Job Cards after an OR-JR data dump.
 // Plan-first / JC-later flow: the user creates the plan in JMS, later creates
 // the Job Card in ERP, pastes that plan's Plan ID (or our_code) into the OR-JR
@@ -18982,7 +18999,7 @@ async function autoLinkPlansFromOrJrRemarks(db, orderNos, factoryId) {
       SELECT id, TRIM(plan_id) AS plan_id, TRIM(COALESCE(our_code, '')) AS our_code
       FROM plan_board
       WHERE TRIM(COALESCE(order_no, '')) = TRIM($1)
-        AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
+        AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL OR source_factory_id = $2)
         AND COALESCE(TRIM(job_card_no), '') = ''
     `, [orderNo, fid]);
     if (!plansRes.rows.length) continue;
@@ -19105,6 +19122,8 @@ app.get('/api/planning/print-jc-plans', async (req, res) => {
         pb.mould_code,
         pb.machine,
         pb.created_by,
+        pb.factory_id,
+        pb.source_factory_id,
         DATE(COALESCE(pb.start_date::timestamp, pb.created_at)) AS plan_day
       FROM plan_board pb
       WHERE ${conditions.join(' AND ')}
@@ -19114,12 +19133,7 @@ app.get('/api/planning/print-jc-plans', async (req, res) => {
     const plans = await q(sql, params);
     const enriched = [];
     for (const row of plans) {
-      const resolved = await resolveJobCardFromOrJrRemarks(
-        row.order_no,
-        row.our_code,
-        row.plan_id,
-        factoryId
-      );
+      const resolved = await resolvePlanJobCard(row, factoryId);
       enriched.push({
         ...row,
         resolved_jc_no: resolved?.job_card_no || null,
@@ -19210,6 +19224,9 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
         pb.jc_rejected_at,
         pb.ppc_remarks,
         pb.moulding_remarks,
+        pb.factory_id,
+        pb.source_factory_id,
+        (SELECT sf.name FROM factories sf WHERE sf.id = pb.source_factory_id) AS transfer_from,
         COALESCE(o.client_name, oj.client_name) AS client_name,
         COALESCE(oj.product_name, pb.item_name) AS product_name,
         oj.or_qty,
@@ -19220,7 +19237,8 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
         SELECT client_name, product_name, or_qty
         FROM or_jr_report r
         WHERE TRIM(COALESCE(r.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($${params.length + 1}::int IS NULL OR r.factory_id = $${params.length + 1} OR r.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $${params.length + 1}::int) IS NULL
+               OR r.factory_id = COALESCE(pb.source_factory_id, $${params.length + 1}::int) OR r.factory_id IS NULL)
         ORDER BY r.id DESC
         LIMIT 1
       ) oj ON true
@@ -19233,7 +19251,7 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
 
     const enriched = [];
     for (const row of rows) {
-      const resolved = await resolveJobCardFromOrJrRemarks(row.order_no, row.our_code, row.plan_id, factoryId);
+      const resolved = await resolvePlanJobCard(row, factoryId);
       const stage = getJcApprovalStage(row.jc_approval_status);
       enriched.push({
         ...row,
@@ -19276,7 +19294,8 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
         SELECT client_name, product_name, or_qty
         FROM or_jr_report r
         WHERE TRIM(COALESCE(r.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($2::int IS NULL OR r.factory_id = $2 OR r.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $2::int) IS NULL
+               OR r.factory_id = COALESCE(pb.source_factory_id, $2::int) OR r.factory_id IS NULL)
         ORDER BY r.id DESC
         LIMIT 1
       ) oj ON true
@@ -19290,7 +19309,8 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
           MAX(NULLIF(TRIM(COALESCE(r2.jr_remarks, '')), '')) AS jr_remarks
         FROM or_jr_report r2
         WHERE TRIM(COALESCE(r2.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($2::int IS NULL OR r2.factory_id = $2 OR r2.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $2::int) IS NULL
+               OR r2.factory_id = COALESCE(pb.source_factory_id, $2::int) OR r2.factory_id IS NULL)
       ) ojr ON true
       WHERE pb.id = $1
         AND ($2::int IS NULL OR pb.factory_id = $2 OR pb.factory_id IS NULL)
@@ -19301,7 +19321,7 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
     const plan = rows[0];
     if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found' });
 
-    const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+    const resolved = await resolvePlanJobCard(plan, factoryId);
     let colourDetails = [];
     try {
       colourDetails = Array.isArray(plan.colour_details)
@@ -19330,7 +19350,7 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
           )
         ORDER BY id ASC
         `,
-        [plan.order_no, factoryId, plan.mould_code || '', plan.mould_name || '']
+        [plan.order_no, plan.source_factory_id || factoryId, plan.mould_code || '', plan.mould_name || '']
       );
       colours = reportRows.map((r, idx) => {
         const raw = normalizePlanningText(r.mould_item_name || r.product_name || '');
@@ -19412,7 +19432,7 @@ app.post('/api/planning/job-card-approvals/:id/action', async (req, res) => {
     const plan = planRows[0];
     if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found' });
 
-    const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+    const resolved = await resolvePlanJobCard(plan, factoryId);
     if (!resolved?.job_card_no) {
       return res.status(400).json({
         ok: false,
@@ -19661,8 +19681,28 @@ app.get('/api/planning/job-card-print', async (req, res) => {
     let resolvedJcDate = null;
     let linkedPlan = null;
 
+    // A Factory Transfer plan runs here but its order and Job Card belong to the
+    // sending factory: read the Job Card / OR-JR / order data from that factory.
+    let jcFactoryId = factoryId;
+    if (plan_id || our_code) {
+      const src = await q(
+        `SELECT source_factory_id, factory_id FROM plan_board
+          WHERE TRIM(COALESCE(order_no, '')) = TRIM($1)
+            AND ($2::text IS NULL OR $2::text = '' OR TRIM(COALESCE(plan_id, '')) = TRIM($2::text))
+            AND ($3::text IS NULL OR $3::text = '' OR TRIM(COALESCE(our_code, '')) = TRIM($3::text))
+            AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)
+            AND source_factory_id IS NOT NULL
+          ORDER BY id DESC LIMIT 1`,
+        [or_jr_no, plan_id || null, our_code || null, factoryId]
+      );
+      if (src[0]) jcFactoryId = Number(src[0].source_factory_id);
+    }
+
     if (!resolvedJc && (plan_id || our_code)) {
-      const hit = await resolveJobCardFromOrJrRemarks(or_jr_no, our_code, plan_id, factoryId);
+      const hit = await resolvePlanJobCard(
+        { order_no: or_jr_no, our_code, plan_id, source_factory_id: jcFactoryId !== factoryId ? jcFactoryId : null },
+        factoryId
+      );
       if (!hit || !String(hit.job_card_no || '').trim()) {
         return res.status(404).json({
           ok: false,
@@ -19842,7 +19882,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
        ORDER BY data ->> 'mould_item_code' ASC
     `;
 
-    let items = await q(sql, [or_jr_no, resolvedJc, factoryId]);
+    let items = await q(sql, [or_jr_no, resolvedJc, jcFactoryId]);
     let fallbackHeader = {};
 
     if (!items.length) {
@@ -19872,7 +19912,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         FROM plan_board pb
         LEFT JOIN orders o
           ON TRIM(COALESCE(o.order_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-         AND ($4::int IS NULL OR o.factory_id = $4 OR o.factory_id IS NULL)
+         AND ($6::int IS NULL OR o.factory_id = $6 OR o.factory_id IS NULL)
         LEFT JOIN LATERAL (
           SELECT product_name, client_name, item_code, or_qty, std_pack, job_card_date
           FROM or_jr_report ojr0
@@ -19881,7 +19921,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
               TRIM(COALESCE(ojr0.job_card_no, '')) = TRIM($2)
               OR TRIM(COALESCE(ojr0.job_card_no, '')) = ''
             )
-            AND ($4::int IS NULL OR ojr0.factory_id = $4 OR ojr0.factory_id IS NULL)
+            AND ($6::int IS NULL OR ojr0.factory_id = $6 OR ojr0.factory_id IS NULL)
           ORDER BY
             CASE WHEN TRIM(COALESCE(ojr0.job_card_no, '')) = TRIM($2) THEN 0 ELSE 1 END,
             ojr0.job_card_date DESC NULLS LAST,
@@ -19923,7 +19963,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
           pb.id DESC
         LIMIT 1
         `,
-        [or_jr_no, resolvedJc, plan_id || null, factoryId, our_code || null]
+        [or_jr_no, resolvedJc, plan_id || null, factoryId, our_code || null, jcFactoryId]
       );
       const plan = planRows[0] || {};
       const rawColourDetails = plan.colour_details;
@@ -19936,7 +19976,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         colourDetails = [];
       }
 
-      const reportParams = [or_jr_no, factoryId, plan.mould_code || '', plan.mould_name || ''];
+      const reportParams = [or_jr_no, jcFactoryId, plan.mould_code || '', plan.mould_name || ''];
       const reportRows = await q(
         `
         SELECT
