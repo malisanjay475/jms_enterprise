@@ -14,6 +14,20 @@
   "latest": "1.241.1",
   "versions": [
     {
+      "version": "1.241.2",
+      "date": "2026-12-05",
+      "title": "Factory Transfers: Job Card from the sending factory",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "fix", "text": "Pending Plan Approval now finds the Job Card, client and product of a transferred plan in the factory that sent it, so PPC Check and Moulding Approve work for transfer plans. The row shows a 'Transfer from' tag." },
+            { "type": "fix", "text": "Print JobCard of a transferred plan reads the Job Card details from the sending factory." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.241.1",
       "date": "2026-12-04",
       "title": "PDF Tools: cleaner tool list",
