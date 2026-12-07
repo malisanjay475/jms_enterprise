@@ -226,3 +226,12 @@ body.db-tv .sc-acts .btn { background: #122a3a; border-color: #2c516b; color: #f
     .db-kpis > div { border-left: 0; padding: 8px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .db-card, .db-card.shake { animation: none; transition: none; } }
+
+/* ESP32 scanner device presence (packing-devices.js) */
+.dev-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #c8dae4; background: #fff; border-radius: 999px; min-height: 32px; padding: 0 12px; font-size: .84rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.dev-pill i { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; flex: none; }
+.dev-pill.on i { background: #16a34a; box-shadow: 0 0 0 3px rgb(22 163 74 / .18); }
+.dev-pill.off { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
+.dev-pill.off i { background: #dc2626; }
+.dev-pill small { font-weight: 600; color: var(--mute); }
+.dev-pill.off small { color: #b91c1c; }

@@ -11,8 +11,48 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.241.1",
+  "latest": "1.243.0",
   "versions": [
+    {
+      "version": "1.243.0",
+      "date": "2026-12-07",
+      "title": "Scanning Dashboard: ESP32 scanner online / offline",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "The Scanning Dashboard now has a Scanners row: each ESP32 table scanner shows green when it is connected (with Wi-Fi signal and firmware version) and red when it has not reported for 90 seconds." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.242.0",
+      "date": "2026-12-07",
+      "title": "Manpower Report: machines run and manpower per machine",
+      "modules": [
+        {
+          "app": "reports",
+          "changes": [
+            { "type": "feat", "text": "The Manpower Report now shows how many machines ran in the Day shift, the Night shift and in total, with Std and Act manpower for those machines and the average manpower per running machine (Std vs Act)." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.241.2",
+      "date": "2026-12-05",
+      "title": "Factory Transfers: Job Card from the sending factory",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "fix", "text": "Pending Plan Approval now finds the Job Card, client and product of a transferred plan in the factory that sent it, so PPC Check and Moulding Approve work for transfer plans. The row shows a 'Transfer from' tag." },
+            { "type": "fix", "text": "Print JobCard of a transferred plan reads the Job Card details from the sending factory." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.241.1",
       "date": "2026-12-04",

@@ -11,7 +11,18 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.243.0] - 2026-12-07
+
+### Added
+- Packing: ESP32 table scanners send a heartbeat (`POST /api/assembly/device-heartbeat`, device key like device-scan); `GET /api/assembly/devices` lists them and the Scanning Dashboard shows a Scanners row (green online / red offline after 90 s).
+
 ## [Unreleased]
+
+### 1.241.2 - Factory Transfers: Job Card from the sending factory
+- resolvePlanJobCard(plan, factoryId): for plan_board.source_factory_id set, search that factory's OR-JR rows first, then the plan's own factory. Used by the job-card-approvals list, detail and approve action, print-jc-plans and the new-plan approval notification.
+- Approval list/detail OR-JR client/product/remarks and mould_planning_report colours read the sending factory; the list returns transfer_from (tag on the row).
+- job-card-print reads jc_details, OR-JR header, orders and mould_planning_report from the sending factory for a transfer plan.
+- OR-JR import auto-link also links transfer plans whose source_factory_id is the importing factory.
 
 ### 1.241.1 - PDF Tools: cleaner tool list
 - Home grid redone so every card is the same size: icon and name on one line, then a description held to two lines (all descriptions shortened to fit; the full text is in the tooltip). The SOON label sits in the card corner. Cards are 229×113 px in 6 columns at 1909 px, 4 columns at 1366, 1 column on phones, with nothing cut off and no sideways scroll.
