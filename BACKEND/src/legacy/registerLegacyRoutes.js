@@ -36297,6 +36297,7 @@ app.post('/api/assembly/device-scan', async (req, res) => {
     const ean = req.body.ean;
     if (!table_id) return res.status(400).json({ ok: false, error: 'table_id required' });
     if (!String(ean || '').trim()) return res.status(400).json({ ok: false, error: 'ean required' });
+    touchAssemblyDevice(table_id, req);
 
     // The scanned product picks the plan (headless: no operator selection).
     const { cleanEAN } = parseScanEan(ean);
@@ -36334,6 +36335,55 @@ app.post('/api/assembly/device-scan', async (req, res) => {
     console.error('Device Scan Error:', e);
     sendServerError(res, e);
   }
+});
+
+// 4c. Headless device presence (ESP32 heartbeat). Kept in memory per server:
+// a device that has not reported for ASSEMBLY_DEVICE_OFFLINE_MS shows offline.
+const ASSEMBLY_DEVICES = new Map();
+const ASSEMBLY_DEVICE_OFFLINE_MS = 90 * 1000;
+function touchAssemblyDevice(table_id, req, info = {}) {
+  const id = String(table_id || '').trim();
+  if (!id) return;
+  const prev = ASSEMBLY_DEVICES.get(id) || {};
+  const num = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  ASSEMBLY_DEVICES.set(id, {
+    ...prev,
+    table_id: id,
+    ip: String(info.ip || prev.ip || req.ip || '').replace(/^::ffff:/, '').slice(0, 45),
+    rssi: num(info.rssi) ?? prev.rssi ?? null,
+    fw: num(info.fw) ?? prev.fw ?? null,
+    uptime_s: num(info.uptime_s) ?? prev.uptime_s ?? null,
+    last_seen: Date.now()
+  });
+  if (ASSEMBLY_DEVICES.size > 200) ASSEMBLY_DEVICES.delete(ASSEMBLY_DEVICES.keys().next().value);
+}
+
+app.post('/api/assembly/device-heartbeat', (req, res) => {
+  const deviceKey = process.env.ASSEMBLY_DEVICE_KEY;
+  if (deviceKey) {
+    const provided = req.get('x-device-key') || (req.body && req.body.key);
+    if (provided !== deviceKey) return res.status(401).json({ ok: false, error: 'Unauthorized device' });
+  }
+  const table_id = String((req.body && req.body.table_id) || '').trim();
+  if (!table_id) return res.status(400).json({ ok: false, error: 'table_id required' });
+  touchAssemblyDevice(table_id, req, req.body || {});
+  res.json({ ok: true });
+});
+
+app.get('/api/assembly/devices', (req, res) => {
+  const { splitTableLine } = require('../modules/packing/registerPackingTableRoutes');
+  const now = Date.now();
+  const devices = [...ASSEMBLY_DEVICES.values()].map((d) => {
+    const tl = splitTableLine(d.table_id);
+    return {
+      ...d,
+      station: tl ? tl.station : null,
+      code: tl ? tl.code : d.table_id,
+      online: now - d.last_seen < ASSEMBLY_DEVICE_OFFLINE_MS,
+      seen_ago_s: Math.round((now - d.last_seen) / 1000)
+    };
+  }).sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true }));
+  res.json({ ok: true, offline_after_s: ASSEMBLY_DEVICE_OFFLINE_MS / 1000, devices });
 });
 
 // ============================================================

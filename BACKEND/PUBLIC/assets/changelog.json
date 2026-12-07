@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.242.0",
+  "latest": "1.243.0",
   "versions": [
+    {
+      "version": "1.243.0",
+      "date": "2026-12-07",
+      "title": "Scanning Dashboard: ESP32 scanner online / offline",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "The Scanning Dashboard now has a Scanners row: each ESP32 table scanner shows green when it is connected (with Wi-Fi signal and firmware version) and red when it has not reported for 90 seconds." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.242.0",
       "date": "2026-12-07",
