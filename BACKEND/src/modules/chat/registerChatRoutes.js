@@ -841,6 +841,8 @@ function registerChatRoutes(app, pool) {
   chatAttendance.ensureAttendanceSchema(pool).catch((err) => console.warn('[chat] attendance schema:', err.message));
   chatSecure.registerSecureRoutes(app, pool, { ready, fail, membership, localFactoryId });
   chatSignup.registerSignupAdminRoutes(app, pool, { ready, fail, pushTo, isOnline });
+  // Delete my account (Google Play): chat-only accounts at once, JMS logins as a request to admins.
+  require('./chatAccount').registerAccountRoutes(app, pool, { ready, fail, notice, uploadRoot });
   chatSecure.ensureSecureSchema(pool).catch((err) => console.warn('[chat] secure schema:', err.message));
   require('../../app/auth').setChatTokenCheck(chatSecure.tokenStillValid);
   if (!chatSync.isLocal()) chatSecure.start(pool);
