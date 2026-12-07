@@ -31746,8 +31746,17 @@ app.get('/api/reports/manpower', async (req, res) => {
     const summary = {
       day: { std: 0, act: 0 }, night: { std: 0, act: 0 },
       shortage: 0, excess: 0, missing_act: 0, missing_std: 0, idle: 0,
-      full_day_maint: 0, full_day_maint_machines: [], full_maint_min: FULL_MAINT_MIN
+      full_day_maint: 0, full_day_maint_machines: [], full_maint_min: FULL_MAINT_MIN,
+      // Running machines per shift (not idle, not full maintenance) and the manpower they took.
+      // run = machine-shifts that ran; counted = of those, the shifts with both Std and Act
+      // known — the per-machine ratio uses only these so Std and Act compare like for like.
+      run: {
+        day: { run: 0, counted: 0, std: 0, act: 0 },
+        night: { run: 0, counted: 0, std: 0, act: 0 },
+        machines: 0, days: dayCount
+      }
     };
+    const ranMachines = new Set();
     const inc = shift === 'split' ? ['day', 'night'] : [shiftKey(shift)];
     const data = [];
     rows.forEach(r => {
@@ -31764,6 +31773,12 @@ app.get('/api/reports/manpower', async (req, res) => {
       r.total_std = r1(inc.reduce((s, k) => s + (r[k].std || 0), 0));
       inc.forEach(k => {
         const sh = r[k];
+        if (!sh.idle && !sh.full_maint) {
+          const rk = summary.run[k];
+          rk.run += 1;
+          ranMachines.add(r.machine);
+          if (sh.std != null && sh.act != null) { rk.counted += 1; rk.std += sh.std; rk.act += sh.act; }
+        }
         // Totals only use shifts where both Std and Act are known, so they compare like for like.
         if (sh.act == null) { summary.missing_act += 1; return; }
         if (sh.std == null) { summary.missing_std += 1; return; }
@@ -31782,6 +31797,11 @@ app.get('/api/reports/manpower', async (req, res) => {
     ['day', 'night'].forEach(k => { summary[k].std = r1(summary[k].std); summary[k].act = r1(summary[k].act); });
     summary.shortage = r1(summary.shortage);
     summary.excess = r1(summary.excess);
+    ['day', 'night'].forEach(k => {
+      summary.run[k].std = r1(summary.run[k].std);
+      summary.run[k].act = r1(summary.run[k].act);
+    });
+    summary.run.machines = ranMachines.size;
 
     data.sort((a, b) => a.dpr_date === b.dpr_date
       ? machineOrder(a.machine, b.machine)

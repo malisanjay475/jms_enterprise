@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.241.1",
+  "latest": "1.242.0",
   "versions": [
+    {
+      "version": "1.242.0",
+      "date": "2026-12-07",
+      "title": "Manpower Report: machines run and manpower per machine",
+      "modules": [
+        {
+          "app": "reports",
+          "changes": [
+            { "type": "feat", "text": "The Manpower Report now shows how many machines ran in the Day shift, the Night shift and in total, with Std and Act manpower for those machines and the average manpower per running machine (Std vs Act)." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.241.2",
       "date": "2026-12-05",
