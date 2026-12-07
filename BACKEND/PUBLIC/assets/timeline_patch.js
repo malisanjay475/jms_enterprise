@@ -1462,7 +1462,7 @@
                            transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
                         ">
                        <div class="tl-pos-badge" title="Position ${idx + 1} on this machine">${idx + 1}</div>
-                       ${p.machinePriority ? `<div style="position:absolute;top:4px;right:4px;font-size:0.65rem;font-weight:900;padding:2px 6px;border-radius:4px;color:#fff;background:${'P1'===p.machinePriority?'#2563eb':'P2'===p.machinePriority?'#16a34a':'P3'===p.machinePriority?'#f59e0b':'#dc2626'};">${p.machinePriority}</div>` : ''}
+                       ${p.machinePriority ? `<div style="position:absolute;top:4px;right:4px;font-size:0.65rem;font-weight:900;padding:2px 6px;border-radius:4px;color:#fff;background:${'P1'===p.machinePriority?'#2563eb':'P2'===p.machinePriority?'#16a34a':'P3'===p.machinePriority?'#f59e0b':'#dc2626'};" title="${p.machinePriority}${(p.prioritySetBy && window.planWhoTip) ? ' set by ' + window.planWhoTip(p.prioritySetBy, p.prioritySetAt) : ''}">${p.machinePriority}</div>` : ''}
                        <div style="display:flex; justify-content:space-between; align-items:start;">
                           <div style="font-weight:800; color:#0f172a; font-size:0.9rem; line-height:1.1">${esc(p.orderNo || '-')}</div>
                           <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; background:${bgTag}; color:${txtTag}; padding:2px 5px; border-radius:4px; white-space:nowrap">${st}</div>
@@ -1530,7 +1530,8 @@
                                // both PPC + Moulding have approved. Unchecking is always allowed.
                                const jcEligible = !!jcNo && String(p.jcApprovalStatus || p.jc_approval_status || 'PENDING').toUpperCase() === 'APPROVED';
                                const jcLocked = !p.job_card_given && !jcEligible;
-                               return `<label style="font-size:0.75rem; color:${jcLocked ? '#cbd5e1' : '#64748b'}; display:flex; align-items:center; gap:4px; cursor:${jcLocked ? 'not-allowed' : 'pointer'};" onclick="event.stopPropagation()" title="${jcLocked ? 'Link a Job Card and complete PPC + Moulding approval first' : 'Mark Job Card as Given'}">
+                               const jcWho = (p.job_card_given && p.jcGivenBy && window.planWhoTip) ? 'JC Given by ' + window.planWhoTip(p.jcGivenBy, p.jcGivenAt) : '';
+                               return `<label style="font-size:0.75rem; color:${jcLocked ? '#cbd5e1' : '#64748b'}; display:flex; align-items:center; gap:4px; cursor:${jcLocked ? 'not-allowed' : 'pointer'};" onclick="event.stopPropagation()" title="${jcLocked ? 'Link a Job Card and complete PPC + Moulding approval first' : (jcWho || 'Mark Job Card as Given')}">
                                <input type="checkbox" ${p.job_card_given ? 'checked' : ''} ${jcLocked ? 'disabled' : ''}
                                    onclick="window.updateJCStatus('${p.id}', this.checked, this); event.stopPropagation();"
                                    style="cursor:${jcLocked ? 'not-allowed' : 'pointer'}; width:14px; height:14px;">

@@ -1440,6 +1440,7 @@
       const machines = (summary.full_day_maint_machines || []).map(m => pill(m, 'Full day', '#b45309')).join(' ');
       strip.style.display = 'block';
       strip.innerHTML = `
+        ${manpowerRunTable(summary.run, shift)}
         <div class="kpi-row">
           ${shift !== 'Night' ? kpiTile('Day Std / Act', `${summary.day.std} / ${summary.day.act}`, '#2563eb') : ''}
           ${shift !== 'Day' ? kpiTile('Night Std / Act', `${summary.night.std} / ${summary.night.act}`, '#4f46e5') : ''}
@@ -1455,6 +1456,68 @@
         </div>
         <div style="margin-top:8px;font-size:0.75rem;color:var(--text-light)">
           Full shift maintenance = at least ${Math.round((summary.full_maint_min || 518) / 60 * 10) / 10} hrs of maintenance and no production. Totals only count shifts where both Std and Act manpower are known. Idle and maintenance shifts count as 0.
+        </div>`;
+    }
+
+    // Machines Run + Std vs Act manpower + manpower per running machine, Day / Night / Total.
+    // A machine "ran" in a shift when it was not idle and not under full shift maintenance.
+    function manpowerRunTable(run, shift) {
+      if (!run) return '';
+      const r1 = v => Math.round(v * 10) / 10;
+      const r2 = v => Math.round(v * 100) / 100;
+      const days = Number(run.days || 1);
+      const keys = shift === 'Day' ? ['day'] : shift === 'Night' ? ['night'] : ['day', 'night'];
+      const rows = keys.map(k => ({ label: k === 'day' ? 'Day' : 'Night', ...run[k] }));
+      if (keys.length > 1) {
+        rows.push(keys.reduce((t, k) => ({
+          label: 'Total', total: true,
+          run: t.run + run[k].run, counted: t.counted + run[k].counted,
+          std: r1(t.std + run[k].std), act: r1(t.act + run[k].act)
+        }), { run: 0, counted: 0, std: 0, act: 0 }));
+      }
+      const th = 'padding:7px 10px;text-align:right;font-weight:600;color:var(--text-light);font-size:0.75rem;border-bottom:1px solid var(--border);white-space:nowrap';
+      const td = 'padding:7px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap';
+      const body = rows.map(r => {
+        const diff = r1(r.act - r.std);
+        const stdPer = r.counted ? r2(r.std / r.counted) : '–';
+        const actPer = r.counted ? r2(r.act / r.counted) : '–';
+        const perColor = r.counted && r.act / r.counted > r.std / r.counted ? 'var(--bad)' : 'var(--ok)';
+        const rowStyle = r.total ? 'font-weight:700;background:var(--bg-soft)' : '';
+        return `<tr style="${rowStyle}">
+          <td style="${td};text-align:left">${r.label}</td>
+          <td style="${td};font-weight:700;color:var(--primary)">${r.run}</td>
+          ${days > 1 ? `<td style="${td}">${r1(r.run / days)}</td>` : ''}
+          <td style="${td}">${r.std}</td>
+          <td style="${td}">${r.act}</td>
+          <td style="${td};color:${diff < 0 ? 'var(--bad)' : diff > 0 ? '#0891b2' : 'inherit'}">${diff > 0 ? '+' : ''}${diff}</td>
+          <td style="${td}">${stdPer}</td>
+          <td style="${td};font-weight:700;color:${r.counted ? perColor : 'inherit'}">${actPer}</td>
+        </tr>`;
+      }).join('');
+      const totalRun = rows[rows.length - 1].run;
+      const notCounted = rows[rows.length - 1].run - rows[rows.length - 1].counted;
+      return `
+        <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;background:#fff">
+          <div style="font-weight:700;color:var(--text-main);margin-bottom:6px">Machines Run &amp; Manpower per Machine</div>
+          <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:0.85rem">
+              <thead><tr>
+                <th style="${th};text-align:left">Shift</th>
+                <th style="${th}">Machines Run${days > 1 ? ` (${days} days)` : ''}</th>
+                ${days > 1 ? `<th style="${th}">Avg / Day</th>` : ''}
+                <th style="${th}">Std Manpower</th>
+                <th style="${th}">Act Manpower</th>
+                <th style="${th}">Act − Std</th>
+                <th style="${th}">Std per Machine</th>
+                <th style="${th}">Act per Machine</th>
+              </tr></thead>
+              <tbody>${body}</tbody>
+            </table>
+          </div>
+          <div style="margin-top:6px;font-size:0.75rem;color:var(--text-light)">
+            Machines Run = machine shifts that were not idle and not under full shift maintenance${keys.length > 1 ? ` (${run.machines} different machines ran)` : ''}.
+            Per Machine = manpower ÷ running machines.${notCounted > 0 ? ` ${notCounted} of ${totalRun} running shifts are left out of the manpower figures because Std or Act manpower is missing.` : ''}
+          </div>
         </div>`;
     }
 

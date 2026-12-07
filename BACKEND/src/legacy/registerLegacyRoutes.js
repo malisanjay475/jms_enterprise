@@ -3102,7 +3102,7 @@ async function sendApprovalNotificationToStage(stageCode, plan, resolved, factor
 }
 
 async function notifyIfNewPlanLinkedForApproval(plan, factoryId, createdBy) {
-  const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+  const resolved = await resolvePlanJobCard(plan, factoryId);
   if (!resolved?.job_card_no) return 0;
   return sendApprovalNotificationToStage('PPC', plan, resolved, factoryId, createdBy, 'New plan pending PPC check');
 }
@@ -5592,6 +5592,11 @@ async function initializeLegacyRuntime() {
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_rejected_at TIMESTAMPTZ;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_rejection_stage TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS job_card_given BOOLEAN DEFAULT false;
+            -- Who / when ticked "JC Given" and who / when set the P1-P4 machine priority.
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_given_by TEXT;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_given_at TIMESTAMPTZ;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS priority_set_by TEXT;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS priority_set_at TIMESTAMPTZ;
             -- Completion tracking columns (added to MAIN but missing on LOCAL servers)
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS completed_by TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
@@ -12778,6 +12783,10 @@ app.get('/api/planning/board', async (req, res) => {
         ojrOr.or_jr_date  AS "orDate",
         ojr.job_card_date AS "jcDate",
         pb.job_card_given,
+        pb.jc_given_by AS "jcGivenBy",
+        pb.jc_given_at AS "jcGivenAt",
+        pb.priority_set_by AS "prioritySetBy",
+        pb.priority_set_at AS "prioritySetAt",
         COALESCE(pb.jc_approval_status, 'PENDING') AS "jcApprovalStatus",
         pb.plan_qty     AS "planQty",
             pb.bal_qty      AS "balQty",
@@ -13335,10 +13344,25 @@ async function getPriorityContiguityError(machine, planId, priority, fClause) {
   return null;
 }
 
+// The verified login wins; the x-user-name header is the fallback for old clients.
+function planActorName(req) {
+  return (req.auth && req.auth.username) || getRequestUsername(req) || 'Unknown';
+}
+
+// Plan history row; never fails the request it belongs to.
+function logPlanAudit(planId, action, details, userName) {
+  return q(
+    "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, $2, $3, $4)",
+    [planId, action, JSON.stringify(details || {}), userName || 'System']
+  ).catch(e => console.warn(`[plan audit] ${action} not logged:`, e.message));
+}
+
 // Renumber a machine's P1..P4 so they stay contiguous and gap-free after a plan
 // leaves the queue (completed / priority cleared). COMPLETED/REJECTED plans are excluded.
 // Own factory only: the same machine name in another factory has its own P1..P4.
-async function compactMachinePriorities(plan) {
+// actor/reason: whose action caused the renumbering (e.g. the user who completed
+// the P1 job), written to the history of every plan whose label moves.
+async function compactMachinePriorities(plan, actor = 'System', reason = '') {
   const machine = plan && plan.machine;
   if (!machine) return;
   const scope = await planFactoryScope(pool.query.bind(pool), plan);
@@ -13355,6 +13379,9 @@ async function compactMachinePriorities(plan) {
   for (let i = 0; i < labelled.length; i++) {
     if (labelled[i].machine_priority !== labels[i]) {
       await q(`UPDATE plan_board SET machine_priority = $1, updated_at = NOW() WHERE id = $2`, [labels[i], labelled[i].id]);
+      await logPlanAudit(labelled[i].id, 'PRIORITY_AUTO', {
+        from: labelled[i].machine_priority, to: labels[i], machine, reason: reason || 'Priorities renumbered'
+      }, actor);
     }
   }
 }
@@ -13383,6 +13410,9 @@ app.post('/api/planning/machine-priority', async (req, res) => {
       machine = (planRow[0] && planRow[0].machine) ? String(planRow[0].machine).trim() : '';
     }
     if (!machine) return res.status(400).json({ ok: false, error: 'machine not found for plan' });
+    const actor = planActorName(req);
+    const beforeRow = await q(`SELECT machine_priority FROM plan_board WHERE id = $1${fClause}`, [planId]);
+    const fromPriority = beforeRow.length ? beforeRow[0].machine_priority : null;
 
     // JC-GIVEN GATE — setting a priority requires the plan's "JC Given" to be checked
     // (job_card_given = true). Because JC Given itself can only be ticked once the Job Card
@@ -13403,30 +13433,42 @@ app.post('/api/planning/machine-priority', async (req, res) => {
     try {
       if (priority === null) {
         // Clear this plan's label only
-        await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+        await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE id = $1${fClause}`, [planId]);
       } else {
         // 1. Clear any existing holder of this label on this machine
-        await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+        const displaced = await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE TRIM(UPPER(machine)) = TRIM(UPPER($1))
                    AND machine_priority = $2
-                   AND id != $3${fClause}`, [machine, priority, planId]);
+                   AND id != $3${fClause}
+                 RETURNING id`, [machine, priority, planId]);
+        for (const d of displaced) {
+          await logPlanAudit(d.id, 'PRIORITY_CLEARED', { from: priority, to: null, machine, reason: `${priority} given to another plan` }, actor);
+        }
         // 2. Clear old label on this plan
         await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
                  WHERE id = $1 AND machine_priority IS NOT NULL${fClause}`, [planId]);
         // 3. Set new label
-        await q(`UPDATE plan_board SET machine_priority = $1, updated_at = NOW()
-                 WHERE id = $2${fClause}`, [priority, planId]);
+        await q(`UPDATE plan_board SET machine_priority = $1, priority_set_by = $3, priority_set_at = NOW(), updated_at = NOW()
+                 WHERE id = $2${fClause}`, [priority, planId, actor]);
       }
 
       // 4. Compact: renumber remaining labels on this machine so P1..P4 stay contiguous
       //    (gap-free) and exclude any completed/rejected holders.
       const compactPlan = await q('SELECT factory_id, order_no FROM plan_board WHERE id = $1', [planId]);
-      if (compactPlan.length) await compactMachinePriorities({ ...compactPlan[0], machine });
+      if (compactPlan.length) {
+        await compactMachinePriorities({ ...compactPlan[0], machine }, actor,
+          priority === null ? `${fromPriority || 'Priority'} cleared on another plan` : `${priority} set on another plan`);
+      }
       await q('COMMIT');
     } catch (txErr) {
       await q('ROLLBACK');
       throw txErr;
+    }
+
+    if (fromPriority !== priority) {
+      await logPlanAudit(planId, priority === null ? 'PRIORITY_CLEARED' : 'PRIORITY_SET',
+        { from: fromPriority, to: priority, machine }, actor);
     }
 
     // Return updated map for this machine
@@ -13497,8 +13539,8 @@ app.post('/api/planning/switch-priority-job', async (req, res) => {
     );
     for (const s of stopped) {
       await q(
-        "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWAP_STOP', $2, 'System')",
-        [s.id, JSON.stringify({ reason: `Switch Job to ${nextPlan.machine_priority}`, machine })]
+        "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWAP_STOP', $2, $3)",
+        [s.id, JSON.stringify({ reason: `Switch Job to ${nextPlan.machine_priority}`, machine }), planActorName(req)]
       );
     }
 
@@ -13509,12 +13551,12 @@ app.post('/api/planning/switch-priority-job', async (req, res) => {
       [nextPlan.id]
     );
     await q(
-      "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWITCH_JOB', $2, 'System')",
+      "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWITCH_JOB', $2, $3)",
       [nextPlan.id, JSON.stringify({
         from: currentPlan ? currentPlan.machine_priority : null,
         to: nextPlan.machine_priority,
         machine
-      })]
+      }), planActorName(req)]
     );
 
     syncService.triggerSync();
@@ -13544,8 +13586,22 @@ app.post('/api/planning/set-jc', async (req, res) => {
       const gateErr = await getPlanJcGateError(planId);
       if (gateErr) return res.status(403).json({ ok: false, error: gateErr });
     }
-    await q('UPDATE plan_board SET job_card_given = $1 WHERE id = $2', [!!status, planId]);
-    res.json({ ok: true });
+    const actor = planActorName(req);
+    const before = await q('SELECT job_card_given FROM plan_board WHERE id = $1', [planId]);
+    if (!before.length) return res.status(404).json({ ok: false, error: 'Plan not found' });
+    // Given: remember who/when. Removed: clear them (the history row keeps who removed it).
+    await q(
+      `UPDATE plan_board
+          SET job_card_given = $1,
+              jc_given_by = CASE WHEN $1 THEN $3 ELSE NULL END,
+              jc_given_at = CASE WHEN $1 THEN NOW() ELSE NULL END
+        WHERE id = $2`,
+      [!!status, planId, actor]
+    );
+    if (!!before[0].job_card_given !== !!status) {
+      await logPlanAudit(planId, status ? 'JC_GIVEN' : 'JC_REMOVED', {}, actor);
+    }
+    res.json({ ok: true, jcGivenBy: status ? actor : null, jcGivenAt: status ? new Date().toISOString() : null });
   } catch (e) {
     console.error('Update JC error', e);
     sendServerError(res, e);
@@ -13590,9 +13646,9 @@ app.post('/api/planning/complete', async (req, res) => {
     // machine's remaining plans so P1..P4 stay contiguous (so the next plan becomes P1 and
     // the machine doesn't "run without a P1"). KAN priority-order rules.
     if (upd && upd.length && upd[0].machine) {
-      await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+      await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE id = $1 AND machine_priority IS NOT NULL`, [id]);
-      await compactMachinePriorities(upd[0]);
+      await compactMachinePriorities(upd[0], user || 'System', `${upd[0].plan_id || 'Plan'} completed`);
     }
 
     // Audit trail so "who completed it / when" is answerable later (previously
@@ -15392,7 +15448,8 @@ app.post('/api/planning/create', async (req, res) => {
         machine: p.machine,
         mould_name: p.mouldName || null,
         mould_code: p.mouldCode || p.itemCode || null,
-        client_name: p.clientName || null
+        client_name: p.clientName || null,
+        source_factory_id: transfer ? Number(transfer.from_factory_id) : null
       });
       if (p.orderNo) {
         const orderKey = String(p.orderNo).trim();
@@ -18960,6 +19017,22 @@ async function resolveJobCardFromOrJrRemarks(orderNo, ourCode, planId, factorySc
   return allRows[0] || null;
 }
 
+// Job Card of a plan. A Factory Transfer plan (plan_board.source_factory_id set) runs in
+// the receiving factory, but its order and Job Card belong to the sending factory, so
+// that factory's OR-JR rows are searched first, then the plan's own factory.
+async function resolvePlanJobCard(plan, factoryScopeId) {
+  if (!plan) return null;
+  const source = Number(plan.source_factory_id) || null;
+  const own = factoryScopeId != null && factoryScopeId !== '' ? factoryScopeId : (plan.factory_id ?? null);
+  if (source && Number(own) !== source) {
+    const fromSource = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, source);
+    if (fromSource?.job_card_no) return fromSource;
+    const fromOwn = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, own);
+    return fromOwn?.job_card_no ? fromOwn : (fromSource || fromOwn);
+  }
+  return resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, own);
+}
+
 // Auto-connect plan_board plans to their Job Cards after an OR-JR data dump.
 // Plan-first / JC-later flow: the user creates the plan in JMS, later creates
 // the Job Card in ERP, pastes that plan's Plan ID (or our_code) into the OR-JR
@@ -18982,7 +19055,7 @@ async function autoLinkPlansFromOrJrRemarks(db, orderNos, factoryId) {
       SELECT id, TRIM(plan_id) AS plan_id, TRIM(COALESCE(our_code, '')) AS our_code
       FROM plan_board
       WHERE TRIM(COALESCE(order_no, '')) = TRIM($1)
-        AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
+        AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL OR source_factory_id = $2)
         AND COALESCE(TRIM(job_card_no), '') = ''
     `, [orderNo, fid]);
     if (!plansRes.rows.length) continue;
@@ -19105,6 +19178,8 @@ app.get('/api/planning/print-jc-plans', async (req, res) => {
         pb.mould_code,
         pb.machine,
         pb.created_by,
+        pb.factory_id,
+        pb.source_factory_id,
         DATE(COALESCE(pb.start_date::timestamp, pb.created_at)) AS plan_day
       FROM plan_board pb
       WHERE ${conditions.join(' AND ')}
@@ -19114,12 +19189,7 @@ app.get('/api/planning/print-jc-plans', async (req, res) => {
     const plans = await q(sql, params);
     const enriched = [];
     for (const row of plans) {
-      const resolved = await resolveJobCardFromOrJrRemarks(
-        row.order_no,
-        row.our_code,
-        row.plan_id,
-        factoryId
-      );
+      const resolved = await resolvePlanJobCard(row, factoryId);
       enriched.push({
         ...row,
         resolved_jc_no: resolved?.job_card_no || null,
@@ -19210,6 +19280,9 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
         pb.jc_rejected_at,
         pb.ppc_remarks,
         pb.moulding_remarks,
+        pb.factory_id,
+        pb.source_factory_id,
+        (SELECT sf.name FROM factories sf WHERE sf.id = pb.source_factory_id) AS transfer_from,
         COALESCE(o.client_name, oj.client_name) AS client_name,
         COALESCE(oj.product_name, pb.item_name) AS product_name,
         oj.or_qty,
@@ -19220,7 +19293,8 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
         SELECT client_name, product_name, or_qty
         FROM or_jr_report r
         WHERE TRIM(COALESCE(r.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($${params.length + 1}::int IS NULL OR r.factory_id = $${params.length + 1} OR r.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $${params.length + 1}::int) IS NULL
+               OR r.factory_id = COALESCE(pb.source_factory_id, $${params.length + 1}::int) OR r.factory_id IS NULL)
         ORDER BY r.id DESC
         LIMIT 1
       ) oj ON true
@@ -19233,7 +19307,7 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
 
     const enriched = [];
     for (const row of rows) {
-      const resolved = await resolveJobCardFromOrJrRemarks(row.order_no, row.our_code, row.plan_id, factoryId);
+      const resolved = await resolvePlanJobCard(row, factoryId);
       const stage = getJcApprovalStage(row.jc_approval_status);
       enriched.push({
         ...row,
@@ -19276,7 +19350,8 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
         SELECT client_name, product_name, or_qty
         FROM or_jr_report r
         WHERE TRIM(COALESCE(r.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($2::int IS NULL OR r.factory_id = $2 OR r.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $2::int) IS NULL
+               OR r.factory_id = COALESCE(pb.source_factory_id, $2::int) OR r.factory_id IS NULL)
         ORDER BY r.id DESC
         LIMIT 1
       ) oj ON true
@@ -19290,7 +19365,8 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
           MAX(NULLIF(TRIM(COALESCE(r2.jr_remarks, '')), '')) AS jr_remarks
         FROM or_jr_report r2
         WHERE TRIM(COALESCE(r2.or_jr_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-          AND ($2::int IS NULL OR r2.factory_id = $2 OR r2.factory_id IS NULL)
+          AND (COALESCE(pb.source_factory_id, $2::int) IS NULL
+               OR r2.factory_id = COALESCE(pb.source_factory_id, $2::int) OR r2.factory_id IS NULL)
       ) ojr ON true
       WHERE pb.id = $1
         AND ($2::int IS NULL OR pb.factory_id = $2 OR pb.factory_id IS NULL)
@@ -19301,7 +19377,7 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
     const plan = rows[0];
     if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found' });
 
-    const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+    const resolved = await resolvePlanJobCard(plan, factoryId);
     let colourDetails = [];
     try {
       colourDetails = Array.isArray(plan.colour_details)
@@ -19330,7 +19406,7 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
           )
         ORDER BY id ASC
         `,
-        [plan.order_no, factoryId, plan.mould_code || '', plan.mould_name || '']
+        [plan.order_no, plan.source_factory_id || factoryId, plan.mould_code || '', plan.mould_name || '']
       );
       colours = reportRows.map((r, idx) => {
         const raw = normalizePlanningText(r.mould_item_name || r.product_name || '');
@@ -19412,7 +19488,7 @@ app.post('/api/planning/job-card-approvals/:id/action', async (req, res) => {
     const plan = planRows[0];
     if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found' });
 
-    const resolved = await resolveJobCardFromOrJrRemarks(plan.order_no, plan.our_code, plan.plan_id, factoryId);
+    const resolved = await resolvePlanJobCard(plan, factoryId);
     if (!resolved?.job_card_no) {
       return res.status(400).json({
         ok: false,
@@ -19661,8 +19737,28 @@ app.get('/api/planning/job-card-print', async (req, res) => {
     let resolvedJcDate = null;
     let linkedPlan = null;
 
+    // A Factory Transfer plan runs here but its order and Job Card belong to the
+    // sending factory: read the Job Card / OR-JR / order data from that factory.
+    let jcFactoryId = factoryId;
+    if (plan_id || our_code) {
+      const src = await q(
+        `SELECT source_factory_id, factory_id FROM plan_board
+          WHERE TRIM(COALESCE(order_no, '')) = TRIM($1)
+            AND ($2::text IS NULL OR $2::text = '' OR TRIM(COALESCE(plan_id, '')) = TRIM($2::text))
+            AND ($3::text IS NULL OR $3::text = '' OR TRIM(COALESCE(our_code, '')) = TRIM($3::text))
+            AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)
+            AND source_factory_id IS NOT NULL
+          ORDER BY id DESC LIMIT 1`,
+        [or_jr_no, plan_id || null, our_code || null, factoryId]
+      );
+      if (src[0]) jcFactoryId = Number(src[0].source_factory_id);
+    }
+
     if (!resolvedJc && (plan_id || our_code)) {
-      const hit = await resolveJobCardFromOrJrRemarks(or_jr_no, our_code, plan_id, factoryId);
+      const hit = await resolvePlanJobCard(
+        { order_no: or_jr_no, our_code, plan_id, source_factory_id: jcFactoryId !== factoryId ? jcFactoryId : null },
+        factoryId
+      );
       if (!hit || !String(hit.job_card_no || '').trim()) {
         return res.status(404).json({
           ok: false,
@@ -19842,7 +19938,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
        ORDER BY data ->> 'mould_item_code' ASC
     `;
 
-    let items = await q(sql, [or_jr_no, resolvedJc, factoryId]);
+    let items = await q(sql, [or_jr_no, resolvedJc, jcFactoryId]);
     let fallbackHeader = {};
 
     if (!items.length) {
@@ -19872,7 +19968,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         FROM plan_board pb
         LEFT JOIN orders o
           ON TRIM(COALESCE(o.order_no, '')) = TRIM(COALESCE(pb.order_no, ''))
-         AND ($4::int IS NULL OR o.factory_id = $4 OR o.factory_id IS NULL)
+         AND ($6::int IS NULL OR o.factory_id = $6 OR o.factory_id IS NULL)
         LEFT JOIN LATERAL (
           SELECT product_name, client_name, item_code, or_qty, std_pack, job_card_date
           FROM or_jr_report ojr0
@@ -19881,7 +19977,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
               TRIM(COALESCE(ojr0.job_card_no, '')) = TRIM($2)
               OR TRIM(COALESCE(ojr0.job_card_no, '')) = ''
             )
-            AND ($4::int IS NULL OR ojr0.factory_id = $4 OR ojr0.factory_id IS NULL)
+            AND ($6::int IS NULL OR ojr0.factory_id = $6 OR ojr0.factory_id IS NULL)
           ORDER BY
             CASE WHEN TRIM(COALESCE(ojr0.job_card_no, '')) = TRIM($2) THEN 0 ELSE 1 END,
             ojr0.job_card_date DESC NULLS LAST,
@@ -19923,7 +20019,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
           pb.id DESC
         LIMIT 1
         `,
-        [or_jr_no, resolvedJc, plan_id || null, factoryId, our_code || null]
+        [or_jr_no, resolvedJc, plan_id || null, factoryId, our_code || null, jcFactoryId]
       );
       const plan = planRows[0] || {};
       const rawColourDetails = plan.colour_details;
@@ -19936,7 +20032,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         colourDetails = [];
       }
 
-      const reportParams = [or_jr_no, factoryId, plan.mould_code || '', plan.mould_name || ''];
+      const reportParams = [or_jr_no, jcFactoryId, plan.mould_code || '', plan.mould_name || ''];
       const reportRows = await q(
         `
         SELECT
@@ -20414,6 +20510,10 @@ async function ensureJmsPlanReportSchema() {
       ['created_by', 'TEXT'],
       ['created_at', 'TIMESTAMPTZ DEFAULT NOW()'],
       ['job_card_given', 'BOOLEAN DEFAULT false'],
+      ['jc_given_by', 'TEXT'],
+      ['jc_given_at', 'TIMESTAMPTZ'],
+      ['priority_set_by', 'TEXT'],
+      ['priority_set_at', 'TIMESTAMPTZ'],
       ['factory_id', 'INTEGER']
     ];
     for (const [name, typeSql] of planBoardColumns) {
@@ -31706,8 +31806,17 @@ app.get('/api/reports/manpower', async (req, res) => {
     const summary = {
       day: { std: 0, act: 0 }, night: { std: 0, act: 0 },
       shortage: 0, excess: 0, missing_act: 0, missing_std: 0, idle: 0,
-      full_day_maint: 0, full_day_maint_machines: [], full_maint_min: FULL_MAINT_MIN
+      full_day_maint: 0, full_day_maint_machines: [], full_maint_min: FULL_MAINT_MIN,
+      // Running machines per shift (not idle, not full maintenance) and the manpower they took.
+      // run = machine-shifts that ran; counted = of those, the shifts with both Std and Act
+      // known — the per-machine ratio uses only these so Std and Act compare like for like.
+      run: {
+        day: { run: 0, counted: 0, std: 0, act: 0 },
+        night: { run: 0, counted: 0, std: 0, act: 0 },
+        machines: 0, days: dayCount
+      }
     };
+    const ranMachines = new Set();
     const inc = shift === 'split' ? ['day', 'night'] : [shiftKey(shift)];
     const data = [];
     rows.forEach(r => {
@@ -31724,6 +31833,12 @@ app.get('/api/reports/manpower', async (req, res) => {
       r.total_std = r1(inc.reduce((s, k) => s + (r[k].std || 0), 0));
       inc.forEach(k => {
         const sh = r[k];
+        if (!sh.idle && !sh.full_maint) {
+          const rk = summary.run[k];
+          rk.run += 1;
+          ranMachines.add(r.machine);
+          if (sh.std != null && sh.act != null) { rk.counted += 1; rk.std += sh.std; rk.act += sh.act; }
+        }
         // Totals only use shifts where both Std and Act are known, so they compare like for like.
         if (sh.act == null) { summary.missing_act += 1; return; }
         if (sh.std == null) { summary.missing_std += 1; return; }
@@ -31742,6 +31857,11 @@ app.get('/api/reports/manpower', async (req, res) => {
     ['day', 'night'].forEach(k => { summary[k].std = r1(summary[k].std); summary[k].act = r1(summary[k].act); });
     summary.shortage = r1(summary.shortage);
     summary.excess = r1(summary.excess);
+    ['day', 'night'].forEach(k => {
+      summary.run[k].std = r1(summary.run[k].std);
+      summary.run[k].act = r1(summary.run[k].act);
+    });
+    summary.run.machines = ranMachines.size;
 
     data.sort((a, b) => a.dpr_date === b.dpr_date
       ? machineOrder(a.machine, b.machine)
@@ -36237,6 +36357,7 @@ app.post('/api/assembly/device-scan', async (req, res) => {
     const ean = req.body.ean;
     if (!table_id) return res.status(400).json({ ok: false, error: 'table_id required' });
     if (!String(ean || '').trim()) return res.status(400).json({ ok: false, error: 'ean required' });
+    touchAssemblyDevice(table_id, req);
 
     // The scanned product picks the plan (headless: no operator selection).
     const { cleanEAN } = parseScanEan(ean);
@@ -36274,6 +36395,55 @@ app.post('/api/assembly/device-scan', async (req, res) => {
     console.error('Device Scan Error:', e);
     sendServerError(res, e);
   }
+});
+
+// 4c. Headless device presence (ESP32 heartbeat). Kept in memory per server:
+// a device that has not reported for ASSEMBLY_DEVICE_OFFLINE_MS shows offline.
+const ASSEMBLY_DEVICES = new Map();
+const ASSEMBLY_DEVICE_OFFLINE_MS = 90 * 1000;
+function touchAssemblyDevice(table_id, req, info = {}) {
+  const id = String(table_id || '').trim();
+  if (!id) return;
+  const prev = ASSEMBLY_DEVICES.get(id) || {};
+  const num = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  ASSEMBLY_DEVICES.set(id, {
+    ...prev,
+    table_id: id,
+    ip: String(info.ip || prev.ip || req.ip || '').replace(/^::ffff:/, '').slice(0, 45),
+    rssi: num(info.rssi) ?? prev.rssi ?? null,
+    fw: num(info.fw) ?? prev.fw ?? null,
+    uptime_s: num(info.uptime_s) ?? prev.uptime_s ?? null,
+    last_seen: Date.now()
+  });
+  if (ASSEMBLY_DEVICES.size > 200) ASSEMBLY_DEVICES.delete(ASSEMBLY_DEVICES.keys().next().value);
+}
+
+app.post('/api/assembly/device-heartbeat', (req, res) => {
+  const deviceKey = process.env.ASSEMBLY_DEVICE_KEY;
+  if (deviceKey) {
+    const provided = req.get('x-device-key') || (req.body && req.body.key);
+    if (provided !== deviceKey) return res.status(401).json({ ok: false, error: 'Unauthorized device' });
+  }
+  const table_id = String((req.body && req.body.table_id) || '').trim();
+  if (!table_id) return res.status(400).json({ ok: false, error: 'table_id required' });
+  touchAssemblyDevice(table_id, req, req.body || {});
+  res.json({ ok: true });
+});
+
+app.get('/api/assembly/devices', (req, res) => {
+  const { splitTableLine } = require('../modules/packing/registerPackingTableRoutes');
+  const now = Date.now();
+  const devices = [...ASSEMBLY_DEVICES.values()].map((d) => {
+    const tl = splitTableLine(d.table_id);
+    return {
+      ...d,
+      station: tl ? tl.station : null,
+      code: tl ? tl.code : d.table_id,
+      online: now - d.last_seen < ASSEMBLY_DEVICE_OFFLINE_MS,
+      seen_ago_s: Math.round((now - d.last_seen) / 1000)
+    };
+  }).sort((x, y) => String(x.code).localeCompare(String(y.code), undefined, { numeric: true }));
+  res.json({ ok: true, offline_after_s: ASSEMBLY_DEVICE_OFFLINE_MS / 1000, devices });
 });
 
 // ============================================================

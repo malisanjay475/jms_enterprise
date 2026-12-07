@@ -11,13 +11,24 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.243.0] - 2026-12-07
+
+### Added
+- Packing: ESP32 table scanners send a heartbeat (`POST /api/assembly/device-heartbeat`, device key like device-scan); `GET /api/assembly/devices` lists them and the Scanning Dashboard shows a Scanners row (green online / red offline after 90 s).
+
 ## [Unreleased]
 
-### 1.241.2 - PDF Tools on LOCAL servers + OCR language data
+### 1.245.2 - PDF Tools on LOCAL servers + OCR language data
 - **LOCAL auto-update skipped shipped libraries.** MAIN's file manifest (`collectManifest`) and the LOCAL agent both dropped every `*.min.js` / `*.min.css` / `*.gz` / `*.br` by name, as "derived". So the PDF Tools libraries in `assets/vendor/pdf-tools/` (`pdf-lib.min.js`, `pdf.min.js`, `pdf.worker.min.js`, `jszip.min.js`, `mammoth.browser.min.js`, `ocr/*.min.js`) never reached LOCAL servers, and `pdf_tools.html` stayed blank there (seen on 192.168.1.173, v1.239.0).
 - New `src/local-servers/derivedAssets.js`: such a file is derived only when its source is next to it (`app.min.js` beside `app.js`, `x.js.gz` beside `x.js`); `.map` and `.precompress-manifest.json` always are. The KAN-81 restart-loop guard still holds, because files LOCAL builds for itself are still never sent. A real-tree check: all 7 vendor `.min.js` files are now in the manifest, and no `.gz`/`.br` with its source next to it is.
 - **OCR language data was never committed.** `.gitignore` drops `BACKEND/PUBLIC/**/*.gz`, which also caught `vendor/pdf-tools/ocr/lang/{eng,hin}.traineddata.gz`, so OCR PDF got a 404 on MAIN too. Those two files now have a gitignore exception and are committed (4.3 MB).
 - LOCAL servers pick this up in two update rounds: the first brings the new agent code, and the second brings the vendor files.
+
+### 1.241.2 - Factory Transfers: Job Card from the sending factory
+- resolvePlanJobCard(plan, factoryId): for plan_board.source_factory_id set, search that factory's OR-JR rows first, then the plan's own factory. Used by the job-card-approvals list, detail and approve action, print-jc-plans and the new-plan approval notification.
+- Approval list/detail OR-JR client/product/remarks and mould_planning_report colours read the sending factory; the list returns transfer_from (tag on the row).
+- job-card-print reads jc_details, OR-JR header, orders and mould_planning_report from the sending factory for a transfer plan.
+- OR-JR import auto-link also links transfer plans whose source_factory_id is the importing factory.
 
 ### 1.241.1 - PDF Tools: cleaner tool list
 - Home grid redone so every card is the same size: icon and name on one line, then a description held to two lines (all descriptions shortened to fit; the full text is in the tooltip). The SOON label sits in the card corner. Cards are 229×113 px in 6 columns at 1909 px, 4 columns at 1366, 1 column on phones, with nothing cut off and no sideways scroll.

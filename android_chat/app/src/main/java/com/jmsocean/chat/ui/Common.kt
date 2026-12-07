@@ -4,6 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +79,33 @@ fun JmsChatTheme(content: @Composable () -> Unit) {
         bodyLarge = base.bodyLarge.copy(lineHeight = 22.sp),
         bodyMedium = base.bodyMedium.copy(lineHeight = 20.sp)
     )
-    MaterialTheme(colorScheme = colors, typography = type, content = content)
+    MaterialTheme(colorScheme = colors, typography = type) { SystemBarsFrame(dark, content) }
+}
+
+/**
+ * Android 15+ (targetSdk 35+) always draws the app edge-to-edge, behind the status bar,
+ * the navigation bar and the keyboard. This frame keeps the old look on every phone: a
+ * JMS green strip behind the status bar, a black strip behind the navigation bar, and the
+ * screens laid out in between. It consumes the insets, so the screens' own
+ * statusBarsPadding / navigationBarsPadding / imePadding add nothing on top. On older
+ * phones the system already fits the window, the insets are 0 and this does nothing.
+ */
+@Composable
+private fun SystemBarsFrame(dark: Boolean, content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(Color(0xFF075E54))
+        )
+        Box(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .background(if (dark) Color(0xFF111B21) else Color(0xFFF0F2F5))
+        ) { content() }
+    }
 }
 
 private val avatarColors = listOf(

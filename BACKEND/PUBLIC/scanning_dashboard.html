@@ -36,6 +36,7 @@
             <div class="db-filters">
                 <div class="sc-bar1"><span>Status</span><div class="sc-chips" id="dbStatus" role="group" aria-label="Status"></div></div>
                 <div class="sc-bar1"><span>Assembly</span><div class="sc-chips" id="scAssembly" role="group" aria-label="Assembly station"></div></div>
+                <div class="sc-bar1" id="devBar" hidden><span>Scanners</span><div class="sc-chips" id="devList" role="status" aria-label="ESP32 scanner devices"></div></div>
             </div>
             <div class="db-grid" id="dbGrid"><div class="db-skel"></div><div class="db-skel"></div><div class="db-skel"></div><div class="db-skel"></div></div>
             <div class="sc-empty" id="dbEmpty" hidden></div>
@@ -50,6 +51,7 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/js/scanning_dashboard.js?v=1"></script>
+    <script src="/assets/packing-devices.js?v=1"></script>
 </body>
 
 </html>

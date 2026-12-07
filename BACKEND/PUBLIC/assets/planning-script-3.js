@@ -9028,7 +9028,7 @@
                      return `<input type="checkbox" style="width:18px; height:18px; cursor:${jcLocked ? 'not-allowed' : 'pointer'};"
                      ${p.job_card_given ? 'checked' : ''} ${jcLocked ? 'disabled' : ''}
                      onclick="window.updateJCStatus('${p.id}', this.checked, this); event.stopPropagation();"
-                     title="${jcLocked ? 'Link a Job Card and complete PPC + Moulding approval first' : 'Mark Job Card as Given'}">`;
+                     title="${jcLocked ? 'Link a Job Card and complete PPC + Moulding approval first' : (p.job_card_given && p.jcGivenBy ? 'JC Given by ' + window.planWhoTip(p.jcGivenBy, p.jcGivenAt) : 'Mark Job Card as Given')}">`;
                   })()}
                </div>
                <div class="master-cell-stack">
@@ -9220,6 +9220,21 @@
          ADVANCED MOULD PLANNING FEATURES (Alternatives & Batch)
          ========================================================================================== */
 
+      // "Sujit.biswal · 25 Nov, 3:35 pm" — attribute-safe text for the who/when tooltips
+      // on JC Given and P1-P4 (used by planning-script-1 and timeline_patch too).
+      window.planWhoText = function (by, at) {
+        if (!by) return '';
+        let t = String(by);
+        if (at) {
+          const d = new Date(at);
+          if (!isNaN(d)) t += ' · ' + d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+        }
+        return t;
+      };
+      window.planWhoTip = function (by, at) {
+        return window.planWhoText(by, at).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      };
+
       window.updateJCStatus = async function (id, checked, el) {
         console.log('[JC Update] Sending:', { id, checked });
         // JC GATE — marking "JC Given" requires linked JC + full PPC/Moulding approval
@@ -9246,6 +9261,15 @@
           const client = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : api;
           const res = await client.post('/planning/set-jc', { planId: id, status: checked });
           if (res && res.ok === false) throw new Error(res.error || 'Failed to update JC status');
+          const saved = (window.allMasterPlans || []).find(p => String(p.id) === String(id))
+                     || (window._tlMap && window._tlMap[id]);
+          if (saved) {
+            saved.job_card_given = !!checked;
+            saved.jcGivenBy = (res && res.jcGivenBy) || null;
+            saved.jcGivenAt = (res && res.jcGivenAt) || null;
+          }
+          const lbl = el && el.closest ? el.closest('label') : null;
+          if (lbl && saved) lbl.title = checked && saved.jcGivenBy ? 'JC Given by ' + window.planWhoText(saved.jcGivenBy, saved.jcGivenAt) : 'Mark Job Card as Given';
           toast('JC Status Updated');
         } catch (e) {
           console.error('[JC Update Error]', e);
@@ -10533,6 +10557,7 @@
                   <b>${esc(r.mould_name || r.mould_code || '-')}</b><br>
                   <span class="muted">${esc(r.machine || '-')}</span>
                   ${r.plan_type === 'Labour Job' ? `<br><span style="background:#fef9c3;color:#b45309;border:1px solid #fde68a;border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:800;display:inline-block;margin-top:3px"><i class="bi bi-people-fill"></i> LABOUR JOB</span>` : ''}
+                  ${r.transfer_from ? `<br><span title="Job Card and order details come from ${esc(r.transfer_from)}" style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:4px;padding:1px 7px;font-size:.7rem;font-weight:800;display:inline-block;margin-top:3px"><i class="bi bi-arrow-left-right"></i> Transfer from ${esc(r.transfer_from)}</span>` : ''}
                 </div>
                 <div>
                   ${linked
