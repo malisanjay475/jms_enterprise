@@ -11,8 +11,9 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.244.0",
+  "latest": "1.245.0",
   "versions": [
+    {"version": "1.245.0", "date": "2026-12-07", "title": "JMS Chat: ready for Google Play", "modules": [{"app": "all", "changes": [{"type": "feat", "text": "JMS Chat app 3.9.0 can now also be published on the Google Play Store. The app you install from JMS keeps updating itself as before, and the Play Store version is updated by the Play Store."}, {"type": "improvement", "text": "JMS Chat app 3.9.0 is built for Android 16 and keeps the screen clear of the status bar, the navigation bar and the keyboard on new phones."}, {"type": "feat", "text": "New privacy policy page for JMS Chat at jmsocean.cloud/privacy.html: what the app collects, who it is shared with and how to have your account deleted."}]}]},
     {
       "version": "1.244.0",
       "date": "2026-12-07",
