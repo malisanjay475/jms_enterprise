@@ -74,7 +74,8 @@ dbDescribe('factory transfers', () => {
         source_factory_id INT, transfer_id INT, jc_approval_status TEXT, job_card_given BOOLEAN DEFAULT false,
         job_card_no TEXT, machine_priority TEXT, completed_by TEXT, completed_at TIMESTAMPTZ, job_card_date DATE,
         jc_checked_by TEXT, jc_checked_at TIMESTAMPTZ, jc_approved_by TEXT, jc_approved_at TIMESTAMPTZ,
-        jc_rejected_by TEXT, jc_rejected_at TIMESTAMPTZ, ppc_remarks TEXT, moulding_remarks TEXT, jc_linked_at TIMESTAMPTZ);
+        jc_rejected_by TEXT, jc_rejected_at TIMESTAMPTZ, ppc_remarks TEXT, moulding_remarks TEXT, jc_linked_at TIMESTAMPTZ,
+        jc_given_by TEXT, jc_given_at TIMESTAMPTZ, priority_set_by TEXT, priority_set_at TIMESTAMPTZ);
       CREATE TABLE plan_transfers (
         id SERIAL PRIMARY KEY, order_no TEXT NOT NULL, mould_no TEXT NOT NULL, mould_name TEXT, item_code TEXT,
         item_name TEXT, client_name TEXT, qty NUMERIC NOT NULL, colour_details JSONB DEFAULT '[]'::jsonb,

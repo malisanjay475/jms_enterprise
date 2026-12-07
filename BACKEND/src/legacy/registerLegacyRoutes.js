@@ -5592,6 +5592,11 @@ async function initializeLegacyRuntime() {
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_rejected_at TIMESTAMPTZ;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_rejection_stage TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS job_card_given BOOLEAN DEFAULT false;
+            -- Who / when ticked "JC Given" and who / when set the P1-P4 machine priority.
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_given_by TEXT;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS jc_given_at TIMESTAMPTZ;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS priority_set_by TEXT;
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS priority_set_at TIMESTAMPTZ;
             -- Completion tracking columns (added to MAIN but missing on LOCAL servers)
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS completed_by TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
@@ -12778,6 +12783,10 @@ app.get('/api/planning/board', async (req, res) => {
         ojrOr.or_jr_date  AS "orDate",
         ojr.job_card_date AS "jcDate",
         pb.job_card_given,
+        pb.jc_given_by AS "jcGivenBy",
+        pb.jc_given_at AS "jcGivenAt",
+        pb.priority_set_by AS "prioritySetBy",
+        pb.priority_set_at AS "prioritySetAt",
         COALESCE(pb.jc_approval_status, 'PENDING') AS "jcApprovalStatus",
         pb.plan_qty     AS "planQty",
             pb.bal_qty      AS "balQty",
@@ -13335,10 +13344,25 @@ async function getPriorityContiguityError(machine, planId, priority, fClause) {
   return null;
 }
 
+// The verified login wins; the x-user-name header is the fallback for old clients.
+function planActorName(req) {
+  return (req.auth && req.auth.username) || getRequestUsername(req) || 'Unknown';
+}
+
+// Plan history row; never fails the request it belongs to.
+function logPlanAudit(planId, action, details, userName) {
+  return q(
+    "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, $2, $3, $4)",
+    [planId, action, JSON.stringify(details || {}), userName || 'System']
+  ).catch(e => console.warn(`[plan audit] ${action} not logged:`, e.message));
+}
+
 // Renumber a machine's P1..P4 so they stay contiguous and gap-free after a plan
 // leaves the queue (completed / priority cleared). COMPLETED/REJECTED plans are excluded.
 // Own factory only: the same machine name in another factory has its own P1..P4.
-async function compactMachinePriorities(plan) {
+// actor/reason: whose action caused the renumbering (e.g. the user who completed
+// the P1 job), written to the history of every plan whose label moves.
+async function compactMachinePriorities(plan, actor = 'System', reason = '') {
   const machine = plan && plan.machine;
   if (!machine) return;
   const scope = await planFactoryScope(pool.query.bind(pool), plan);
@@ -13355,6 +13379,9 @@ async function compactMachinePriorities(plan) {
   for (let i = 0; i < labelled.length; i++) {
     if (labelled[i].machine_priority !== labels[i]) {
       await q(`UPDATE plan_board SET machine_priority = $1, updated_at = NOW() WHERE id = $2`, [labels[i], labelled[i].id]);
+      await logPlanAudit(labelled[i].id, 'PRIORITY_AUTO', {
+        from: labelled[i].machine_priority, to: labels[i], machine, reason: reason || 'Priorities renumbered'
+      }, actor);
     }
   }
 }
@@ -13383,6 +13410,9 @@ app.post('/api/planning/machine-priority', async (req, res) => {
       machine = (planRow[0] && planRow[0].machine) ? String(planRow[0].machine).trim() : '';
     }
     if (!machine) return res.status(400).json({ ok: false, error: 'machine not found for plan' });
+    const actor = planActorName(req);
+    const beforeRow = await q(`SELECT machine_priority FROM plan_board WHERE id = $1${fClause}`, [planId]);
+    const fromPriority = beforeRow.length ? beforeRow[0].machine_priority : null;
 
     // JC-GIVEN GATE — setting a priority requires the plan's "JC Given" to be checked
     // (job_card_given = true). Because JC Given itself can only be ticked once the Job Card
@@ -13403,30 +13433,42 @@ app.post('/api/planning/machine-priority', async (req, res) => {
     try {
       if (priority === null) {
         // Clear this plan's label only
-        await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+        await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE id = $1${fClause}`, [planId]);
       } else {
         // 1. Clear any existing holder of this label on this machine
-        await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+        const displaced = await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE TRIM(UPPER(machine)) = TRIM(UPPER($1))
                    AND machine_priority = $2
-                   AND id != $3${fClause}`, [machine, priority, planId]);
+                   AND id != $3${fClause}
+                 RETURNING id`, [machine, priority, planId]);
+        for (const d of displaced) {
+          await logPlanAudit(d.id, 'PRIORITY_CLEARED', { from: priority, to: null, machine, reason: `${priority} given to another plan` }, actor);
+        }
         // 2. Clear old label on this plan
         await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
                  WHERE id = $1 AND machine_priority IS NOT NULL${fClause}`, [planId]);
         // 3. Set new label
-        await q(`UPDATE plan_board SET machine_priority = $1, updated_at = NOW()
-                 WHERE id = $2${fClause}`, [priority, planId]);
+        await q(`UPDATE plan_board SET machine_priority = $1, priority_set_by = $3, priority_set_at = NOW(), updated_at = NOW()
+                 WHERE id = $2${fClause}`, [priority, planId, actor]);
       }
 
       // 4. Compact: renumber remaining labels on this machine so P1..P4 stay contiguous
       //    (gap-free) and exclude any completed/rejected holders.
       const compactPlan = await q('SELECT factory_id, order_no FROM plan_board WHERE id = $1', [planId]);
-      if (compactPlan.length) await compactMachinePriorities({ ...compactPlan[0], machine });
+      if (compactPlan.length) {
+        await compactMachinePriorities({ ...compactPlan[0], machine }, actor,
+          priority === null ? `${fromPriority || 'Priority'} cleared on another plan` : `${priority} set on another plan`);
+      }
       await q('COMMIT');
     } catch (txErr) {
       await q('ROLLBACK');
       throw txErr;
+    }
+
+    if (fromPriority !== priority) {
+      await logPlanAudit(planId, priority === null ? 'PRIORITY_CLEARED' : 'PRIORITY_SET',
+        { from: fromPriority, to: priority, machine }, actor);
     }
 
     // Return updated map for this machine
@@ -13497,8 +13539,8 @@ app.post('/api/planning/switch-priority-job', async (req, res) => {
     );
     for (const s of stopped) {
       await q(
-        "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWAP_STOP', $2, 'System')",
-        [s.id, JSON.stringify({ reason: `Switch Job to ${nextPlan.machine_priority}`, machine })]
+        "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWAP_STOP', $2, $3)",
+        [s.id, JSON.stringify({ reason: `Switch Job to ${nextPlan.machine_priority}`, machine }), planActorName(req)]
       );
     }
 
@@ -13509,12 +13551,12 @@ app.post('/api/planning/switch-priority-job', async (req, res) => {
       [nextPlan.id]
     );
     await q(
-      "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWITCH_JOB', $2, 'System')",
+      "INSERT INTO plan_audit_logs (factory_id, plan_id, action, details, user_name) VALUES ((SELECT factory_id FROM plan_board WHERE id = $1), $1, 'SWITCH_JOB', $2, $3)",
       [nextPlan.id, JSON.stringify({
         from: currentPlan ? currentPlan.machine_priority : null,
         to: nextPlan.machine_priority,
         machine
-      })]
+      }), planActorName(req)]
     );
 
     syncService.triggerSync();
@@ -13544,8 +13586,22 @@ app.post('/api/planning/set-jc', async (req, res) => {
       const gateErr = await getPlanJcGateError(planId);
       if (gateErr) return res.status(403).json({ ok: false, error: gateErr });
     }
-    await q('UPDATE plan_board SET job_card_given = $1 WHERE id = $2', [!!status, planId]);
-    res.json({ ok: true });
+    const actor = planActorName(req);
+    const before = await q('SELECT job_card_given FROM plan_board WHERE id = $1', [planId]);
+    if (!before.length) return res.status(404).json({ ok: false, error: 'Plan not found' });
+    // Given: remember who/when. Removed: clear them (the history row keeps who removed it).
+    await q(
+      `UPDATE plan_board
+          SET job_card_given = $1,
+              jc_given_by = CASE WHEN $1 THEN $3 ELSE NULL END,
+              jc_given_at = CASE WHEN $1 THEN NOW() ELSE NULL END
+        WHERE id = $2`,
+      [!!status, planId, actor]
+    );
+    if (!!before[0].job_card_given !== !!status) {
+      await logPlanAudit(planId, status ? 'JC_GIVEN' : 'JC_REMOVED', {}, actor);
+    }
+    res.json({ ok: true, jcGivenBy: status ? actor : null, jcGivenAt: status ? new Date().toISOString() : null });
   } catch (e) {
     console.error('Update JC error', e);
     sendServerError(res, e);
@@ -13590,9 +13646,9 @@ app.post('/api/planning/complete', async (req, res) => {
     // machine's remaining plans so P1..P4 stay contiguous (so the next plan becomes P1 and
     // the machine doesn't "run without a P1"). KAN priority-order rules.
     if (upd && upd.length && upd[0].machine) {
-      await q(`UPDATE plan_board SET machine_priority = NULL, updated_at = NOW()
+      await q(`UPDATE plan_board SET machine_priority = NULL, priority_set_by = NULL, priority_set_at = NULL, updated_at = NOW()
                  WHERE id = $1 AND machine_priority IS NOT NULL`, [id]);
-      await compactMachinePriorities(upd[0]);
+      await compactMachinePriorities(upd[0], user || 'System', `${upd[0].plan_id || 'Plan'} completed`);
     }
 
     // Audit trail so "who completed it / when" is answerable later (previously
@@ -20454,6 +20510,10 @@ async function ensureJmsPlanReportSchema() {
       ['created_by', 'TEXT'],
       ['created_at', 'TIMESTAMPTZ DEFAULT NOW()'],
       ['job_card_given', 'BOOLEAN DEFAULT false'],
+      ['jc_given_by', 'TEXT'],
+      ['jc_given_at', 'TIMESTAMPTZ'],
+      ['priority_set_by', 'TEXT'],
+      ['priority_set_at', 'TIMESTAMPTZ'],
       ['factory_id', 'INTEGER']
     ];
     for (const [name, typeSql] of planBoardColumns) {
