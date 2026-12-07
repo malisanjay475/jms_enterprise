@@ -358,13 +358,7 @@ private fun NotificationsSection() {
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         }
         CheckRow("Runs in background (battery)", batteryOk, if (batteryOk) null else "Allow") {
-            runCatching {
-                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:${ctx.packageName}")))
-            }.onFailure {
-                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:${ctx.packageName}")))
-            }
+            com.jmsocean.chat.data.Updater.openBatterySettings(ctx)
         }
         Text(
             "On Xiaomi, Redmi, Oppo, Vivo, Realme also turn on Autostart for JMS Chat in the phone's settings, or messages arrive only when the app is open.",

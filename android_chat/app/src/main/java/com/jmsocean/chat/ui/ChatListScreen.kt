@@ -407,13 +407,11 @@ private fun NotifyBanner(onDetails: () -> Unit) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(
                     onClick = {
-                        runCatching {
-                            if (!notifyOk) ctx.startActivity(
+                        if (notifyOk) com.jmsocean.chat.data.Updater.openBatterySettings(ctx)
+                        else runCatching {
+                            ctx.startActivity(
                                 android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                            ) else ctx.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    android.net.Uri.parse("package:${ctx.packageName}"))
                             )
                         }.onFailure {
                             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
