@@ -83,6 +83,10 @@ async function _doEnsureJmsPlanReportSchema(query) {
     ['created_by', 'TEXT'],
     ['created_at', 'TIMESTAMPTZ DEFAULT NOW()'],
     ['job_card_given', 'BOOLEAN DEFAULT false'],
+    ['jc_given_by', 'TEXT'],
+    ['jc_given_at', 'TIMESTAMPTZ'],
+    ['priority_set_by', 'TEXT'],
+    ['priority_set_at', 'TIMESTAMPTZ'],
     ['factory_id', 'INTEGER']
   ];
   for (const [name, typeSql] of planBoardColumns) {

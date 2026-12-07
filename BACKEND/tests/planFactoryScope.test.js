@@ -44,6 +44,7 @@ dbDescribe('same machine name in two factories', () => {
         order_no TEXT, mould_name TEXT, item_name TEXT, plan_type TEXT, machine_priority TEXT,
         jc_approval_status TEXT DEFAULT 'APPROVED', plan_qty NUMERIC, bal_qty NUMERIC, remarks TEXT,
         start_date TIMESTAMPTZ, end_date TIMESTAMPTZ, completed_by TEXT, completed_at TIMESTAMPTZ,
+        priority_set_by TEXT, priority_set_at TIMESTAMPTZ, jc_given_by TEXT, jc_given_at TIMESTAMPTZ,
         last_updated_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE machines (machine TEXT, factory_id INT);
       CREATE TABLE orders (order_no TEXT, factory_id INT);
