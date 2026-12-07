@@ -3475,7 +3475,8 @@
   function loadSignups() {
     if (!canApprove || !els.signupBar) return Promise.resolve();
     return api('GET', API + '/signups').then(function (d) {
-      signupState = { list: d.requests || [], factories: d.factories || [] };
+      // Keep the open sheet: a reload (live 'signup_update' after an approve) must not drop it.
+      signupState = { list: d.requests || [], factories: d.factories || [], sheetBody: signupState.sheetBody };
       renderSignupBar();
       if (signupState.sheetBody) renderSignupSheet();
     }).catch(function () { /* older server: no sign-up */ });
@@ -3518,6 +3519,7 @@
 
   function renderSignupSheet() {
     var body = signupState.sheetBody;
+    if (!body) return; // sheet closed
     body.innerHTML = '';
     if (!signupState.list.length) { body.appendChild(el('div', 'jc-empty', 'No requests waiting.')); return; }
     signupState.list.forEach(function (r) {
