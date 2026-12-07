@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.243.0",
+  "latest": "1.244.0",
   "versions": [
+    {
+      "version": "1.244.0",
+      "date": "2026-12-07",
+      "title": "Planning: who gave JC and who set the priority",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "feat", "text": "Each plan now remembers who ticked JC Given and when. Hover over the JC Given box on the plan card to see it." },
+            { "type": "feat", "text": "Each plan now remembers who set its P1-P4 priority and when. Hover over the priority badge to see it." },
+            { "type": "feat", "text": "Plan history now shows the real user for JC Given, JC removed, priority set or cleared, Switch Job, and automatic priority renumbering (for example when the P1 job is completed), instead of System." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.243.0",
       "date": "2026-12-07",

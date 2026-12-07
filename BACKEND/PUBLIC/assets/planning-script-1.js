@@ -2151,7 +2151,7 @@
                 ${dateBadge}
                 ${stdBadge}
                 <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-                  <div onclick="window.etvToggleJcGiven(event,'${esc(String(p.id||p.planId||p.plan_id||''))}',${p.job_card_given?'true':'false'})" style="cursor:pointer;display:inline-flex;align-items:center;gap:2px;font-size:.58rem;font-weight:700;padding:1px 5px;border-radius:4px;border:1px solid ${p.job_card_given?'#bbf7d0':'#e2e8f0'};background:${p.job_card_given?'#dcfce7':'#f8fafc'};color:${p.job_card_given?'#15803d':'#94a3b8'};white-space:nowrap;transition:all .15s;" title="${p.job_card_given?'JC Given — Click to remove':'Click to mark Job Card as Given'}"><i class="bi bi-file-earmark-check${p.job_card_given?'-fill':''}"></i>&nbsp;${p.job_card_given?'JC✓':'JC?'}</div>
+                  <div onclick="window.etvToggleJcGiven(event,'${esc(String(p.id||p.planId||p.plan_id||''))}',${p.job_card_given?'true':'false'})" style="cursor:pointer;display:inline-flex;align-items:center;gap:2px;font-size:.58rem;font-weight:700;padding:1px 5px;border-radius:4px;border:1px solid ${p.job_card_given?'#bbf7d0':'#e2e8f0'};background:${p.job_card_given?'#dcfce7':'#f8fafc'};color:${p.job_card_given?'#15803d':'#94a3b8'};white-space:nowrap;transition:all .15s;" title="${p.job_card_given?('JC Given'+((p.jcGivenBy&&window.planWhoTip)?' by '+window.planWhoTip(p.jcGivenBy,p.jcGivenAt):'')+' — Click to remove'):'Click to mark Job Card as Given'}"><i class="bi bi-file-earmark-check${p.job_card_given?'-fill':''}"></i>&nbsp;${p.job_card_given?'JC✓':'JC?'}</div>
                   ${(window._etvHoldPerm && window._etvHoldPerm.edit && p.orderNo) ? `<div class="etv-hold-btn${hold ? ' on' : ''}" data-order="${esc(p.orderNo)}" data-mould="${esc(p.mouldNo || '')}" data-mname="${esc(p.mouldName || '')}" onclick="event.stopPropagation(); window.etvOpenHoldEl(this)" title="${hold ? (hold.whole ? 'Whole order on hold — click to hold only this mould, edit or release' : 'This mould is on hold — click to edit the reason or release it') : 'Put only this mould of the order on hold'}"><i class="bi bi-pause-circle${hold ? '-fill' : ''}"></i>&nbsp;${hold ? 'Held' : 'Hold'}</div>` : ''}
                 </div>
                 <!-- P1-P4 MACHINE PRIORITY BUTTONS -->
@@ -2164,7 +2164,8 @@
                     // clickable so it can be cleared (clearing is always allowed).
                     const locked = !isAct && !p.job_card_given;
                     const lockStyle = locked ? 'opacity:.4;cursor:not-allowed;' : '';
-                    const ttl = locked ? 'Mark JC Given first to set a priority' : (isAct ? 'Clear '+px : 'Set as '+px);
+                    const setWho = (isAct && p.prioritySetBy && window.planWhoTip) ? ' (set by ' + window.planWhoTip(p.prioritySetBy, p.prioritySetAt) + ')' : '';
+                    const ttl = locked ? 'Mark JC Given first to set a priority' : (isAct ? 'Clear '+px+setWho : 'Set as '+px);
                     return `<button class="etv-mp-btn${isAct?' etv-mp-btn-active':''}" data-color="${c}" style="${lockStyle}${isAct?`background:${c};color:#fff;border-color:${c};`:`color:${c};border-color:${c};`}" onclick="window.etvSetMachinePriority('${esc(String(p.id||p.planId||p.plan_id||''))}','${esc(m.code)}','${px}',${isAct}); event.stopPropagation();" title="${ttl}">${px}</button>`;
                   }).join('')}
                 </div>
@@ -2571,7 +2572,11 @@
         // Update in-memory plan so re-render shows correct state
         const allPlans = window.allMasterPlans || [];
         const plan = allPlans.find(p => String(p.id || p.planId || p.plan_id || '') === String(planId));
-        if (plan) plan.job_card_given = !isGiven;
+        if (plan) {
+          plan.job_card_given = !isGiven;
+          plan.jcGivenBy = data.jcGivenBy || null;
+          plan.jcGivenAt = data.jcGivenAt || null;
+        }
 
         // Re-render table from memory (zero API calls)
         if (typeof window.etvFilter === 'function') window.etvFilter();
