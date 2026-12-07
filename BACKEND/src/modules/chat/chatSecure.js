@@ -166,6 +166,19 @@ async function signOutDevices(pool, username, ids) {
   return rows.length;
 }
 
+/** Every phone and browser of this user signed out, old app versions without a device id too. */
+async function signOutAll(pool, username) {
+  await ensureSecureSchema(pool);
+  const { rows } = await pool.query('SELECT id FROM chat_devices WHERE LOWER(username) = LOWER($1)', [username]);
+  const n = await signOutDevices(pool, username, rows.map((r) => r.id));
+  await pool.query(
+    `INSERT INTO chat_signout (username_lower, before_at) VALUES (LOWER($1), NOW())
+     ON CONFLICT (username_lower) DO UPDATE SET before_at = NOW()`, [username]
+  );
+  checkCache.delete(`u:${String(username).toLowerCase()}`);
+  return n;
+}
+
 function deviceOut(d, currentId) {
   return {
     id: d.id, name: d.name, platform: d.platform, ip: d.ip, approved: d.approved,
@@ -439,6 +452,6 @@ function registerSecureRoutes(app, pool, h) {
 }
 
 module.exports = {
-  ensureSecureSchema, settingsFor, isProtected, registerDevice, tokenStillValid, registerSecureRoutes, start,
+  ensureSecureSchema, settingsFor, isProtected, registerDevice, tokenStillValid, registerSecureRoutes, start, signOutAll,
   DISAPPEAR, __test: { platformOf, deviceOut, checkCache }
 };

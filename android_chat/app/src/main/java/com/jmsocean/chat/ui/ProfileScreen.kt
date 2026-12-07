@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.HourglassTop
@@ -78,7 +79,13 @@ import java.io.File
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onBack: () -> Unit, onSignOut: () -> Unit, onNameRequests: () -> Unit = {}) {
+fun ProfileScreen(
+    onBack: () -> Unit,
+    onSignOut: () -> Unit,
+    onNameRequests: () -> Unit = {},
+    /** The account is gone: clear this phone without calling the server again. */
+    onAccountDeleted: () -> Unit = onSignOut
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf(Profile(username = Session.username ?: "")) }
@@ -210,6 +217,7 @@ fun ProfileScreen(onBack: () -> Unit, onSignOut: () -> Unit, onNameRequests: () 
                 Spacer(Modifier.width(24.dp))
                 Text("Sign out", color = MaterialTheme.colorScheme.error, fontSize = 16.sp)
             }
+            DeleteAccountRow(onAccountDeleted)
             Text("JMS Chat ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(24.dp))
         }
@@ -358,13 +366,7 @@ private fun NotificationsSection() {
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         }
         CheckRow("Runs in background (battery)", batteryOk, if (batteryOk) null else "Allow") {
-            runCatching {
-                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:${ctx.packageName}")))
-            }.onFailure {
-                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:${ctx.packageName}")))
-            }
+            com.jmsocean.chat.data.Updater.openBatterySettings(ctx)
         }
         Text(
             "On Xiaomi, Redmi, Oppo, Vivo, Realme also turn on Autostart for JMS Chat in the phone's settings, or messages arrive only when the app is open.",
@@ -436,5 +438,88 @@ private fun SheetItem(icon: ImageVector, label: String, onClick: () -> Unit) {
         Icon(icon, null, tint = Color(0xFF00A884))
         Spacer(Modifier.width(20.dp))
         Text(label, fontSize = 16.sp)
+    }
+}
+
+/**
+ * Delete my account (Google Play rule for apps with sign-up). The password is asked again.
+ * A chat-only account is deleted at once; a JMS work login sends a request to the admins
+ * (chatAccount.js on the server decides which).
+ */
+@Composable
+private fun DeleteAccountRow(onDeleted: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+
+    Row(
+        Modifier.fillMaxWidth().clickable { password = ""; error = null; open = true }
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.DeleteForever, null, tint = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(24.dp))
+        Text("Delete account", color = MaterialTheme.colorScheme.error, fontSize = 16.sp)
+    }
+
+    if (open) AlertDialog(
+        onDismissRequest = { if (!busy) open = false },
+        title = { Text("Delete your account?") },
+        text = {
+            Column {
+                Text(
+                    "Your JMS Chat account, profile, photo and the messages and files you sent will be deleted. " +
+                        "This cannot be undone. If this is also your JMS work login, the request goes to the JMS admin.",
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    enabled = !busy,
+                    isError = error != null,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && password.isNotEmpty(), onClick = {
+                busy = true
+                scope.launch {
+                    val r = Api.deleteAccount(password)
+                    busy = false
+                    when {
+                        r.ok && r.deleted -> {
+                            open = false
+                            Toast.makeText(ctx, r.message ?: "Your account has been deleted.", Toast.LENGTH_LONG).show()
+                            onDeleted()
+                        }
+                        r.ok -> { open = false; info = r.message ?: "Your request has been sent to the JMS admin." }
+                        else -> error = r.error ?: "Could not delete the account. Please try again."
+                    }
+                }
+            }) { Text(if (busy) "Deleting…" else "Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { if (!busy) TextButton(onClick = { open = false }) { Text("Cancel") } }
+    )
+
+    info?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { info = null },
+            title = { Text("Request sent") },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { info = null }) { Text("OK") } }
+        )
     }
 }

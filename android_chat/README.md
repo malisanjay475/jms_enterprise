@@ -30,4 +30,22 @@ Without these the app works fully, it just gets no push while closed.
 ## Build
 GitHub Actions (`android-chat-apk.yml`) builds a debug APK on every push, a signed
 release with the keystore secrets, and on `main` publishes it to the feed (phones
-self-update). Local build (JDK 17 + Android SDK): `gradle assembleDebug`.
+self-update). Local build (JDK 17 + Android SDK): `gradle assembleDirectDebug`.
+
+Two builds of the same app (same package `com.jmsocean.chat`, same signing key):
+
+| Build | Task | What it is |
+|---|---|---|
+| `direct` | `assembleDirectRelease` | APK on the JMS feed; updates itself from `/qc-app/chat/` |
+| `play` | `bundlePlayRelease` | `.aab` for Google Play; no self-updater, no `REQUEST_INSTALL_PACKAGES`, no battery-exemption prompt (`src/play/AndroidManifest.xml`) |
+
+## Google Play
+- CI uploads the signed bundle as the **jms-chat-play-aab** artifact (needs the keystore
+  secrets). Upload it in the Play Console by hand; CI does not publish to Play.
+- Play App Signing: choose **"Use existing app signing key"** and upload the release
+  keystore (the one in `KEYSTORE_BASE64`). With a Google-generated key, phones that have
+  the direct APK cannot update from Play (different signature).
+- Privacy policy URL: `https://jmsocean.cloud/privacy.html`.
+- targetSdk 36 (Android 16) as Play requires since 31-Aug-2026. The app draws
+  edge-to-edge there; `SystemBarsFrame` in `ui/Common.kt` keeps the screens clear of the
+  status bar, navigation bar and keyboard.

@@ -17,6 +17,19 @@ data class LoginReply(
     val need_mobile: Boolean = false
 )
 
+/**
+ * POST /api/chat/account/delete (chatAccount.js): deleted = a chat-only account is gone;
+ * requested = a JMS work login, the admins were asked to close it.
+ */
+@Serializable
+data class DeleteAccountReply(
+    val ok: Boolean = false,
+    val error: String? = null,
+    val deleted: Boolean = false,
+    val requested: Boolean = false,
+    val message: String? = null
+)
+
 /** POST /api/chat-app/signup: the token stays on this phone to follow the request. */
 @Serializable
 data class SignupReply(val ok: Boolean = false, val error: String? = null, val token: String? = null)
