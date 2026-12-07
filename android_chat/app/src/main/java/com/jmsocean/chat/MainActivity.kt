@@ -154,7 +154,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         StarredScreen(onBack = { nav.popBackStack() }, onOpen = { id -> nav.navigate("chat/$id") })
                     }
                     composable("profile") {
-                        ProfileScreen(onBack = { nav.popBackStack() }, onSignOut = { signOut(nav) }, onNameRequests = { nav.navigate("names") })
+                        ProfileScreen(
+                            onBack = { nav.popBackStack() }, onSignOut = { signOut(nav) }, onNameRequests = { nav.navigate("names") },
+                            onAccountDeleted = { signOut(nav, server = false) }
+                        )
                     }
                     composable("names") { com.jmsocean.chat.ui.NameRequestsScreen(onBack = { nav.popBackStack() }) }
                 }
@@ -201,10 +204,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         intent.getStringExtra(Notifier.EXTRA_CONV)?.let { openFromIntent.value = it }
     }
 
-    private fun signOut(nav: NavHostController) {
+    /** server = false: the account was just deleted, its token no longer works; only clear this phone. */
+    private fun signOut(nav: NavHostController, server: Boolean = true) {
         lifecycleScope.launch {
-            Push.unregister()
-            Api.logout()
+            if (server) {
+                Push.unregister()
+                Api.logout()
+            }
             Live.stop()
             Session.clear()
             com.jmsocean.chat.data.AppLock.disable()

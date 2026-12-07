@@ -9,19 +9,20 @@ fun env(name: String) = (System.getenv(name) ?: "").trim()
 
 android {
     namespace = "com.jmsocean.chat"
-    compileSdk = 34
+    // Google Play: new apps and updates must target Android 16 (API 36) since 31-Aug-2026.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.jmsocean.chat"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         // Phones only: ARM builds of the native libraries (WebRTC, Media3). Dropping the
         // x86 emulator builds roughly halves the download.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // versionCode is set by CI (APP_VERSION_CODE = 1000 + run number) so it always
         // increases and phones auto-update. Local builds fall back to 1.
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "3.8.0"
+        versionName = "3.9.0"
 
         // JMS Chat always talks to the MAIN server: everyone signs in there with the
         // chat-only login (/api/chat-app/login), from anywhere, no geofence.
@@ -35,6 +36,24 @@ android {
         buildConfigField("String", "FCM_API_KEY", "\"${env("FCM_API_KEY")}\"")
         buildConfigField("String", "FCM_PROJECT_ID", "\"${env("FCM_PROJECT_ID")}\"")
         buildConfigField("String", "FCM_SENDER_ID", "\"${env("FCM_SENDER_ID")}\"")
+    }
+
+    // Two builds of the same app (same id, same signing key, so one can update the other):
+    //  - direct: the APK staff install from the JMS server; updates itself from /qc-app/chat/.
+    //  - play:   the bundle uploaded to Google Play. Play updates it, so no self-updater and
+    //            none of the permissions Play restricts (install packages, battery exemption
+    //            prompt); see src/play/AndroidManifest.xml.
+    flavorDimensions += "store"
+    productFlavors {
+        create("direct") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "PLAY_STORE", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "PLAY_STORE", "true")
+        }
     }
 
     // Release signing reads from env / CI secrets — NEVER commit a keystore or password.

@@ -92,6 +92,21 @@ object Api {
 
     suspend fun logout() { runCatching { call("POST", "/api/chat-app/logout", "{}".toRequestBody(JSON)) } }
 
+    /**
+     * Delete my account (password asked again). publicCall, not call(): a wrong password is a
+     * 401 here and must show its message, not sign the user out.
+     */
+    suspend fun deleteAccount(password: String): DeleteAccountReply = try {
+        json.decodeFromString(publicCall("POST", "/api/chat/account/delete",
+            buildJsonObject { put("password", password) }.toString().toRequestBody(JSON)))
+    } catch (e: ApiError) {
+        DeleteAccountReply(error = e.message)
+    } catch (e: IOException) {
+        DeleteAccountReply(error = "No connection. Check your internet and try again.")
+    } catch (e: Exception) {
+        DeleteAccountReply(error = "Could not delete the account. Please try again.")
+    }
+
     // ---- sign-up (no session yet; chatSignup.js) ----
     /** Like call(), but an error answer is returned too: its JSON says what to do next. */
     private suspend fun publicCall(method: String, path: String, body: RequestBody? = null): String = withContext(Dispatchers.IO) {
