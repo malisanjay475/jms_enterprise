@@ -8,6 +8,7 @@ import com.jmsocean.chat.data.IceServerConfig
 import com.jmsocean.chat.data.RoomPerson
 import com.jmsocean.chat.data.RoomSignal
 import com.jmsocean.chat.data.Session
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,7 +54,11 @@ data class GroupCallState(
  * who is in and signals for me. In each pair the one who joined later offers.
  */
 object GroupCallEngine {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Safety net: an error in any call step ends the call instead of closing the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+        Log.e("JMSGroupCall", "group call step failed", e)
+        if (active) end("Call failed: ${e.message ?: e.javaClass.simpleName}")
+    })
     private val _state = MutableStateFlow(GroupCallState())
     val state = _state.asStateFlow()
 
@@ -83,27 +88,26 @@ object GroupCallEngine {
         app = ctx.applicationContext
         _state.value = GroupCallState(GroupCallState.Phase.JOINING, convId = convId, title = title)
         scope.launch {
-            runCatching { Api.joinGroupCall(convId) }
-                .onSuccess { r ->
-                    ice = servers(r.ice)
-                    me = r.me
-                    lastSeq = 0
-                    val f = CallEngine.factory(app)
-                    track = f.createAudioTrack("jms-group-audio", f.createAudioSource(MediaConstraints()))
-                    app.getSystemService(AudioManager::class.java)?.let {
-                        it.mode = AudioManager.MODE_IN_COMMUNICATION
-                        it.isSpeakerphoneOn = true
-                    }
-                    _state.value = _state.value.copy(
-                        phase = GroupCallState.Phase.LIVE, roomId = r.room.id, title = r.room.title.ifBlank { title },
-                        startedAt = System.currentTimeMillis()
-                    )
-                    CallService.start(app)
-                    CallNotifications.cancelGroupInvite(app, r.room.id)
-                    sync(r.participants)
-                    poll(r.room.id)
+            runCatching {
+                val r = Api.joinGroupCall(convId)
+                ice = servers(r.ice)
+                me = r.me
+                lastSeq = 0
+                val f = CallEngine.factory(app)
+                track = f.createAudioTrack("jms-group-audio", f.createAudioSource(MediaConstraints()))
+                app.getSystemService(AudioManager::class.java)?.let {
+                    it.mode = AudioManager.MODE_IN_COMMUNICATION
+                    it.isSpeakerphoneOn = true
                 }
-                .onFailure { end(it.message ?: "Could not join the call.") }
+                _state.value = _state.value.copy(
+                    phase = GroupCallState.Phase.LIVE, roomId = r.room.id, title = r.room.title.ifBlank { title },
+                    startedAt = System.currentTimeMillis()
+                )
+                CallService.start(app)
+                CallNotifications.cancelGroupInvite(app, r.room.id)
+                sync(r.participants)
+                poll(r.room.id)
+            }.onFailure { end(it.message ?: "Could not join the call.") }
         }
     }
 
