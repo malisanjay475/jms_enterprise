@@ -14,14 +14,16 @@
   "latest": "1.245.2",
   "versions": [
     {
-      "version": "1.245.3",
+      "version": "1.246.0",
       "date": "2026-12-08",
-      "title": "JMS Chat app 3.9.1",
+      "title": "JMS Chat: block and report",
       "modules": [
         {
           "app": "all",
           "changes": [
-            { "type": "improvement", "text": "JMS Chat app 3.9.1 carries Google's ownership file so the app can be registered for the Google Play Store. Nothing changes in the app itself." }
+            { "type": "feat", "text": "JMS Chat: block a person from their chat menu. While blocked, neither of you can message or call the other in that one-to-one chat (groups are not affected). Unblock any time." },
+            { "type": "feat", "text": "JMS Chat: report a person or a message (spam, abuse, inappropriate content). Admins get a notice and can see open reports." },
+            { "type": "improvement", "text": "JMS Chat app 3.10.0 carries Google's ownership file so the app can be registered for the Google Play Store." }
           ]
         }
       ]
