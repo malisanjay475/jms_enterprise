@@ -54,6 +54,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         openFromIntent.value = intent?.getStringExtra(Notifier.EXTRA_CONV)
+        com.jmsocean.chat.data.CrashNote.showIfAny(this)
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
