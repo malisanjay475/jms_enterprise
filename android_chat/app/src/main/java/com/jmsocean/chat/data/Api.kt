@@ -439,6 +439,17 @@ object Api {
     suspend fun deleteMessage(id: String): Message =
         json.decodeFromString<MessageReply>(call("DELETE", "/api/chat/messages/$id")).message ?: throw ApiError("Not deleted.")
 
+    // ---- block and report (chatSafety.js) ----
+    suspend fun block(username: String) { call("POST", "/api/chat/blocks", jsonBody("username" to username)) }
+    suspend fun unblock(username: String) {
+        call("DELETE", "/api/chat/blocks/" + java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20"))
+    }
+    suspend fun report(username: String, messageId: String?, reason: String, details: String, block: Boolean): ReportReply =
+        json.decodeFromString(call("POST", "/api/chat/report", jsonBody(
+            "username" to username, "message_sync_id" to messageId, "reason" to reason,
+            "details" to details.ifBlank { null }, "block" to block
+        )))
+
     /** how: 8h, 1w, always or off. */
     suspend fun mute(convId: String, how: String) {
         call("POST", "/api/chat/conversations/$convId/mute", buildJsonObject { put("for", how) }.toString().toRequestBody(JSON))
