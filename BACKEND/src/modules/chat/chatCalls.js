@@ -165,6 +165,8 @@ function registerCallRoutes(app, pool, { ready, fail, activeUser }) {
       const to = await activeUser(pool, String((req.body && req.body.to) || '').trim());
       if (!to) return res.status(400).json({ ok: false, error: 'That user was not found.' });
       if (to.toLowerCase() === me.toLowerCase()) return res.status(400).json({ ok: false, error: 'You cannot call yourself.' });
+      const blocked = await require('./chatSafety').blockErrorFor(pool, me, to);
+      if (blocked) return res.status(403).json({ ok: false, error: blocked, blocked: true });
       const { rows: [busy] } = await pool.query(
         `SELECT 1 FROM chat_calls WHERE status IN ('ringing', 'accepted')
            AND (LOWER(caller) = LOWER($1) OR LOWER(callee) = LOWER($1)) AND created_at > NOW() - INTERVAL '4 hours' LIMIT 1`, [to]

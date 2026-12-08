@@ -251,6 +251,8 @@ function registerExtrasRoutes(app, pool, h) {
       if (targets.length > MAX_FORWARD) return res.status(400).json({ ok: false, error: `Forward to at most ${MAX_FORWARD} chats at a time.` });
       for (const t of targets) {
         if (!(await membership(pool, t, me))) return res.status(403).json({ ok: false, error: 'You are not in one of those chats.' });
+        const blocked = await require('./chatSafety').blockError(pool, t, me);
+        if (blocked) return res.status(403).json({ ok: false, error: blocked, blocked: true });
       }
       if (!sendRateOk(me.toLowerCase())) return res.status(429).json({ ok: false, error: 'You are sending too fast. Please wait a moment.' });
       const { rows: [att] } = await pool.query('SELECT * FROM chat_attachments WHERE message_sync_id = $1', [src.sync_id]);

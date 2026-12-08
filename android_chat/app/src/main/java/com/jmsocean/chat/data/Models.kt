@@ -257,8 +257,14 @@ data class MessagesReply(
     val title: String? = null,
     val members: List<String> = emptyList(),
     val my_role: String? = null,
-    val member_roles: List<Member> = emptyList()
+    val member_roles: List<Member> = emptyList(),
+    /** one-to-one chats: I blocked them / they blocked me (chatSafety.js) */
+    val blocked_by_me: Boolean = false,
+    val blocked_me: Boolean = false
 )
+
+@Serializable
+data class ReportReply(val ok: Boolean = false, val id: Long = 0, val blocked: Boolean = false, val message: String = "")
 
 @Serializable
 data class Member(val username: String, val display_name: String = "", val role: String? = null, val online: Boolean = false, val last_seen_at: String? = null, val photo_v: String? = null)
