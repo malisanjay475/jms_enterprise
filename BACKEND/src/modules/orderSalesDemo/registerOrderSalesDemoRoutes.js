@@ -5,11 +5,19 @@
 //
 // The page lives here, outside PUBLIC/, so express.static can never serve it. The
 // route below checks the login session cookie on the server before sending it.
-// To remove the demo: delete this folder and its two lines in registerRoutes.js.
+// To remove the demo: delete this folder, its two lines in registerRoutes.js and the
+// 'order_sales_demo' menu item in PUBLIC/assets/app.js.
 
 const { createAuthMiddleware, isSuperadmin } = require('../../app/auth');
 
 const PAGE_FILE_NAME = 'orderSalesChart.html';
+
+// Same rule as the menu (isSuperadminUser in PUBLIC/assets/app.js): the Superadmin
+// role, or the seed 'superadmin' account, whose role is Admin. Both come from the
+// verified session, not from anything the browser sends.
+function canView(auth) {
+  return isSuperadmin(auth) || String(auth?.username || '').toLowerCase() === 'superadmin';
+}
 
 function registerOrderSalesDemoRoutes(app, pool) {
   const auth = createAuthMiddleware(pool);
@@ -17,7 +25,7 @@ function registerOrderSalesDemoRoutes(app, pool) {
   app.get('/order-sales-chart', auth, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!req.auth) return res.redirect(302, '/login.html');
-    if (!isSuperadmin(req.auth)) {
+    if (!canView(req.auth)) {
       return res
         .status(403)
         .type('html')
