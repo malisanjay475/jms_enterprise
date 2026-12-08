@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.245.1",
+  "latest": "1.245.2",
   "versions": [
+    {
+      "version": "1.245.2",
+      "date": "2026-12-07",
+      "title": "PDF Tools on factory servers + OCR fix",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "PDF Tools now opens on factory (LOCAL) servers: the PDF libraries it needs were not being copied to them, so the page stayed blank." },
+            { "type": "fix", "text": "OCR PDF works again: its English and Hindi reading data was missing from the server." }
+          ]
+        }
+      ]
+    },
     {"version": "1.245.1", "date": "2026-12-07", "title": "JMS Chat: Approve sign-up shows no false error", "modules": [{"app": "all", "changes": [{"type": "fix", "text": "JMS Chat on the website: approving a sign-up request no longer shows the error \"Cannot set properties of undefined\". The approval always went through; now the request leaves the list and the Approved message shows."}]}]},
     {"version": "1.245.0", "date": "2026-12-07", "title": "JMS Chat: ready for Google Play", "modules": [{"app": "all", "changes": [{"type": "feat", "text": "JMS Chat app 3.9.0 can now also be published on the Google Play Store. The app you install from JMS keeps updating itself as before, and the Play Store version is updated by the Play Store."}, {"type": "improvement", "text": "JMS Chat app 3.9.0 is built for Android 16 and keeps the screen clear of the status bar, the navigation bar and the keyboard on new phones."}, {"type": "feat", "text": "JMS Chat app: Profile > Delete account. An account made through the app's sign-up is deleted at once (profile, photo and the messages you sent); for a JMS work login the request goes to the admins."}, {"type": "feat", "text": "New privacy policy page for JMS Chat at jmsocean.cloud/privacy.html: what the app collects, who it is shared with and how to have your account deleted."}]}]},
     {
