@@ -211,9 +211,12 @@ function registerShareRoutes(app, pool, h) {
       for (const u of users) {
         const other = await activeUser(pool, u);
         if (!other || other.toLowerCase() === me.toLowerCase()) continue;
+        if (await require('./chatSafety').blockErrorFor(pool, me, other)) continue;
         targets.push(await openDirect(me, other));
       }
-      for (const c of convs) if (await membership(pool, c, me)) targets.push(c);
+      for (const c of convs) {
+        if (await membership(pool, c, me) && !(await require('./chatSafety').blockError(pool, c, me))) targets.push(c);
+      }
       const unique = [...new Set(targets)];
       if (!unique.length) return res.status(400).json({ ok: false, error: 'None of those people or chats can receive it.' });
       if (!sendRateOk(me.toLowerCase())) return res.status(429).json({ ok: false, error: 'You are sending too fast. Please wait a moment.' });

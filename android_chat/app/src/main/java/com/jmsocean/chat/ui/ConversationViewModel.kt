@@ -37,6 +37,9 @@ class ConversationViewModel(app: Application) : AndroidViewModel(app) {
     val lastSeen = MutableStateFlow<String?>(null)
     val mutedUntil = MutableStateFlow<String?>(null)
     val myRole = MutableStateFlow<String?>(null)
+    /** one-to-one chats only: a block either way hides the message box */
+    val blockedByMe = MutableStateFlow(false)
+    val blockedMe = MutableStateFlow(false)
     /** protected chat: no screenshots, download or forward */
     val isProtected = MutableStateFlow(false)
     val disappearSeconds = MutableStateFlow(0)
@@ -117,6 +120,8 @@ class ConversationViewModel(app: Application) : AndroidViewModel(app) {
                     hasMore = r.has_more
                     isGroup.value = r.type == "group"
                     myRole.value = r.my_role
+                    blockedByMe.value = r.blocked_by_me
+                    blockedMe.value = r.blocked_me
                     loadPins()
                     members.value = r.members
                     title.value = r.title ?: r.members.firstOrNull { !Session.isMe(it) } ?: "Chat"
@@ -202,6 +207,31 @@ class ConversationViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(m: Message) {
         viewModelScope.launch {
             runCatching { Api.deleteMessage(m.sync_id) }.onSuccess { upsert(it) }.onFailure { error.value = it.message }
+        }
+    }
+
+    fun block(onDone: () -> Unit) {
+        val p = peer.value ?: return
+        viewModelScope.launch {
+            runCatching { Api.block(p) }.onSuccess { blockedByMe.value = true; onDone() }.onFailure { error.value = it.message }
+        }
+    }
+
+    fun unblock(onDone: () -> Unit) {
+        val p = peer.value ?: return
+        viewModelScope.launch {
+            runCatching { Api.unblock(p) }.onSuccess { blockedByMe.value = false; onDone() }.onFailure { error.value = it.message }
+        }
+    }
+
+    fun report(target: ReportTarget, reason: String, details: String, block: Boolean, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { Api.report(target.username, target.messageId, reason, details, block) }
+                .onSuccess { r ->
+                    if (r.blocked && target.username.equals(peer.value, ignoreCase = true)) blockedByMe.value = true
+                    onDone(r.message.ifBlank { "Reported. The JMS admins will review it." })
+                }
+                .onFailure { error.value = it.message }
         }
     }
 

@@ -150,6 +150,10 @@ fun ConversationScreen(convId: String, onBack: () -> Unit, onInfo: () -> Unit, v
     val peerPhoto by vm.peerPhoto.collectAsState()
     val lastSeen by vm.lastSeen.collectAsState()
     val mutedUntil by vm.mutedUntil.collectAsState()
+    val blockedByMe by vm.blockedByMe.collectAsState()
+    val blockedMe by vm.blockedMe.collectAsState()
+    var reportFor by remember { mutableStateOf<ReportTarget?>(null) }
+    var confirmBlock by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var viewing by remember { mutableStateOf<String?>(null) }
     var topMenu by remember { mutableStateOf(false) }
@@ -278,6 +282,16 @@ fun ConversationScreen(convId: String, onBack: () -> Unit, onInfo: () -> Unit, v
                                 DropdownMenuItem(text = { Text("Mute for 1 week") }, onClick = { topMenu = false; vm.mute("1w") })
                                 DropdownMenuItem(text = { Text("Mute always") }, onClick = { topMenu = false; vm.mute("always") })
                             }
+                            if (!isGroup) peer?.let { p ->
+                                if (blockedByMe) DropdownMenuItem(text = { Text("Unblock $p") }, onClick = {
+                                    topMenu = false
+                                    vm.unblock { Toast.makeText(ctx, "$p unblocked", Toast.LENGTH_SHORT).show() }
+                                })
+                                else DropdownMenuItem(text = { Text("Block $p", color = MaterialTheme.colorScheme.error) },
+                                    onClick = { topMenu = false; confirmBlock = true })
+                                DropdownMenuItem(text = { Text("Report $p", color = MaterialTheme.colorScheme.error) },
+                                    onClick = { topMenu = false; reportFor = ReportTarget(p) })
+                            }
                         }
                     }
                 },
@@ -347,6 +361,7 @@ fun ConversationScreen(convId: String, onBack: () -> Unit, onInfo: () -> Unit, v
                                 onDelete = { vm.delete(m) },
                                 onReply = { vm.setReply(m) },
                                 onRetry = { vm.retry(m) },
+                                onReport = { reportFor = ReportTarget(m.sender, m.sync_id) },
                                 onImage = { viewing = it }
                             )
                         }
@@ -368,7 +383,9 @@ fun ConversationScreen(convId: String, onBack: () -> Unit, onInfo: () -> Unit, v
                     ) { Text(if (unseen > 9) "9+" else "$unseen", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                 }
             }
-            Composer(
+            if (!isGroup && (blockedByMe || blockedMe)) BlockedBar(peer ?: title, blockedByMe) {
+                vm.unblock { Toast.makeText(ctx, "${peer ?: title} unblocked", Toast.LENGTH_SHORT).show() }
+            } else Composer(
                 text = text,
                 onText = { text = it; if (it.isNotBlank()) vm.onTyping() },
                 replyTo = replyTo,
@@ -407,6 +424,22 @@ fun ConversationScreen(convId: String, onBack: () -> Unit, onInfo: () -> Unit, v
         else ImageViewer(id) { viewing = null }
     }
     forwarding?.let { m -> ForwardSheet(m) { forwarding = null } }
+    if (confirmBlock) peer?.let { p ->
+        BlockDialog(p, onBlock = {
+            confirmBlock = false
+            vm.block { Toast.makeText(ctx, "$p blocked", Toast.LENGTH_SHORT).show() }
+        }, onClose = { confirmBlock = false })
+    }
+    reportFor?.let { t ->
+        ReportDialog(
+            t, canBlock = !isGroup && !blockedByMe && t.username.equals(peer, ignoreCase = true),
+            onSend = { reason, details, block ->
+                reportFor = null
+                vm.report(t, reason, details, block) { msg -> Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
+            },
+            onClose = { reportFor = null }
+        )
+    }
     if (showPoll) PollDialog(onSend = { q, o, multi -> showPoll = false; vm.sendSpecial(q, poll = Triple(q, o, multi)) }, onClose = { showPoll = false })
     if (showHandover) HandoverDialog(onPost = { r, p, q, n -> showHandover = false; vm.postHandover(r, p, q, n) }, onClose = { showHandover = false })
     ticketFor?.let { m ->
@@ -495,7 +528,7 @@ private fun Bubble(
     myReaction: String?, onReact: (String) -> Unit, onForward: () -> Unit, onStar: () -> Unit,
     onInfo: () -> Unit, onTask: (String) -> Unit,
     onVote: (List<Int>) -> Unit, onMakeTask: () -> Unit, pinned: Boolean, onPin: () -> Unit,
-    onTicket: () -> Unit, onAck: () -> Unit,
+    onTicket: () -> Unit, onAck: () -> Unit, onReport: () -> Unit,
     extra: Pair<String, String>?, onTranslate: (String, String) -> Unit, onTranscribe: () -> Unit,
     onReply: () -> Unit, onRetry: () -> Unit, onImage: (String) -> Unit
 ) {
@@ -632,6 +665,8 @@ private fun Bubble(
                     DropdownMenuItem(text = { Text(if (pinned) "📌 Unpin" else "📌 Pin") }, onClick = { menu = false; onPin() })
                     DropdownMenuItem(text = { Text(if (m.starred) "Unstar" else "Star") }, onClick = { menu = false; onStar() })
                     if (mine) DropdownMenuItem(text = { Text("Info") }, onClick = { menu = false; onInfo() })
+                    if (!mine && !m.bot) DropdownMenuItem(text = { Text("⚠ Report", color = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; onReport() })
                 }
                 DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) }, onClick = { menu = false; onReply() })
                 if (m.body.isNotBlank() && !m.deleted) DropdownMenuItem(text = { Text("Copy") }, onClick = {

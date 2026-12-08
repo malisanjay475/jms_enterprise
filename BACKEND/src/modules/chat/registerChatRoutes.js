@@ -40,6 +40,7 @@ const chatSecure = require('./chatSecure');
 const chatFcm = require('./chatFcm');
 const { registerChatAppAuthRoutes } = require('./chatAppAuth');
 const chatSignup = require('./chatSignup');
+const chatSafety = require('./chatSafety');
 
 const DM_ID = chatSync.deterministicIdSql('chat-dm', '$1::text');
 const MEMBER_ID = (conv, user) => chatSync.deterministicIdSql('chat-member', conv, `LOWER(${user})`);
@@ -843,6 +844,9 @@ function registerChatRoutes(app, pool) {
   chatSignup.registerSignupAdminRoutes(app, pool, { ready, fail, pushTo, isOnline });
   // Delete my account (Google Play): chat-only accounts at once, JMS logins as a request to admins.
   require('./chatAccount').registerAccountRoutes(app, pool, { ready, fail, notice, uploadRoot });
+  // Block and report (Google Play): blocks stop one-to-one messages and calls, reports reach the admins.
+  chatSafety.registerSafetyRoutes(app, pool, { ready, fail, notice, activeUser, membership });
+  chatSafety.ensureSafetySchema(pool).catch((err) => console.warn('[chat] safety schema:', err.message));
   chatSecure.ensureSecureSchema(pool).catch((err) => console.warn('[chat] secure schema:', err.message));
   require('../../app/auth').setChatTokenCheck(chatSecure.tokenStillValid);
   if (!chatSync.isLocal()) chatSecure.start(pool);
@@ -1162,8 +1166,15 @@ function registerChatRoutes(app, pool) {
           WHERE conversation_sync_id = $1 AND left_at IS NULL ORDER BY LOWER(username)`,
         [convId]
       );
+      let block = null;
+      if (conv && conv.type === 'direct' && member) {
+        const other = mem.map((m) => m.username).find((u) => u.toLowerCase() !== me.toLowerCase());
+        if (other) block = await chatSafety.blockState(pool, me, other);
+      }
       res.json({
         ok: true,
+        blocked_by_me: Boolean(block && block.byMe),
+        blocked_me: Boolean(block && block.byThem),
         messages: await decorate(pool, page, member ? me : null),
         has_more: hasMore,
         is_member: Boolean(member),
@@ -1206,6 +1217,8 @@ function registerChatRoutes(app, pool) {
       if (!sendRateOk(me.toLowerCase())) {
         return res.status(429).json({ ok: false, error: 'You are sending too fast. Please wait a moment.' });
       }
+      const blocked = await chatSafety.blockError(pool, convId, me);
+      if (blocked) return res.status(403).json({ ok: false, error: blocked, blocked: true });
       const replyTo = await chatShare.validReplyTarget(pool, convId, b.reply_to_sync_id);
       if (replyTo === undefined) return res.status(400).json({ ok: false, error: 'The message you replied to is not in this chat.' });
       const clientTs = b.client_ts ? new Date(String(b.client_ts)) : null;
@@ -1544,6 +1557,8 @@ function registerChatRoutes(app, pool) {
         if (!(await membership(pool, convId, me))) {
           return res.status(403).json({ ok: false, error: 'You are not in this chat.' });
         }
+        const blocked = await chatSafety.blockError(pool, convId, me);
+        if (blocked) return res.status(403).json({ ok: false, error: blocked, blocked: true });
         const type = sniffAttachment(req.file.buffer);
         if (!type) {
           return res.status(415).json({ ok: false, error: 'Only photos, short videos, PDF, Excel (.xlsx) and audio files can be sent.' });
