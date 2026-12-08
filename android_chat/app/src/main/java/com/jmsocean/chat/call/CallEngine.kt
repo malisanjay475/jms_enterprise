@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.util.Log
 import com.jmsocean.chat.data.Api
 import com.jmsocean.chat.data.IceServerConfig
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +49,11 @@ data class CallState(
  * /api/chat/calls/:id/signals, which also reports when the other side ended.
  */
 object CallEngine {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Safety net: an error in any call step ends the call instead of closing the app.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+        Log.e("JMSCall", "call step failed", e)
+        if (busy) fail("Call failed: ${e.message ?: e.javaClass.simpleName}")
+    })
     private val _state = MutableStateFlow(CallState())
     val state = _state.asStateFlow()
 
@@ -79,17 +84,18 @@ object CallEngine {
         if (busy) return
         _state.value = CallState(CallState.Phase.CALLING, peer = peer)
         scope.launch {
-            runCatching { Api.startCall(peer) }
-                .onSuccess { r ->
-                    _state.value = _state.value.copy(callId = r.call.id)
-                    CallService.start(ctx)
-                    val conn = connect(ctx, r.ice) ?: return@launch fail("Could not start the call.")
-                    val offer = conn.awaitCreate(true)
-                    conn.awaitSetLocal(offer)
-                    Api.callSignal(r.call.id, "offer", sdpJson(offer))
-                    poll(r.call.id)
-                }
-                .onFailure { fail(it.message ?: "Call failed.") }
+            // One runCatching around every step: a failure after the server answered
+            // (WebRTC set-up, sending the offer) used to escape and close the app.
+            runCatching {
+                val r = Api.startCall(peer)
+                _state.value = _state.value.copy(callId = r.call.id)
+                CallService.start(ctx)
+                val conn = connect(ctx, r.ice) ?: throw IllegalStateException("Could not start the call.")
+                val offer = conn.awaitCreate(true)
+                conn.awaitSetLocal(offer)
+                Api.callSignal(r.call.id, "offer", sdpJson(offer))
+                poll(r.call.id)
+            }.onFailure { fail(it.message ?: "Call failed.") }
         }
     }
 
@@ -108,12 +114,11 @@ object CallEngine {
         CallNotifications.cancelIncoming(ctx, id)
         CallService.start(ctx)
         scope.launch {
-            runCatching { Api.callAction(id, "accept") }
-                .onSuccess { r ->
-                    connect(ctx, r.ice) ?: return@launch fail("Could not start the call.")
-                    poll(id)
-                }
-                .onFailure { fail(it.message ?: "The call has ended.") }
+            runCatching {
+                val r = Api.callAction(id, "accept")
+                connect(ctx, r.ice) ?: throw IllegalStateException("Could not start the call.")
+                poll(id)
+            }.onFailure { fail(it.message ?: "The call has ended.") }
         }
     }
 
@@ -182,7 +187,8 @@ object CallEngine {
                     PeerConnection.PeerConnectionState.CONNECTED -> if (_state.value.phase != CallState.Phase.ACTIVE) {
                         _state.value = _state.value.copy(phase = CallState.Phase.ACTIVE, answeredAt = System.currentTimeMillis())
                     }
-                    PeerConnection.PeerConnectionState.FAILED -> {
+                    PeerConnection.PeerConnectionState.FAILED -> scope.launch {
+                        // Not on WebRTC's own thread: closing the connection from its callback can hang or abort.
                         hangUp(); _state.value = _state.value.copy(message = "Connection lost")
                     }
                     else -> Unit
@@ -263,6 +269,7 @@ object CallEngine {
     }
 
     private fun fail(msg: String) {
+        if (_state.value.phase == CallState.Phase.ENDED) return
         _state.value = _state.value.copy(message = msg)
         val id = _state.value.callId
         if (id != null) scope.launch { runCatching { Api.callAction(id, "end") } }

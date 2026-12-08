@@ -12,6 +12,7 @@ import com.jmsocean.chat.push.Push
 class ChatApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        com.jmsocean.chat.data.CrashNote.install(this)
         Session.init(this)
         com.jmsocean.chat.data.AppLock.init(this)
         Notifier.ensureChannel(this)

@@ -14,6 +14,20 @@
   "latest": "1.245.2",
   "versions": [
     {
+      "version": "1.246.1",
+      "date": "2026-12-08",
+      "title": "JMS Chat: calls no longer close the app",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "JMS Chat app 3.10.1: a voice or group call that fails while connecting now ends with a message instead of closing the app." },
+            { "type": "improvement", "text": "JMS Chat app: if the app ever closes by itself, it shows a short report on the next start that you can share with the JMS team." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.246.0",
       "date": "2026-12-08",
       "title": "JMS Chat: block and report",
