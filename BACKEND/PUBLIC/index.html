@@ -512,7 +512,7 @@
 
         .d-machines {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
             gap: 10px;
             padding: 16px 18px 18px;
         }
@@ -538,11 +538,13 @@
 
         .d-m-name {
             font-weight: 800;
-            font-size: 0.86rem;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            font-size: 0.82rem;
+            line-height: 1.2;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
+
+        .d-m-head .d-dot { align-self: flex-start; margin-top: 5px; }
 
         .d-m-state {
             margin-top: 4px;
@@ -590,7 +592,7 @@
         .d-heat i.run { background: var(--d-run); }
         .d-heat i.down { background: var(--d-stop); }
         .d-heat i.co { background: var(--d-co); }
-        .d-heat i.idle { background: #f0c27a; }
+        .d-heat i.idle { background: var(--d-stop); }
         .d-heat-key {
             display: flex;
             flex-wrap: wrap;
@@ -904,12 +906,11 @@
                         <div class="d-sub" id="floorTotal">0 machines</div>
                     </div>
                     <div class="d-sub">of machines are running</div>
-                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barDt" style="background:var(--d-stop);width:0"></span><span id="barCo" style="background:var(--d-co);width:0"></span><span id="barIdle" style="background:var(--d-idle);width:0"></span></div>
+                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barDt" style="background:var(--d-stop);width:0"></span><span id="barCo" style="background:var(--d-co);width:0"></span></div>
                     <div class="d-floor-grid">
                         <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
                         <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgDt">0</b>Running · Downtime</div>
                         <div class="d-floor-item co"><span class="d-dot"></span><b id="lgCo">0</b>Mould Changeover</div>
-                        <div class="d-floor-item idle"><span class="d-dot"></span><b id="lgIdle">0</b>Idle</div>
                         <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
                         <div class="d-floor-item off" id="lgOffItem" hidden><span class="d-dot"></span><b id="lgOff">0</b>Plant off</div>
                     </div>
@@ -930,7 +931,6 @@
                                 <button class="d-filter" data-f="running" type="button">Running</button>
                                 <button class="d-filter" data-f="downtime" type="button">Downtime</button>
                                 <button class="d-filter" data-f="changeover" type="button">Mould Changeover</button>
-                                <button class="d-filter" data-f="idle" type="button">Idle</button>
                                 <button class="d-filter" data-f="none" type="button">No entry</button>
                                 <button class="d-filter" data-f="off" type="button" id="offFilter" hidden>Plant off</button>
                             </div>
@@ -942,7 +942,6 @@
                             <span style="--k:var(--d-run)">Production</span>
                             <span style="--k:var(--d-stop)">Downtime</span>
                             <span style="--k:var(--d-co)">Mould changeover</span>
-                            <span style="--k:#f0c27a">Set up, no output</span>
                             <span style="--k:#dde2ea">No entry</span>
                         </div>
                     </article>
@@ -1047,7 +1046,7 @@
             machines: [],
             live: new Map(),
             filter: 'all',
-            counts: { running: 0, downtime: 0, changeover: 0, idle: 0, none: 0, off: 0 },
+            counts: { running: 0, downtime: 0, changeover: 0, none: 0, off: 0 },
             plantOff: null,
             closed: {},
             unread: 0
@@ -1180,7 +1179,7 @@
         }
 
         function machineStatus(name) {
-            const row = state.live.get(String(name).trim().toUpperCase());
+            const row = liveRow(name);
             const off = offReason(name);
             // On an off day only a machine actually producing is shown (as overtime)
             if (off && !(row && row.live_status === 'running')) return { cls: 'off', label: 'Plant off', meta: off };
@@ -1197,7 +1196,30 @@
             if (row.live_status === 'running') {
                 return { cls: 'running', label: off ? 'Running (overtime)' : 'Running', meta: `${Number(row.good_qty || 0).toLocaleString('en-IN')} pcs last hr` };
             }
-            return { cls: 'idle', label: 'Idle', meta: row.hour_slot ? `Last ${hourSlotLabel(row.hour_slot)}` : 'Setup only' };
+            // Set up but no output (0 pcs, or a setup with no hourly entry): Running with downtime
+            return { cls: 'running', dt: true, label: 'Running · Downtime', meta: row.hour_slot ? `No output ${hourSlotLabel(row.hour_slot)}` : 'Set up, no output' };
+        }
+
+        // Machine names can carry an old "B -L1>" prefix; the dashboard shows and matches
+        // the clean name, the same normalisation the server uses (stripMachinePrefix).
+        function machKey(name) {
+            const raw = String(name == null ? '' : name).trim();
+            const after = raw.includes('>') ? raw.split('>').pop().trim() : '';
+            return (after || raw).toUpperCase();
+        }
+
+        function cleanName(name) {
+            const raw = String(name == null ? '' : name).trim();
+            return raw.includes('>') ? (raw.split('>').pop().trim() || raw) : raw;
+        }
+
+        function liveRow(name) {
+            return state.live.get(machKey(name));
+        }
+
+        // Full name, allowed to wrap after each hyphen so it is never cut off
+        function machineLabel(name) {
+            return escapeHtml(cleanName(name)).replace(/-/g, '-<wbr>');
         }
 
         function renderMachines() {
@@ -1211,8 +1233,8 @@
                 .filter(t => state.filter === 'all' || (state.filter === 'downtime' ? t.st.dt : t.st.cls === state.filter));
             grid.innerHTML = tiles.length
                 ? tiles.map(t => `
-                    <div class="d-m ${t.st.cls}${t.st.dt ? ' has-dt' : ''}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}${t.st.meta ? ' - ' + escapeHtml(t.st.meta) : ''}">
-                        <div class="d-m-head"><span class="d-dot"></span><div class="d-m-name">${escapeHtml(t.name)}</div></div>
+                    <div class="d-m ${t.st.cls}${t.st.dt ? ' has-dt' : ''}" title="${escapeHtml(cleanName(t.name))} - ${escapeHtml(t.st.label)}${t.st.meta ? ' - ' + escapeHtml(t.st.meta) : ''}">
+                        <div class="d-m-head"><span class="d-dot"></span><div class="d-m-name">${machineLabel(t.name)}</div></div>
                         <div class="d-m-state">${escapeHtml(t.st.label)}</div>
                         <div class="d-m-meta">${escapeHtml(t.st.meta)}</div>
                         ${t.st.cls === 'off' ? '' : heatStrip(t.name)}
@@ -1225,7 +1247,7 @@
         // 12 cells, one per DPR hour of the shift. A production hour with downtime minutes,
         // or a downtime hour that also produced, is split green | red.
         function heatStrip(name) {
-            const row = state.live.get(String(name).trim().toUpperCase());
+            const row = liveRow(name);
             if (!row || !Array.isArray(row.timeline)) return '';
             const cells = row.timeline.map(c => {
                 let cls = c.s || '';
@@ -1247,7 +1269,7 @@
         }
 
         function computeCounts() {
-            const c = { running: 0, downtime: 0, changeover: 0, idle: 0, none: 0, off: 0 };
+            const c = { running: 0, downtime: 0, changeover: 0, none: 0, off: 0 };
             state.machines.forEach(name => {
                 const st = machineStatus(name);
                 c[st.cls] += 1;
@@ -1259,11 +1281,9 @@
             document.getElementById('barRun').style.width = ((c.running - c.downtime) / total * 100) + '%';
             document.getElementById('barDt').style.width = (c.downtime / total * 100) + '%';
             document.getElementById('barCo').style.width = (c.changeover / total * 100) + '%';
-            document.getElementById('barIdle').style.width = (c.idle / total * 100) + '%';
             document.getElementById('lgRun').textContent = c.running - c.downtime;
             document.getElementById('lgDt').textContent = c.downtime;
             document.getElementById('lgCo').textContent = c.changeover;
-            document.getElementById('lgIdle').textContent = c.idle;
             document.getElementById('lgNone').textContent = c.none;
             document.getElementById('lgOff').textContent = c.off;
             document.getElementById('lgOffItem').hidden = c.off === 0;
@@ -1284,18 +1304,18 @@
         function renderAttention() {
             const items = [];
             state.machines.forEach(name => {
-                const row = state.live.get(String(name).trim().toUpperCase());
+                const row = liveRow(name);
                 if (!row) return;
                 const st = machineStatus(name);
                 if (st.cls === 'off') return;
                 if (st.dt) {
-                    items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${name} running with downtime`, text: `${row.problem_label || 'Downtime'}${row.since_slot ? ' since ' + row.since_slot : ''}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
+                    items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${cleanName(name)} running with downtime`, text: `${st.meta}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
                 } else if (st.cls === 'changeover') {
-                    items.push({ tone: 'blue', icon: 'bi-arrow-repeat', title: `${name} in mould changeover`, text: `${row.since_slot ? 'Since ' + row.since_slot : 'Changeover logged'}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 2 });
+                    items.push({ tone: 'blue', icon: 'bi-arrow-repeat', title: `${cleanName(name)} in mould changeover`, text: `${row.since_slot ? 'Since ' + row.since_slot : 'Changeover logged'}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 2 });
                 }
                 const act = row.act_manpower, std = row.std_manpower;
                 if (act !== null && act !== undefined && std !== null && std !== undefined && Number(act) < Number(std)) {
-                    items.push({ tone: 'amber', icon: 'bi-people', title: `${name} short of manpower`, text: `${act} of ${std} operators on the machine`, href: 'supervisor.html', w: 2 });
+                    items.push({ tone: 'amber', icon: 'bi-people', title: `${cleanName(name)} short of manpower`, text: `${act} of ${std} operators on the machine`, href: 'supervisor.html', w: 2 });
                 }
             });
             if (state.counts.none > 0) {
@@ -1338,17 +1358,17 @@
                 return;
             }
             el.innerHTML = rows.map(({ r }) => {
-                let dot = 'idle';
-                let text = `<b>${escapeHtml(r.machine)}</b> set up, no output yet`;
+                let dot = 'stop';
+                let text = `<b>${escapeHtml(cleanName(r.machine))}</b> set up, no output yet`;
                 if (r.live_status === 'running') {
                     dot = 'run';
-                    text = `<b>${escapeHtml(r.machine)}</b> made ${Number(r.good_qty || 0).toLocaleString('en-IN')} pcs`;
+                    text = `<b>${escapeHtml(cleanName(r.machine))}</b> made ${Number(r.good_qty || 0).toLocaleString('en-IN')} pcs`;
                 } else if (r.entry_type === 'MouldChangeover') {
                     dot = 'co';
-                    text = `<b>${escapeHtml(r.machine)}</b> in mould changeover`;
+                    text = `<b>${escapeHtml(cleanName(r.machine))}</b> in mould changeover`;
                 } else if (r.live_status === 'stopped') {
                     dot = 'stop';
-                    text = `<b>${escapeHtml(r.machine)}</b> downtime, ${escapeHtml(r.problem_label || 'no reason given')}`;
+                    text = `<b>${escapeHtml(cleanName(r.machine))}</b> downtime, ${escapeHtml(r.problem_label || 'no reason given')}`;
                 }
                 const key = `${r.machine}|${r.hour_slot}|${r.live_status}|${r.good_qty}`;
                 const fresh = lastUpdated && !seenFeed.has(key);
@@ -1389,10 +1409,10 @@
                     JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true })
                 ]);
                 const live = new Map();
-                (lRes && lRes.data || []).forEach(r => live.set(String(r.machine || '').trim().toUpperCase(), r));
+                (lRes && lRes.data || []).forEach(r => { const k = machKey(r.machine); if (k && !live.has(k)) live.set(k, r); });
                 const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
                 // Moulding machines only: drop live rows from printing, tufting and other processes
-                const keep = new Set(list.map(n => String(n).trim().toUpperCase()));
+                const keep = new Set(list.map(n => machKey(n)));
                 Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
                 state.machines = list;
                 state.live = live;
