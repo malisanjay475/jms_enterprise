@@ -146,10 +146,10 @@
         .d-hero {
             position: relative;
             overflow: hidden;
-            min-height: 340px;
+            min-height: 280px;
             padding: 28px 30px;
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+            grid-template-columns: minmax(0, 1fr);
             gap: 24px;
             align-items: end;
             background: url('/assets/images/dashboard-factory-day.jpg') right center / cover no-repeat, #e9eff6;
@@ -336,17 +336,70 @@
             color: #ffffff;
         }
 
-        /* Floor-now card over the photo */
+        /* Floor-now card, top of the right column */
         .d-floor {
             position: relative;
             padding: 16px 18px;
-            border-radius: 16px;
-            background: rgba(255, 255, 255, 0.94);
-            border: 1px solid rgba(255, 255, 255, 0.9);
-            box-shadow: 0 12px 32px rgba(15, 31, 54, 0.16);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
         }
+
+        /* All Factories: one floor card per factory */
+        .d-ffloors {
+            display: grid;
+            gap: 12px;
+            padding: 0 18px 18px;
+        }
+
+        .d-ff {
+            padding: 12px 14px;
+            border-radius: 14px;
+            border: 1px solid var(--d-line);
+            background: #fbfcfe;
+        }
+
+        .d-ff-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .d-ff-name {
+            border: 0;
+            background: none;
+            padding: 0;
+            font: inherit;
+            font-weight: 800;
+            font-size: 0.9rem;
+            color: var(--d-ink);
+            text-align: left;
+            cursor: pointer;
+            min-width: 0;
+        }
+
+        .d-ff-name:hover { color: var(--d-accent); text-decoration: underline; }
+        .d-ff-pct { font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .d-ff-pct small { font-size: 0.72rem; font-weight: 600; color: var(--d-ink-3); }
+        .d-ff .d-bar { margin-top: 8px; }
+
+        .d-ff-counts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+            margin-top: 8px;
+            font-size: 0.76rem;
+            color: var(--d-ink-2);
+            font-weight: 600;
+        }
+
+        .d-ff-counts span { display: inline-flex; align-items: center; gap: 5px; }
+        .d-ff-counts b { color: var(--d-ink); font-variant-numeric: tabular-nums; }
+        .d-ff-counts .d-dot { font-size: 0.5rem; }
+        .d-ff-off { margin-top: 6px; font-size: 0.74rem; color: #475569; }
+
+        /* Factory chip opens the factory switcher */
+        button.d-chip { font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+        button.d-chip:hover { border-color: var(--d-accent); color: var(--d-accent); }
+        button.d-chip .bi-chevron-down { font-size: 0.7rem; }
 
         .d-floor-top {
             display: flex;
@@ -871,7 +924,6 @@
             .d-hero-shade {
                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.88) 55%, rgba(255, 255, 255, 0.55) 100%);
             }
-            .d-floor { max-width: 520px; }
         }
 
         @media (max-width: 640px) {
@@ -912,32 +964,11 @@
                     <div class="d-chips">
                         <span class="d-chip live"><span class="d-dot"></span><span id="topShift">Live</span></span>
                         <span class="d-chip" id="contextRole"><i class="bi bi-person-badge"></i><span>Role</span></span>
-                        <span class="d-chip" id="contextFactory"><i class="bi bi-building"></i><span>Factory</span></span>
+                        <button class="d-chip" id="contextFactory" type="button" title="Switch factory"><i class="bi bi-building"></i><span>Factory</span></button>
                         <a class="d-chip" href="notifications.html" id="topNotif"><i class="bi bi-bell"></i><span>Alerts</span></a>
                     </div>
                     <div class="d-actions" id="heroActions"></div>
                 </div>
-
-                <aside class="d-floor" aria-label="Floor right now">
-                    <div class="d-floor-top">
-                        <div>
-                            <div class="d-sub">Floor right now</div>
-                            <div class="d-floor-pct"><span id="floorPct">0</span>%</div>
-                        </div>
-                        <div class="d-sub" id="floorTotal">0 machines</div>
-                    </div>
-                    <div class="d-sub">of machines are running</div>
-                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barDt" style="background:var(--d-stop);width:0"></span><span id="barCo" style="background:var(--d-co);width:0"></span><span id="barNp" style="background:#f0a43a;width:0"></span></div>
-                    <div class="d-floor-grid">
-                        <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
-                        <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgDt">0</b>Running · Downtime</div>
-                        <div class="d-floor-item co"><span class="d-dot"></span><b id="lgCo">0</b>Mould Changeover</div>
-                        <div class="d-floor-item np"><span class="d-dot"></span><b id="lgNp">0</b>No Plan</div>
-                        <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
-                        <div class="d-floor-item off" id="lgOffItem" hidden><span class="d-dot"></span><b id="lgOff">0</b>Plant off</div>
-                    </div>
-                    <div class="d-off-banner" id="offBanner" hidden><i class="bi bi-moon-stars"></i><span id="offBannerText">Plant off</span></div>
-                </aside>
             </section>
 
             <section class="d-main">
@@ -983,6 +1014,37 @@
                 </div>
 
                 <div class="d-col">
+                    <article class="d-panel" id="floorPanel" aria-label="Floor right now">
+                        <div class="d-floor" id="floorSingle">
+                            <div class="d-floor-top">
+                                <div>
+                                    <div class="d-sub">Floor right now</div>
+                                    <div class="d-floor-pct"><span id="floorPct">0</span>%</div>
+                                </div>
+                                <div class="d-sub" id="floorTotal">0 machines</div>
+                            </div>
+                            <div class="d-sub">of machines are running</div>
+                            <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barDt" style="background:var(--d-stop);width:0"></span><span id="barCo" style="background:var(--d-co);width:0"></span><span id="barNp" style="background:#f0a43a;width:0"></span></div>
+                            <div class="d-floor-grid">
+                                <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
+                                <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgDt">0</b>Running · Downtime</div>
+                                <div class="d-floor-item co"><span class="d-dot"></span><b id="lgCo">0</b>Mould Changeover</div>
+                                <div class="d-floor-item np"><span class="d-dot"></span><b id="lgNp">0</b>No Plan</div>
+                                <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
+                                <div class="d-floor-item off" id="lgOffItem" hidden><span class="d-dot"></span><b id="lgOff">0</b>Plant off</div>
+                            </div>
+                            <div class="d-off-banner" id="offBanner" hidden><i class="bi bi-moon-stars"></i><span id="offBannerText">Plant off</span></div>
+                        </div>
+                        <div id="floorAll" hidden>
+                            <div class="d-panel-head">
+                                <div>
+                                    <h2 class="d-panel-title"><i class="bi bi-buildings"></i>Floor right now · all factories</h2>
+                                    <div class="d-sub" id="floorAllSub">Running share per factory</div>
+                                </div>
+                            </div>
+                            <div class="d-ffloors" id="factoryFloors"><div class="d-empty">Loading factories...</div></div>
+                        </div>
+                    </article>
                     <article class="d-panel">
                         <div class="d-panel-head">
                             <h2 class="d-panel-title"><i class="bi bi-activity"></i>Live floor activity</h2>
@@ -1107,6 +1169,24 @@
             if (el) el.innerHTML = `<i class="bi ${icon}"></i><span>${escapeHtml(text)}</span>`;
         }
 
+        // Factory chip: a button that opens the Switch Factory dialog when the login can
+        // choose another unit (or All Factories); otherwise it is a plain label.
+        function setFactoryChip(text) {
+            const el = document.getElementById('contextFactory');
+            if (!el) return;
+            const f = window.JPSMS && JPSMS.factories;
+            const canSwitch = !!(f && typeof f.canSwitch === 'function' && f.canSwitch() && typeof f.openSwitcher === 'function');
+            el.innerHTML = `<i class="bi ${isAllFactories() ? 'bi-buildings' : 'bi-building'}"></i><span>${escapeHtml(text)}</span>${canSwitch ? '<i class="bi bi-chevron-down"></i>' : ''}`;
+            el.disabled = !canSwitch;
+            el.style.cursor = canSwitch ? 'pointer' : 'default';
+            el.title = canSwitch ? 'Switch factory' : '';
+        }
+
+        function isAllFactories() {
+            const f = window.JPSMS && JPSMS.factories;
+            return !!(f && typeof f.getCurrentScope === 'function' && f.getCurrentScope().isAll);
+        }
+
         function currentShiftLabel() {
             const h = getIndiaHour();
             return (h >= 20 || h < 8) ? 'Night shift' : 'Day shift';
@@ -1174,7 +1254,7 @@
             document.getElementById('heroAvatar').textContent = initials;
             document.getElementById('topShift').textContent = `Live · ${currentShiftLabel()}`;
             setChip('contextRole', 'bi-person-badge', roleName);
-            setChip('contextFactory', 'bi-building', factoryName);
+            setFactoryChip(factoryName);
         }
 
         function animateValue(id, target) {
@@ -1197,15 +1277,15 @@
             return String(slot);
         }
 
-        function offReason(name) {
-            const closed = state.closed[String(name).trim().toUpperCase()];
+        function offReason(name, ctx = state) {
+            const closed = ctx.closed[String(name).trim().toUpperCase()];
             if (closed) return closed;
-            return state.plantOff ? state.plantOff.reason : '';
+            return ctx.plantOff ? ctx.plantOff.reason : '';
         }
 
-        function machineStatus(name) {
-            const row = liveRow(name);
-            const off = offReason(name);
+        function machineStatus(name, ctx = state) {
+            const row = ctx.live.get(machKey(name));
+            const off = offReason(name, ctx);
             // On an off day only a machine actually producing is shown (as overtime)
             if (off && !(row && row.live_status === 'running')) return { cls: 'off', label: 'Plant off', meta: off };
             if (!row) return { cls: 'none', label: 'No entry', meta: '' };
@@ -1306,13 +1386,18 @@
             return `<div class="d-heat" aria-label="Hour by hour this shift">${cells}</div>`;
         }
 
-        function computeCounts() {
+        function countFloor(ctx) {
             const c = { running: 0, downtime: 0, changeover: 0, noplan: 0, none: 0, off: 0 };
-            state.machines.forEach(name => {
-                const st = machineStatus(name);
+            ctx.machines.forEach(name => {
+                const st = machineStatus(name, ctx);
                 c[st.cls] += 1;
                 if (st.dt) c.downtime += 1;
             });
+            return c;
+        }
+
+        function computeCounts() {
+            const c = countFloor(state);
             state.counts = c;
             const total = state.machines.length || 1;
             document.getElementById('floorTotal').textContent = `${state.machines.length} machines`;
@@ -1454,17 +1539,11 @@
                     JPSMS.api.request('/machines?line=All&process=Moulding', { method: 'GET', skipLoader: true }),
                     JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true })
                 ]);
-                const live = new Map();
-                (lRes && lRes.data || []).forEach(r => { const k = machKey(r.machine); if (k && !live.has(k)) live.set(k, r); });
-                const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
-                // Moulding machines only: drop live rows from printing, tufting and other processes
-                const keep = new Set(list.map(n => machKey(n)));
-                Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
-                state.machines = list;
-                state.live = live;
-                state.plantOff = (lRes && lRes.plant_off) || null;
-                state.closed = {};
-                Object.entries((lRes && lRes.closed_machines) || {}).forEach(([m, why]) => { state.closed[String(m).trim().toUpperCase()] = why; });
+                const ctx = buildFloorCtx(mRes, lRes);
+                state.machines = ctx.machines;
+                state.live = ctx.live;
+                state.plantOff = ctx.plantOff;
+                state.closed = ctx.closed;
                 if (lRes && lRes.shift) {
                     document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
                 }
@@ -1480,6 +1559,78 @@
             renderFeed();
             lastUpdated = Date.now();
             tickUpdated();
+            if (isAllFactories()) loadFactoryFloors();
+        }
+
+        // One factory's machines + live rows -> the context machineStatus() works on
+        function buildFloorCtx(mRes, lRes) {
+            const live = new Map();
+            (lRes && lRes.data || []).forEach(r => { const k = machKey(r.machine); if (k && !live.has(k)) live.set(k, r); });
+            const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
+            // Moulding machines only: drop live rows from printing, tufting and other processes
+            const keep = new Set(list.map(n => machKey(n)));
+            Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
+            const closed = {};
+            Object.entries((lRes && lRes.closed_machines) || {}).forEach(([m, why]) => { closed[String(m).trim().toUpperCase()] = why; });
+            return { machines: list, live, plantOff: (lRes && lRes.plant_off) || null, closed };
+        }
+
+        let factoryList = null;
+
+        // All Factories: fetch each allowed factory on its own (X-Factory-ID per request, the
+        // server checks access) so every card counts only that factory's machines.
+        async function loadFactoryFloors() {
+            const wrap = document.getElementById('factoryFloors');
+            try {
+                if (!factoryList) {
+                    const res = await JPSMS.api.request('/factories', { method: 'GET', skipLoader: true });
+                    factoryList = (res && res.ok && Array.isArray(res.data)) ? res.data : ((JPSMS.factories.getAllowed && JPSMS.factories.getAllowed()) || []);
+                }
+                const cards = await Promise.all(factoryList.map(async fc => {
+                    const headers = { 'X-Factory-ID': String(fc.id) };
+                    try {
+                        const [mRes, lRes] = await Promise.all([
+                            JPSMS.api.request('/machines?line=All&process=Moulding', { method: 'GET', skipLoader: true, headers }),
+                            JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true, headers })
+                        ]);
+                        const ctx = buildFloorCtx(mRes, lRes);
+                        const c = countFloor(ctx);
+                        const reasons = Array.from(new Set(ctx.machines.filter(n => machineStatus(n, ctx).cls === 'off').map(n => offReason(n, ctx))));
+                        return factoryCardHtml(fc, ctx.machines.length, c, reasons);
+                    } catch (_e) {
+                        return `<div class="d-ff"><div class="d-ff-head"><span class="d-ff-name">${escapeHtml(fc.name || ('Factory ' + fc.id))}</span></div><div class="d-sub">Could not load this factory right now.</div></div>`;
+                    }
+                }));
+                wrap.innerHTML = cards.length ? cards.join('') : '<div class="d-empty">No factories found for this login.</div>';
+                document.getElementById('floorAllSub').textContent = `${factoryList.length} factor${factoryList.length === 1 ? 'y' : 'ies'} · running share per factory`;
+            } catch (_e) {
+                wrap.innerHTML = '<div class="d-empty">Factory cards could not be loaded right now.</div>';
+            }
+        }
+
+        function factoryCardHtml(fc, total, c, offReasons) {
+            const t = total || 1;
+            const working = total - c.off;
+            const pct = working > 0 ? Math.round(c.running / working * 100) : 0;
+            const w = (n) => (n / t * 100) + '%';
+            const name = fc.name || ('Factory ' + fc.id);
+            const item = (dot, n, label) => `<span><span class="d-dot" style="color:${dot}"></span><b>${n}</b>${label}</span>`;
+            return `<div class="d-ff">
+                <div class="d-ff-head">
+                    <button class="d-ff-name" type="button" data-switch-factory="${escapeHtml(String(fc.id))}" data-factory-name="${escapeHtml(name)}" title="Open ${escapeHtml(name)}">${escapeHtml(name)}</button>
+                    <span class="d-ff-pct">${pct}% <small>of ${total}</small></span>
+                </div>
+                <div class="d-bar"><span style="background:var(--d-run);width:${w(c.running - c.downtime)}"></span><span style="background:var(--d-stop);width:${w(c.downtime)}"></span><span style="background:var(--d-co);width:${w(c.changeover)}"></span><span style="background:#f0a43a;width:${w(c.noplan)}"></span></div>
+                <div class="d-ff-counts">
+                    ${item('var(--d-run)', c.running - c.downtime, 'Running')}
+                    ${item('var(--d-stop)', c.downtime, 'Downtime')}
+                    ${item('var(--d-co)', c.changeover, 'Changeover')}
+                    ${item('#f0a43a', c.noplan, 'No Plan')}
+                    ${item('var(--d-none)', c.none, 'No entry')}
+                    ${c.off ? item('#475569', c.off, 'Plant off') : ''}
+                </div>
+                ${c.off && offReasons.length ? `<div class="d-ff-off"><i class="bi bi-moon-stars"></i> ${escapeHtml(offReasons.join(', '))}</div>` : ''}
+            </div>`;
         }
 
         /* ---------- Notifications ---------- */
@@ -1611,6 +1762,19 @@
             setInterval(updateGreetingCard, 60000);
             startHeroVideo();
             document.getElementById('refreshBtn').addEventListener('click', () => { loadFloor(); });
+            // All Factories: per-factory floor cards replace the single floor card
+            const allMode = isAllFactories();
+            document.getElementById('floorSingle').hidden = allMode;
+            document.getElementById('floorAll').hidden = !allMode;
+            document.getElementById('factoryFloors').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-switch-factory]');
+                if (btn && JPSMS.factories && typeof JPSMS.factories.switchTo === 'function') {
+                    JPSMS.factories.switchTo(btn.dataset.switchFactory, btn.dataset.factoryName);
+                }
+            });
+            document.getElementById('contextFactory').addEventListener('click', () => {
+                if (JPSMS.factories && typeof JPSMS.factories.openSwitcher === 'function') JPSMS.factories.openSwitcher();
+            });
             setInterval(tickUpdated, 5000);
             await Promise.all([loadRecentNotifications(false), loadFloor()]);
             renderAttention();

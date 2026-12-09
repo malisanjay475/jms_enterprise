@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.248.3",
+  "latest": "1.249.0",
   "versions": [
+    {
+      "version": "1.249.0",
+      "date": "2026-12-09",
+      "title": "Dashboard: floor card beside the machines, cards per factory",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Dashboard: the Floor right now card moved to the top of the right column, above Live floor activity and Needs attention." },
+            { "type": "feat", "text": "Dashboard: with All Factories selected, there is a Floor right now card for every factory with its name, running %, and counts. Click a factory name to open it." },
+            { "type": "feat", "text": "Dashboard: click the factory name at the top to switch factory." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.248.3",
       "date": "2026-12-09",
