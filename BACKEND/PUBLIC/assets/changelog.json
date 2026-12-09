@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.248.0",
+  "latest": "1.248.1",
   "versions": [
+    {
+      "version": "1.248.1",
+      "date": "2026-12-09",
+      "title": "Dashboard: No Plan shown on its own",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Dashboard: a machine in No Plan now shows its own orange No Plan state, with its own count and filter, instead of Running with downtime." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.248.0",
       "date": "2026-12-09",
