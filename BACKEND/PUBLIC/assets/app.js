@@ -413,9 +413,19 @@ function escHtml(value) {
         canSwitch: (user = readStoredJson('user', {})) => userCanSwitchFactory(user),
         // Switch the working unit in place (read + write scope) and reload the page.
         // The server re-checks every X-Factory-ID against the user's factory access.
+        // A page that can refresh itself for the new unit sets window.jmsFactorySwitchHandler
+        // (returns true when it handled the switch) so there is no full page reload.
         switchTo: (factoryId, factoryName) => {
             setCurrentFactoryScope(factoryId, factoryName);
             setWriteFactoryScope(factoryId, factoryName);
+            if (typeof window.jmsFactorySwitchHandler === 'function') {
+                let handled = false;
+                try { handled = window.jmsFactorySwitchHandler(String(factoryId), factoryName) === true; } catch (e) { console.warn('Factory switch handler failed:', e); }
+                if (handled) {
+                    document.getElementById('jms-factory-switcher')?.remove();
+                    return;
+                }
+            }
             window.location.reload();
         },
         openSwitcher: () => openFactorySwitcher()
