@@ -377,8 +377,22 @@
         }
 
         .d-ff-name:hover { color: var(--d-accent); text-decoration: underline; }
+        .d-ff-total {
+            flex: none;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: var(--d-accent-soft, #e8f0fe);
+            color: var(--d-accent, #1d4ed8);
+            font-size: 0.78rem;
+            font-weight: 700;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .d-ff-total b { font-size: 0.95rem; }
+        .d-ff-rate { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
         .d-ff-pct { font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .d-ff-pct small { font-size: 0.72rem; font-weight: 600; color: var(--d-ink-3); }
+        .d-ff-pct small { font-size: 0.74rem; font-weight: 600; color: var(--d-ink-3); }
+        .d-ff-rate .d-sub { font-size: 0.74rem; }
         .d-ff .d-bar { margin-top: 8px; }
 
         .d-ff-counts {
@@ -1725,7 +1739,11 @@
             return `<div class="d-ff">
                 <div class="d-ff-head">
                     <button class="d-ff-name" type="button" data-switch-factory="${escapeHtml(String(fc.id))}" data-factory-name="${escapeHtml(name)}" title="Open ${escapeHtml(name)}">${escapeHtml(name)}</button>
-                    <span class="d-ff-pct">${pct}% <small>of ${total}</small></span>
+                    <span class="d-ff-total" title="Total moulding machines"><b>${total}</b> machine${total === 1 ? '' : 's'}</span>
+                </div>
+                <div class="d-ff-rate">
+                    <span class="d-ff-pct">${pct}% <small>running</small></span>
+                    <span class="d-sub">${c.running} of ${working} working machine${working === 1 ? '' : 's'}${c.off ? ` · ${c.off} plant off` : ''}</span>
                 </div>
                 <div class="d-bar"><span style="background:var(--d-run);width:${w(c.running - c.downtime)}"></span><span style="background:var(--d-stop);width:${w(c.downtime)}"></span><span style="background:var(--d-co);width:${w(c.changeover)}"></span><span style="background:#f0a43a;width:${w(c.noplan)}"></span></div>
                 <div class="d-ff-counts">

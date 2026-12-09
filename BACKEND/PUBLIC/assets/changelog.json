@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.249.1",
+  "latest": "1.249.2",
   "versions": [
+    {
+      "version": "1.249.2",
+      "date": "2026-12-09",
+      "title": "Dashboard: machine total on each factory card",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Dashboard, All Factories: each factory card shows its total machine count as a badge, plus how many of its working machines are running and how many are plant off." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.249.1",
       "date": "2026-12-09",
