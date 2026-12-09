@@ -434,7 +434,11 @@ data class LiveEvent(
     val reactions: List<Reaction>? = null,
     val status: String? = null,
     val by: String? = null,
-    val adminCopy: Boolean = false
+    val adminCopy: Boolean = false,
+    // type "call" / "call_end" (voice calls, from chatCalls.js liveCall)
+    val call_id: String? = null,
+    val caller: String? = null,
+    val reason: String? = null
 )
 
 // ---- personal attendance (chatAttendance.js) ----

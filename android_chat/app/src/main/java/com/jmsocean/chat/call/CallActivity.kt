@@ -50,7 +50,9 @@ import androidx.core.content.ContextCompat
 import com.jmsocean.chat.data.Api
 import com.jmsocean.chat.ui.Avatar
 import com.jmsocean.chat.ui.JmsChatTheme
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Full-screen call: outgoing (EXTRA_PEER), or incoming from the ringing notification
@@ -84,8 +86,46 @@ class CallActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Back during a call: go to the phone/app behind, keep the call and this screen alive
+        // (come back from the green bar in the app or the call notification).
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (CallEngine.busy) moveTaskToBack(true) else finish()
+            }
+        })
+        watchProximity()
         handle(intent)
         setContent { JmsChatTheme { CallScreen(onClose = { finish() }) } }
+    }
+
+    // Screen off while the phone is at your ear (earpiece, not speaker), like a normal call.
+    private var proximity: android.os.PowerManager.WakeLock? = null
+
+    private fun watchProximity() {
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        if (!pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        lifecycleScope.launch {
+            CallEngine.state.collect { s ->
+                val atEar = !s.speaker && s.phase in setOf(CallState.Phase.CALLING, CallState.Phase.CONNECTING, CallState.Phase.ACTIVE)
+                if (atEar && proximity == null) {
+                    proximity = runCatching {
+                        pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "jmschat:call").apply {
+                            setReferenceCounted(false); acquire(3 * 60 * 60 * 1000L)
+                        }
+                    }.getOrNull()
+                } else if (!atEar) releaseProximity()
+            }
+        }
+    }
+
+    private fun releaseProximity() {
+        runCatching { proximity?.takeIf { it.isHeld }?.release() }
+        proximity = null
+    }
+
+    override fun onDestroy() {
+        releaseProximity()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

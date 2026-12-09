@@ -11,8 +11,26 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.247.2",
+  "latest": "1.248.0",
   "versions": [
+    {
+      "version": "1.248.0",
+      "date": "2026-12-09",
+      "title": "JMS Chat: calls work like phone calls",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "JMS Chat app 3.11.0: while you are on a call, a call notification with Hang up and a running timer stays at the top, and on Android 12+ a green call chip shows while you use other apps." },
+            { "type": "feat", "text": "JMS Chat app: a green 'Tap to return to call' bar at the top of the app while a call is going on; Back on the call screen keeps the call going." },
+            { "type": "feat", "text": "JMS Chat app: incoming calls show a phone-style card with Answer and Decline, and ring at once while the app is open." },
+            { "type": "feat", "text": "JMS Chat app: the caller hears a ringing tone until the other person answers; the screen turns off when the phone is at your ear." },
+            { "type": "feat", "text": "JMS Chat app: a 'Missed voice call' notification with Call back for calls you did not answer." },
+            { "type": "fix", "text": "JMS Chat: a phone that was offline no longer rings later for a call that is already over; Profile > Notifications checks that calls may ring full screen (Android 14+)." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.247.2",
       "date": "2026-12-09",

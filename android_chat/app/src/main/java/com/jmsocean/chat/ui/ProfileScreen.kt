@@ -365,6 +365,12 @@ private fun NotificationsSection() {
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         }
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            val fsiOk = !com.jmsocean.chat.call.CallNotifications.needsFullScreenPermission(ctx)
+            CheckRow("Calls ring full screen", fsiOk, if (fsiOk) null else "Allow") {
+                com.jmsocean.chat.call.CallNotifications.openFullScreenSettings(ctx)
+            }
+        }
         CheckRow("Runs in background (battery)", batteryOk, if (batteryOk) null else "Allow") {
             com.jmsocean.chat.data.Updater.openBatterySettings(ctx)
         }
