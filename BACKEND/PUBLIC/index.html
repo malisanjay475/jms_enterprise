@@ -493,9 +493,24 @@
 
         .d-filters {
             display: flex;
+            align-items: center;
             gap: 6px;
             flex-wrap: wrap;
         }
+
+        /* Count of the machines shown under the active filter */
+        .d-filter-count {
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: var(--d-accent-soft);
+            color: var(--d-accent);
+            font-size: 0.8rem;
+            font-weight: 700;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .d-filter-count b { font-size: 0.95rem; }
 
         .d-filter {
             border: 1px solid var(--d-line);
@@ -934,6 +949,7 @@
                                 <div class="d-sub" id="machinesCaption">Current shift, by line and machine number</div>
                             </div>
                             <div class="d-filters" id="machineFilters">
+                                <span class="d-filter-count" id="filterCount" aria-live="polite"><b>0</b> machines</span>
                                 <button class="d-filter active" data-f="all" type="button">All</button>
                                 <button class="d-filter" data-f="running" type="button">Running</button>
                                 <button class="d-filter" data-f="downtime" type="button">Downtime</button>
@@ -1243,7 +1259,15 @@
             }
             const tiles = state.machines
                 .map(name => ({ name, st: machineStatus(name) }))
-                .filter(t => state.filter === 'all' || (state.filter === 'downtime' ? t.st.dt : t.st.cls === state.filter));
+                .filter(t => {
+                    if (state.filter === 'all') return true;
+                    if (state.filter === 'downtime') return !!t.st.dt;
+                    // Running = producing without downtime, the same as its legend count
+                    if (state.filter === 'running') return t.st.cls === 'running' && !t.st.dt;
+                    return t.st.cls === state.filter;
+                });
+            const fc = document.getElementById('filterCount');
+            if (fc) fc.innerHTML = `<b>${tiles.length}</b> machine${tiles.length === 1 ? '' : 's'}`;
             grid.innerHTML = tiles.length
                 ? tiles.map(t => `
                     <div class="d-m ${t.st.cls}${t.st.dt ? ' has-dt' : ''}" title="${escapeHtml(cleanName(t.name))} - ${escapeHtml(t.st.label)}${t.st.meta ? ' - ' + escapeHtml(t.st.meta) : ''}">
