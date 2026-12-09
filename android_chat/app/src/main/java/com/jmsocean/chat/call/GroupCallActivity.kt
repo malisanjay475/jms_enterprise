@@ -73,6 +73,12 @@ class GroupCallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Back during the call: keep it going in the background (green bar / notification bring it back).
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (GroupCallEngine.active) moveTaskToBack(true) else finish()
+            }
+        })
         handle(intent)
         setContent { JmsChatTheme { GroupCallScreen(onClose = { finish() }) } }
     }

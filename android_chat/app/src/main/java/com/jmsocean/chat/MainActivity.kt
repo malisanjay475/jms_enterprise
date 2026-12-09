@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +91,28 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
 
+                // Android 14+: calls over the lock screen need "full-screen notifications"; ask once.
+                var askFullScreen by remember {
+                    mutableStateOf(Session.signedIn && com.jmsocean.chat.call.CallNotifications.needsFullScreenPermission(this@MainActivity) &&
+                        !getSharedPreferences("jms_calls", MODE_PRIVATE).getBoolean("fsi_asked", false))
+                }
+                if (askFullScreen) {
+                    fun done() {
+                        getSharedPreferences("jms_calls", MODE_PRIVATE).edit().putBoolean("fsi_asked", true).apply()
+                        askFullScreen = false
+                    }
+                    AlertDialog(
+                        onDismissRequest = { done() },
+                        title = { Text("Show calls on the lock screen") },
+                        text = { Text("So that a JMS Chat call rings full screen like a phone call, allow \"full-screen notifications\" for JMS Chat on the next screen.") },
+                        confirmButton = { TextButton(onClick = { done(); com.jmsocean.chat.call.CallNotifications.openFullScreenSettings(this@MainActivity) }) { Text("Allow") } },
+                        dismissButton = { TextButton(onClick = { done() }) { Text("Not now") } }
+                    )
+                }
+
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                com.jmsocean.chat.call.CallReturnBar()
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()) {
                 NavHost(
                     nav, startDestination = if (Session.signedIn) "list" else "login",
                     enterTransition = { androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) },
@@ -162,6 +186,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     composable("names") { com.jmsocean.chat.ui.NameRequestsScreen(onBack = { nav.popBackStack() }) }
                 }
+                } // Box
+                } // Column (call bar + screens)
 
                 val locked by com.jmsocean.chat.data.AppLock.locked.collectAsState()
                 if (locked && Session.signedIn) {

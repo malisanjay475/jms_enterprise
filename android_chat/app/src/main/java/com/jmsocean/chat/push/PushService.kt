@@ -57,15 +57,16 @@ class PushService : FirebaseMessagingService() {
         if (d["type"] == "call") {
             val id = d["call_id"] ?: return
             val caller = d["caller"] ?: "Someone"
-            if (com.jmsocean.chat.call.CallEngine.busy) return // already on a call; the server marks it missed
-            com.jmsocean.chat.call.CallEngine.ringing(id, caller)
-            com.jmsocean.chat.call.CallNotifications.showIncoming(this, id, caller)
+            // sentTime: a push that waited (phone offline) must not ring for a call that is over.
+            val fresh = msg.sentTime <= 0 || System.currentTimeMillis() - msg.sentTime <= com.jmsocean.chat.call.CallNotifications.STALE_CALL_MS
+            com.jmsocean.chat.call.CallNotifications.onIncoming(
+                this, id, caller, sentAt = msg.sentTime, photo = if (fresh) senderPhoto(caller) else null
+            )
             return
         }
         if (d["type"] == "call_end") {
             val id = d["call_id"] ?: return
-            com.jmsocean.chat.call.CallNotifications.cancelIncoming(this, id)
-            com.jmsocean.chat.call.CallEngine.remoteEnded(id, d["reason"] ?: "ended")
+            com.jmsocean.chat.call.CallNotifications.onEnded(this, id, d["reason"] ?: "ended", d["caller"])
             return
         }
         if (d["type"] == "group_call") {

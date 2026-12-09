@@ -192,7 +192,7 @@ function registerGroupCallRoutes(app, pool, { ready, fail, membership }) {
         chatFcm.sendToUsers(pool, others, {
           type: 'group_call', room_id: room.id, conversation_sync_id: convId, caller: me,
           title: cv.title || 'Group', body: `📞 ${me} started a group call`
-        }).catch(() => {});
+        }, { ttl: '300s' }).catch(() => {}); // an invite that waited longer is stale
       }
       res.json({
         ok: true, started,
