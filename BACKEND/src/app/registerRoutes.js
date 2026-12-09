@@ -363,10 +363,6 @@ function registerRoutes(app, deps) {
   const { registerPlatformRoutes } = require('../modules/platform/registerPlatformRoutes');
   registerPlatformRoutes(app);
 
-  // Temporary Superadmin-only demo page: /order-sales-chart (sample data, no database).
-  const { registerOrderSalesDemoRoutes } = require('../modules/orderSalesDemo/registerOrderSalesDemoRoutes');
-  registerOrderSalesDemoRoutes(app, pool);
-
   return registerLegacyRoutes({ app, pool, config, services });
 }
 
