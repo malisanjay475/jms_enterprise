@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.248.2",
+  "latest": "1.248.3",
   "versions": [
+    {
+      "version": "1.248.3",
+      "date": "2026-12-09",
+      "title": "Dashboard: machine count beside the filters",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Dashboard: Machine status shows how many machines are in the selected filter, and the number changes as you switch filters or as machines change state." },
+            { "type": "fix", "text": "Dashboard: the Running filter now shows only machines running without downtime, matching the Running count; use Downtime for the others." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.248.2",
       "date": "2026-12-09",
