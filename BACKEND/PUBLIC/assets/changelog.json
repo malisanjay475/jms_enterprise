@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.247.0",
+  "latest": "1.247.1",
   "versions": [
+    {
+      "version": "1.247.1",
+      "date": "2026-12-09",
+      "title": "Dashboard: no more Idle, full machine names",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Dashboard: a machine that is set up but making nothing is now shown as Running with downtime instead of Idle." },
+            { "type": "fix", "text": "Dashboard: machine tiles now show the full machine name instead of cutting it off." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.247.0",
       "date": "2026-12-09",
