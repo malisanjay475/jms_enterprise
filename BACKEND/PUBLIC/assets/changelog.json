@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.249.0",
+  "latest": "1.249.1",
   "versions": [
+    {
+      "version": "1.249.1",
+      "date": "2026-12-09",
+      "title": "Dashboard: correct numbers per factory, instant factory switch",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Dashboard, All Factories: each factory card now shows only that factory's machines (every card used to show the combined total)." },
+            { "type": "fix", "text": "A plant closed in one factory no longer marks the same plant letter closed in the other factories." },
+            { "type": "fix", "text": "After a factory switch, the machine list and live status no longer show the previous factory's data for a few seconds (the browser cache now keeps each factory separate)." },
+            { "type": "improvement", "text": "Dashboard: switching factory no longer reloads the page. The last known floor shows in milliseconds and live data replaces it. Factory cards need no extra loading." },
+            { "type": "improvement", "text": "Live machine status answers repeat calls from a 10-second server cache." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.249.0",
       "date": "2026-12-09",

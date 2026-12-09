@@ -1533,79 +1533,186 @@
             document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); else play(); });
         }
 
+        let floorSeq = 0;
+
         async function loadFloor() {
+            const seq = ++floorSeq;
+            const scopeId = currentScopeId();
             try {
                 const [mRes, lRes] = await Promise.all([
-                    JPSMS.api.request('/machines?line=All&process=Moulding', { method: 'GET', skipLoader: true }),
+                    // with_factory: machine + factory id, so All Factories cards need no extra calls
+                    JPSMS.api.request('/machines?line=All&process=Moulding&with_factory=1', { method: 'GET', skipLoader: true }),
                     JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true })
                 ]);
-                const ctx = buildFloorCtx(mRes, lRes);
-                state.machines = ctx.machines;
-                state.live = ctx.live;
-                state.plantOff = ctx.plantOff;
-                state.closed = ctx.closed;
-                if (lRes && lRes.shift) {
-                    document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
-                }
-                document.getElementById('machinesCaption').textContent = `${lRes && lRes.shift ? lRes.shift + ' shift' : 'Current shift'}, by line and machine number`;
+                // A factory switch happened while this was loading: drop the old answer
+                if (seq !== floorSeq || scopeId !== currentScopeId()) return;
+                applyFloorData(mRes && mRes.data, lRes, Date.now());
+                saveFloorSnapshot(scopeId, mRes && mRes.data, lRes);
+                return;
             } catch (_error) {
+                if (seq !== floorSeq) return;
                 if (!state.machines.length) {
                     document.getElementById('machineGrid').innerHTML = '<div class="d-empty" style="grid-column:1/-1">Live machine status could not be loaded right now.</div>';
                 }
             }
+            renderFloor();
+        }
+
+        function currentScopeId() {
+            const f = window.JPSMS && JPSMS.factories;
+            return String((f && f.getCurrentScope && f.getCurrentScope().id) || '');
+        }
+
+        // Put one answer (machine list + live-status) on screen
+        function applyFloorData(machineData, lRes, at) {
+            const ctx = buildFloorCtx({ data: machineData || [] }, lRes);
+            state.machines = ctx.machines;
+            state.live = ctx.live;
+            state.plantOff = ctx.plantOff;
+            state.closed = ctx.closed;
+            state.factoryOf = ctx.factoryOf;
+            if (lRes && lRes.shift) {
+                document.getElementById('topShift').textContent = `Live · ${lRes.shift} shift`;
+            }
+            document.getElementById('machinesCaption').textContent = `${lRes && lRes.shift ? lRes.shift + ' shift' : 'Current shift'}, by line and machine number`;
+            lastUpdated = at || Date.now();
+            renderFloor();
+        }
+
+        function renderFloor() {
             computeCounts();
             renderMachines();
             renderAttention();
             renderFeed();
-            lastUpdated = Date.now();
             tickUpdated();
-            if (isAllFactories()) loadFactoryFloors();
+            if (isAllFactories()) renderFactoryFloors();
+        }
+
+        // Last answer per factory scope, kept for this browser tab: the page (and a switch
+        // of factory) draws it at once, then the fresh answer replaces it.
+        const SNAP_KEY = 'jms_dash_floor_v1';
+        const SNAP_MAX_AGE = 30 * 60 * 1000;
+
+        function readSnapshots() {
+            try { return JSON.parse(sessionStorage.getItem(SNAP_KEY) || '{}') || {}; } catch (_e) { return {}; }
+        }
+
+        function saveFloorSnapshot(scopeId, machineData, lRes) {
+            try {
+                const snaps = readSnapshots();
+                snaps[scopeId || 'none'] = { at: Date.now(), m: machineData || [], l: lRes || null };
+                sessionStorage.setItem(SNAP_KEY, JSON.stringify(snaps));
+            } catch (_e) { /* storage full or blocked: just no instant redraw */ }
+        }
+
+        // Snapshot for a scope; a single factory can also be cut out of the All Factories one
+        function snapshotFor(scopeId) {
+            const snaps = readSnapshots();
+            const fresh = (s) => s && s.at && (Date.now() - s.at) < SNAP_MAX_AGE;
+            const own = snaps[scopeId || 'none'];
+            const all = snaps.all;
+            if (scopeId && scopeId !== 'all' && fresh(all) && (!fresh(own) || all.at > own.at)) {
+                const names = new Set();
+                const m = (all.m || []).filter(x => x && typeof x === 'object' && String(x.factory_id) === String(scopeId));
+                if (m.length) {
+                    m.forEach(x => names.add(machKey(x.machine)));
+                    const l = all.l || {};
+                    const closed = {};
+                    Object.entries(l.closed_machines || {}).forEach(([k, v]) => { if (names.has(machKey(k))) closed[k] = v; });
+                    return { at: all.at, m, l: { ...l, data: (l.data || []).filter(r => names.has(machKey(r.machine))), closed_machines: closed } };
+                }
+            }
+            return fresh(own) ? own : null;
+        }
+
+        function drawSnapshot(scopeId) {
+            const snap = snapshotFor(scopeId);
+            if (!snap) return false;
+            applyFloorData(snap.m, snap.l, snap.at);
+            return true;
+        }
+
+        // Switch factory without reloading the page: new scope is already stored by app.js
+        function switchFactoryInPlace(factoryId, factoryName) {
+            const name = factoryId === 'all' ? 'All Factories' : (factoryName || ('Factory ' + factoryId));
+            setFactoryChip(name);
+            const unit = document.querySelector('.sidebar-user-unit');
+            if (unit) { unit.textContent = name; unit.title = name; }
+            showFloorMode();
+            state.live = new Map();
+            if (!drawSnapshot(currentScopeId())) {
+                state.machines = [];
+                document.getElementById('machineGrid').innerHTML = '<div class="d-empty" style="grid-column:1/-1">Loading machines...</div>';
+                if (isAllFactories()) document.getElementById('factoryFloors').innerHTML = '<div class="d-empty">Loading factories...</div>';
+            }
+            loadFloor();
+            loadRecentNotifications(false);
+            return true;
+        }
+
+        function showFloorMode() {
+            const allMode = isAllFactories();
+            document.getElementById('floorSingle').hidden = allMode;
+            document.getElementById('floorAll').hidden = !allMode;
         }
 
         // One factory's machines + live rows -> the context machineStatus() works on
         function buildFloorCtx(mRes, lRes) {
             const live = new Map();
             (lRes && lRes.data || []).forEach(r => { const k = machKey(r.machine); if (k && !live.has(k)) live.set(k, r); });
-            const list = (mRes && mRes.data || []).map(m => typeof m === 'string' ? m : m.machine).filter(Boolean);
+            const factoryOf = new Map();
+            const list = (mRes && mRes.data || []).map(m => {
+                if (typeof m === 'string') return m;
+                if (m && m.machine && m.factory_id != null) factoryOf.set(machKey(m.machine), String(m.factory_id));
+                return m && m.machine;
+            }).filter(Boolean);
             // Moulding machines only: drop live rows from printing, tufting and other processes
             const keep = new Set(list.map(n => machKey(n)));
             Array.from(live.keys()).forEach(k => { if (!keep.has(k)) live.delete(k); });
             const closed = {};
             Object.entries((lRes && lRes.closed_machines) || {}).forEach(([m, why]) => { closed[String(m).trim().toUpperCase()] = why; });
-            return { machines: list, live, plantOff: (lRes && lRes.plant_off) || null, closed };
+            return { machines: list, live, plantOff: (lRes && lRes.plant_off) || null, closed, factoryOf };
         }
 
-        let factoryList = null;
+        // All Factories: one card per factory, cut out of the data already loaded (machine
+        // list carries each machine's factory), so the cards cost no extra request.
+        function factoryNames() {
+            const f = window.JPSMS && JPSMS.factories;
+            const list = (f && typeof f.getAllowed === 'function' && f.getAllowed()) || [];
+            return Array.isArray(list) ? list : [];
+        }
 
-        // All Factories: fetch each allowed factory on its own (X-Factory-ID per request, the
-        // server checks access) so every card counts only that factory's machines.
-        async function loadFactoryFloors() {
+        let factoryListFetched = false;
+
+        function renderFactoryFloors() {
             const wrap = document.getElementById('factoryFloors');
-            try {
-                if (!factoryList) {
-                    const res = await JPSMS.api.request('/factories', { method: 'GET', skipLoader: true });
-                    factoryList = (res && res.ok && Array.isArray(res.data)) ? res.data : ((JPSMS.factories.getAllowed && JPSMS.factories.getAllowed()) || []);
-                }
-                const cards = await Promise.all(factoryList.map(async fc => {
-                    const headers = { 'X-Factory-ID': String(fc.id) };
-                    try {
-                        const [mRes, lRes] = await Promise.all([
-                            JPSMS.api.request('/machines?line=All&process=Moulding', { method: 'GET', skipLoader: true, headers }),
-                            JPSMS.api.request('/machines/live-status', { method: 'GET', skipLoader: true, headers })
-                        ]);
-                        const ctx = buildFloorCtx(mRes, lRes);
-                        const c = countFloor(ctx);
-                        const reasons = Array.from(new Set(ctx.machines.filter(n => machineStatus(n, ctx).cls === 'off').map(n => offReason(n, ctx))));
-                        return factoryCardHtml(fc, ctx.machines.length, c, reasons);
-                    } catch (_e) {
-                        return `<div class="d-ff"><div class="d-ff-head"><span class="d-ff-name">${escapeHtml(fc.name || ('Factory ' + fc.id))}</span></div><div class="d-sub">Could not load this factory right now.</div></div>`;
+            const groups = new Map();
+            state.machines.forEach(name => {
+                const fid = (state.factoryOf && state.factoryOf.get(machKey(name))) || '';
+                if (!groups.has(fid)) groups.set(fid, []);
+                groups.get(fid).push(name);
+            });
+            let facs = factoryNames().map(fc => ({ id: String(fc.id), name: fc.name || ('Factory ' + fc.id) }));
+            if (!facs.length && !factoryListFetched) {
+                factoryListFetched = true;
+                JPSMS.api.request('/factories', { method: 'GET', skipLoader: true }).then(res => {
+                    if (res && res.ok && Array.isArray(res.data) && res.data.length) {
+                        localStorage.setItem('jpsms_allowed_factories', JSON.stringify(res.data));
+                        renderFactoryFloors();
                     }
-                }));
-                wrap.innerHTML = cards.length ? cards.join('') : '<div class="d-empty">No factories found for this login.</div>';
-                document.getElementById('floorAllSub').textContent = `${factoryList.length} factor${factoryList.length === 1 ? 'y' : 'ies'} · running share per factory`;
-            } catch (_e) {
-                wrap.innerHTML = '<div class="d-empty">Factory cards could not be loaded right now.</div>';
+                }).catch(() => {});
             }
+            // Factories with machines but missing from the stored list still get a card
+            groups.forEach((_v, fid) => { if (fid && !facs.some(f => f.id === fid)) facs.push({ id: fid, name: 'Factory ' + fid }); });
+            const cards = facs.map(fc => {
+                const machines = groups.get(fc.id) || [];
+                const ctx = { machines, live: state.live, plantOff: state.plantOff, closed: state.closed };
+                const c = countFloor(ctx);
+                const reasons = Array.from(new Set(machines.filter(n => machineStatus(n, ctx).cls === 'off').map(n => offReason(n, ctx)).filter(Boolean)));
+                return factoryCardHtml(fc, machines.length, c, reasons);
+            });
+            wrap.innerHTML = cards.length ? cards.join('') : '<div class="d-empty">No factories found for this login.</div>';
+            document.getElementById('floorAllSub').textContent = `${facs.length} factor${facs.length === 1 ? 'y' : 'ies'} · running share per factory`;
         }
 
         function factoryCardHtml(fc, total, c, offReasons) {
@@ -1763,9 +1870,11 @@
             startHeroVideo();
             document.getElementById('refreshBtn').addEventListener('click', () => { loadFloor(); });
             // All Factories: per-factory floor cards replace the single floor card
-            const allMode = isAllFactories();
-            document.getElementById('floorSingle').hidden = allMode;
-            document.getElementById('floorAll').hidden = !allMode;
+            showFloorMode();
+            // Switching factory refreshes this page in place (no reload)
+            window.jmsFactorySwitchHandler = switchFactoryInPlace;
+            // Draw the last known floor at once; the live answer replaces it
+            drawSnapshot(currentScopeId());
             document.getElementById('factoryFloors').addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-switch-factory]');
                 if (btn && JPSMS.factories && typeof JPSMS.factories.switchTo === 'function') {
