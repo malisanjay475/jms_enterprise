@@ -7477,21 +7477,27 @@ app.get('/api/machines', async (req, res) => {
 
     // Read-mostly: serve from short-TTL cache keyed by the effective filters.
     // Invalidated by machine write endpoints (ttlCacheClear('machines')).
-    const cacheKey = `${factoryId || ''}|${lineQuery}|${requestedProcess || ''}`;
+    // with_factory=1: [{ machine, factory_id }] instead of names, for views that group
+    // machines by factory (Dashboard in All Factories mode).
+    const withFactory = String(req.query.with_factory || '') === '1';
+    const cacheKey = `${factoryId || ''}|${lineQuery}|${requestedProcess || ''}|${withFactory ? 'f' : ''}`;
     const cachedList = ttlCacheGet('machines', cacheKey);
     if (cachedList !== undefined) {
       return res.json({ ok: true, data: cachedList });
     }
 
     const rows = await q(
-      `SELECT machine, line, building, COALESCE(NULLIF(TRIM(machine_process), ''), 'Moulding') AS machine_process
+      `SELECT machine, line, building, factory_id, COALESCE(NULLIF(TRIM(machine_process), ''), 'Moulding') AS machine_process
          FROM machines
         WHERE COALESCE(is_active, TRUE) = TRUE
           AND ${whereClause}`,
       params
     );
     // Standard DPR Compliance order: Line (B -L1, B -L2 … C -L1), then machine number
-    const list = rows.map(r => r.machine).sort(makeMachineOrder(rows));
+    const machineOrder = makeMachineOrder(rows);
+    const list = withFactory
+      ? rows.slice().sort((a, b) => machineOrder(a.machine, b.machine)).map(r => ({ machine: r.machine, factory_id: r.factory_id ?? null }))
+      : rows.map(r => r.machine).sort(machineOrder);
     ttlCacheSet('machines', cacheKey, list, 30000);
     res.json({ ok: true, data: list });
   } catch (e) {
@@ -7614,6 +7620,12 @@ app.get('/api/machines/live-status', async (req, res) => {
       NoPlan: 'No Plan',
       PowerCut: 'Power Cut',
     };
+    // Short server cache: the Dashboard, Planning board and every open screen poll this;
+    // DPR entries are hourly, so 10 s old is still live and repeat calls answer in ms.
+    const liveCacheKey = `${factoryId || 'all'}|${dprDate}|${currentShift}`;
+    const cachedLive = ttlCacheGet('live-status', liveCacheKey);
+    if (cachedLive !== undefined) return res.json(cachedLive);
+
     const normType = (t) => (t === 'MouldChange' ? 'MouldChangeover' : t);
     // The DPR page also shows an hour as a quick action when it is a normal (Main) entry
     // with 0 good qty, >= 45 min downtime and that reason in downtime_breakup (same codes
@@ -7630,7 +7642,7 @@ app.get('/api/machines/live-status', async (req, res) => {
     };
 
     const rows = await q(
-      `SELECT DISTINCT ON (machine) machine, entry_type, good_qty, reject_qty, downtime_min, downtime_breakup, remarks, hour_slot
+      `SELECT DISTINCT ON (machine) machine, factory_id, entry_type, good_qty, reject_qty, downtime_min, downtime_breakup, remarks, hour_slot
        FROM dpr_hourly
        WHERE dpr_date = $1 AND shift = $2 AND is_deleted = false
          AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)
@@ -7731,6 +7743,7 @@ app.get('/api/machines/live-status', async (req, res) => {
       if (mp) mpByMachine.delete(String(r.machine || '').trim().toUpperCase());
       return {
         machine: r.machine,
+        factory_id: r.factory_id ?? null,
         entry_type: eType,
         live_status: isQuick ? 'stopped' : (hasProduction ? 'running' : 'idle'),
         problem_label: isQuick ? (QUICK_LABELS[eType] || eType) : null,
@@ -7776,19 +7789,22 @@ app.get('/api/machines/live-status', async (req, res) => {
     let closures = [];
     try {
       closures = await q(
-        `SELECT plant, remarks FROM closed_plants
+        `SELECT plant, remarks, factory_id FROM closed_plants
           WHERE dpr_date = $1 AND (shift IS NULL OR shift = 'Both' OR shift = $2)
             AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)`,
         [dprDate, currentShift, factoryId || null]
       );
       if (closures.length) {
         const mRows = await q(
-          `SELECT machine, line, building FROM machines
+          `SELECT machine, line, building, factory_id FROM machines
             WHERE COALESCE(is_active, TRUE) = TRUE AND ($1::int IS NULL OR factory_id = $1)`,
           [factoryId || null]
         );
+        // A closure belongs to its own factory (All Factories mode reads every unit's
+        // closures: Plant E closed in one unit must not close Plant E of another).
+        const sameFactory = (c, m) => c.factory_id == null || m.factory_id == null || Number(c.factory_id) === Number(m.factory_id);
         mRows.forEach(m => {
-          const c = closures.find(x => x.plant === 'All' || x.plant === m.building || x.plant === m.line);
+          const c = closures.find(x => sameFactory(x, m) && (x.plant === 'All' || x.plant === m.building || x.plant === m.line));
           if (!c) return;
           closedMachines[m.machine] = c.plant === 'All'
             ? 'Factory closed'
@@ -7797,12 +7813,14 @@ app.get('/api/machines/live-status', async (req, res) => {
       }
     } catch (_) { /* closures are optional */ }
 
-    res.json({
+    const payload = {
       ok: true, data, date: dprDate, shift: currentShift,
       plant_off: plantOff,
-      closures: closures.map(c => ({ plant: c.plant, remarks: c.remarks || null })),
+      closures: closures.map(c => ({ plant: c.plant, remarks: c.remarks || null, factory_id: c.factory_id ?? null })),
       closed_machines: closedMachines,
-    });
+    };
+    ttlCacheSet('live-status', liveCacheKey, payload, 10000);
+    res.json(payload);
   } catch (e) {
     console.error('machines/live-status', e);
     sendServerError(res, e);

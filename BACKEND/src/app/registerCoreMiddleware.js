@@ -205,6 +205,10 @@ function registerCoreMiddleware(app) {
   app.use((req, res, next) => {
     if (req.method === 'GET' && READ_MOSTLY_GET.some((re) => re.test(req.path))) {
       res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
+      // The answer depends on the factory chosen (X-Factory-ID header), so the browser
+      // must cache it per factory; without this a switch of factory, or a request for
+      // another unit, got the cached reply of the previous one.
+      res.append('Vary', 'X-Factory-ID');
     }
     next();
   });
