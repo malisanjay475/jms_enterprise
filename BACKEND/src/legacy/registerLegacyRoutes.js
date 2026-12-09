@@ -7615,9 +7615,22 @@ app.get('/api/machines/live-status', async (req, res) => {
       PowerCut: 'Power Cut',
     };
     const normType = (t) => (t === 'MouldChange' ? 'MouldChangeover' : t);
+    // The DPR page also shows an hour as a quick action when it is a normal (Main) entry
+    // with 0 good qty, >= 45 min downtime and that reason in downtime_breakup (same codes
+    // and priority as dpr-script-1.js QUICK_ACTION_BY_CODE). Treat those rows the same way
+    // here, so e.g. a Mould Changeover logged as downtime shows as Mould Changeover.
+    const BREAKUP_QUICK = [['1', 'ManPowerShortage'], ['2', 'MouldChangeover'], ['5', 'Maintenance'], ['7', 'MouldMaintenance'], ['8', 'PowerCut'], ['11', 'MouldTrial'], ['13', 'NoPlan']];
+    const effType = (r) => {
+      const t = normType(r.entry_type);
+      if (String(t || 'MAIN').toUpperCase() !== 'MAIN') return t;
+      if (Number(r.good_qty || 0) !== 0 || Number(r.downtime_min || 0) < 45) return t;
+      const brk = r.downtime_breakup && typeof r.downtime_breakup === 'object' ? r.downtime_breakup : {};
+      const hit = BREAKUP_QUICK.find(([code]) => brk[code]);
+      return hit ? hit[1] : t;
+    };
 
     const rows = await q(
-      `SELECT DISTINCT ON (machine) machine, entry_type, good_qty, reject_qty, downtime_min, remarks, hour_slot
+      `SELECT DISTINCT ON (machine) machine, entry_type, good_qty, reject_qty, downtime_min, downtime_breakup, remarks, hour_slot
        FROM dpr_hourly
        WHERE dpr_date = $1 AND shift = $2 AND is_deleted = false
          AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)
@@ -7628,7 +7641,7 @@ app.get('/api/machines/live-status', async (req, res) => {
     // since_slot: first hour slot of the latest unbroken run of the same entry type,
     // so the grid can show how long a machine has been stopped this shift.
     const runRows = await q(
-      `SELECT machine, entry_type, hour_slot, good_qty, downtime_min
+      `SELECT machine, entry_type, hour_slot, good_qty, downtime_min, downtime_breakup
        FROM dpr_hourly
        WHERE dpr_date = $1 AND shift = $2 AND is_deleted = false
          AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)
@@ -7641,8 +7654,8 @@ app.get('/api/machines/live-status', async (req, res) => {
       const key = r.machine;
       if (runDone.has(key)) return;
       const cur = sinceByMachine.get(key);
-      if (!cur) { sinceByMachine.set(key, { type: normType(r.entry_type), slot: r.hour_slot }); return; }
-      if (normType(r.entry_type) === cur.type) cur.slot = r.hour_slot;
+      if (!cur) { sinceByMachine.set(key, { type: effType(r), slot: r.hour_slot }); return; }
+      if (effType(r) === cur.type) cur.slot = r.hour_slot;
       else runDone.add(key);
     });
 
@@ -7659,7 +7672,7 @@ app.get('/api/machines/live-status', async (req, res) => {
       if (idx < 0) return;
       if (!timelineByMachine.has(r.machine)) timelineByMachine.set(r.machine, SHIFT_SLOTS.map(slot => ({ slot, s: null, dt: 0, why: null, ran: false })));
       const cell = timelineByMachine.get(r.machine)[idx];
-      const t = normType(r.entry_type);
+      const t = effType(r);
       let st;
       if (t === 'MouldChangeover') st = 'co';
       else if (QUICK_TYPES.includes(t)) st = 'down';
@@ -7709,16 +7722,17 @@ app.get('/api/machines/live-status', async (req, res) => {
     const mpByMachine = new Map(mpRows.map(r => [String(r.machine).toUpperCase(), r]));
 
     const data = rows.map(r => {
-      const isQuick = QUICK_TYPES.includes(r.entry_type);
+      const eType = effType(r);
+      const isQuick = QUICK_TYPES.includes(eType);
       // DPR saves production rows as 'Main' (older rows 'MAIN' or NULL), so compare without case
       const hasProduction = String(r.entry_type || 'MAIN').toUpperCase() === 'MAIN' && Number(r.good_qty || 0) > 0;
       const mp = mpByMachine.get(String(r.machine || '').trim().toUpperCase());
       if (mp) mpByMachine.delete(String(r.machine || '').trim().toUpperCase());
       return {
         machine: r.machine,
-        entry_type: normType(r.entry_type),
+        entry_type: eType,
         live_status: isQuick ? 'stopped' : (hasProduction ? 'running' : 'idle'),
-        problem_label: isQuick ? (QUICK_LABELS[normType(r.entry_type)] || r.entry_type) : null,
+        problem_label: isQuick ? (QUICK_LABELS[eType] || eType) : null,
         since_slot: (sinceByMachine.get(r.machine) || {}).slot || r.hour_slot,
         remarks: r.remarks || null,
         good_qty: Number(r.good_qty || 0),
