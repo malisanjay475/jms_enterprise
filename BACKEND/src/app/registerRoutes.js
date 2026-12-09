@@ -354,6 +354,8 @@ function registerRoutes(app, deps) {
   registerPackingCrewRoutes(app, pool);
   const { registerPackingDayCloseRoutes } = require('../modules/packing/registerPackingDayCloseRoutes');
   registerPackingDayCloseRoutes(app, pool);
+  const { registerPackingTableDayRoutes } = require('../modules/packing/registerPackingTableDayRoutes');
+  registerPackingTableDayRoutes(app, pool);
 
   // ERP Masters copied from Smart Ops (Masters page ERP types; sync runs on MAIN)
   const { registerErpMastersRoutes } = require('../modules/erpMasters/registerErpMastersRoutes');

@@ -168,7 +168,8 @@
             const prevS = new Map(((d.previous && d.previous.stoppages) || []).map(s => [String(s.key), s]));
             d._work = {
                 lines: d.draft.lines.map(l => ({ ...l, reason: (prevL.get(l.plan_id) || {}).reason || '', note: (prevL.get(l.plan_id) || {}).note || '' })),
-                stoppages: d.draft.stoppages.map(s => ({ ...s, reason: (prevS.get(s.key) || {}).reason || '', note: (prevS.get(s.key) || {}).note || '' }))
+                stoppages: d.draft.stoppages.map(s => ({ ...s, reason: (prevS.get(s.key) || {}).reason || '', note: (prevS.get(s.key) || {}).note || '' })),
+                remarks: (d.previous && d.previous.remarks) || ''
             };
         }
         return d._work;
@@ -200,6 +201,9 @@
             ${w.lines.map((l, i) => lineRow(l, i, closed)).join('') || '<div class="dc-empty">Nothing was planned or packed on this station.</div>'}
             <div class="dc-h"><span>Stoppages over ${fmt(d.idle_min)} min (${w.stoppages.length})</span>${fillAll}</div>
             ${w.stoppages.map((s, i) => stopRow(s, i, closed)).join('') || '<div class="dc-empty">No stoppage. Good scans never stopped for more than ' + fmt(d.idle_min) + ' minutes.</div>'}
+            <div class="dc-h"><span>Remarks <small style="font-weight:400;color:#64748b">(optional)</small></span></div>
+            ${closed ? (d.saved.remarks ? `<div class="dc-note" style="white-space:pre-wrap">${esc(d.saved.remarks)}</div>` : '<div class="dc-empty">No remarks.</div>')
+                : `<textarea class="dc-in" data-remarks="1" rows="2" maxlength="500" style="width:100%;resize:vertical" placeholder="Anything about today's packing (optional)" aria-label="Remarks for the day">${esc(w.remarks || '')}</textarea>`}
             <div class="dc-note">${esc(d.note)}</div>
             ${reopenBox}
             <div class="dc-foot">
@@ -220,7 +224,8 @@
             const res = await post('/packing/day-close', {
                 station: S.data.station, day: S.data.day,
                 lines: w.lines.filter(l => l.short > 0).map(l => ({ plan_id: l.plan_id, reason: l.reason, note: l.note })),
-                stoppages: w.stoppages.map(s => ({ key: s.key, reason: s.reason, note: s.note }))
+                stoppages: w.stoppages.map(s => ({ key: s.key, reason: s.reason, note: s.note })),
+                remarks: (w.remarks || '').trim()
             });
             if (!res || res.ok === false) throw new Error((res && res.error) || 'Could not close the day');
             JPSMS.toast(`${S.data.station} closed for ${S.data.day}`, 'success');
@@ -235,6 +240,7 @@
             try { await loadStation(); } catch (_) { return; }
             const now = working();
             if (now && keep) {
+                now.remarks = keep.remarks;
                 const L = new Map(keep.lines.map(l => [l.plan_id, l]));
                 const G = new Map(keep.stoppages.map(s => [s.key, s]));
                 now.lines.forEach(l => { const o = L.get(l.plan_id); if (o) { l.reason = o.reason; l.note = o.note; } });
@@ -293,6 +299,7 @@
             if (!w) return;
             if (t.dataset.ln !== undefined) w.lines[Number(t.dataset.ln)].note = t.value;
             else if (t.dataset.sn !== undefined) w.stoppages[Number(t.dataset.sn)].note = t.value;
+            else if (t.dataset.remarks) w.remarks = t.value;
             updateFoot();
         });
         S.box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'dcPin') reopen(); });

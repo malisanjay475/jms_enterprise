@@ -23,7 +23,11 @@
 
 const SHIFT_START_MIN = 9 * 60;
 const SHIFT_END_MIN = 17 * 60;
-const SHIFT_DAY_MIN = SHIFT_END_MIN - SHIFT_START_MIN;
+/* lunch 12:30-13:00 is not working time (owner, 9-Dec-2026) */
+const LUNCH_START_MIN = 12 * 60 + 30;
+const LUNCH_END_MIN = 13 * 60;
+const SHIFT_PARTS = [[SHIFT_START_MIN, LUNCH_START_MIN], [LUNCH_END_MIN, SHIFT_END_MIN]];
+const SHIFT_DAY_MIN = SHIFT_END_MIN - SHIFT_START_MIN - (LUNCH_END_MIN - LUNCH_START_MIN);
 const IST_MS = 330 * 60000;
 const DAY_MS = 86400000;
 const NOT_PACKED_SHIFT_DAYS = 2;
@@ -33,7 +37,7 @@ const DEFAULT_STOCK_DAYS = 30;
 const num = (v) => Number(v) || 0;
 const jcKey = (v) => String(v || '').trim().toUpperCase();
 
-/* Working minutes (09:00-17:00 IST, every day) between two instants. */
+/* Working minutes (09:00-17:00 IST less lunch 12:30-13:00, every day) between two instants. */
 function shiftMinutesBetween(fromMs, toMs) {
   if (!(toMs > fromMs)) return 0;
   let total = 0;
@@ -41,9 +45,11 @@ function shiftMinutesBetween(fromMs, toMs) {
   const lastDay = Math.floor((toMs + IST_MS) / DAY_MS);
   for (let d = firstDay; d <= lastDay && d - firstDay < 2000; d++) {
     const dayStart = d * DAY_MS - IST_MS;
-    const a = Math.max(fromMs, dayStart + SHIFT_START_MIN * 60000);
-    const b = Math.min(toMs, dayStart + SHIFT_END_MIN * 60000);
-    if (b > a) total += (b - a) / 60000;
+    for (const [ps, pe] of SHIFT_PARTS) {
+      const a = Math.max(fromMs, dayStart + ps * 60000);
+      const b = Math.min(toMs, dayStart + pe * 60000);
+      if (b > a) total += (b - a) / 60000;
+    }
   }
   return total;
 }
@@ -227,4 +233,4 @@ function slimPacking(p) {
   return rest;
 }
 
-module.exports = { loadPackingRows, applyPacking, jobCardPacking, shiftMinutesBetween, fullyDone, slimPacking, isUnit };
+module.exports = { loadPackingRows, applyPacking, jobCardPacking, shiftMinutesBetween, fullyDone, slimPacking, isUnit, LUNCH_START_MIN, LUNCH_END_MIN, SHIFT_DAY_MIN };

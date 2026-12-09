@@ -28,6 +28,7 @@
         a.pl-tile:hover { border-color: #94a3b8; }
         .pl-tile.RUNNING { border-left-color: #16a34a; }
         .pl-tile.IDLE, .pl-tile.OFF_SHIFT { border-left-color: #d97706; }
+        .pl-tile.LUNCH { border-left-color: #64748b; }
         .pl-tile.LOCKED { border-left-color: #dc2626; }
         .pl-tile.NOT_STARTED { border-left-color: #2563eb; }
         .pl-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -35,6 +36,7 @@
         .pl-pill { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
         .pl-pill.RUNNING { background: #dcfce7; color: #166534; }
         .pl-pill.IDLE, .pl-pill.OFF_SHIFT { background: #fef3c7; color: #92400e; }
+        .pl-pill.LUNCH { background: #e2e8f0; color: #334155; }
         .pl-pill.LOCKED { background: #fee2e2; color: #991b1b; }
         .pl-pill.NOT_STARTED { background: #dbeafe; color: #1e40af; }
         .pl-pill.NO_PLAN { background: #f1f5f9; color: #475569; }
@@ -91,7 +93,7 @@
     </div>
 
     <script src="/assets/app.min.js?v=1583"></script>
-    <script src="/assets/packing-shift.js?v=1"></script>
+    <script src="/assets/packing-shift.js?v=2"></script>
     <script>
         const $ = (id) => document.getElementById(id);
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -100,7 +102,7 @@
         const REFRESH_MS = 30000;
         const S = { data: null, busy: false, lastOk: 0, failed: false };
         const STATUS = {
-            RUNNING: 'Running', IDLE: 'Idle', OFF_SHIFT: 'Shift over', LOCKED: 'Locked', NOT_STARTED: 'Not started', NO_PLAN: 'No plan'
+            RUNNING: 'Running', IDLE: 'Idle', OFF_SHIFT: 'Shift over', LUNCH: 'Lunch', LOCKED: 'Locked', NOT_STARTED: 'Not started', NO_PLAN: 'No plan'
         };
         const hm = (d) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -134,7 +136,7 @@
 
         function tickClock() {
             const now = new Date();
-            const left = PackShift.inShift(now) ? PackShift.workBetween(now, (() => { const e = new Date(now); e.setHours(PackShift.END_H, 0, 0, 0); return e; })()) : 0;
+            const left = PackShift.inDay(now) ? PackShift.workBetween(now, (() => { const e = new Date(now); e.setHours(PackShift.END_H, 0, 0, 0); return e; })()) : 0;
             const leftText = left > 0 ? `${Math.floor(left / 60)} h ${Math.round(left % 60)} m left` : (now.getHours() < PackShift.START_H ? 'shift starts 09:00' : 'shift over');
             $('plClock').innerHTML = `<i class="bi bi-clock"></i> <b>${hm(now)}</b> · shift ${esc(PackShift.label)} · ${esc(leftText)}`;
             if (S.lastOk) updatedText();

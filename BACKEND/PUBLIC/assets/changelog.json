@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.249.2",
+  "latest": "1.250.0",
   "versions": [
+    {
+      "version": "1.250.0",
+      "date": "2026-12-09",
+      "title": "Packing: table plan report, manpower, No plan / WIP tables, lunch break",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "Packing Reports: new Table plan tab. Every table of every station, date by date: job card, item code, item, party, planning qty, manpower, packing qty, balance, target and remarks. Excel download in the planning sheet layout." },
+            { "type": "feat", "text": "Packing Plan: the plan's manpower is now saved. Change it any time by opening the plan; more people make the job shorter (the cycle time is for the standard crew)." },
+            { "type": "feat", "text": "Packing Plan, Tables view: mark a table with no job as No plan with a reason (Table close, No manpower, Other...), or as WIP stock packing with its manpower. It shows on the board and in the report." },
+            { "type": "feat", "text": "Close day: a Remarks box (optional) for the supervisor's word on the day. It shows in the Table plan report." },
+            { "type": "improvement", "text": "Lunch 12:30 to 1:00 PM is no longer working time: plan end times skip it, it is never a stoppage or idle time, and the board shows it as a grey band." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.249.2",
       "date": "2026-12-09",
