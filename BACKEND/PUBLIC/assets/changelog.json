@@ -32,6 +32,19 @@
       ]
     },
     {
+      "version": "1.247.2",
+      "date": "2026-12-09",
+      "title": "Dashboard: Mould Changeover logged as downtime",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Dashboard: an hour saved with 0 pcs and 45+ min Mould Changeover downtime now shows as Mould Changeover, the same as on the DPR page, instead of Running with no output." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.247.1",
       "date": "2026-12-09",
       "title": "Dashboard: no more Idle, full machine names",
