@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.248.1",
+  "latest": "1.248.2",
   "versions": [
+    {
+      "version": "1.248.2",
+      "date": "2026-12-09",
+      "title": "Dashboard fills the screen",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Dashboard: the page now uses the full width of large screens instead of leaving empty space on both sides, so more machine tiles fit in each row." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.248.1",
       "date": "2026-12-09",
