@@ -181,7 +181,9 @@ function registerCallRoutes(app, pool, { ready, fail, activeUser }) {
         'INSERT INTO chat_calls (id, caller, callee) VALUES ($1, $2, $3) RETURNING *', [id, me, to]
       );
       liveCall(pool, to, { type: 'call', call_id: id, caller: me });
-      const push = await chatFcm.sendToUsers(pool, [to], { type: 'call', call_id: id, caller: me, title: me, body: 'Incoming voice call' })
+      // Short TTL: a phone that is offline now must not ring an hour later for a call long over.
+      const push = await chatFcm.sendToUsers(pool, [to], { type: 'call', call_id: id, caller: me, title: me, body: 'Incoming voice call' },
+        { ttl: `${RING_SECONDS}s` })
         .catch(() => ({ sent: 0 }));
       res.json({ ok: true, call: out(c, me), ice: iceServers(me), ring_seconds: RING_SECONDS, pushed: push.sent > 0 });
     } catch (err) { fail(res, err, 'call'); }
