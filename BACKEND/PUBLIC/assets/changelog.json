@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.245.2",
+  "latest": "1.247.0",
   "versions": [
+    {
+      "version": "1.247.0",
+      "date": "2026-12-09",
+      "title": "Dashboard: hour-by-hour machine strip",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "Dashboard: a machine whose last DPR entry is a downtime now shows as Running with the downtime reason, and counts in the Running %." },
+            { "type": "feat", "text": "Dashboard: a machine in Mould Changeover now shows its own purple Mould Changeover state." },
+            { "type": "feat", "text": "Dashboard: every machine tile has a 12-hour strip for the shift: green for production, red for downtime, purple for changeover, grey for no entry." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.246.1",
       "date": "2026-12-08",

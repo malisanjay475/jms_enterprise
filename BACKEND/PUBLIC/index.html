@@ -32,6 +32,8 @@
             --d-idle-soft: #fdf3e2;
             --d-none: #66758c;
             --d-none-soft: #eef1f5;
+            --d-co: #7444d6;
+            --d-co-soft: #f1ebfd;
             --d-radius: 18px;
             --d-shadow: 0 1px 2px rgba(15, 31, 54, 0.04), 0 8px 24px rgba(15, 31, 54, 0.06);
         }
@@ -211,6 +213,7 @@
         .d-feed-row .d-dot.run { color: var(--d-run); }
         .d-feed-row .d-dot.stop { color: var(--d-stop); }
         .d-feed-row .d-dot.idle { color: var(--d-idle); }
+        .d-feed-row .d-dot.co { color: var(--d-co); }
 
         .d-feed-row b {
             font-weight: 700;
@@ -385,6 +388,8 @@
         .d-floor-item.stop { background: var(--d-stop-soft); }
         .d-floor-item.idle { background: var(--d-idle-soft); }
         .d-floor-item.none { background: var(--d-none-soft); }
+        .d-floor-item.co { background: var(--d-co-soft); }
+        .d-floor-item.co .d-dot { color: var(--d-co); }
         .d-floor-item.run .d-dot { color: var(--d-run); }
         .d-floor-item.stop .d-dot { color: var(--d-stop); }
         .d-floor-item.idle .d-dot { color: var(--d-idle); }
@@ -559,10 +564,51 @@
         }
 
         .d-m.running { --m-color: var(--d-run); --m-soft: var(--d-run-soft); }
-        .d-m.stopped { --m-color: var(--d-stop); --m-soft: var(--d-stop-soft); border-color: #f5c6c6; }
+        .d-m.running.has-dt { border-color: #f5c6c6; }
+        .d-m.running.has-dt .d-m-meta { color: var(--d-stop); font-weight: 600; }
+        .d-m.changeover { --m-color: var(--d-co); --m-soft: var(--d-co-soft); border-color: #dccdf8; }
         .d-m.idle { --m-color: var(--d-idle); --m-soft: var(--d-idle-soft); }
         .d-m.none { --m-color: var(--d-none); --m-soft: var(--d-none-soft); }
         .d-m.off { --m-color: #475569; --m-soft: #e7eaf0; opacity: 0.85; }
+
+        /* Hour-by-hour strip of the shift: green = production, red = downtime,
+           purple = mould changeover, amber = set up with no output, grey = nothing logged */
+        .d-heat {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(0, 1fr));
+            gap: 2px;
+            margin-top: 7px;
+        }
+
+        .d-heat i {
+            display: block;
+            height: 7px;
+            border-radius: 2px;
+            background: #dde2ea;
+        }
+
+        .d-heat i.run { background: var(--d-run); }
+        .d-heat i.down { background: var(--d-stop); }
+        .d-heat i.co { background: var(--d-co); }
+        .d-heat i.idle { background: #f0c27a; }
+        .d-heat-key {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 0 18px 14px;
+            font-size: 0.74rem;
+            color: var(--d-ink-3);
+        }
+
+        .d-heat-key span::before {
+            content: '';
+            display: inline-block;
+            width: 10px;
+            height: 7px;
+            border-radius: 2px;
+            margin-right: 5px;
+            background: var(--k);
+        }
 
         .d-empty {
             padding: 26px 18px;
@@ -858,10 +904,11 @@
                         <div class="d-sub" id="floorTotal">0 machines</div>
                     </div>
                     <div class="d-sub">of machines are running</div>
-                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barStop" style="background:var(--d-stop);width:0"></span><span id="barIdle" style="background:var(--d-idle);width:0"></span></div>
+                    <div class="d-bar"><span id="barRun" style="background:var(--d-run);width:0"></span><span id="barDt" style="background:var(--d-stop);width:0"></span><span id="barCo" style="background:var(--d-co);width:0"></span><span id="barIdle" style="background:var(--d-idle);width:0"></span></div>
                     <div class="d-floor-grid">
                         <div class="d-floor-item run"><span class="d-dot"></span><b id="lgRun">0</b>Running</div>
-                        <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgStop">0</b>Stopped</div>
+                        <div class="d-floor-item stop"><span class="d-dot"></span><b id="lgDt">0</b>Running · Downtime</div>
+                        <div class="d-floor-item co"><span class="d-dot"></span><b id="lgCo">0</b>Mould Changeover</div>
                         <div class="d-floor-item idle"><span class="d-dot"></span><b id="lgIdle">0</b>Idle</div>
                         <div class="d-floor-item none"><span class="d-dot"></span><b id="lgNone">0</b>No entry</div>
                         <div class="d-floor-item off" id="lgOffItem" hidden><span class="d-dot"></span><b id="lgOff">0</b>Plant off</div>
@@ -881,7 +928,8 @@
                             <div class="d-filters" id="machineFilters">
                                 <button class="d-filter active" data-f="all" type="button">All</button>
                                 <button class="d-filter" data-f="running" type="button">Running</button>
-                                <button class="d-filter" data-f="stopped" type="button">Stopped</button>
+                                <button class="d-filter" data-f="downtime" type="button">Downtime</button>
+                                <button class="d-filter" data-f="changeover" type="button">Mould Changeover</button>
                                 <button class="d-filter" data-f="idle" type="button">Idle</button>
                                 <button class="d-filter" data-f="none" type="button">No entry</button>
                                 <button class="d-filter" data-f="off" type="button" id="offFilter" hidden>Plant off</button>
@@ -889,6 +937,13 @@
                         </div>
                         <div class="d-machines" id="machineGrid">
                             <div class="d-empty" style="grid-column:1/-1">Loading machines...</div>
+                        </div>
+                        <div class="d-heat-key" aria-label="Hour strip colours">
+                            <span style="--k:var(--d-run)">Production</span>
+                            <span style="--k:var(--d-stop)">Downtime</span>
+                            <span style="--k:var(--d-co)">Mould changeover</span>
+                            <span style="--k:#f0c27a">Set up, no output</span>
+                            <span style="--k:#dde2ea">No entry</span>
                         </div>
                     </article>
 
@@ -992,7 +1047,7 @@
             machines: [],
             live: new Map(),
             filter: 'all',
-            counts: { running: 0, stopped: 0, idle: 0, none: 0, off: 0 },
+            counts: { running: 0, downtime: 0, changeover: 0, idle: 0, none: 0, off: 0 },
             plantOff: null,
             closed: {},
             unread: 0
@@ -1129,9 +1184,15 @@
             const off = offReason(name);
             // On an off day only a machine actually producing is shown (as overtime)
             if (off && !(row && row.live_status === 'running')) return { cls: 'off', label: 'Plant off', meta: off };
-            if (!row) return { cls: 'none', label: 'No entry yet', meta: '' };
+            if (!row) return { cls: 'none', label: 'No entry', meta: '' };
+            const since = row.since_slot ? ` since ${hourSlotLabel(row.since_slot)}` : '';
+            // Mould changeover is its own state: the machine is being changed over now
+            if (row.entry_type === 'MouldChangeover') {
+                return { cls: 'changeover', label: 'Mould Changeover', meta: since ? `Since ${hourSlotLabel(row.since_slot)}` : '' };
+            }
+            // Last entry is a downtime reason: still counted as Running, marked with the downtime
             if (row.live_status === 'stopped') {
-                return { cls: 'stopped', label: row.problem_label || 'Stopped', meta: row.since_slot ? `Since ${hourSlotLabel(row.since_slot)}` : '' };
+                return { cls: 'running', dt: true, label: 'Running · Downtime', meta: `${row.problem_label || 'Downtime'}${since}` };
             }
             if (row.live_status === 'running') {
                 return { cls: 'running', label: off ? 'Running (overtime)' : 'Running', meta: `${Number(row.good_qty || 0).toLocaleString('en-IN')} pcs last hr` };
@@ -1147,28 +1208,61 @@
             }
             const tiles = state.machines
                 .map(name => ({ name, st: machineStatus(name) }))
-                .filter(t => state.filter === 'all' || t.st.cls === state.filter);
+                .filter(t => state.filter === 'all' || (state.filter === 'downtime' ? t.st.dt : t.st.cls === state.filter));
             grid.innerHTML = tiles.length
                 ? tiles.map(t => `
-                    <div class="d-m ${t.st.cls}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}">
+                    <div class="d-m ${t.st.cls}${t.st.dt ? ' has-dt' : ''}" title="${escapeHtml(t.name)} - ${escapeHtml(t.st.label)}${t.st.meta ? ' - ' + escapeHtml(t.st.meta) : ''}">
                         <div class="d-m-head"><span class="d-dot"></span><div class="d-m-name">${escapeHtml(t.name)}</div></div>
                         <div class="d-m-state">${escapeHtml(t.st.label)}</div>
                         <div class="d-m-meta">${escapeHtml(t.st.meta)}</div>
+                        ${t.st.cls === 'off' ? '' : heatStrip(t.name)}
                     </div>`).join('')
                 : '<div class="d-empty" style="grid-column:1/-1">No machine in this state right now.</div>';
         }
 
+        const HEAT_NAMES = { run: 'Production', down: 'Downtime', co: 'Mould changeover', idle: 'Set up, no output' };
+
+        // 12 cells, one per DPR hour of the shift. A production hour with downtime minutes,
+        // or a downtime hour that also produced, is split green | red.
+        function heatStrip(name) {
+            const row = state.live.get(String(name).trim().toUpperCase());
+            if (!row || !Array.isArray(row.timeline)) return '';
+            const cells = row.timeline.map(c => {
+                let cls = c.s || '';
+                let style = '';
+                let tip = `${c.slot}: ${HEAT_NAMES[c.s] || 'No entry'}`;
+                if (c.s === 'run' && c.dt > 0) {
+                    const g = Math.max(10, Math.round((60 - c.dt) / 60 * 100));
+                    style = ` style="background:linear-gradient(90deg,var(--d-run) ${g}%,var(--d-stop) ${g}%)"`;
+                    tip += `, ${c.dt} min downtime`;
+                } else if ((c.s === 'down' || c.s === 'co') && c.ran) {
+                    style = ` style="background:linear-gradient(90deg,var(--d-run) 50%,var(--d-${c.s === 'co' ? 'co' : 'stop'}) 50%)"`;
+                    tip = `${c.slot}: Production + ${c.why || HEAT_NAMES[c.s]}`;
+                } else if (c.why) {
+                    tip = `${c.slot}: ${c.why}`;
+                }
+                return `<i class="${cls}"${style} title="${escapeHtml(tip)}"></i>`;
+            }).join('');
+            return `<div class="d-heat" aria-label="Hour by hour this shift">${cells}</div>`;
+        }
+
         function computeCounts() {
-            const c = { running: 0, stopped: 0, idle: 0, none: 0, off: 0 };
-            state.machines.forEach(name => { c[machineStatus(name).cls] += 1; });
+            const c = { running: 0, downtime: 0, changeover: 0, idle: 0, none: 0, off: 0 };
+            state.machines.forEach(name => {
+                const st = machineStatus(name);
+                c[st.cls] += 1;
+                if (st.dt) c.downtime += 1;
+            });
             state.counts = c;
             const total = state.machines.length || 1;
             document.getElementById('floorTotal').textContent = `${state.machines.length} machines`;
-            document.getElementById('barRun').style.width = (c.running / total * 100) + '%';
-            document.getElementById('barStop').style.width = (c.stopped / total * 100) + '%';
+            document.getElementById('barRun').style.width = ((c.running - c.downtime) / total * 100) + '%';
+            document.getElementById('barDt').style.width = (c.downtime / total * 100) + '%';
+            document.getElementById('barCo').style.width = (c.changeover / total * 100) + '%';
             document.getElementById('barIdle').style.width = (c.idle / total * 100) + '%';
-            document.getElementById('lgRun').textContent = c.running;
-            document.getElementById('lgStop').textContent = c.stopped;
+            document.getElementById('lgRun').textContent = c.running - c.downtime;
+            document.getElementById('lgDt').textContent = c.downtime;
+            document.getElementById('lgCo').textContent = c.changeover;
             document.getElementById('lgIdle').textContent = c.idle;
             document.getElementById('lgNone').textContent = c.none;
             document.getElementById('lgOff').textContent = c.off;
@@ -1192,9 +1286,12 @@
             state.machines.forEach(name => {
                 const row = state.live.get(String(name).trim().toUpperCase());
                 if (!row) return;
-                if (machineStatus(name).cls === 'off') return;
-                if (row.live_status === 'stopped') {
-                    items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${name} stopped`, text: `${row.problem_label || 'Stopped'}${row.since_slot ? ' since ' + row.since_slot : ''}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
+                const st = machineStatus(name);
+                if (st.cls === 'off') return;
+                if (st.dt) {
+                    items.push({ tone: 'red', icon: 'bi-exclamation-octagon', title: `${name} running with downtime`, text: `${row.problem_label || 'Downtime'}${row.since_slot ? ' since ' + row.since_slot : ''}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 3 });
+                } else if (st.cls === 'changeover') {
+                    items.push({ tone: 'blue', icon: 'bi-arrow-repeat', title: `${name} in mould changeover`, text: `${row.since_slot ? 'Since ' + row.since_slot : 'Changeover logged'}${row.remarks ? ' · ' + row.remarks : ''}`, href: 'dpr.html?view=summary', w: 2 });
                 }
                 const act = row.act_manpower, std = row.std_manpower;
                 if (act !== null && act !== undefined && std !== null && std !== undefined && Number(act) < Number(std)) {
@@ -1211,7 +1308,7 @@
             const list = document.getElementById('attentionList');
             document.getElementById('attentionCount').textContent = items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : '';
             if (!items.length) {
-                list.innerHTML = `<div class="d-alert green"><span class="d-alert-icon"><i class="bi bi-check2-circle"></i></span><div><div class="d-alert-title">All clear</div><div class="d-alert-text">No stopped machines or open issues right now.</div></div></div>`;
+                list.innerHTML = `<div class="d-alert green"><span class="d-alert-icon"><i class="bi bi-check2-circle"></i></span><div><div class="d-alert-title">All clear</div><div class="d-alert-text">No downtime or open issues right now.</div></div></div>`;
                 return;
             }
             list.innerHTML = items.slice(0, 8).map(it => `
@@ -1246,9 +1343,12 @@
                 if (r.live_status === 'running') {
                     dot = 'run';
                     text = `<b>${escapeHtml(r.machine)}</b> made ${Number(r.good_qty || 0).toLocaleString('en-IN')} pcs`;
+                } else if (r.entry_type === 'MouldChangeover') {
+                    dot = 'co';
+                    text = `<b>${escapeHtml(r.machine)}</b> in mould changeover`;
                 } else if (r.live_status === 'stopped') {
                     dot = 'stop';
-                    text = `<b>${escapeHtml(r.machine)}</b> stopped, ${escapeHtml(r.problem_label || 'no reason given')}`;
+                    text = `<b>${escapeHtml(r.machine)}</b> downtime, ${escapeHtml(r.problem_label || 'no reason given')}`;
                 }
                 const key = `${r.machine}|${r.hour_slot}|${r.live_status}|${r.good_qty}`;
                 const fresh = lastUpdated && !seenFeed.has(key);
