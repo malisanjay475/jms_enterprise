@@ -7661,11 +7661,11 @@ app.get('/api/machines/live-status', async (req, res) => {
 
     // timeline: one cell per standard DPR hour slot of the shift (same 12 slots and
     // order as the DPR page), so the Dashboard can draw a green/red strip per machine.
-    // run = production, down = a downtime reason, co = mould changeover, idle = setup
+    // run = production, down = a downtime reason, co = mould changeover, np = no plan, idle = setup
     // with no output, null = nothing logged. dt = downtime minutes inside a run hour;
     // ran = the hour also had production (a split green/red cell).
     const SHIFT_SLOTS = ['07-08', '08-09', '09-10', '10-11', '11-12', '12-01', '01-02', '02-03', '03-04', '04-05', '05-06', '06-07'];
-    const RANK = { co: 4, down: 3, run: 2, idle: 1 };
+    const RANK = { co: 5, down: 4, np: 3, run: 2, idle: 1 };
     const timelineByMachine = new Map();
     runRows.forEach(r => {
       const idx = SHIFT_SLOTS.indexOf(String(r.hour_slot || '').trim());
@@ -7675,12 +7675,13 @@ app.get('/api/machines/live-status', async (req, res) => {
       const t = effType(r);
       let st;
       if (t === 'MouldChangeover') st = 'co';
+      else if (t === 'NoPlan') st = 'np';
       else if (QUICK_TYPES.includes(t)) st = 'down';
       else st = Number(r.good_qty || 0) > 0 ? 'run' : 'idle';
       if (st === 'run') { cell.dt = Math.min(60, cell.dt + Number(r.downtime_min || 0)); cell.ran = true; }
       if (!cell.s || RANK[st] > RANK[cell.s]) {
         cell.s = st;
-        if (st === 'co' || st === 'down') cell.why = QUICK_LABELS[t] || t;
+        if (st === 'co' || st === 'down' || st === 'np') cell.why = QUICK_LABELS[t] || t;
       }
     });
 
