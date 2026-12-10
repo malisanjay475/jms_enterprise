@@ -21,6 +21,7 @@ const DAY_MS = 86400e3;
 const HOUR_MS = 3600e3;
 const SHIFT_START_MIN = 9 * 60;
 const SHIFT_END_MIN = 17 * 60;
+const { LUNCH_START_MIN, LUNCH_END_MIN } = require('../orderTracker/packingProgress');
 
 const num = (v) => Number(v) || 0;
 
@@ -39,11 +40,14 @@ function effectiveEnd(row, nowMs) {
   return Math.max(start, Math.min(end, cap));
 }
 
-/* Milliseconds of [a, b) that fall inside the shift (a and b on the same IST day). */
+/* Milliseconds of [a, b) that fall inside the shift, lunch 12:30-13:00 left out (a and b on the same IST day). */
 function shiftOverlap(a, b) {
   const lo = Math.max(a, shiftStart(a));
   const hi = Math.min(b, shiftEnd(a));
-  return hi > lo ? hi - lo : 0;
+  if (!(hi > lo)) return 0;
+  const ls = istDayStart(a) + LUNCH_START_MIN * 60000, le = istDayStart(a) + LUNCH_END_MIN * 60000;
+  const lunch = Math.max(0, Math.min(hi, le) - Math.max(lo, ls));
+  return hi - lo - lunch;
 }
 
 /**

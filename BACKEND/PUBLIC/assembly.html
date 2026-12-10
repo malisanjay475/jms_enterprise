@@ -94,6 +94,16 @@
         .pk-load i { display: block; height: 100%; background: var(--accent-teal); }
         .pk-tnote { font-size: .74rem; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
         .pk-tnote.free { color: var(--ok); }
+        .pk-tdtag { flex: none; border: 1px dashed #94a3b8; background: #fff; border-radius: 999px; padding: 0 7px; font-size: .68rem; font-weight: 600; color: #475569; cursor: pointer; min-height: 20px; white-space: nowrap; }
+        .pk-tdtag:hover { border-color: var(--primary); color: var(--primary); }
+        .pk-tdtag.np { border-style: solid; background: #fef3f2; border-color: #fecdca; color: #b42318; }
+        .pk-tdtag.wip { border-style: solid; background: #eff8ff; border-color: #b2ddff; color: #175cd3; }
+        .pk-tdn { font-size: .7rem; color: #b42318; white-space: nowrap; }
+        .pk-td { position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 8px; border: 1px dashed; text-align: left; padding: 3px 10px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; font: inherit; overflow: hidden; }
+        .pk-td b { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pk-td small { font-size: .7rem; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pk-td.np { background: repeating-linear-gradient(135deg, #fef3f2 0 8px, #fff 8px 16px); border-color: #fda29b; color: #912018; }
+        .pk-td.wip { background: #eff8ff; border-color: #84caff; color: #194185; }
         .pk-tag { flex: none; margin-left: auto; border: 1px solid #c8dae4; background: #fff; border-radius: 999px; padding: 1px 8px; font-size: .72rem; font-weight: 600; color: var(--ink); cursor: pointer; min-height: 22px; white-space: nowrap; }
         .pk-tag:hover { border-color: var(--primary); color: var(--primary); }
         .pk-tag.ok { background: #e5f5ed; border-color: #b9e2cd; color: #075c3d; }
@@ -128,6 +138,8 @@
         .pk-job.out .pk-txt { top: 4px; bottom: 4px; margin-left: 3px; border-radius: 6px; background: rgba(255, 255, 255, .88); left: 100%; right: auto; width: var(--room); padding: 0 4px; }
         .pk-over { position: absolute; left: var(--lbl); right: 0; top: 37px; bottom: 0; pointer-events: none; z-index: 1; }
         .pk-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #d92d20; }
+        .pk-lunch { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(100,116,139,.10) 0 6px, rgba(100,116,139,.04) 6px 12px); border-left: 1px dashed #94a3b8; border-right: 1px dashed #94a3b8; }
+        .pk-lunch span { position: sticky; top: 38px; display: block; text-align: center; font-size: .68rem; color: #475569; font-weight: 600; padding-top: 2px; }
         .pk-hours em { position: absolute; bottom: 1px; transform: translateX(-50%); font-style: normal; background: #d92d20; color: #fff; font-size: .72rem; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
         .pk-ghost span { position: sticky; top: 38px; display: block; width: max-content; transform: translateX(-50%); color: #fff; font-size: .72rem; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
         .pk-ghost { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--primary); }
@@ -330,6 +342,7 @@
                     <a class="btn btn-outline" href="scan_station.html"><i class="bi bi-upc-scan"></i>Station screen</a>
                     <button type="button" class="btn btn-outline" id="pkCrew"><i class="bi bi-people"></i>Crew</button>
                     <button type="button" class="btn btn-outline" id="pkClose"><i class="bi bi-moon-stars"></i>Close day</button>
+                    <button type="button" class="btn btn-outline" id="pkReport" title="Table plan report for the day shown"><i class="bi bi-table"></i>Report</button>
                     <button type="button" class="btn btn-primary" id="pkNew"><i class="bi bi-plus-lg"></i>Plan job</button>
                 </div>
             </div>
@@ -419,10 +432,10 @@
                             <div><label class="pp-label" for="p_qty">Qty (pcs) <span class="pp-src" id="src_qty"></span></label><input id="p_qty" type="number" min="1" class="form-control" oninput="qtyTyped()"></div>
                             <div class="pp-full"><div id="p_qtys" class="pp-qtys"></div></div>
                             <div><label class="pp-label" for="p_cycle">Cycle (sec / pc) <span class="pp-src" id="src_cycle"></span></label><input id="p_cycle" type="number" min="0.01" step="0.01" class="form-control" oninput="calcDuration()"></div>
-                            <div><label class="pp-label" for="p_persons">Persons <span class="pp-src" id="src_persons"></span></label><input id="p_persons" type="number" min="1" class="form-control" oninput="calcDuration()"></div>
+                            <div><label class="pp-label" for="p_persons">Manpower <span class="pp-src" id="src_persons"></span></label><input id="p_persons" type="number" min="1" max="99" class="form-control" oninput="personsTyped()"></div>
                             <div><label class="pp-label" for="p_duration">Duration (min)</label><input id="p_duration" type="number" min="1" class="form-control" oninput="durationTyped()"></div>
                             <div><label class="pp-label" for="p_delay">Delay (min)</label><input id="p_delay" type="number" min="0" class="form-control" value="0" oninput="calcEndTime()"></div>
-                            <div class="pp-full"><label class="pp-label" for="p_machine">Note (optional)</label><input id="p_machine" class="form-control" placeholder="Packer A"></div>
+                            <div class="pp-full"><label class="pp-label" for="p_machine">Remarks (optional)</label><input id="p_machine" class="form-control" maxlength="200" placeholder="Shown in the table plan report"></div>
                         </div>
                     </div>
                 </div>
@@ -438,10 +451,11 @@
     </div>
 
     <script src="/assets/app.min.js?v=1583"></script>
-    <script src="/assets/packing-shift.js?v=1"></script>
+    <script src="/assets/packing-shift.js?v=2"></script>
     <script src="/assets/packing-crew.js?v=1"></script>
-    <script src="/assets/packing-dayclose.js?v=3"></script>
-    <script src="/assets/packing-board.js?v=1"></script>
+    <script src="/assets/packing-dayclose.js?v=4"></script>
+    <script src="/assets/packing-tableday.js?v=1"></script>
+    <script src="/assets/packing-board.js?v=2"></script>
     <script>
         /* The board (stations, tables, waiting job cards) is assets/packing-board.js; this is the plan form. */
         const SEL = new Set();      // tables picked on the plan form
@@ -451,6 +465,7 @@
         let fetchSeq = 0;
         let JOB = null;             // last fetched job card
         let durationByHand = false; // the user typed a duration: stop recalculating it
+        let STD_PERSONS = 0;        // persons the cycle time is for (Packing Masters); more persons = shorter job
         let backTo = null;          // what to focus when the form closes
         const $ = (id) => document.getElementById(id);
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -509,7 +524,7 @@
         }
 
         function resetForm() {
-            JOB = null; durationByHand = false; qtyByHand = false; SEL.clear(); jobsFor = null;
+            JOB = null; durationByHand = false; qtyByHand = false; SEL.clear(); jobsFor = null; STD_PERSONS = 0;
             ['p_id', 'p_item', 'p_client', 'p_jobcard', 'p_qty', 'p_ean', 'p_machine', 'p_duration', 'p_persons', 'p_cycle'].forEach(id => $(id).value = '');
             $('p_delay').value = 0;
             ['src_item', 'src_client', 'src_ean', 'src_qty', 'src_station', 'src_persons', 'src_cycle'].forEach(id => setSrc(id, ''));
@@ -556,6 +571,7 @@
             String(p.tables || '').split(',').map(x => x.trim()).filter(Boolean).forEach(c => SEL.add(c));
             $('p_ean').value = p.ean_number || '';
             $('p_machine').value = p.machine || '';
+            $('p_persons').value = p.persons || '';
             $('p_duration').value = p.duration_min || '';
             $('p_delay').value = p.delay_min || 0;
             durationByHand = true; // keep the saved duration unless the user changes qty or cycle
@@ -625,7 +641,12 @@
                 ` · balance <b>${fmt(JOB.balance_qty)}</b>`;
             if (keepValues) {
                 const std = JOB.stations.find(s => s.station_name.toLowerCase() === String($('p_table_id').value).toLowerCase());
-                if (std) { $('p_cycle').value = std.cycle_time_sec; $('p_persons').value = std.persons; }
+                if (std) {
+                    $('p_cycle').value = std.cycle_time_sec;
+                    STD_PERSONS = Number(std.persons) || 0;
+                    if (!$('p_persons').value) $('p_persons').value = std.persons;
+                    personsHint();
+                }
                 showStandardHint();
                 calcEndTime();
                 return;
@@ -666,11 +687,11 @@
             const std = JOB && JOB.stations.find(s => s.station_name.toLowerCase() === String(st).toLowerCase());
             if (std) {
                 $('p_cycle').value = std.cycle_time_sec; setSrc('src_cycle', 'packing master', 'pm');
-                $('p_persons').value = std.persons; setSrc('src_persons', 'packing master', 'pm');
+                $('p_persons').value = std.persons; STD_PERSONS = Number(std.persons) || 0; setSrc('src_persons', 'packing master', 'pm');
                 setSrc('src_station', 'packing master', 'pm');
                 durationByHand = false;
             } else {
-                setSrc('src_station', ''); setSrc('src_cycle', ''); setSrc('src_persons', '');
+                setSrc('src_station', ''); setSrc('src_cycle', ''); setSrc('src_persons', ''); STD_PERSONS = 0;
                 const s = stationOf(st);
                 if (s && s.persons && !$('p_persons').value) $('p_persons').value = s.persons;
             }
@@ -787,6 +808,19 @@
 
         function qtyTyped() { qtyByHand = true; setSrc('src_qty', ''); calcDuration(); }
 
+        /* Manpower changed: the cycle time is for the standard crew, so the job takes std / manpower as long. */
+        function personsTyped() { personsHint(); calcDuration(); }
+        function personsHint() {
+            const n = Number($('p_persons').value) || 0;
+            if (STD_PERSONS > 0 && n > 0 && n !== STD_PERSONS) setSrc('src_persons', `std ${STD_PERSONS}`, 'pm');
+            else if (STD_PERSONS > 0) setSrc('src_persons', 'packing master', 'pm');
+        }
+        /* Cycle seconds per piece for the manpower on the form. */
+        function crewCycle() {
+            const cycle = Number($('p_cycle').value), n = Number($('p_persons').value);
+            return cycle > 0 && STD_PERSONS > 0 && n > 0 ? cycle * STD_PERSONS / n : cycle;
+        }
+
         /* Day qty: what the picked tables pack from the start to the end of that day's shift, capped at the balance. */
         function dayQty() {
             const startStr = $('p_start').value, cycle = Number($('p_cycle').value);
@@ -817,9 +851,9 @@
         /* qty = day qty unless typed; duration = qty × cycle seconds per piece ÷ tables (cycle is per table) */
         function calcDuration() {
             if (!qtyByHand) { const d = dayQty(); if (d !== null && JOB) { $('p_qty').value = d || ''; setSrc('src_qty', d < JOB.balance_qty ? 'day qty' : 'balance', 'jc'); } }
-            const qty = Number($('p_qty').value), cycle = Number($('p_cycle').value);
+            const qty = Number($('p_qty').value), cycle = crewCycle();
             const n = Math.max(1, SEL.size);
-            const typingQtyOrCycle = document.activeElement === $('p_qty') || document.activeElement === $('p_cycle');
+            const typingQtyOrCycle = ['p_qty', 'p_cycle', 'p_persons'].some(id => document.activeElement === $(id));
             if (qty > 0 && cycle > 0 && (!durationByHand || typingQtyOrCycle || !qtyByHand)) {
                 $('p_duration').value = Math.ceil(qty * cycle / 60 / n);
                 durationByHand = false;
@@ -831,7 +865,8 @@
             const startStr = $('p_start').value;
             const dur = parseInt($('p_duration').value) || 0;
             const delay = parseInt($('p_delay').value) || 0;
-            const qty = Number($('p_qty').value), cycle = Number($('p_cycle').value);
+            const qty = Number($('p_qty').value), cycle = crewCycle();
+            const persons = Number($('p_persons').value) || 0;
             const calc = $('p_calc');
             renderQtys();
             if ($('p_tables') && stationTables().length) renderTables();
@@ -841,9 +876,9 @@
             const h = Math.floor(dur / 60), m = dur % 60;
             const ends = d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
             const moved = PackShift.inShift(begin) ? '' : ` · packing works ${PackShift.label}, so it starts ${PackShift.whenText(PackShift.snap(begin), begin)}`;
-            const days = dur + delay > PackShift.MIN_PER_DAY ? ` · ${(Math.ceil((dur + delay) / PackShift.MIN_PER_DAY * 10) / 10)} shift days` : '';
+            const days = dur + delay > PackShift.WORK_MIN_PER_DAY ? ` · ${(Math.ceil((dur + delay) / PackShift.WORK_MIN_PER_DAY * 10) / 10)} shift days` : '';
             calc.innerHTML = `<i class="bi bi-clock"></i> ` +
-                (qty > 0 && cycle > 0 ? `${fmt(qty)} × ${fmt(cycle, 2)} s${SEL.size > 1 ? ` ÷ ${SEL.size} tables` : ''} = ` : '') +
+                (qty > 0 && cycle > 0 ? `${fmt(qty)} × ${fmt(cycle, 2)} s${STD_PERSONS > 0 && persons > 0 && persons !== STD_PERSONS ? ` (${persons} persons, std ${STD_PERSONS})` : ''}${SEL.size > 1 ? ` ÷ ${SEL.size} tables` : ''} = ` : '') +
                 `${fmt(dur)} min${dur >= 60 ? ` (${h} h ${m} m)` : ''}${delay ? ` + ${delay} min delay` : ''} · ends <b>${ends}</b>` +
                 (cycle > 0 ? ` · ${fmt(Math.round(3600 / cycle * Math.max(1, SEL.size)))} pcs/hr` : '') + days + moved;
         }
@@ -861,6 +896,7 @@
                 plan_qty: parseInt($('p_qty').value),
                 ean_number: $('p_ean').value.trim(),
                 machine: $('p_machine').value.trim(),
+                persons: parseInt($('p_persons').value) || null,
                 start_time: PackShift.localIso(PackShift.snap(new Date(start))),
                 duration_min: dur,
                 delay_min: delay,

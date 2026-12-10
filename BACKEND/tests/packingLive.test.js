@@ -10,7 +10,8 @@ describe('packing live - shift clock', () => {
   test('IST day and minutes left to 17:00', () => {
     expect(live.istDay(at('2026-11-19T01:00:00')).day).toBe('2026-11-19');
     expect(live.minutesLeftToday(at('2026-11-19T13:42:00'))).toBe(198);
-    expect(live.minutesLeftToday(at('2026-11-19T08:00:00'))).toBe(480);
+    expect(live.minutesLeftToday(at('2026-11-19T08:00:00'))).toBe(450);
+    expect(live.minutesLeftToday(at('2026-11-19T12:00:00'))).toBe(270);
     expect(live.minutesLeftToday(at('2026-11-19T17:30:00'))).toBe(0);
     expect(live.inShift(at('2026-11-19T09:00:00'))).toBe(true);
     expect(live.inShift(at('2026-11-19T17:00:00'))).toBe(false);

@@ -32,12 +32,13 @@ describe('packing crew - sharing a station\'s pieces', () => {
       [W(1, 'Anil', 'B1', '2026-11-19T09:00:00', '2026-11-19T11:30:00'), W(1, 'Anil', 'D', '2026-11-19T11:30:00', '2026-11-19T13:00:00')],
       [hour('B1', '11', 100), hour('D', '11', 40)], NOW);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ stations: 'B1, D', hours: 4, pcs: 140 });
+    /* 09:00-13:00 less lunch 12:30-13:00 */
+    expect(rows[0]).toMatchObject({ stations: 'B1, D', hours: 3.5, pcs: 140 });
   });
 
   test('only 09:00-17:00 counts and a row left open stops at 17:00', () => {
     const { rows } = crew.shareOutput([W(1, 'A', 'B1', '2026-11-19T08:30:00', null)], [hour('B1', '16', 50), hour('B1', '17', 999)], at('2026-11-20T10:00:00'));
-    expect(rows[0].hours).toBe(8);
+    expect(rows[0].hours).toBe(7.5);
     expect(rows[0].pcs).toBe(50);
   });
 

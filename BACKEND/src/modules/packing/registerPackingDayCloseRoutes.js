@@ -6,7 +6,8 @@
  *  - GET  /api/packing/day-close?station=&day=     the station's day: plan vs packed per plan, the
  *                                                  stoppages found from the scans, and the saved close
  *  - POST /api/packing/day-close                   { station, day, lines:[{plan_id, reason, note}],
- *                                                    stoppages:[{key, reason, note}] } close the day.
+ *                                                    stoppages:[{key, reason, note}], remarks } close the day.
+ *                                                  remarks (optional) = the supervisor's word on the day.
  *                                                  Every short plan and every stoppage needs a reason.
  *  - POST /api/packing/day-close/reopen            { station, day, pin, reason } supervisor PIN
  *  - GET  /api/packing/day-close/open              stations with an earlier day not closed (live screen)
@@ -70,6 +71,7 @@ async function ensureDayCloseSchema(pool) {
     CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_packing_day_closes ON packing_day_closes (sync_id);
     CREATE INDEX IF NOT EXISTS ix_packing_day_closes_day ON packing_day_closes (factory_id, day, LOWER(station_name));
     CREATE INDEX IF NOT EXISTS ix_packing_day_closes_updated ON packing_day_closes (updated_at);
+    ALTER TABLE packing_day_closes ADD COLUMN IF NOT EXISTS remarks TEXT NOT NULL DEFAULT '';
   `);
   /* the reasons list starts with the owner's six plus Other; seeded on MAIN only (LOCALs get it by sync) */
   if (!isLocalServer()) {
@@ -99,7 +101,7 @@ async function lossReasons(db, all = false) {
 async function savedClose(db, fid, station, day, lock = false) {
   const r = await db.query(`
     SELECT id, sync_id, station_name, to_char(day, 'YYYY-MM-DD') AS day, status, plan_qty, packed_qty, short_qty, lost_min,
-           lines, stoppages, closed_by, reopen_count, reopened_by, last_reopen_reason,
+           lines, stoppages, closed_by, reopen_count, reopened_by, last_reopen_reason, COALESCE(remarks, '') AS remarks,
            to_char(closed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS closed_at,
            to_char(reopened_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS reopened_at
       FROM packing_day_closes
@@ -254,7 +256,7 @@ function registerPackingDayCloseRoutes(app, pool) {
           saved,
           draft,
           /* a reopened day keeps the reasons given at the last close as a starting point */
-          previous: !closed && saved ? { lines: saved.lines, stoppages: saved.stoppages } : null,
+          previous: !closed && saved ? { lines: saved.lines, stoppages: saved.stoppages, remarks: saved.remarks || '' } : null,
           reasons,
           idle_min: require('./packingLive').IDLE_MIN,
           note: 'What is left on a plan stays on the station\'s jobs list. Nothing is carried forward to tomorrow.'
@@ -287,19 +289,21 @@ function registerPackingDayCloseRoutes(app, pool) {
         const put = dc.applyReasons(draft, given, reasons);
         if (put.missing.length) return { status: 400, error: `Give a reason for: ${put.missing.slice(0, 5).join('; ')}${put.missing.length > 5 ? ` and ${put.missing.length - 5} more` : ''}.`, missing: put.missing };
         const t = dc.totalsOf(put.lines, put.stoppages);
+        /* the supervisor's remarks on the day: optional */
+        const remarks = clean(body.remarks, 500);
         const stoppages = put.stoppages.map(({ from_ms, to_ms, ...g }) => g);
         let row;
         if (saved) {
           const r = await db.query(`
             UPDATE packing_day_closes SET status = 'CLOSED', plan_qty = $2, packed_qty = $3, short_qty = $4, lost_min = $5,
-                   lines = $6::jsonb, stoppages = $7::jsonb, closed_by = $8, closed_at = NOW(), updated_at = NOW()
-             WHERE id = $1 RETURNING id`, [saved.id, t.plan_qty, t.packed, t.short, t.lost_min, JSON.stringify(put.lines), JSON.stringify(stoppages), user]);
+                   lines = $6::jsonb, stoppages = $7::jsonb, closed_by = $8, closed_at = NOW(), remarks = $9, updated_at = NOW()
+             WHERE id = $1 RETURNING id`, [saved.id, t.plan_qty, t.packed, t.short, t.lost_min, JSON.stringify(put.lines), JSON.stringify(stoppages), user, remarks]);
           row = r.rows[0];
         } else {
           const r = await db.query(`
-            INSERT INTO packing_day_closes (factory_id, station_name, day, status, plan_qty, packed_qty, short_qty, lost_min, lines, stoppages, closed_by, closed_at)
-            VALUES ($1, $2, $3::date, 'CLOSED', $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, NOW()) RETURNING id`,
-          [fid, d.station, d.b.day, t.plan_qty, t.packed, t.short, t.lost_min, JSON.stringify(put.lines), JSON.stringify(stoppages), user]);
+            INSERT INTO packing_day_closes (factory_id, station_name, day, status, plan_qty, packed_qty, short_qty, lost_min, lines, stoppages, closed_by, closed_at, remarks)
+            VALUES ($1, $2, $3::date, 'CLOSED', $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, NOW(), $11) RETURNING id`,
+          [fid, d.station, d.b.day, t.plan_qty, t.packed, t.short, t.lost_min, JSON.stringify(put.lines), JSON.stringify(stoppages), user, remarks]);
           row = r.rows[0];
         }
         return { data: { id: row.id, station: d.station, day: d.b.day, totals: t } };

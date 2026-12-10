@@ -24,10 +24,10 @@ describe('day close - day and plan qty', () => {
   });
 
   test('a plan rolling over 17:00 is split by working minutes', () => {
-    /* 13:00-17:00 today (240 min) + 09:00-13:00 tomorrow (240 min) */
+    /* 13:00-17:00 today (240 min) + 09:00-13:00 tomorrow less lunch (210 min) */
     const p = plan({ plan_qty: 1000, start_local: `${DAY}T13:00:00`, end_local: '2026-11-20T13:00:00' });
-    expect(dc.planDayQty(p, b)).toBe(500);
-    expect(dc.planDayQty(p, dc.dayBounds('2026-11-20'))).toBe(500);
+    expect(dc.planDayQty(p, b)).toBe(533);
+    expect(dc.planDayQty(p, dc.dayBounds('2026-11-20'))).toBe(467);
   });
 
   test('a plan of another day gives nothing', () => {
