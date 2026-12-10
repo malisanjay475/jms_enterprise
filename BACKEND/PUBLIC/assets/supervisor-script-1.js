@@ -1508,18 +1508,18 @@
           const data = res.data || {};
 
           // NEW: Populate Standards (fetched from Mould Master via backend)
+          // A field the server has no STD for keeps the value the job card already
+          // filled from /api/queue, instead of going blank.
           if (data.std) {
             const s = data.std;
-            el('std-article').value = s.article_std || '';
-            el('std-runner').value = s.runner_std || '';
-            el('std-cavity').value = s.cavity_std || '';
-            el('std-cycle').value = s.cycle_std || '';
-            el('std-pcshr').value = s.pcshr_std || '';
-            el('std-man').value = s.man_std || '';
-            el('std-sfgqty').value = s.sfgqty_std || '';
-          } else {
-            // Reset if empty, or keep blank
-            ['std-article', 'std-runner', 'std-cavity', 'std-cycle', 'std-pcshr', 'std-man'].forEach(i => el(i).value = '');
+            const setStd = (id, v) => { if (v != null && String(v).trim() !== '') el(id).value = v; };
+            setStd('std-article', s.article_std);
+            setStd('std-runner', s.runner_std);
+            setStd('std-cavity', s.cavity_std);
+            setStd('std-cycle', s.cycle_std);
+            setStd('std-pcshr', s.pcshr_std);
+            setStd('std-man', s.man_std);
+            setStd('std-sfgqty', s.sfgqty_std);
           }
 
           if (!data.done) {
