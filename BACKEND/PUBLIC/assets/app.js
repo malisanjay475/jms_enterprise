@@ -1635,17 +1635,6 @@ function escHtml(value) {
             items: []
         },
         {
-            // Temporary demo (sample data): order box vs dispatch box, order value vs
-            // sales value. Served by registerOrderSalesDemoRoutes, which checks the
-            // session on the server too. Remove together with that module.
-            id: 'order_sales_demo',
-            label: 'Order vs Sales (demo)',
-            icon: 'bi-bar-chart-fill',
-            href: '/order-sales-chart',
-            visibleIf: (user) => isSuperadminUser(user),
-            items: []
-        },
-        {
             // Full-window chat (like WhatsApp Web): chats, groups, calls, photos, video.
             id: 'jms_chat',
             label: 'JMS Chat',
