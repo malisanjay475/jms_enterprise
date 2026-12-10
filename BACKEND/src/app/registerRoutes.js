@@ -334,7 +334,12 @@ function registerRoutes(app, deps) {
   const hrmsAttendance = registerHrmsAttendanceRoutes(app, pool, { notify: hrms.notify });
   // HRMS phase 3: payroll (salary, PF / ESIC / PT / LWF / TDS, payslips)
   const { registerHrmsPayrollRoutes } = require('../modules/hrms/hrmsPayroll');
-  registerHrmsPayrollRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance });
+  const hrmsPayroll = registerHrmsPayrollRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance });
+  // HRMS phase 4: exit / full & final, gratuity, bonus, and recruitment (MAIN only, not synced).
+  const { registerHrmsExitRoutes } = require('../modules/hrms/hrmsExit');
+  registerHrmsExitRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance, payroll: hrmsPayroll });
+  const { registerHrmsRecruitRoutes } = require('../modules/hrms/hrmsRecruit');
+  registerHrmsRecruitRoutes(app, pool);
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 
