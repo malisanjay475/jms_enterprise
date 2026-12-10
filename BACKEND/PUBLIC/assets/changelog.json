@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.250.0",
+  "latest": "1.251.0",
   "versions": [
+    {
+      "version": "1.251.0",
+      "date": "2026-12-10",
+      "title": "NPD Tracker: Ready To Launch status",
+      "modules": [
+        {
+          "app": "npd",
+          "changes": [
+            { "type": "feat", "text": "NPD Tracker: new product status Ready To Launch (purple). Pick it from the Status menu, filter by it with the new Ready To Launch tile, and it shows in the Excel export." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.250.0",
       "date": "2026-12-09",

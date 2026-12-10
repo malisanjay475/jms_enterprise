@@ -7,7 +7,7 @@
  * per launch stage (mould received -> trials -> QC -> packing -> ERP -> mass
  * production -> price -> launch). Each stage cell is Pending / In Progress /
  * Complete / N/A; a few stages are dates. Every product carries an overall
- * status (Hold / Launched / Delayed / On Schedule / Cancelled), remarks, the
+ * status (Hold / Launched / Delayed / On Schedule / Ready To Launch / Cancelled), remarks, the
  * trial reports and the product photos taken after the trial.
  *
  * Everyone who can open the page can view the products of their own factories
@@ -124,6 +124,7 @@ const STATUS_STYLE = {
   Launched: { fill: 'FFDCFCE7', font: 'FF15803D' },
   Delayed: { fill: 'FFFEE2E2', font: 'FFB91C1C' },
   'On Schedule': { fill: 'FFDBEAFE', font: 'FF1D4ED8' },
+  'Ready To Launch': { fill: 'FFEDE9FE', font: 'FF6D28D9' },
   Cancelled: { fill: 'FFE5E7EB', font: 'FF374151' }
 };
 /* level: 'mould' stages are worked on each child mould and the product row
@@ -163,7 +164,7 @@ function remarkLine(stageInfo) {
 const STAGE_STATES = new Set(['pending', 'in_progress', 'complete', 'na']);
 /* stage whose completion also records who received it */
 const RECEIVED_BY_STAGE = 'mould_received';
-const PRODUCT_STATUSES = new Set(['', 'Hold', 'Launched', 'Delayed', 'On Schedule', 'Cancelled']);
+const PRODUCT_STATUSES = new Set(['', 'Hold', 'Launched', 'Delayed', 'On Schedule', 'Ready To Launch', 'Cancelled']);
 /* only the main product is launched: a child mould cannot be set to Launched, and
    one saved earlier counts as no status (the stored value is left alone) */
 const rowStatus = r => (r.parent_sync_id && r.status === 'Launched' ? '' : r.status || '');
