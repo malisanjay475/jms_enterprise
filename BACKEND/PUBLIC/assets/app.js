@@ -89,7 +89,7 @@ function escHtml(value) {
         'fpa.html': 'quality',
         'qc_setup_report.html': 'quality',
         'hr.html': 'hr',
-        'hr_performance.html': 'hr', 'hr_attendance.html': 'hr', 'hr_payroll.html': 'hr', 'hr_exit.html': 'hr', 'hr_recruit.html': 'hr', 'hr_punch.html': 'hr',
+        'hr_performance.html': 'hr', 'hr_attendance.html': 'hr', 'hr_payroll.html': 'hr', 'hr_exit.html': 'hr', 'hr_recruit.html': 'hr', 'hr_punch.html': 'hr', 'hr_contract.html': 'hr',
         'hr_interview_panel.html': 'hr',
         'shifting_reports.html': 'shifting_module',
         'shifting_logs.html': 'shifting_module',
@@ -1526,6 +1526,7 @@ function escHtml(value) {
                 { id: 'hr_exit', label: 'Exit & Settlement', icon: 'bi-box-arrow-right', href: 'hr_exit.html' },
                 { id: 'hr_recruit', label: 'Recruitment', icon: 'bi-person-plus', href: 'hr_recruit.html' },
                 { id: 'hr_punch', label: 'Punch & Devices', icon: 'bi-fingerprint', href: 'hr_punch.html' },
+                { id: 'hr_contract', label: 'Contract Labour', icon: 'bi-person-badge', href: 'hr_contract.html' },
                 {
                     id: 'hr_interview_panel',
                     label: 'Interview Panel',
