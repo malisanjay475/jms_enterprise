@@ -136,6 +136,7 @@ fun ChatListScreen(
     onAttendance: () -> Unit = {},
     onApprovals: () -> Unit,
     onItHelp: () -> Unit = {},
+    onMyHr: () -> Unit = {},
     onInfo: (String) -> Unit = {},
     vm: ChatListViewModel = viewModel()
 ) {
@@ -212,6 +213,7 @@ fun ChatListScreen(
                                 DropdownMenuItem(text = { Text("📅 My attendance") }, onClick = { menu = false; onAttendance() })
                                 DropdownMenuItem(text = { Text("✅ Approvals") }, onClick = { menu = false; onApprovals() })
                                 DropdownMenuItem(text = { Text("🛠 IT Help") }, onClick = { menu = false; onItHelp() })
+                                DropdownMenuItem(text = { Text("🎯 My HR") }, onClick = { menu = false; onMyHr() })
                                 DropdownMenuItem(text = { Text("📁 Chat folders") }, onClick = { menu = false; showFolders = true })
                                 DropdownMenuItem(text = { Text("📱 My devices") }, onClick = { menu = false; showDevices = true })
                                 DropdownMenuItem(text = { Text("Signed in as ${Session.username}") }, onClick = { menu = false }, enabled = false)
@@ -233,7 +235,7 @@ fun ChatListScreen(
     ) { pad ->
         if (tab == 2) YouTab(
             Modifier.padding(top = pad.calculateTopPadding()).fillMaxSize(),
-            onProfile = onProfile, onStarred = onStarred, onTasks = onTasks, onAttendance = onAttendance, onApprovals = onApprovals, onItHelp = onItHelp,
+            onProfile = onProfile, onStarred = onStarred, onTasks = onTasks, onAttendance = onAttendance, onApprovals = onApprovals, onItHelp = onItHelp, onMyHr = onMyHr,
             onFolders = { showFolders = true }, onDevices = { showDevices = true }, onSignOut = onSignOut
         ) else if (tab == 1) CallsTab(Modifier.padding(pad).fillMaxSize()) else PullToRefreshBox(
             isRefreshing = refreshing,

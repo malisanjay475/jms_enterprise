@@ -295,6 +295,38 @@ object Api {
         call("POST", "/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}/comment", jsonBody("text" to text, "photo" to photo, "internal" to internal))
     }
 
+    // ---- My HR (KRA goals, daily checklist, appraisal) ----
+    private fun q(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+    suspend fun hrMe(): HrMeReply = get("/api/chat/hr/me")
+    suspend fun hrChecklist(user: Int?, date: String): HrChecklistReply =
+        get("/api/chat/hr/checklist?date=${q(date)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrSaveChecklist(user: Int?, date: String, entries: List<Triple<Int, String, String>>): HrChecklistReply {
+        val body = buildJsonObject {
+            if (user != null) put("user", user)
+            put("date", date)
+            putJsonArray("entries") {
+                entries.forEach { (id, status, remarks) ->
+                    add(buildJsonObject { put("assignment_item_id", id); put("status", status); put("remarks", remarks) })
+                }
+            }
+        }
+        return post("/api/chat/hr/checklist", body)
+    }
+    suspend fun hrGoals(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/goals?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrAppraisal(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/appraisal?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrGoalActual(id: Int, actual: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/actual", jsonBody("actual_value" to actual, "comment" to comment)))
+    suspend fun hrGoalReview(id: Int, score: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/review", jsonBody("manager_score" to score, "comment" to comment)))
+    suspend fun hrSelfReview(period: String, rating: Int, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/self", jsonBody("period" to period, "self_rating" to rating, "self_comment" to comment)))
+    suspend fun hrManagerReview(user: Int, period: String, rating: Int, comment: String, strengths: String, improve: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/manager", jsonBody("user" to user, "period" to period, "manager_rating" to rating,
+            "manager_comment" to comment, "strengths" to strengths, "improvements" to improve)))
+    suspend fun hrTeam(period: String): HrTeamReply = get("/api/chat/hr/team?period=${q(period)}")
+
     private fun jsonBody(vararg kv: Pair<String, Any?>) = buildJsonObject {
         kv.forEach { (k, v) ->
             when (v) {

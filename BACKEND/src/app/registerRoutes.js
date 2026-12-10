@@ -323,6 +323,9 @@ function registerRoutes(app, deps) {
   // IT Helpdesk (tickets + IT tasks behind PUBLIC/it_helpdesk.html and the JMS Chat app)
   const { registerItHelpdeskRoutes } = require('../modules/itHelpdesk/registerItHelpdeskRoutes');
   registerItHelpdeskRoutes(app, pool);
+  // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
+  const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
+  registerHrmsRoutes(app, pool);
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

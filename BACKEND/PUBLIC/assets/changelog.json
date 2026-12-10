@@ -11,8 +11,26 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.252.1",
+  "latest": "1.253.0",
   "versions": [
+    {
+      "version": "1.253.0",
+      "date": "2026-12-10",
+      "title": "New: People & KRA - goals, daily checklist, appraisal and employee records",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "HR > KRA Performance is now the new People & KRA page: My KRA, Team & Company, Employees, KRA Templates and Reports in one modern screen." },
+            { "type": "feat", "text": "Goals for the month, quarter or year: managers or HR set up to 15 goals with a target and weightage (total 100). Employees enter their progress and the manager can give a score." },
+            { "type": "feat", "text": "KRA score = 70% goals + 30% daily checklist, with grade A+ / A / B / C / D and a 12-month history for every employee." },
+            { "type": "feat", "text": "Appraisal in three steps: employee self review, manager review (rating, strengths, areas to improve), then HR final. HR can reopen a closed period." },
+            { "type": "feat", "text": "Employee record with joining date, employment type, UAN, ESIC, PAN, bank and emergency contact. Only the last 4 digits of Aadhaar are stored, and employees see PAN and bank masked." },
+            { "type": "feat", "text": "JMS Chat app 3.13.0: new My HR screen with today's checklist, goals, appraisal, my record and, for managers, the team." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.252.1",
       "date": "2026-12-10",
