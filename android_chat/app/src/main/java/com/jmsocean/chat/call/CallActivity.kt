@@ -95,7 +95,8 @@ class CallActivity : ComponentActivity() {
         })
         watchProximity()
         handle(intent)
-        setContent { JmsChatTheme { CallScreen(onClose = { finish() }) } }
+        // Keep the screen while the microphone prompt is up (the call starts after it).
+        setContent { JmsChatTheme { CallScreen(onClose = { if (pendingPeer == null && !pendingAccept) finish() }) } }
     }
 
     // Screen off while the phone is at your ear (earpiece, not speaker), like a normal call.
@@ -163,12 +164,19 @@ private fun CallScreen(onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val s by CallEngine.state.collectAsState()
     val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // The engine forgets the name once the call is over: keep the last one shown, so the
+    // closing screen still says who it was instead of a "?" with no name.
+    val lastPeer = remember { arrayOf("") }
+    if (s.peer.isNotBlank()) lastPeer[0] = s.peer
+    val name = lastPeer[0]
     LaunchedEffect(s.phase) {
         while (s.phase == CallState.Phase.ACTIVE) { now.longValue = System.currentTimeMillis(); delay(1000) }
-        if (s.phase == CallState.Phase.ENDED || s.phase == CallState.Phase.IDLE) {
+        if (s.phase == CallState.Phase.ENDED) {
             delay(1500)
             CallEngine.reset()
             onClose()
+        } else if (s.phase == CallState.Phase.IDLE) {
+            onClose()   // no call (already over, or opened late): nothing to show
         }
     }
     val status = when (s.phase) {
@@ -180,15 +188,19 @@ private fun CallScreen(onClose: () -> Unit) {
             "%d:%02d".format(sec / 60, sec % 60)
         }
         CallState.Phase.ENDED -> s.message ?: "Call ended"
-        CallState.Phase.IDLE -> ""
+        CallState.Phase.IDLE -> if (name.isNotBlank()) "Call ended" else ""
+    }
+    if (name.isBlank() && s.phase == CallState.Phase.IDLE) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B141A)))
+        return
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF0B141A))) {
         Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("🔒 JMS Chat voice call", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
             Spacer(Modifier.height(24.dp))
-            Avatar(s.peer.ifBlank { "?" }, 120.dp, photoUrl = Api.avatarUrl(s.peer, "0").takeIf { s.peer.isNotBlank() })
+            Avatar(name.ifBlank { "?" }, 120.dp, photoUrl = Api.avatarUrl(name, "0").takeIf { name.isNotBlank() })
             Spacer(Modifier.height(16.dp))
-            Text(s.peer, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+            Text(name, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(status, color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
         }
