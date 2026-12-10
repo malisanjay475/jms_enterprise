@@ -1073,7 +1073,7 @@ function registerHrmsAttendanceRoutes(app, pool, { notify = () => {} } = {}) {
     }
   });
   // Phase 3 payroll reads attendance through these.
-  return { ready, buildFor, employees };
+  return { ready, buildFor, employees, balances, notify };
 }
 
 module.exports = { registerHrmsAttendanceRoutes, ensureAttendanceSchema, shortCode, NATIONAL_HOLIDAYS };

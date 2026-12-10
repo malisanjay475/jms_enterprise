@@ -18,6 +18,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.256.0 - HRMS phase 4: Exit & settlement, gratuity, bonus, recruitment (staging only)
+- New `src/modules/hrms/exitCore.js` (pure rules, 19 unit tests in `tests/hrmsExitCore.test.js`), `hrmsExit.js` and `hrmsRecruit.js` (routes, website only, HR only).
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_exit_settings`, `hr_separations` (open -> settled -> paid, or cancelled; one active exit per employee), `hr_bonus_runs`, `hr_bonus_lines`, `hr_openings`, `hr_candidates`, `hr_candidate_events`.
+- Rules: gratuity 15/26 x last Basic + DA x years (part year over 6 months counts), after 5 years (none needed on death / disablement), cap 20 lakh; bonus for Basic + DA up to 21,000 and 30+ days, wage capped at 7,000 a month, 8.33% to 20%, minimum 100; leave encashment (Basic + DA) / 26 per day of EL balance; short notice recovered (resignation) or paid (termination) at gross / 30 a day unless waived. TDS on the settlement is not worked out; add it as an "other amount".
+- Final month salary uses the payroll engine on attendance up to the last working day. Approve is refused before the last working day. Payroll skips a month already paid inside a settled / paid exit (`registerHrmsPayrollRoutes` now returns helpers and a `setSettledSkip` hook; attendance now also returns `balances`). Paid closes the employee (inactive) and their advances.
+- Pages `PUBLIC/hr_exit.html` (HR > Exit & Settlement: Exits, Gratuity, Bonus, Setup) and `PUBLIC/hr_recruit.html` (HR > Recruitment: candidate board, Openings, Summary).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
 ### 1.255.0 - HRMS phase 3: Payroll (staging only)
 - New `src/modules/hrms/payrollCore.js` (pure rules, 31 unit tests in `tests/hrmsPayrollCore.test.js`) and `hrmsPayroll.js` (routes). Employee routes on `/api/hrms/*` and `/api/chat/hr/*` (my payslips, one payslip, my salary); everything else is website-only and HR only. Salary is never shown to reporting managers. Unlock is admin / superadmin only and never after "paid".
 - New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_payroll_settings`, `hr_salary_structures` (effective-dated history), `hr_payroll_adjustments`, `hr_advances`, `hr_advance_recoveries`, `hr_payroll_runs` (draft -> locked -> paid), `hr_payroll_lines` (statutory columns + full payslip JSON frozen at lock).

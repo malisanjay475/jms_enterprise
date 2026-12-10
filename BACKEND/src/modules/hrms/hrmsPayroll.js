@@ -175,6 +175,8 @@ async function ensurePayrollSchema(db) {
 
 function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } = {}) {
   let readyPromise = null;
+  // Phase 4 sets this: users already paid this month through a full & final settlement.
+  let settledSkip = null;
   const ready = () => {
     if (!readyPromise) {
       readyPromise = (attendance && attendance.ready ? attendance.ready() : Promise.resolve())
@@ -480,8 +482,10 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
       && (!e.date_of_joining || e.date_of_joining <= to) && (!e.exit_date || e.exit_date >= from));
     const ids = emps.map((e) => e.user_id);
     const structs = await structuresOn(to, ids);
-    const skipped = emps.filter((e) => !structs.has(e.user_id)).map((e) => ({ user_id: e.user_id, employee_code: e.employee_code, full_name: e.full_name, reason: 'No salary set' }));
-    const pay = emps.filter((e) => structs.has(e.user_id));
+    const settled = settledSkip ? await settledSkip(month) : new Set();
+    const skipped = emps.filter((e) => !structs.has(e.user_id) || settled.has(e.user_id)).map((e) => ({ user_id: e.user_id, employee_code: e.employee_code, full_name: e.full_name,
+      reason: settled.has(e.user_id) ? 'Paid in full & final settlement' : 'No salary set' }));
+    const pay = emps.filter((e) => structs.has(e.user_id) && !settled.has(e.user_id));
     const payIds = pay.map((e) => e.user_id);
     const [built, st, ytd, adjRes, advRes, detRes] = await Promise.all([
       attendance.buildFor(pay, from, to), settings(), ytdOf(payIds, month),
@@ -787,6 +791,9 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
       sendServerError(res, err);
     }
   });
+
+  // Phase 4 (exit settlement, bonus) reads salary and payroll through these.
+  return { ready, settings, structuresOn, runOf, setSettledSkip: (fn) => { settledSkip = fn; } };
 }
 
 module.exports = { registerHrmsPayrollRoutes, ensurePayrollSchema };
