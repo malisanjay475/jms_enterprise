@@ -11,8 +11,48 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.255.0",
+  "latest": "1.256.0",
   "versions": [
+    {
+      "version": "1.256.0",
+      "date": "2026-12-10",
+      "title": "New: Exit & Settlement (full & final, gratuity, bonus) and Recruitment",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Exit & Settlement: record a resignation or termination with notice and last working day; the reporting manager is told so they can plan the handover."
+            },
+            {
+              "type": "feat",
+              "text": "Clearance checklist (handover, assets, ID card, access, dues) and an exit interview with reasons, rating and whether they would come back."
+            },
+            {
+              "type": "feat",
+              "text": "Full & final settlement worked out for you: last month's salary to the last working day, earned leave encashment, gratuity, pro-rata bonus, notice pay or recovery, and the advance still owed; print it for signature."
+            },
+            {
+              "type": "feat",
+              "text": "After the settlement is approved, payroll does not pay that month again; marking it paid closes the employee and sends them a message on JMS Chat."
+            },
+            {
+              "type": "feat",
+              "text": "Gratuity tab shows what each employee has built up and the total the company would owe today."
+            },
+            {
+              "type": "feat",
+              "text": "Bonus tab works out the yearly statutory bonus (8.33% to 20%) from the locked payroll months and adds it to a payroll month in one click."
+            },
+            {
+              "type": "feat",
+              "text": "HR > Recruitment: openings with positions and salary band, candidates moving from Applied to Joined on a board, interview times, offers with a printable offer letter, and a link to the AI Interview Panel."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.255.0",
       "date": "2026-12-10",

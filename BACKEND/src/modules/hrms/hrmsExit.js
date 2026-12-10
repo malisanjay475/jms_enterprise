@@ -327,6 +327,7 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
     const [pset, xset] = await Promise.all([payroll.settings(), settings()]);
     const struct = (await payroll.structuresOn(lwd, [s.user_id])).get(s.user_id) || null;
     const warnings = [];
+    if (lwd > ac.todayIst()) warnings.push(`The last working day (${lwd}) is still ahead, so salary counts attendance only up to today. This is a preview; approve after the last day.`);
     if (!struct) warnings.push('No salary is set for this employee, so salary, gratuity and encashment are 0. Set it on Payroll > Salaries.');
     const basicDa = basicDaOf(struct);
 
@@ -421,6 +422,7 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
     mainOnly();
     const s = await sepOf(id);
     if (s.status !== 'open') throw bad('Only an open exit can be settled');
+    if (s.last_working_day > ac.todayIst()) throw bad(`Approve the settlement on or after the last working day (${s.last_working_day})`);
     const st = await compute(s);
     await pool.query(`UPDATE hr_separations SET status = 'settled', settlement = $2::jsonb, net = $3, approved_by = $4, approved_at = NOW(), updated_at = NOW() WHERE id = $1`,
       [s.id, JSON.stringify(st), st.net, a.username]);
