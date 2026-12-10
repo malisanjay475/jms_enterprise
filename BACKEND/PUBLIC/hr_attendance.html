@@ -302,7 +302,8 @@
                 return t;
             }
             function renderTabs() {
-                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}${t.badge ? ` <b>${t.badge}</b>` : ''}</button>`).join('');
+                const active = S.tab === 'my' && S.user && S.me && S.user !== S.me.user_id ? 'muster' : S.tab;
+                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${active === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}${t.badge ? ` <b>${t.badge}</b>` : ''}</button>`).join('');
             }
             $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { S.user = null; go(b.dataset.tab); } });
             window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.me && h && h !== S.tab) go(h); });
@@ -528,6 +529,7 @@
                             <td>${esc(x.reason)}${x.decision_note ? `<div class="muted" style="font-size:12px">${esc(x.decided_by || '')}: ${esc(x.decision_note)}</div>` : ''}</td><td>${statPill(x.status)}</td>
                             <td>${x.status === 'pending' || (x.status === 'approved' && x.from_day > istDay()) ? `<button class="btn sm danger" data-lv-cancel="${x.id}">Cancel</button>` : ''}</td></tr>`).join('')}
                         </tbody></table></div>` : '<div class="empty"><i class="bi bi-airplane"></i>No leave applied this year</div>'}</div>`;
+                const usable = types.find(t => !t.balance_check || t.available > 0); if (usable && usable.balance_check) $('lvT').value = usable.code;
                 $('lvF').onchange = () => { if (val('lvTo') < val('lvF')) $('lvTo').value = val('lvF'); };
                 $('bLv').onclick = e => busy(e.currentTarget, async () => {
                     const res = await H.post('/leave/apply', { leave_code: val('lvT'), from_day: val('lvF'), to_day: val('lvTo'), half: val('lvH'), reason: val('lvR') });
