@@ -295,6 +295,62 @@ object Api {
         call("POST", "/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}/comment", jsonBody("text" to text, "photo" to photo, "internal" to internal))
     }
 
+    // ---- My HR (KRA goals, daily checklist, appraisal) ----
+    private fun q(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+    suspend fun hrMe(): HrMeReply = get("/api/chat/hr/me")
+    suspend fun hrChecklist(user: Int?, date: String): HrChecklistReply =
+        get("/api/chat/hr/checklist?date=${q(date)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrSaveChecklist(user: Int?, date: String, entries: List<Triple<Int, String, String>>): HrChecklistReply {
+        val body = buildJsonObject {
+            if (user != null) put("user", user)
+            put("date", date)
+            putJsonArray("entries") {
+                entries.forEach { (id, status, remarks) ->
+                    add(buildJsonObject { put("assignment_item_id", id); put("status", status); put("remarks", remarks) })
+                }
+            }
+        }
+        return post("/api/chat/hr/checklist", body)
+    }
+    suspend fun hrGoals(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/goals?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrAppraisal(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/appraisal?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrGoalActual(id: Int, actual: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/actual", jsonBody("actual_value" to actual, "comment" to comment)))
+    suspend fun hrGoalReview(id: Int, score: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/review", jsonBody("manager_score" to score, "comment" to comment)))
+    suspend fun hrSelfReview(period: String, rating: Int, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/self", jsonBody("period" to period, "self_rating" to rating, "self_comment" to comment)))
+    suspend fun hrManagerReview(user: Int, period: String, rating: Int, comment: String, strengths: String, improve: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/manager", jsonBody("user" to user, "period" to period, "manager_rating" to rating,
+            "manager_comment" to comment, "strengths" to strengths, "improvements" to improve)))
+    suspend fun hrTeam(period: String): HrTeamReply = get("/api/chat/hr/team?period=${q(period)}")
+    suspend fun hrOrg(): HrOrgReply = get("/api/chat/hr/org")
+    suspend fun hrFeedback(user: Int?): HrFeedbackReply = get("/api/chat/hr/feedback${user?.let { "?user=$it" } ?: ""}")
+    suspend fun hrGiveFeedback(user: Int, kind: String, text: String, private: Boolean): HrFeedbackReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/feedback", jsonBody("user" to user, "kind" to kind, "text" to text, "private" to private)))
+    suspend fun hrDocuments(): HrDocsReply = get("/api/chat/hr/documents")
+    suspend fun hrUploadDocument(type: String, title: String, fileName: String, dataUrl: String): HrDocsReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/documents", jsonBody("doc_type" to type, "title" to title, "file_name" to fileName, "data" to dataUrl)))
+    suspend fun hrDeleteDocument(id: Int): HrDocsReply = json.decodeFromString(call("POST", "/api/chat/hr/documents/$id/delete", jsonBody()))
+    suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
+    suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/potential", jsonBody("user" to user, "period" to period, "potential" to potential)))
+
+    /** Downloads one of my HR documents into cacheDir/hrdocs (emptied first) so a viewer app can open it. */
+    suspend fun hrDocumentFile(ctx: android.content.Context, d: HrDoc): File = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(base + "/api/chat/hr/documents/${d.id}/file").build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiError("Could not open the file (${resp.code})", resp.code)
+            val dir = File(ctx.cacheDir, "hrdocs").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val f = File(dir, d.file_name.ifBlank { "document" })
+            f.outputStream().use { out -> resp.body?.byteStream()?.copyTo(out) ?: throw ApiError("Empty file", resp.code) }
+            f
+        }
+    }
+
     private fun jsonBody(vararg kv: Pair<String, Any?>) = buildJsonObject {
         kv.forEach { (k, v) ->
             when (v) {

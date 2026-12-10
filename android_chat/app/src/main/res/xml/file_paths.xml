@@ -4,4 +4,6 @@
     <cache-path name="apk" path="apk/" />
     <!-- Camera photos before they are sent / set as profile photo -->
     <cache-path name="camera" path="camera/" />
+    <!-- My HR documents opened in a viewer app (cleared on each open) -->
+    <cache-path name="hrdocs" path="hrdocs/" />
 </paths>

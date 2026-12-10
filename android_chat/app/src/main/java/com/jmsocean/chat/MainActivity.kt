@@ -142,6 +142,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             onAttendance = { nav.navigate("attendance") },
                             onApprovals = { nav.navigate("approvals") },
                             onItHelp = { nav.navigate("ithelp") },
+                            onMyHr = { nav.navigate("myhr") },
                             onInfo = { nav.navigate("info/$it") }
                         )
                     }
@@ -185,6 +186,15 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     composable("ithelp/t/{no}") { entry ->
                         val no = entry.arguments?.getString("no") ?: return@composable
                         com.jmsocean.chat.ui.ItTicketScreen(no, onBack = { nav.popBackStack() })
+                    }
+                    // My HR: KRA checklist, goals, appraisal, my record; managers also see their team
+                    composable("myhr") {
+                        com.jmsocean.chat.ui.MyHrScreen(onBack = { nav.popBackStack() },
+                            onMember = { id, name -> nav.navigate("myhr/m/$id/${android.net.Uri.encode(name)}") })
+                    }
+                    composable("myhr/m/{id}/{name}") { entry ->
+                        val id = entry.arguments?.getString("id")?.toIntOrNull() ?: return@composable
+                        com.jmsocean.chat.ui.HrMemberScreen(id, entry.arguments?.getString("name") ?: "Team member", onBack = { nav.popBackStack() })
                     }
                     composable("tasks") {
                         com.jmsocean.chat.ui.TasksScreen(onBack = { nav.popBackStack() }, onOpen = { id -> nav.navigate("chat/$id") })
