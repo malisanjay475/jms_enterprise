@@ -199,6 +199,7 @@
                 counts: {}, team: [], dash: null, range: 'month', from: '', to: '', dfac: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '' };
             const nm = u => u ? (S.names[u] && S.names[u] !== u ? `${S.names[u]}` : u) : '';
             const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
             const dayIst = (d = new Date()) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
             function ago(d) {
                 if (!d) return '';
@@ -569,12 +570,12 @@
                 if (S.range !== 'custom') [S.from, S.to] = rangeOf(S.range);
                 $('view').innerHTML = `<div class="bar">
                     <div class="chips" id="dR">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom']].map(([k, l]) => `<button data-r="${k}" class="${S.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-                    <input type="date" class="inp" id="dFrom" value="${S.from}"> <span>to</span> <input type="date" class="inp" id="dTo" value="${S.to}">
+                    <input type="date" class="inp" id="dFrom" value="${esc(S.from)}"> <span>to</span> <input type="date" class="inp" id="dTo" value="${esc(S.to)}">
                     <select class="inp" id="dFac"><option value="">All factories</option></select>
                     <button class="btn" id="dXls" style="margin-left:auto"><i class="bi bi-file-earmark-excel"></i> Excel</button>
                 </div><div id="dash"><div class="empty">Loading…</div></div>`;
                 $('dR').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { S.range = b.dataset.r; loadDash(); } };
-                $('dFrom').onchange = $('dTo').onchange = () => { S.range = 'custom'; S.from = $('dFrom').value; S.to = $('dTo').value; loadDash(); };
+                $('dFrom').onchange = $('dTo').onchange = () => { S.range = 'custom'; S.from = okDay($('dFrom').value) || S.from; S.to = okDay($('dTo').value) || S.to; loadDash(); };
                 $('dXls').onclick = exportXls;
                 try {
                     const qs = new URLSearchParams({ from: S.from, to: S.to });
@@ -664,7 +665,7 @@
                     const byDay = new Map();
                     r.rows.forEach(e => { const k = dayIst(new Date(e.created_at)); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
                     $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h2>${esc(nm(user))} — what was done</h2><button class="btn sm" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
-                        <div style="color:var(--mute)">${S.from} to ${S.to} · ${r.rows.length} action(s)</div>
+                        <div style="color:var(--mute)">${esc(S.from)} to ${esc(S.to)} · ${r.rows.length} action(s)</div>
                         ${[...byDay.entries()].map(([dday, list]) => `<h3 style="margin:12px 0 4px">${new Date(dday + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })} · ${list.length}</h3>
                             <table class="g">${list.map(e => `<tr class="click" data-open2="${esc(e.ticket_no)}"><td style="width:70px">${new Date(e.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</td>
                             <td style="text-align:left"><b>${esc(e.ticket_no)}</b> ${esc(e.title)}</td><td style="text-align:left">${(EVL[e.kind] || (() => esc(e.kind)))({ ...e })}${e.note ? ` — ${esc(e.note.slice(0, 120))}` : ''}</td></tr>`).join('')}</table>`).join('') || '<div class="empty">Nothing in this period.</div>'}`;
