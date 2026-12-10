@@ -342,7 +342,10 @@ function registerRoutes(app, deps) {
   registerHrmsRecruitRoutes(app, pool);
   // HRMS phase 5: phone punch (GPS + selfie) and biometric devices (eSSL / ZKTeco ADMS on /iclock, JSON push).
   const { registerHrmsPunchRoutes } = require('../modules/hrms/hrmsPunch');
-  registerHrmsPunchRoutes(app, pool, { attendance: hrmsAttendance });
+  const hrmsPunch = registerHrmsPunchRoutes(app, pool, { attendance: hrmsAttendance });
+  // HRMS phase 6: contract labour (contractors, workers, gate pass, muster, wages, contractor bill, CLRA registers).
+  const { registerHrmsContractRoutes } = require('../modules/hrms/hrmsContract');
+  registerHrmsContractRoutes(app, pool, { payroll: hrmsPayroll, punch: hrmsPunch });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

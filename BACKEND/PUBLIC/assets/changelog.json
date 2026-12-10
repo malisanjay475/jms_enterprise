@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.257.0",
+  "latest": "1.258.0",
   "versions": [
+    {
+      "version": "1.258.0",
+      "date": "2026-12-10",
+      "title": "New: Contract Labour (contractors, workers, gate pass, muster, wages and bills)",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "HR > Contract Labour: keep each contractor with their labour licence, PF and ESIC codes; JMS warns when a licence is ending or more workers are engaged than it allows." },
+            { "type": "feat", "text": "Contract workers with photo and a printable gate pass; workers under 18 cannot be added." },
+            { "type": "feat", "text": "Daily muster with overtime; workers punching on the biometric machine are marked present by themselves." },
+            { "type": "feat", "text": "Monthly wages with PF, ESIC and PT, the contractor's bill with service charge, GST and TDS, and a check that wages and PF / ESIC challans were paid on time." },
+            { "type": "feat", "text": "Download the contract labour registers (contractors, workmen, muster roll, wages) for the labour inspector." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.257.0",
       "date": "2026-12-10",

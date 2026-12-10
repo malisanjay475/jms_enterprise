@@ -18,6 +18,17 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.258.0 - HRMS phase 6: contract labour (staging only)
+- New `src/modules/hrms/contractCore.js` (pure rules, 12 unit tests in `tests/hrmsContractCore.test.js`) and `hrmsContract.js` (routes on `/api/hrms/contract/*`, website only, HR only).
+- Contractors (PAN / GSTIN checks, PF / ESIC codes, CLRA licence with end date and max workers, contract period, own service charge / TDS); alerts for expired or ending licences, more workers than the licence allows, missing codes.
+- Contract workers (code CW-0001, skill, daily wage, PF / ESIC, UAN / ESIC no, bank, photo, Aadhaar last 4 digits only, under-18 refused); gate pass with photo (print, renew), left / blocked.
+- Muster (P / H / PH / WO / L / A + OT) with a paint grid and "mark everyone present"; phase 5 biometric machines now also take contract workers' punches (PIN or worker code) and fill the muster (4 h+ = P, less = H), never over a hand mark or a locked month. `registerHrmsPunchRoutes` returns `setContractHook`.
+- Wages: daily wage x paid days, OT at 2x, PF capped at 15,000, ESIC (employee share waived at 176/day or less), PT from Payroll setup, minimum wage per skill warned, advance over half the wage warned. Bill: cost + service charge + GST (on charge or whole bill) - TDS 194C. Lock (admin-only unlock), record payment with PF / ESIC challans; overview flags late wages and missing / short challans.
+- CLRA registers as CSV: Form XII contractors, XIII workmen, XVI muster roll, XVII wages.
+- New MAIN-only tables, **not synced**: `hr_contract_settings`, `hr_contractors`, `hr_contract_workers`, `hr_contract_muster`, `hr_contract_punches`, `hr_contract_wage_runs`, `hr_contract_wage_lines`.
+- Page `PUBLIC/hr_contract.html` (HR > Contract Labour).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
 ### 1.257.0 - HRMS phase 5: phone punch and biometric machines (staging only)
 - New `src/modules/hrms/punchCore.js` (pure rules, 17 unit tests in `tests/hrmsPunchCore.test.js`) and `hrmsPunch.js` (routes). Punches land in the phase 2 `hr_punches` table (sources `mobile` and `device`), so attendance, leave and payroll pick them up unchanged.
 - Phone punch from JMS Chat (`/api/chat/hr/punch`, also `/api/hrms/punch`): GPS fix must fall inside an HR work location circle (GPS error allowed up to a set limit), fake-location fixes and poor fixes are refused, selfie (JPEG/PNG/WebP, max 400 KB, stored private, seen only by the employee and HR), 2-minute gap. HR can choose "flag" instead of "refuse" for outside punches and accept / reject them.

@@ -492,7 +492,7 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
     const now = Date.now();
     const map = await pinMap();
     const ok = [];
-    const um = [];
+    let um = [];
     let skipped = 0;
     for (const p of punches) {
       if (!pc.plausibleTime(p.ms, now)) { skipped += 1; continue; }
@@ -500,7 +500,15 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
       if (uid) ok.push({ user_id: uid, ms: p.ms, source: 'device', note: device.name });
       else um.push(p);
     }
-    const { inserted } = await insertPunches(ok, `device:${device.name}`.slice(0, 60));
+    let { inserted } = await insertPunches(ok, `device:${device.name}`.slice(0, 60));
+    // Contract workers (phase 6) punch on the same machines; their punches go to the contract muster.
+    let contract = 0;
+    if (um.length && contractHook) {
+      const r = await contractHook(device, um);
+      contract = r.handled;
+      inserted += r.handled;
+      um = r.rest;
+    }
     for (let i = 0; i < um.length; i += 500) {
       const c = um.slice(i, i + 500);
       await pool.query(`INSERT INTO hr_device_unmatched (device_id, pin, pin_norm, punch_at)
@@ -510,7 +518,7 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
     const latest = ok.concat(um).reduce((m, p) => Math.max(m, p.ms), 0);
     await pool.query(`UPDATE hr_devices SET last_seen = NOW(), last_via = $2, punch_count = punch_count + $3,
       last_punch_at = GREATEST(last_punch_at, CASE WHEN $4::bigint > 0 THEN to_timestamp($4 / 1000.0) END) WHERE id = $1`, [device.id, via, inserted, latest]);
-    return { accepted: punches.length - skipped, inserted, unmatched: um.length, skipped };
+    return { accepted: punches.length - skipped, inserted, contract, unmatched: um.length, skipped };
   }
 
   async function deviceBySerial(serial, ip, via) {
@@ -608,6 +616,7 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
     } catch (err) { return sendServerError(res, err); }
   });
 
+  let contractHook = null;
   let relayTimer = null;
   let relaying = false;
   function relaySoon() { if (!relayTimer) relayTimer = setTimeout(() => { relayTimer = null; relay().catch(() => {}); }, 3000); }
@@ -674,7 +683,7 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
   app.post(`${W}/devices/pins`, wrap((a, req) => pinSave(a, req.body || {})));
   app.post(`${W}/devices/pins/delete`, wrap((a, req) => pinDelete(a, req.body || {})));
 
-  return { ready, relay };
+  return { ready, relay, setContractHook: (fn) => { contractHook = fn; } };
 }
 
 module.exports = { registerHrmsPunchRoutes, ensurePunchSchema };

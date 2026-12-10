@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contract Labour - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+
+        :root {
+            --k-ink: #0d2a3c; --k-mute: #5d778a; --k-line: #dbe8ef; --k-soft: #f3f8fb; --k-card: #fff;
+            --k-pri: #024c81; --k-pri2: #01a8dd; --k-teal: #00929e; --k-gold: #faac24;
+            --k-ok: #0e9f6e; --k-okbg: #e3f8ef; --k-warn: #c27803; --k-warnbg: #fff4dc; --k-bad: #d92d20; --k-badbg: #fdecea;
+            --k-r: 16px; --k-sh: 0 1px 2px rgba(13, 42, 60, .05), 0 8px 24px rgba(13, 42, 60, .06);
+            /* attendance status colours */
+            --s-p: #0e9f6e; --s-pbg: #e3f8ef; --s-hd: #b45309; --s-hdbg: #fff1d6; --s-a: #c0261b; --s-abg: #fde8e6;
+            --s-mp: #c2410c; --s-mpbg: #ffedd5; --s-wo: #5d778a; --s-wobg: #eef3f7; --s-h: #7c3aed; --s-hbg: #f1eafe;
+            --s-l: #00798a; --s-lbg: #ddf3f5; --s-od: #0369a1; --s-odbg: #e0f2fe;
+        }
+        .kp { flex: 1 1 auto; min-width: 0; max-width: 1480px; padding: 4px 6px 40px; color: var(--k-ink); font-size: 13.5px; }
+        .kp *, .ovl * { box-sizing: border-box; }
+        .kp [hidden], .ovl [hidden] { display: none !important; }
+        .kp button, .kp input, .kp select, .kp textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; color: inherit; }
+        .kp :focus-visible, .ovl :focus-visible { outline: 2px solid var(--k-pri2); outline-offset: 2px; }
+        h1, h2 { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+
+        .hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 24px; color: #fff; margin-bottom: 14px;
+            background-color: #052f5c; background-image: linear-gradient(135deg, #072450 0%, #04396b 55%, #015f73 100%); box-shadow: var(--k-sh); }
+        .hero::after { content: ""; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; border: 36px solid rgba(250, 172, 36, .16); }
+        .hero-top { display: flex; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; align-items: flex-start; position: relative; z-index: 1; }
+        .hero h1 { margin: 0; font-size: 26px; font-weight: 800; color: #fff; }
+        .hero .sub { opacity: .82; margin-top: 4px; font-size: 13.5px; }
+        .hero .who { display: flex; gap: 12px; align-items: center; }
+        .period { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); padding: 6px; border-radius: 14px; }
+        .period input { background: rgba(255, 255, 255, .95); border: 0; border-radius: 9px; padding: 6px 9px; font-size: 13px; color: var(--k-ink); }
+        .today-chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; position: relative; z-index: 1; background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; font-weight: 600; }
+        .today-chip .sc { background: #fff; }
+
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+        .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
+        .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
+        .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .tabs button b { background: var(--k-badbg); color: var(--k-bad); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+        .grid { display: grid; gap: 14px; }
+        .g-cal { grid-template-columns: 1fr minmax(280px, 360px); }
+        .g-2 { grid-template-columns: 1fr 1fr; }
+        .g-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        @media (max-width: 1050px) { .g-cal, .g-2 { grid-template-columns: 1fr; } }
+        .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: var(--k-r); box-shadow: var(--k-sh); padding: 16px 18px; min-width: 0; }
+        .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .card-h h2 { margin: 0; font-size: 16.5px; font-weight: 750; display: flex; gap: 8px; align-items: center; }
+        .card-h h2 i { color: var(--k-pri2); }
+        .hint { color: var(--k-mute); font-size: 12px; }
+        .muted { color: var(--k-mute); }
+        .btn { border: 1px solid var(--k-line); background: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; font-size: 13px; transition: background .15s, transform .15s; }
+        .btn:hover { background: var(--k-soft); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--k-pri); border-color: var(--k-pri); color: #fff; }
+        .btn.pri:hover { background: #033b64; }
+        .btn.ok { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .btn.ghost { background: transparent; border-color: transparent; }
+        .btn.ghost:hover { background: var(--k-soft); }
+        .btn.danger { color: var(--k-bad); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .btn.light { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff; }
+        .btn.light:hover { background: rgba(255, 255, 255, .24); }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--k-soft); border: 1px solid var(--k-line); }
+        .seg button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-weight: 650; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: #fff; color: var(--k-ink); box-shadow: 0 1px 3px rgba(13, 42, 60, .12); }
+        .inp { border: 1px solid var(--k-line); border-radius: 10px; padding: 8px 11px; font-size: 13px; background: #fff; width: 100%; }
+        .inp:focus { border-color: var(--k-pri2); outline: 0; box-shadow: 0 0 0 3px rgba(1, 168, 221, .15); }
+        textarea.inp { min-height: 76px; resize: vertical; }
+        .fld { display: flex; flex-direction: column; gap: 5px; }
+        .fld label { font-weight: 650; font-size: 12px; color: #33536a; }
+        .help { font-size: 11.5px; color: var(--k-mute); }
+        .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+        .form .full { grid-column: 1 / -1; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--k-soft); color: #33536a; }
+        .pill.ok { background: var(--k-okbg); color: var(--k-ok); }
+        .pill.warn { background: var(--k-warnbg); color: var(--k-warn); }
+        .pill.bad { background: var(--k-badbg); color: var(--k-bad); }
+        .pill.info { background: #e0f2fe; color: #0369a1; }
+        .empty { text-align: center; color: var(--k-mute); padding: 30px 16px; border: 1.5px dashed var(--k-line); border-radius: 14px; background: var(--k-soft); }
+        .empty i { font-size: 26px; display: block; margin-bottom: 6px; color: #9bb8c9; }
+        .avatar { width: 36px; height: 36px; border-radius: 11px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: 0 0 auto; font-family: 'Outfit', sans-serif; }
+        .avatar.lg { width: 54px; height: 54px; border-radius: 16px; font-size: 19px; }
+        .hero .avatar { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); }
+        .skel { background: linear-gradient(90deg, #eef4f8 25%, #f7fafc 50%, #eef4f8 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 12px; height: 120px; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+        .kpi b { display: block; font-family: 'Outfit', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.1; }
+        .kpi span { color: var(--k-mute); font-size: 12px; font-weight: 650; }
+        .kpi .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; margin-bottom: 8px; }
+        .kpi { padding: 13px 15px; }
+        .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-weight: 800; color: var(--k-pri); margin: 18px 0 10px; display: flex; gap: 8px; align-items: center; }
+        .sect::after { content: ""; flex: 1; height: 1px; background: var(--k-line); }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .toolbar .inp { width: auto; min-width: 160px; }
+        .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .who .n { font-weight: 700; }
+        .who .s { color: var(--k-mute); font-size: 12px; }
+        .back { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+        /* tables + muster */
+        .tbl-wrap { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 750; padding: 9px 11px; background: var(--k-soft); border-bottom: 1px solid var(--k-line); white-space: nowrap; }
+        .tbl td { padding: 9px 11px; border-bottom: 1px solid #edf3f7; vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: #f7fbfd; }
+        .mus { max-height: 70vh; overflow: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.mt { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        .mt th, .mt td { padding: 5px 4px; border-bottom: 1px solid #edf3f7; text-align: center; white-space: nowrap; background: #fff; }
+        .mt thead th { position: sticky; top: 0; z-index: 2; background: var(--k-soft); font-size: 11px; color: var(--k-mute); font-weight: 750; }
+        .mt thead th.we { color: var(--k-bad); }
+        .mt th.nm, .mt td.nm { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 190px; max-width: 230px; padding: 6px 10px; border-right: 1px solid var(--k-line); }
+        .mt thead th.nm { z-index: 3; }
+        .mt td.nm .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+        .mt td.nm .s { color: var(--k-mute); font-size: 11px; }
+        .mt td .sc { min-width: 26px; height: 20px; font-size: 10.5px; padding: 0 3px; }
+        .mt td .sc.lt { box-shadow: inset 0 -2px 0 var(--k-gold); }
+        .mt td.sum { font-weight: 700; font-variant-numeric: tabular-nums; background: #fbfdfe; }
+        .mt th.sum { background: #eef5fa; }
+        .mt tbody tr { cursor: pointer; }
+        .mt tbody tr:hover td { background: #f7fbfd; }
+        .mt td.today, .mt th.today { background: #eaf4fb; }
+
+        /* modal */
+        .ovl { position: fixed; inset: 0; background: rgba(7, 36, 80, .45); display: none; z-index: 2300; align-items: flex-start; justify-content: center; padding: 34px 12px; overflow-y: auto; backdrop-filter: blur(2px); }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 18px; width: 100%; max-width: 640px; padding: 20px 22px; box-shadow: 0 30px 60px rgba(0, 0, 0, .25); color: var(--k-ink); font-size: 13.5px; animation: pop .22s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes pop { from { transform: translateY(10px); opacity: .5; } }
+        .md.wide { max-width: 900px; }
+        .md h2 { margin: 0 0 4px; font-size: 20px; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+        .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 16px; }
+        .kv > div > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 700; }
+        .kv > div > b { font-weight: 650; }
+        .punches { display: flex; gap: 6px; flex-wrap: wrap; }
+        .punches .pill { font-variant-numeric: tabular-nums; }
+        .wk { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+        .wk label { border: 1px solid var(--k-line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--k-mute); }
+        .wk input { display: none; }
+        .wk input:checked + span { color: #fff; }
+        .wk label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .drop { border: 1.5px dashed #b9d3e0; border-radius: 14px; padding: 18px; text-align: center; background: var(--k-soft); }
+        .drop.on { border-color: var(--k-pri2); background: #eaf7fd; }
+        code.k { background: var(--k-soft); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+        .noprof { max-width: 560px; margin: 30px auto; }
+
+        /* payroll */
+        .g-kpi.k5 { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+        .k5 .kpi b { font-size: 21px; }
+        .steps { display: flex; gap: 0; align-items: center; flex-wrap: wrap; }
+        .steps .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; color: var(--k-mute); padding: 4px 0; }
+        .steps .st i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--k-line); font-style: normal; font-size: 12px; background: #fff; }
+        .steps .st.done { color: var(--k-ok); } .steps .st.done i { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .steps .st.now { color: var(--k-ink); } .steps .st.now i { border-color: var(--k-pri); color: var(--k-pri); }
+        .steps .bar { width: 34px; height: 2px; background: var(--k-line); margin: 0 8px; }
+        .steps .bar.done { background: var(--k-ok); }
+        .runbar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tbl td.r, .tbl th.r { text-align: right; }
+        .tbl tfoot td { font-weight: 800; background: var(--k-soft); border-top: 1px solid var(--k-line); }
+        .warnrow td:first-child { box-shadow: inset 3px 0 0 var(--k-warn); }
+        .menu { position: relative; }
+        .menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--k-line); border-radius: 12px; box-shadow: var(--k-sh); padding: 6px; min-width: 230px; z-index: 20; display: none; }
+        .menu.on .pop { display: grid; }
+        .menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 9px; align-items: center; font-size: 13px; font-weight: 600; }
+        .menu .pop button:hover { background: var(--k-soft); }
+        .menu .pop small { display: block; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .stat { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .stat div { border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 11px; }
+        .stat span { display: block; font-size: 11px; color: var(--k-mute); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+        .stat b { font-family: 'Outfit', sans-serif; font-size: 17px; }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+        .pf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .chk { display: inline-flex; gap: 7px; align-items: center; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+        .chk input { width: 16px; height: 16px; accent-color: var(--k-pri); }
+        .slab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+
+        /* payslip */
+        .slip { border: 1px solid var(--k-line); border-radius: 16px; overflow: hidden; background: #fff; }
+        .slip .sh { background: var(--k-ink); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .slip .sh h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 18px; }
+        .slip .sh .m { opacity: .8; font-size: 12.5px; }
+        .slip .sb { padding: 14px 18px; display: grid; gap: 14px; }
+        .slip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 640px) { .slip .cols { grid-template-columns: 1fr; } }
+        .slip table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .slip th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); padding: 6px 0; border-bottom: 1px solid var(--k-line); }
+        .slip td { padding: 6px 0; border-bottom: 1px solid #f0f5f8; }
+        .slip td.r, .slip th.r { text-align: right; font-variant-numeric: tabular-nums; }
+        .slip tr.tot td { font-weight: 800; border-bottom: 0; border-top: 1px solid var(--k-line); }
+        .slip .net { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--k-okbg); border-radius: 12px; padding: 12px 14px; }
+        .slip .net b { font-family: 'Outfit', sans-serif; font-size: 26px; color: var(--k-ok); }
+        .slip .words { font-size: 12px; color: #33536a; font-weight: 600; }
+        .slip .er { font-size: 12px; color: var(--k-mute); }
+        #printArea { display: none; }
+        @media print {
+            body.printing > *:not(#printArea) { display: none !important; }
+            body.printing #printArea { display: block; padding: 0; }
+            body.printing .slip { border-color: #999; }
+            body.printing .slip .sh { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body.printing .slip .net { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        /* exit + recruitment */
+        .stage-row { display: flex; gap: 6px; flex-wrap: wrap; }
+        .cl { display: grid; gap: 6px; }
+        .cl label { display: flex; gap: 10px; align-items: center; border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 12px; cursor: pointer; font-weight: 600; }
+        .cl label.done { background: var(--k-okbg); border-color: #b5e7cf; }
+        .cl input { width: 17px; height: 17px; accent-color: var(--k-ok); }
+        .cl small { margin-left: auto; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .warnbox { background: var(--k-warnbg); border: 1px solid #f3d9a6; color: #7a4b00; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; display: grid; gap: 4px; }
+        .reasons { display: flex; gap: 6px; flex-wrap: wrap; }
+        .reasons label { border: 1px solid var(--k-line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 650; cursor: pointer; color: var(--k-mute); }
+        .reasons input { display: none; }
+        .reasons label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .stars { display: inline-flex; gap: 2px; }
+        .stars button { border: 0; background: none; font-size: 20px; color: #c9d8e2; cursor: pointer; padding: 0 2px; }
+        .stars button.on { color: var(--k-gold); }
+        .xl-row { display: grid; grid-template-columns: 130px 1fr 130px auto; gap: 8px; margin-bottom: 6px; }
+        @media (max-width: 640px) { .xl-row { grid-template-columns: 1fr 1fr; } }
+        .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+        .col { background: var(--k-soft); border: 1px solid var(--k-line); border-radius: 16px; padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; }
+        .col h3 { margin: 0 0 2px; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+        .col h3 .pill { background: #fff; }
+        .cc { background: #fff; border: 1px solid var(--k-line); border-radius: 12px; padding: 10px 11px; cursor: pointer; box-shadow: 0 1px 2px rgba(13, 42, 60, .05); transition: transform .15s, box-shadow .15s; text-align: left; width: 100%; }
+        .cc:hover { transform: translateY(-1px); box-shadow: var(--k-sh); }
+        .cc .n { font-weight: 750; }
+        .cc .s { color: var(--k-mute); font-size: 11.5px; margin-top: 2px; }
+        .cc .t { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+        .tl { display: grid; gap: 0; }
+        .tl > div { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding-bottom: 12px; position: relative; }
+        .tl > div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--k-pri2); margin-top: 4px; }
+        .tl > div:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 16px; bottom: 0; width: 2px; background: var(--k-line); }
+        .tl b { font-weight: 700; }
+        .tl .hint { margin-top: 1px; }
+        .letter { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; line-height: 1.6; color: #111; padding: 10px 4px; }
+        .letter h3 { font-family: 'Outfit', sans-serif; margin: 0 0 14px; }
+        .letter table { border-collapse: collapse; margin: 10px 0; }
+        .letter td { border: 1px solid #bbb; padding: 5px 10px; }
+        .wav { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; background: var(--k-soft); border: 1px solid var(--k-line); display: inline-grid; place-items: center; color: var(--k-mute); flex: none; }
+        .flags { display: flex; gap: 5px; flex-wrap: wrap; }
+        .seg { display: inline-flex; border: 1px solid var(--k-line); border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+        .seg button { border: 0; background: #fff; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: var(--k-pri); color: #fff; }
+        .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .bar .inp { width: auto; }
+        .mg-wrap { overflow: auto; border: 1px solid var(--k-line); border-radius: 12px; max-height: 64vh; }
+        table.mg { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        table.mg th, table.mg td { border-bottom: 1px solid var(--k-line); border-right: 1px solid var(--k-line); padding: 0; text-align: center; height: 32px; }
+        table.mg thead th { position: sticky; top: 0; background: var(--k-soft); z-index: 2; font-weight: 700; padding: 0 4px; min-width: 30px; }
+        table.mg thead th.sun { color: #b42318; }
+        table.mg .nm { position: sticky; left: 0; background: #fff; z-index: 1; text-align: left; padding: 0 10px; min-width: 190px; white-space: nowrap; }
+        table.mg thead .nm { z-index: 3; background: var(--k-soft); }
+        table.mg td.c { cursor: pointer; font-weight: 700; min-width: 30px; user-select: none; }
+        table.mg td.c:hover { outline: 2px solid var(--k-pri2); outline-offset: -2px; }
+        table.mg td.off { background: repeating-linear-gradient(45deg, #f6f8fa, #f6f8fa 4px, #eef2f5 4px, #eef2f5 8px); cursor: not-allowed; }
+        table.mg td.dirty { box-shadow: inset 0 0 0 2px #f59e0b; }
+        table.mg td sup { font-size: 9px; color: var(--k-pri); font-weight: 800; }
+        table.mg td .dv { display: block; font-size: 8px; color: var(--k-mute); font-weight: 600; line-height: 1; }
+        .m-P { background: #e7f6ef; color: #067647; } .m-H { background: #fff4dc; color: #93370d; } .m-A { background: #fde8e7; color: #b42318; }
+        .m-WO { background: #eef2f6; color: #475467; } .m-PH { background: #e8f1fb; color: #175cd3; } .m-L { background: #f4ebff; color: #6941c6; }
+        .legend { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+        .legend span { padding: 3px 8px; border-radius: 8px; font-weight: 700; }
+        .bill-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: 13.5px; }
+        .bill-grid .r { text-align: right; font-variant-numeric: tabular-nums; }
+        .bill-grid .t { font-weight: 800; border-top: 1px solid var(--k-line); padding-top: 6px; }
+        .warnlist { margin: 0; padding-left: 18px; font-size: 12.5px; color: #93370d; display: grid; gap: 3px; }
+        .reg { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+        .reg .card { display: grid; gap: 8px; align-content: start; }
+        .reg h3 { margin: 0; font-size: 15px; }
+        .passes { display: grid; grid-template-columns: repeat(2, 86mm); gap: 6mm; }
+        .gp { width: 86mm; height: 54mm; border: 1px solid #999; border-radius: 3mm; overflow: hidden; font-family: 'Inter', Arial, sans-serif; display: grid; grid-template-rows: 11mm 1fr 7mm; break-inside: avoid; }
+        .gp .h { background: #024c81; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 3mm; font-weight: 800; font-size: 11pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .gp .h small { font-weight: 600; font-size: 7pt; opacity: .85; }
+        .gp .b { display: grid; grid-template-columns: 22mm 1fr; gap: 3mm; padding: 2.5mm 3mm; font-size: 8pt; }
+        .gp .ph { width: 22mm; height: 27mm; object-fit: cover; border: 1px solid #ccc; background: #f2f4f7; display: grid; place-items: center; color: #999; font-size: 7pt; }
+        .gp .nm { font-size: 11pt; font-weight: 800; margin-bottom: 1mm; }
+        .gp .kv { display: grid; grid-template-columns: auto 1fr; gap: .4mm 2mm; }
+        .gp .kv span { color: #667085; }
+        .gp .f { background: #f2f4f7; display: flex; align-items: center; justify-content: space-between; padding: 0 3mm; font-size: 7pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .gp .code { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 10pt; letter-spacing: .5px; }
+    </style>
+</head>
+<body>
+    <div class="kp" id="kp">
+        <section class="hero" aria-label="Summary">
+            <div class="hero-top">
+                <div class="who">
+                    <div class="avatar lg" id="heroAv"><i class="bi bi-people"></i></div>
+                    <div>
+                        <h1>Contract Labour</h1>
+                        <div class="sub" id="heroSub">Contractors, workers, gate passes, muster, wages and bills.</div>
+                    </div>
+                </div>
+                <div class="acts"><button class="btn sm light" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button></div>
+            </div>
+        </section>
+        <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+        <main id="view"><div class="grid g-2"><div class="skel"></div><div class="skel"></div></div></main>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+    <div id="printArea"></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const req = (url, opt = {}) => JPSMS.api.request(url, { skipLoader: true, ...opt });
+            const H = { get: u => req('/hrms/contract' + u), post: (u, b) => req('/hrms/contract' + u, { method: 'POST', body: JSON.stringify(b || {}) }) };
+            const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const fmtDay = d => { if (!d) return '-'; const s = String(d).slice(0, 10); return `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`; };
+            const fmtMonth = m => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+            const prevMonth = () => { const d = new Date(Date.now() + 330 * 60000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
+            const rs = v => (Number(v) < 0 ? '-₹' : '₹') + Math.abs(Math.round(Number(v) || 0)).toLocaleString('en-IN');
+            const nm = v => { const n = Number(v) || 0; return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); };
+            const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            const val = id => ($(id) && $(id).value || '').trim();
+            const chk = id => !!($(id) && $(id).checked);
+            const S = { me: null, tab: 'overview', setup: null, month: prevMonth(), contractor: null, wstatus: 'active', wq: '', brush: 'P', dirty: {}, mus: null };
+            const STATUS = { draft: ['Not locked', ''], locked: ['Locked, to pay', 'info'], paid: ['Paid', 'ok'] };
+
+            /* ---------------- tabs ---------------- */
+            const TABS = [{ k: 'overview', l: 'Overview', i: 'bi-speedometer2' }, { k: 'contractors', l: 'Contractors', i: 'bi-building' }, { k: 'workers', l: 'Workers', i: 'bi-person-badge' },
+                { k: 'muster', l: 'Muster', i: 'bi-calendar3' }, { k: 'wages', l: 'Wages & bill', i: 'bi-cash-stack' }, { k: 'registers', l: 'Registers', i: 'bi-journal-text' }, { k: 'setup', l: 'Setup', i: 'bi-sliders' }];
+            function renderTabs() { $('tabs').innerHTML = TABS.map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}</button>`).join(''); }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            window.addEventListener('hashchange', () => { if (S.me && location.hash.slice(1) !== S.tab) fromHash(); });
+            function fromHash() { const h = location.hash.slice(1); S.tab = TABS.some(t => t.k === h) ? h : 'overview'; renderTabs(); refresh(); }
+            function go(tab) {
+                if (S.tab === 'muster' && Object.keys(S.dirty).length && !confirm('Muster changes are not saved. Leave anyway?')) return;
+                S.dirty = {}; S.tab = tab; if (location.hash.slice(1) !== tab) history.pushState(null, '', '#' + tab); renderTabs(); refresh();
+            }
+            async function refresh() {
+                try {
+                    if (!S.setup) S.setup = await H.get('/setup');
+                    const active = S.setup.contractors.filter(c => c.is_active);
+                    if (!S.contractor || !active.some(c => c.id === S.contractor)) S.contractor = active.length ? active[0].id : null;
+                    freeBlobs();
+                    if (S.tab === 'overview') await viewOverview();
+                    else if (S.tab === 'contractors') viewContractors();
+                    else if (S.tab === 'workers') await viewWorkers();
+                    else if (S.tab === 'muster') await viewMuster();
+                    else if (S.tab === 'wages') await viewWages();
+                    else if (S.tab === 'registers') viewRegisters();
+                    else viewSetup();
+                } catch (e) { $('view').innerHTML = `<div class="empty"><i class="bi bi-exclamation-octagon"></i>${esc(e.message)}</div>`; }
+            }
+            $('bRefresh').onclick = () => { S.setup = null; refresh(); };
+            const reloadSetup = async () => { S.setup = await H.get('/setup'); };
+
+            /* ---------------- helpers ---------------- */
+            function modal(html, wide) {
+                $('md').className = 'md' + (wide ? ' wide' : '');
+                $('md').innerHTML = html;
+                $('ovl').classList.add('on');
+                const f = $('md').querySelector('input, select, textarea, button.pri');
+                if (f) setTimeout(() => f.focus(), 30);
+            }
+            const closeModal = () => $('ovl').classList.remove('on');
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) closeModal(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+            async function busy(btn, fn) {
+                if (btn) btn.disabled = true;
+                try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { if (btn) btn.disabled = false; }
+            }
+            function confirmBox(title, text, okLabel, fn, danger) {
+                modal(`<h2>${esc(title)}</h2><div class="hint" style="font-size:13px">${esc(text)}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'pri'}" id="bCf">${esc(okLabel)}</button></div>`);
+                $('bCf').onclick = e => busy(e.currentTarget, async () => { await fn(); closeModal(); });
+            }
+            const authHeaders = () => { const h = {}; const t = localStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; return h; };
+            const blobs = [];
+            const freeBlobs = () => { while (blobs.length) URL.revokeObjectURL(blobs.pop()); };
+            async function photoUrl(id) {
+                try { const r = await fetch(`/api/hrms/contract/workers/${id}/photo`, { headers: authHeaders() }); if (!r.ok) return null; const u = URL.createObjectURL(await r.blob()); blobs.push(u); return u; } catch (e) { return null; }
+            }
+            async function loadPhotos(root) { for (const el of root.querySelectorAll('[data-ph]')) { const u = await photoUrl(el.dataset.ph); if (u) el.outerHTML = `<img class="${el.className}" src="${u}" alt="">`; } }
+            async function download(qs) {
+                const r = await fetch(`/api/hrms/contract/register?${qs}`, { headers: authHeaders() });
+                if (!r.ok) { let m = 'Could not download'; try { m = (await r.json()).error || m; } catch (e) { /* csv */ } return toast(m, 'error'); }
+                const name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'register.csv';
+                const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 30000);
+            }
+            const conOptions = (sel, all) => (all ? '<option value="">All contractors</option>' : '') + S.setup.contractors.filter(c => c.is_active).map(c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+            const pickBar = (withMonth = true) => `<div class="bar"><select class="inp" id="pkC" aria-label="Contractor">${conOptions(S.contractor)}</select>${withMonth ? `<input class="inp" type="month" id="pkM" value="${S.month}" max="${istDay().slice(0, 7)}" aria-label="Month">` : ''}</div>`;
+            function bindPick(fn) {
+                if ($('pkC')) $('pkC').onchange = () => { if (S.tab === 'muster' && Object.keys(S.dirty).length && !confirm('Muster changes are not saved. Switch anyway?')) { $('pkC').value = S.contractor; return; } S.dirty = {}; S.contractor = +val('pkC'); fn(); };
+                if ($('pkM')) $('pkM').onchange = () => { if (!val('pkM')) return; if (S.tab === 'muster' && Object.keys(S.dirty).length && !confirm('Muster changes are not saved. Switch anyway?')) { $('pkM').value = S.month; return; } S.dirty = {}; S.month = val('pkM'); fn(); };
+            }
+            const noContractor = () => `<div class="card"><div class="empty"><i class="bi bi-building-add"></i>Add a contractor first.<br><button class="btn pri sm" id="bGoC" style="margin-top:8px">Add contractor</button></div></div>`;
+            const bindNoC = () => { if ($('bGoC')) $('bGoC').onclick = () => { go('contractors'); setTimeout(() => editContractor(null), 50); }; };
+
+            /* ---------------- overview ---------------- */
+            async function viewOverview() {
+                const k = S.setup.kpi;
+                const ov = await H.get(`/overview?month=${S.month}`);
+                const alerts = S.setup.contractors.filter(c => c.is_active && c.checks.length);
+                $('view').innerHTML = `<div class="grid g-kpi" style="margin-bottom:14px">
+                        <div class="card kpi"><div class="ic" style="background:#eef5fa;color:var(--k-pri)"><i class="bi bi-building"></i></div><b>${k.contractors}</b><span>Active contractors</span></div>
+                        <div class="card kpi"><div class="ic" style="background:var(--k-okbg);color:var(--k-ok)"><i class="bi bi-people"></i></div><b>${k.workers}</b><span>Active contract workers</span></div>
+                        <div class="card kpi"><div class="ic" style="background:#e8f1fb;color:#175cd3"><i class="bi bi-door-open"></i></div><b>${k.on_site_today}</b><span>Marked present today</span></div>
+                        <div class="card kpi"><div class="ic" style="background:var(--k-warnbg);color:var(--k-warn)"><i class="bi bi-exclamation-triangle"></i></div><b>${k.alerts + k.passes_expired}</b><span>Licence / code alerts and expired passes</span></div></div>
+                    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-cash-stack"></i>Wages for ${fmtMonth(ov.month)}</h2><input class="inp" type="month" id="ovM" value="${S.month}" max="${istDay().slice(0, 7)}" style="width:auto"></div>
+                    ${ov.rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Contractor</th><th class="r">Workers</th><th class="r">Man-days</th><th>Wages due by</th><th>Status</th><th class="r">Bill</th><th>To chase</th><th></th></tr></thead><tbody>
+                    ${ov.rows.map(r => `<tr><td><b>${esc(r.name)}</b>${r.bill_no ? `<div class="hint">${esc(r.bill_no)}</div>` : ''}</td><td class="r">${r.workers}</td><td class="r">${nm(r.man_days)}</td><td>${fmtDay(r.due_on)}</td>
+                        <td><span class="pill ${STATUS[r.status][1]}">${STATUS[r.status][0]}</span></td><td class="r money">${r.invoice == null ? '-' : rs(r.invoice)}</td>
+                        <td><div class="flags">${r.flags.map(f => `<span class="pill warn">${esc(f)}</span>`).join('') || '<span class="hint">-</span>'}</div></td>
+                        <td class="r"><button class="btn sm" data-open="${r.contractor_id}">Open</button></td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-building"></i>No active contractor.</div>`}</div>
+                    ${alerts.length ? `<div class="card"><div class="card-h"><h2><i class="bi bi-shield-exclamation"></i>Compliance alerts</h2></div><div class="tbl-wrap"><table class="tbl"><tbody>
+                    ${alerts.map(c => `<tr><td style="width:30%"><b>${esc(c.name)}</b></td><td><div class="flags">${c.checks.map(x => `<span class="pill ${x.level === 'bad' ? 'bad' : 'warn'}">${esc(x.text)}</span>`).join('')}</div></td>
+                        <td class="r"><button class="btn sm" data-editc="${c.id}">Fix</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+                $('ovM').onchange = () => { if (val('ovM')) { S.month = val('ovM'); refresh(); } };
+                $('view').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { S.contractor = +b.dataset.open; go('wages'); });
+                $('view').querySelectorAll('[data-editc]').forEach(b => b.onclick = () => editContractor(S.setup.contractors.find(c => c.id === +b.dataset.editc)));
+            }
+
+            /* ---------------- contractors ---------------- */
+            function viewContractors() {
+                const L = S.setup.contractors;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-building"></i>Contractors</h2><button class="btn pri sm" id="bAddC"><i class="bi bi-plus-lg"></i>Add contractor</button></div>
+                    ${L.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Contractor</th><th>Licence</th><th class="r">Workers</th><th>Codes</th><th>Checks</th><th></th></tr></thead><tbody>
+                    ${L.map(c => `<tr${c.is_active ? '' : ' style="opacity:.55"'}><td><b>${esc(c.name)}</b><div class="hint">${esc([c.owner_name, c.phone, c.work_nature].filter(Boolean).join(' · '))}</div></td>
+                        <td>${c.licence_no ? `${esc(c.licence_no)}<div class="hint">till ${fmtDay(c.licence_valid_to)}${c.licence_max_workers ? ` · max ${c.licence_max_workers}` : ''}</div>` : '<span class="hint">-</span>'}</td>
+                        <td class="r">${c.workers_active}${c.licence_max_workers ? ` / ${c.licence_max_workers}` : ''}</td>
+                        <td class="hint">${c.pf_code ? 'PF ✓' : 'PF -'} · ${c.esic_code ? 'ESIC ✓' : 'ESIC -'} · ${c.gstin ? 'GST ✓' : 'GST -'}</td>
+                        <td><div class="flags">${c.is_active ? (c.checks.map(x => `<span class="pill ${x.level === 'bad' ? 'bad' : 'warn'}">${esc(x.text)}</span>`).join('') || '<span class="pill ok">OK</span>') : '<span class="pill">Closed</span>'}</div></td>
+                        <td class="r" style="white-space:nowrap"><button class="btn sm" data-editc="${c.id}">Edit</button>${c.is_active ? ` <button class="btn sm danger" data-close-c="${c.id}">Close</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-building-add"></i>No contractor yet.<br>Add each labour contractor with their CLRA licence, PF and ESIC codes.</div>`}</div>`;
+                $('bAddC').onclick = () => editContractor(null);
+                $('view').querySelectorAll('[data-editc]').forEach(b => b.onclick = () => editContractor(L.find(c => c.id === +b.dataset.editc)));
+                $('view').querySelectorAll('[data-close-c]').forEach(b => b.onclick = () => confirmBox('Close this contractor?', 'Use this when the contract ends. Mark all their workers left first. Records stay.', 'Close contract',
+                    async () => { S.setup = await H.post(`/contractors/${b.dataset.closeC}/close`); viewContractors(); }, true));
+            }
+            function editContractor(c) {
+                c = c || {};
+                const f = (id, label, v, attr = '', help = '') => `<div class="fld"><label for="${id}">${label}</label><input class="inp" id="${id}" value="${esc(v ?? '')}" ${attr}>${help ? `<span class="help">${help}</span>` : ''}</div>`;
+                modal(`<h2>${c.id ? 'Edit' : 'Add'} contractor</h2><div class="form">
+                    <div class="fld full"><label for="cN">Firm name</label><input class="inp" id="cN" maxlength="120" value="${esc(c.name || '')}"></div>
+                    ${f('cO', 'Owner / contact', c.owner_name, 'maxlength="80"')}${f('cP', 'Phone', c.phone, 'maxlength="20"')}
+                    ${f('cE', 'Email', c.email, 'maxlength="120" type="email"')}${f('cWn', 'Nature of work', c.work_nature, 'maxlength="200"', 'e.g. machine helpers, loading')}
+                    <div class="fld full"><label for="cA">Address</label><input class="inp" id="cA" maxlength="400" value="${esc(c.address || '')}"></div>
+                    ${f('cPan', 'PAN', c.pan, 'maxlength="10" style="text-transform:uppercase"')}${f('cG', 'GSTIN', c.gstin, 'maxlength="15" style="text-transform:uppercase"')}
+                    ${f('cPf', 'PF establishment code', c.pf_code, 'maxlength="40"')}${f('cEs', 'ESIC code', c.esic_code, 'maxlength="40"')}
+                    ${f('cL', 'CLRA licence no', c.licence_no, 'maxlength="60"', 'Needed for 20+ workers')}${f('cLv', 'Licence valid to', c.licence_valid_to, 'type="date"')}
+                    ${f('cLm', 'Licence: max workers', c.licence_max_workers, 'type="number" min="0"')}${f('cWl', 'Work location', c.work_location, 'maxlength="120"')}
+                    ${f('cF', 'Contract from', c.contract_from, 'type="date"')}${f('cT', 'Contract to', c.contract_to, 'type="date"')}
+                    ${f('cSp', 'Service charge %', c.service_pct, 'type="number" min="0" max="50" step="0.01"', `Blank = ${S.setup.settings.service_pct}% (Setup)`)}
+                    ${f('cTd', 'TDS % (194C)', c.tds_pct, 'type="number" min="0" max="10" step="0.01"', 'Individual / HUF 1%, firm / company 2%')}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSc">Save</button></div>`, true);
+                $('bSc').onclick = e => busy(e.currentTarget, async () => {
+                    S.setup = await H.post('/contractors', { id: c.id, name: val('cN'), owner_name: val('cO'), phone: val('cP'), email: val('cE'), work_nature: val('cWn'), address: val('cA'),
+                        pan: val('cPan'), gstin: val('cG'), pf_code: val('cPf'), esic_code: val('cEs'), licence_no: val('cL'), licence_valid_to: val('cLv') || null, licence_max_workers: val('cLm'),
+                        work_location: val('cWl'), contract_from: val('cF') || null, contract_to: val('cT') || null, service_pct: val('cSp'), tds_pct: val('cTd') });
+                    closeModal(); toast('Contractor saved', 'success'); refresh();
+                });
+            }
+
+            /* ---------------- workers ---------------- */
+            async function viewWorkers() {
+                if (!S.setup.contractors.some(c => c.is_active)) { $('view').innerHTML = noContractor(); bindNoC(); return; }
+                const d = await H.get(`/workers?status=${S.wstatus}${S.wq ? `&q=${encodeURIComponent(S.wq)}` : ''}`);
+                const seg = [['active', 'Active'], ['left', 'Left'], ['blocked', 'Blocked'], ['all', 'All']].map(([k, l]) => `<button data-ws="${k}" class="${S.wstatus === k ? 'on' : ''}">${l}</button>`).join('');
+                const SK = S.setup.skills;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-person-badge"></i>Contract workers</h2>
+                    <div class="bar"><div class="seg" id="wSeg">${seg}</div><input class="inp" id="wQ" placeholder="Name, code or phone" value="${esc(S.wq)}"><button class="btn sm" id="bPassAll" title="Print gate passes"><i class="bi bi-printer"></i>Passes</button><button class="btn pri sm" id="bAddW"><i class="bi bi-plus-lg"></i>Add worker</button></div></div>
+                    ${d.rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th><input type="checkbox" id="wAll" aria-label="Select all"></th><th>Worker</th><th>Contractor</th><th>Skill</th><th class="r">Daily wage</th><th>Joined</th><th>Gate pass</th><th>Status</th><th></th></tr></thead><tbody>
+                    ${d.rows.map(w => `<tr><td><input type="checkbox" data-sel="${w.id}" aria-label="Select ${esc(w.full_name)}"></td>
+                        <td><div style="display:flex;gap:8px;align-items:center">${w.has_photo ? `<span class="wav" data-ph="${w.id}"></span>` : `<span class="wav">${esc(initials(w.full_name))}</span>`}<div><b>${esc(w.full_name)}</b><div class="hint">${esc(w.worker_code)}${w.designation ? ` · ${esc(w.designation)}` : ''}</div></div></div></td>
+                        <td>${esc(w.contractor)}</td><td>${esc(SK[w.skill] || w.skill)}</td><td class="r money">${rs(w.daily_wage)}</td><td>${fmtDay(w.join_date)}</td>
+                        <td>${w.status !== 'active' ? '<span class="hint">-</span>' : w.pass_valid_to < d.today ? `<span class="pill bad">Expired ${fmtDay(w.pass_valid_to)}</span>` : `<span class="hint">till ${fmtDay(w.pass_valid_to)}</span>`}</td>
+                        <td>${w.status === 'active' ? '<span class="pill ok">Active</span>' : w.status === 'left' ? `<span class="pill">Left ${fmtDay(w.leave_date)}</span>` : `<span class="pill bad" title="${esc(w.block_reason || '')}">Blocked</span>`}</td>
+                        <td class="r"><button class="btn sm" data-ow="${w.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-person-plus"></i>No ${S.wstatus === 'all' ? '' : S.wstatus + ' '}workers${S.wq ? ' match' : ''}.</div>`}</div>`;
+                $('wSeg').onclick = e => { const b = e.target.closest('[data-ws]'); if (b) { S.wstatus = b.dataset.ws; refresh(); } };
+                let t; $('wQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { S.wq = val('wQ'); refresh().then(() => { const q = $('wQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 350); };
+                $('bAddW').onclick = () => editWorker(null);
+                if ($('wAll')) $('wAll').onchange = () => $('view').querySelectorAll('[data-sel]').forEach(c => { c.checked = chk('wAll'); });
+                $('bPassAll').onclick = () => {
+                    const ids = [...$('view').querySelectorAll('[data-sel]:checked')].map(c => +c.dataset.sel);
+                    const rows = d.rows.filter(w => ids.includes(w.id) && w.status === 'active');
+                    if (!rows.length) return toast('Tick active workers to print their passes', 'error');
+                    printPasses(rows);
+                };
+                $('view').querySelectorAll('[data-ow]').forEach(b => b.onclick = () => openWorker(+b.dataset.ow));
+                loadPhotos($('view'));
+            }
+            async function openWorker(id) {
+                const { worker: w } = await H.get(`/workers/${id}`);
+                const SK = S.setup.skills;
+                const kv = (k, v) => `<div><span>${k}</span><b>${esc(v || '-')}</b></div>`;
+                modal(`<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">${w.has_photo ? `<span class="wav" data-ph="${w.id}" style="width:64px;height:64px"></span>` : `<span class="wav" style="width:64px;height:64px;font-size:20px">${esc(initials(w.full_name))}</span>`}
+                    <div><h2 style="margin:0">${esc(w.full_name)}</h2><div class="hint">${esc(w.worker_code)} · ${esc(w.contractor)} · ${esc(SK[w.skill])}</div></div></div>
+                    <div class="kv" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 14px;font-size:13px">
+                        ${kv('Father\'s name', w.father_name)}${kv('Gender / DOB', `${{ M: 'Male', F: 'Female', O: 'Other' }[w.gender] || ''} · ${fmtDay(w.dob)}`)}${kv('Phone', w.phone)}
+                        ${kv('Designation', w.designation)}${kv('Daily wage', rs(w.daily_wage))}${kv('Joined', fmtDay(w.join_date))}
+                        ${kv('PF / UAN', w.pf ? (w.uan || 'Yes, UAN pending') : 'Not covered')}${kv('ESIC no', w.esic ? (w.esic_no || 'Yes, number pending') : 'Not covered')}${kv('Aadhaar', w.aadhaar_last4 ? `XXXX XXXX ${w.aadhaar_last4}` : '')}
+                        ${kv('Bank', [w.bank_name, w.bank_ac, w.ifsc].filter(Boolean).join(' · '))}${kv('Machine PIN', w.pin || w.worker_code)}${kv('Gate pass till', fmtDay(w.pass_valid_to))}
+                        ${w.status !== 'active' ? kv(w.status === 'left' ? 'Left' : 'Blocked', w.status === 'left' ? `${fmtDay(w.leave_date)} ${w.leave_reason || ''}` : w.block_reason) : ''}</div>
+                    <div class="hint" style="margin-top:8px">${esc(w.address || '')}</div>
+                    <div class="foot" style="flex-wrap:wrap">
+                        ${w.status === 'active' ? `<button class="btn" id="bWp"><i class="bi bi-printer"></i>Gate pass</button><button class="btn" id="bWr">Renew pass</button><button class="btn danger" id="bWb">Block</button><button class="btn" id="bWl">Mark left</button>` : `<button class="btn" id="bWa">Make active again</button>`}
+                        <button class="btn pri" id="bWe">Edit</button></div>`, true);
+                loadPhotos($('md'));
+                const after = async () => { await reloadSetup(); closeModal(); refresh(); };
+                $('bWe').onclick = () => editWorker(w);
+                if ($('bWp')) $('bWp').onclick = () => printPasses([w]);
+                if ($('bWr')) $('bWr').onclick = e => busy(e.currentTarget, async () => { const r = await H.post(`/workers/${w.id}/pass`); toast(`Pass valid till ${fmtDay(r.worker.pass_valid_to)}`, 'success'); after(); });
+                if ($('bWa')) $('bWa').onclick = e => busy(e.currentTarget, async () => { await H.post(`/workers/${w.id}/status`, { status: 'active' }); after(); });
+                if ($('bWl')) $('bWl').onclick = () => { modal(`<h2>${esc(w.full_name)} leaves</h2><div class="form"><div class="fld"><label for="lD">Last day</label><input class="inp" type="date" id="lD" value="${istDay()}"></div>
+                    <div class="fld"><label for="lR">Reason</label><input class="inp" id="lR" maxlength="200" placeholder="e.g. went home, contract over"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bLs">Mark left</button></div>`);
+                    $('bLs').onclick = e => busy(e.currentTarget, async () => { await H.post(`/workers/${w.id}/status`, { status: 'left', date: val('lD'), reason: val('lR') }); toast('Marked left', 'success'); after(); }); };
+                if ($('bWb')) $('bWb').onclick = () => { modal(`<h2>Block ${esc(w.full_name)}</h2><div class="hint" style="font-size:13px">A blocked worker is not marked present by "mark whole day" and should not be let in.</div>
+                    <div class="fld" style="margin-top:12px"><label for="bR">Why</label><input class="inp" id="bR" maxlength="200" placeholder="e.g. safety rule broken"></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn danger" id="bBs">Block</button></div>`);
+                    $('bBs').onclick = e => busy(e.currentTarget, async () => { await H.post(`/workers/${w.id}/status`, { status: 'blocked', reason: val('bR') }); toast('Blocked', 'success'); after(); }); };
+            }
+            function editWorker(w) {
+                w = w || { contractor_id: S.contractor, skill: 'unskilled', pf: true, esic: true, join_date: istDay(), gender: 'M' };
+                const SK = S.setup.skills;
+                const f = (id, label, v, attr = '', help = '') => `<div class="fld"><label for="${id}">${label}</label><input class="inp" id="${id}" value="${esc(v ?? '')}" ${attr}>${help ? `<span class="help">${help}</span>` : ''}</div>`;
+                modal(`<h2>${w.id ? 'Edit' : 'Add'} contract worker</h2><div class="form">
+                    <div class="fld"><label for="wC">Contractor</label><select class="inp" id="wC">${conOptions(w.contractor_id)}</select></div>
+                    ${f('wN', 'Full name', w.full_name, 'maxlength="100"')}${f('wF', 'Father\'s name', w.father_name, 'maxlength="100"')}
+                    <div class="fld"><label for="wG">Gender</label><select class="inp" id="wG">${[['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(([k, l]) => `<option value="${k}" ${w.gender === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                    ${f('wD', 'Date of birth', w.dob, 'type="date"', 'Must be 18 or older')}${f('wP', 'Phone', w.phone, 'maxlength="20" inputmode="tel"')}
+                    <div class="fld"><label for="wS">Skill</label><select class="inp" id="wS">${Object.entries(SK).map(([k, l]) => `<option value="${k}" ${w.skill === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                    ${f('wW', 'Daily wage (₹)', w.daily_wage, 'type="number" min="1" step="0.01"')}${f('wDs', 'Designation', w.designation, 'maxlength="80"', 'e.g. machine helper')}
+                    ${f('wDp', 'Department', w.department, 'maxlength="80"')}${f('wJ', 'Joining date', w.join_date, 'type="date"')}
+                    ${f('wA', 'Aadhaar (only the last 4 digits are kept)', w.aadhaar_last4 ? `XXXX XXXX ${w.aadhaar_last4}` : '', 'maxlength="14" inputmode="numeric"')}
+                    ${f('wPin', 'Machine PIN', w.pin, 'maxlength="40"', `Blank = worker code${w.worker_code ? ` (${esc(w.worker_code)})` : ''}`)}
+                    <div class="fld"><label class="chk"><input type="checkbox" id="wPf" ${w.pf ? 'checked' : ''}>PF covered</label>${f('wU', 'UAN', w.uan, 'maxlength="12" inputmode="numeric"')}</div>
+                    <div class="fld"><label class="chk"><input type="checkbox" id="wEs" ${w.esic ? 'checked' : ''}>ESIC covered</label>${f('wEn', 'ESIC number', w.esic_no, 'maxlength="10" inputmode="numeric"')}</div>
+                    ${f('wBn', 'Bank', w.bank_name, 'maxlength="80"')}${f('wBa', 'Account number', w.bank_ac || w.bank_ac_masked, 'maxlength="20" inputmode="numeric"')}
+                    ${f('wIf', 'IFSC', w.ifsc, 'maxlength="11" style="text-transform:uppercase"')}
+                    <div class="fld"><label for="wPh">Photo (for the gate pass)</label><input class="inp" type="file" id="wPh" accept="image/*" capture="user"><span class="help">${w.has_photo ? 'A photo is on file. Pick one to replace it.' : 'JPEG or PNG; it is made smaller here.'}</span></div>
+                    <div class="fld full"><label for="wAd">Permanent address</label><input class="inp" id="wAd" maxlength="400" value="${esc(w.address || '')}"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSw">Save</button></div>`, true);
+                $('bSw').onclick = e => busy(e.currentTarget, async () => {
+                    const a = val('wA');
+                    const body = { id: w.id, contractor_id: +val('wC'), full_name: val('wN'), father_name: val('wF'), gender: val('wG'), dob: val('wD'), phone: val('wP'), skill: val('wS'),
+                        daily_wage: val('wW'), designation: val('wDs'), department: val('wDp'), join_date: val('wJ'), pin: val('wPin'), pf: chk('wPf'), uan: val('wU'), esic: chk('wEs'),
+                        esic_no: val('wEn'), bank_name: val('wBn'), bank_ac: val('wBa'), ifsc: val('wIf'), address: val('wAd') };
+                    if (a && !a.startsWith('XXXX')) body.aadhaar = a;
+                    const file = $('wPh').files[0];
+                    if (file) body.photo = await shrink(file);
+                    const r = await H.post('/workers', body);
+                    closeModal(); toast(w.id ? 'Worker saved' : `Added as ${r.worker.worker_code}`, 'success'); await reloadSetup(); refresh();
+                });
+            }
+            function shrink(file) {
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const k = Math.min(1, 480 / Math.max(img.width, img.height));
+                        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); resolve(c.toDataURL('image/jpeg', 0.82));
+                    };
+                    img.onerror = () => reject(new Error('That file is not a picture'));
+                    img.src = URL.createObjectURL(file);
+                });
+            }
+            async function printPasses(rows) {
+                const cards = [];
+                for (const w of rows) {
+                    const u = w.has_photo ? await photoUrl(w.id) : null;
+                    cards.push(`<div class="gp"><div class="h"><span>JMS OCEAN</span><small>CONTRACT WORKER GATE PASS</small></div>
+                        <div class="b">${u ? `<img class="ph" src="${u}" alt="">` : '<div class="ph">Photo</div>'}<div><div class="nm">${esc(w.full_name)}</div><div class="kv">
+                            <span>Contractor</span><b>${esc(w.contractor)}</b><span>Work</span><b>${esc(w.designation || S.setup.skills[w.skill])}</b>
+                            <span>Joined</span><b>${fmtDay(w.join_date)}</b><span>Valid till</span><b>${fmtDay(w.pass_valid_to)}</b>${w.phone ? `<span>Phone</span><b>${esc(w.phone)}</b>` : ''}</div></div></div>
+                        <div class="f"><span class="code">${esc(w.worker_code)}</span><span>If found, return to the security gate</span></div></div>`);
+                }
+                $('printArea').innerHTML = `<div class="passes">${cards.join('')}</div>`;
+                document.body.classList.add('printing');
+                setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing'), 400); }, 150);
+            }
+
+            /* ---------------- muster ---------------- */
+            const CODES = ['P', 'H', 'A', 'WO', 'PH', 'L'];
+            async function viewMuster() {
+                if (!S.contractor) { $('view').innerHTML = noContractor(); bindNoC(); return; }
+                const m = await H.get(`/muster?contractor=${S.contractor}&month=${S.month}`);
+                S.mus = m; S.dirty = {};
+                const MC = S.setup.muster_codes;
+                const days = Array.from({ length: m.days_in_month }, (_, i) => `${S.month}-${String(i + 1).padStart(2, '0')}`);
+                const today = istDay();
+                const locked = m.run_status && m.run_status !== 'draft';
+                const brush = [...CODES, 'OT', 'X'].map(k => `<button data-br="${k}" class="${S.brush === k ? 'on' : ''}" title="${k === 'OT' ? 'Overtime hours' : k === 'X' ? 'Clear' : esc(MC[k].label)}">${k === 'X' ? '<i class="bi bi-eraser"></i>' : k}</button>`).join('');
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-calendar3"></i>Muster roll</h2>${pickBar()}</div>
+                    ${locked ? `<div class="hint" style="margin-bottom:8px"><i class="bi bi-lock"></i> Wages for ${fmtMonth(S.month)} are ${m.run_status}. The muster is read-only.</div>` : `
+                    <div class="bar" style="margin-bottom:10px;justify-content:space-between"><div class="bar"><span class="hint">Mark:</span><div class="seg" id="brush">${brush}</div><span class="hint">then click days</span></div>
+                        <div class="bar"><input class="inp" type="date" id="fD" value="${today.slice(0, 7) === S.month ? today : days[days.length - 1]}" min="${days[0]}" max="${days[days.length - 1] < today ? days[days.length - 1] : today}" aria-label="Day">
+                        <button class="btn sm" id="bFill">Mark everyone present that day</button><button class="btn pri sm" id="bSm" disabled>Save changes</button></div></div>`}
+                    ${m.workers.length ? `<div class="mg-wrap"><table class="mg" id="mg"><thead><tr><th class="nm">Worker</th>${days.map(d => `<th class="${new Date(d + 'T00:00:00Z').getUTCDay() === 0 ? 'sun' : ''}">${+d.slice(8)}</th>`).join('')}<th>Paid</th><th>OT h</th></tr></thead><tbody>
+                    ${m.workers.map(w => `<tr><td class="nm"><b>${esc(w.full_name)}</b> <span class="hint">${esc(w.worker_code)}</span></td>
+                        ${days.map(d => cellHtml(w, d, today)).join('')}<td><b data-pd="${w.id}">${nm(w.summary.paid_days)}</b></td><td data-ot="${w.id}">${nm(w.summary.ot_hours)}</td></tr>`).join('')}</tbody></table></div>
+                    <div class="legend" style="margin-top:10px">${CODES.map(k => `<span class="m-${k}">${k} ${esc(MC[k].label)}</span>`).join('')}<span style="color:var(--k-mute)"><sup style="color:var(--k-pri)">2</sup> = OT hours · small time = from the biometric machine</span></div>`
+                    : `<div class="empty"><i class="bi bi-people"></i>No worker of this contractor was on the roll in ${fmtMonth(S.month)}.</div>`}</div>`;
+                bindPick(() => refresh());
+                if (locked || !m.workers.length) return;
+                $('brush').onclick = e => { const b = e.target.closest('[data-br]'); if (!b) return; S.brush = b.dataset.br; $('brush').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+                $('mg').onclick = e => {
+                    const td = e.target.closest('td.c'); if (!td) return;
+                    const wid = +td.dataset.w; const d = td.dataset.d;
+                    const w = S.mus.workers.find(x => x.id === wid);
+                    const cur = S.dirty[`${wid}|${d}`] || w.days[d] || null;
+                    let next;
+                    if (S.brush === 'X') next = null;
+                    else if (S.brush === 'OT') {
+                        if (!cur || !['P', 'H'].includes(cur.status)) return toast('Mark the day P or H first, then add overtime', 'error');
+                        const h = prompt(`Overtime hours for ${w.full_name} on ${fmtDay(d)}`, cur.ot_hours || '');
+                        if (h === null) return;
+                        const n = Number(h); if (!Number.isFinite(n) || n < 0 || n > 12) return toast('Overtime must be 0 to 12 hours', 'error');
+                        next = { ...cur, ot_hours: n };
+                    } else next = { status: S.brush, ot_hours: ['P', 'H'].includes(S.brush) && cur ? cur.ot_hours || 0 : 0 };
+                    S.dirty[`${wid}|${d}`] = next || { status: '' };
+                    td.outerHTML = cellHtml({ ...w, days: { ...w.days, [d]: next && next.status ? next : undefined } }, d, today, true);
+                    $('bSm').disabled = false; $('bSm').textContent = `Save ${Object.keys(S.dirty).length} change${Object.keys(S.dirty).length > 1 ? 's' : ''}`;
+                };
+                $('bSm').onclick = e => busy(e.currentTarget, async () => {
+                    const cells = Object.entries(S.dirty).map(([k, v]) => { const [wid, d] = k.split('|'); return { worker_id: +wid, day: d, status: v.status || '', ot_hours: v.ot_hours || 0 }; });
+                    const r = await H.post('/muster', { contractor: S.contractor, month: S.month, cells });
+                    S.dirty = {}; toast(`${r.saved} day${r.saved > 1 ? 's' : ''} saved`, 'success'); refresh();
+                });
+                $('bFill').onclick = e => {
+                    if (Object.keys(S.dirty).length) return toast('Save your changes first', 'error');
+                    busy(e.currentTarget, async () => { const r = await H.post('/muster/fill', { contractor: S.contractor, day: val('fD'), status: 'P' }); toast(`${r.saved} marked present (blank days only)`, 'success'); refresh(); });
+                };
+            }
+            function cellHtml(w, d, today, dirty) {
+                const off = d < w.join_date || (w.leave_date && d > w.leave_date) || d > today;
+                if (off) return `<td class="off" title="${d > today ? 'Future' : 'Not on the roll'}"></td>`;
+                const c = w.days[d];
+                return `<td class="c ${c ? 'm-' + c.status : ''}${dirty ? ' dirty' : ''}" data-w="${w.id}" data-d="${d}" title="${esc(fmtDay(d))}${c && c.in ? ` · in ${c.in}${c.out ? ` out ${c.out}` : ''}` : ''}">${c ? esc(c.status) : ''}${c && c.ot_hours ? `<sup>${nm(c.ot_hours)}</sup>` : ''}${c && c.source === 'device' && c.in ? `<span class="dv">${esc(c.in)}</span>` : ''}</td>`;
+            }
+
+            /* ---------------- wages ---------------- */
+            async function viewWages() {
+                if (!S.contractor) { $('view').innerHTML = noContractor(); bindNoC(); return; }
+                const d = await H.get(`/wages?contractor=${S.contractor}&month=${S.month}`);
+                const b = d.bill; const run = d.run; const draft = run.status === 'draft';
+                const warns = d.lines.flatMap(l => l.warnings.map(x => `${l.full_name}: ${x}`));
+                $('view').innerHTML = `<div class="card" style="margin-bottom:14px"><div class="runbar" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+                        <div class="bar">${pickBar()}<span class="pill ${STATUS[run.status][1]}">${STATUS[run.status][0]}</span>${run.bill_no ? `<span class="hint">Bill ${esc(run.bill_no)}</span>` : ''}<span class="hint">Wages due by ${fmtDay(d.due_on)}</span></div>
+                        <div class="bar">${draft ? `<button class="btn" id="bIn"><i class="bi bi-pencil"></i>Advances / extra pay</button><button class="btn pri" id="bLk"${d.lines.length ? '' : ' disabled'}><i class="bi bi-lock"></i>Lock wages</button>`
+                            : `${run.status === 'locked' && S.setup.can_unlock ? '<button class="btn" id="bUl">Unlock</button>' : ''}<button class="btn" id="bPb"><i class="bi bi-printer"></i>Print bill</button>${run.status === 'locked' ? '<button class="btn pri" id="bPd">Record payment</button>' : ''}`}</div></div>
+                    ${run.status === 'paid' ? `<div class="hint" style="margin-top:8px">Workers paid ${fmtDay(run.wages_paid_on)}${run.payment_ref ? ` (${esc(run.payment_ref)})` : ''} · PF challan ${esc(run.pf_challan_ref || '-')} ${run.pf_challan_amount != null ? rs(run.pf_challan_amount) : ''} · ESIC challan ${esc(run.esic_challan_ref || '-')} ${run.esic_challan_amount != null ? rs(run.esic_challan_amount) : ''}${run.bill_paid_on ? ` · bill paid ${fmtDay(run.bill_paid_on)}` : ''}</div>` : ''}</div>
+                    ${warns.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--k-warn)"><div class="card-h"><h2><i class="bi bi-exclamation-triangle"></i>${draft ? 'Check before locking' : 'Warnings'}</h2></div><ul class="warnlist">${warns.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+                    <div class="grid" style="grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr);gap:14px;align-items:start">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-table"></i>Wage register</h2><span class="hint">${b.workers} workers · ${nm(b.man_days)} man-days</span></div>
+                    ${d.lines.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Worker</th><th class="r">Days</th><th class="r">Rate</th><th class="r">OT</th><th class="r">Gross</th><th class="r">PF</th><th class="r">ESIC</th><th class="r">PT</th><th class="r">Adv.</th><th class="r">Net</th></tr></thead><tbody>
+                    ${d.lines.map(l => `<tr><td><b>${esc(l.full_name)}</b><div class="hint">${esc(l.worker_code)}</div></td><td class="r">${nm(l.paid_days)}</td><td class="r">${rs(l.rate)}</td><td class="r">${l.ot ? `${rs(l.ot)}<div class="hint">${nm(l.ot_hours)} h</div>` : '-'}</td>
+                        <td class="r money">${rs(l.gross)}${l.allowance ? `<div class="hint">+${rs(l.allowance)} extra</div>` : ''}</td><td class="r">${rs(l.pf.ee)}</td><td class="r">${rs(l.esic.ee)}</td><td class="r">${rs(l.pt)}</td><td class="r">${l.deduction ? rs(l.deduction) : '-'}</td><td class="r money"><b>${rs(l.net)}</b></td></tr>`).join('')}
+                    <tr style="font-weight:800"><td>Total</td><td class="r">${nm(b.man_days)}</td><td></td><td class="r">${nm(b.ot_hours)} h</td><td class="r">${rs(b.wages)}</td><td class="r">${rs(b.pf_ee)}</td><td class="r">${rs(b.esic_ee)}</td><td class="r">${rs(b.pt)}</td><td></td><td class="r">${rs(b.net_wages)}</td></tr></tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-calendar-x"></i>No muster for ${fmtMonth(S.month)}. Fill the <b>Muster</b> first.</div>`}</div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-receipt"></i>Contractor's bill</h2></div>${billHtml(b)}</div></div>`;
+                bindPick(() => refresh());
+                if ($('bIn')) $('bIn').onclick = () => editInputs(d);
+                if ($('bLk')) $('bLk').onclick = () => confirmBox(`Lock wages for ${fmtMonth(S.month)}?`, `The muster closes and the bill is fixed at ${rs(b.invoice)}.${warns.length ? ` There ${warns.length > 1 ? 'are' : 'is'} ${warns.length} warning${warns.length > 1 ? 's' : ''} above.` : ''}`, 'Lock',
+                    async () => { await H.post('/wages/lock', { contractor: S.contractor, month: S.month }); toast('Wages locked', 'success'); refresh(); });
+                if ($('bUl')) $('bUl').onclick = () => confirmBox('Unlock these wages?', 'The bill is cleared and the muster opens again.', 'Unlock', async () => { await H.post('/wages/unlock', { contractor: S.contractor, month: S.month }); refresh(); }, true);
+                if ($('bPb')) $('bPb').onclick = () => printBill(d);
+                if ($('bPd')) $('bPd').onclick = () => recordPaid(d);
+            }
+            function billHtml(b) {
+                const row = (l, v, cls = '') => `<div class="${cls}">${l}</div><div class="r ${cls}">${v}</div>`;
+                return `<div class="bill-grid">${row('Wages (gross)', rs(b.wages))}${row('Employer PF + EDLI + admin', rs(b.pf_er))}${row('Employer ESIC', rs(b.esic_er))}${row('Cost', rs(b.cost), 't')}
+                    ${row(`Service charge ${nm(b.service_pct)}%`, rs(b.service_charge))}${row(`GST ${nm(b.gst_pct)}% on ${b.gst_on === 'total' ? 'whole bill' : 'service charge'}`, rs(b.gst))}
+                    ${row('Bill total', rs(b.invoice), 't')}${row(`TDS 194C ${nm(b.tds_pct)}%`, '-' + rs(b.tds))}${row('Pay contractor', rs(b.payable), 't')}</div>
+                    <div class="hint" style="margin-top:10px">Contractor must deposit PF ${rs(b.pf_total)} and ESIC ${rs(b.esic_total)} (employee + employer) and pay ${rs(b.net_wages)} to the workers. Ask for the challans before paying the bill.</div>`;
+            }
+            function editInputs(d) {
+                const dd = d.run.inputs.deductions || {}; const aa = d.run.inputs.allowances || {};
+                modal(`<h2>Advances and extra pay, ${fmtMonth(S.month)}</h2><div class="hint" style="font-size:13px">Advance / fine is taken from the worker's wages (the law caps it at half). Extra pay is added (e.g. attendance bonus).</div>
+                    <div class="tbl-wrap" style="margin-top:10px;max-height:55vh"><table class="tbl"><thead><tr><th>Worker</th><th class="r">Gross</th><th>Advance / fine ₹</th><th>Extra pay ₹</th></tr></thead><tbody>
+                    ${d.lines.map(l => `<tr><td>${esc(l.full_name)}</td><td class="r">${rs(l.gross - l.allowance)}</td><td><input class="inp" type="number" min="0" data-dd="${l.worker_id}" value="${dd[l.worker_id] || ''}" style="width:110px"></td>
+                        <td><input class="inp" type="number" min="0" data-aa="${l.worker_id}" value="${aa[l.worker_id] || ''}" style="width:110px"></td></tr>`).join('')}</tbody></table></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSi">Save</button></div>`, true);
+                $('bSi').onclick = e => busy(e.currentTarget, async () => {
+                    const pick = a => Object.fromEntries([...$('md').querySelectorAll(`[data-${a}]`)].filter(i => i.value).map(i => [i.dataset[a], +i.value]));
+                    await H.post('/wages/inputs', { contractor: S.contractor, month: S.month, deductions: pick('dd'), allowances: pick('aa') });
+                    closeModal(); toast('Saved', 'success'); refresh();
+                });
+            }
+            function recordPaid(d) {
+                const b = d.bill;
+                modal(`<h2>Record payment, ${fmtMonth(S.month)}</h2><div class="form">
+                    <div class="fld"><label for="pW">Workers paid on</label><input class="inp" type="date" id="pW" value="${istDay()}"><span class="help">Due by ${fmtDay(d.due_on)}</span></div>
+                    <div class="fld"><label for="pR">Wage payment ref</label><input class="inp" id="pR" maxlength="80" placeholder="Bank / NEFT ref"></div>
+                    <div class="fld"><label for="pPr">PF challan (TRRN)</label><input class="inp" id="pPr" maxlength="60"></div><div class="fld"><label for="pPa">PF challan amount</label><input class="inp" type="number" id="pPa" placeholder="${b.pf_total}"><span class="help">Due ${rs(b.pf_total)}</span></div>
+                    <div class="fld"><label for="pEr">ESIC challan no</label><input class="inp" id="pEr" maxlength="60"></div><div class="fld"><label for="pEa">ESIC challan amount</label><input class="inp" type="number" id="pEa" placeholder="${b.esic_total}"><span class="help">Due ${rs(b.esic_total)}</span></div>
+                    <div class="fld"><label for="pBd">Bill paid to contractor on</label><input class="inp" type="date" id="pBd"></div><div class="fld"><label for="pBr">Bill payment ref</label><input class="inp" id="pBr" maxlength="80"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSp">Save</button></div>`, true);
+                $('bSp').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/wages/paid', { contractor: S.contractor, month: S.month, wages_paid_on: val('pW'), payment_ref: val('pR'), pf_challan_ref: val('pPr'), pf_challan_amount: val('pPa'),
+                        esic_challan_ref: val('pEr'), esic_challan_amount: val('pEa'), bill_paid_on: val('pBd') || null, bill_paid_ref: val('pBr') });
+                    closeModal(); toast('Payment recorded', 'success'); refresh();
+                });
+            }
+            function printBill(d) {
+                const c = d.contractor; const b = d.bill;
+                $('printArea').innerHTML = `<div class="slip"><div class="sh"><div><h3>Contract labour bill</h3><div class="m">${esc(c.name)} · ${fmtMonth(S.month)}</div></div><div class="m">${esc(d.run.bill_no || '')}</div></div>
+                    <div class="sb"><div class="kv"><div><span>Contractor</span><b>${esc(c.name)}</b></div><div><span>GSTIN</span><b>${esc(c.gstin || '-')}</b></div><div><span>PAN</span><b>${esc(c.pan || '-')}</b></div>
+                        <div><span>CLRA licence</span><b>${esc(c.licence_no || '-')}</b></div><div><span>PF code</span><b>${esc(c.pf_code || '-')}</b></div><div><span>ESIC code</span><b>${esc(c.esic_code || '-')}</b></div>
+                        <div><span>Workers</span><b>${b.workers}</b></div><div><span>Man-days</span><b>${nm(b.man_days)}</b></div><div><span>OT hours</span><b>${nm(b.ot_hours)}</b></div></div>
+                    ${billHtml(b)}
+                    <table style="margin-top:6px"><thead><tr><th>Code</th><th>Name</th><th class="r">Days</th><th class="r">Gross</th><th class="r">PF</th><th class="r">ESIC</th><th class="r">Net</th></tr></thead><tbody>
+                    ${d.lines.map(l => `<tr><td>${esc(l.worker_code)}</td><td>${esc(l.full_name)}</td><td class="r">${nm(l.paid_days)}</td><td class="r">${rs(l.gross)}</td><td class="r">${rs(l.pf.ee)}</td><td class="r">${rs(l.esic.ee)}</td><td class="r">${rs(l.net)}</td></tr>`).join('')}</tbody></table>
+                    <div style="display:flex;justify-content:space-between;margin-top:46px;font-size:12px"><span>Contractor</span><span>HR</span><span>Authorised signatory</span></div></div></div>`;
+                document.body.classList.add('printing'); window.print(); setTimeout(() => document.body.classList.remove('printing'), 400);
+            }
+
+            /* ---------------- registers ---------------- */
+            function viewRegisters() {
+                const cards = [['contractors', 'Form XII', 'Register of contractors', 'All contractors, contract period, licence, codes.', false, false],
+                    ['workmen', 'Form XIII', 'Register of workmen', 'Every worker a contractor has engaged, joined and left.', true, false],
+                    ['muster', 'Form XVI', 'Muster roll', 'Day-by-day marks for the month.', true, true],
+                    ['wages', 'Form XVII', 'Register of wages', 'Wages, deductions and net pay for the month.', true, true]];
+                $('view').innerHTML = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-journal-text"></i>CLRA registers (Gujarat rules)</h2>${S.contractor ? pickBar() : ''}</div>
+                    <div class="hint">Download as a spreadsheet (CSV), print and keep at the factory for the labour inspector.</div></div>
+                    <div class="reg">${cards.map(([k, f, t, h, needC, needM]) => `<div class="card"><span class="pill info" style="justify-self:start">${f}</span><h3>${t}</h3><div class="hint">${h}${needM ? ` For ${fmtMonth(S.month)}.` : ''}</div>
+                        <button class="btn sm" data-reg="${k}" ${needC && !S.contractor ? 'disabled' : ''} style="justify-self:start"><i class="bi bi-download"></i>Download</button></div>`).join('')}</div>`;
+                bindPick(() => refresh());
+                $('view').querySelectorAll('[data-reg]').forEach(b => b.onclick = e => busy(e.currentTarget, () => download(`kind=${b.dataset.reg}&contractor=${S.contractor || ''}&month=${S.month}`)));
+            }
+
+            /* ---------------- setup ---------------- */
+            function viewSetup() {
+                const s = S.setup.settings;
+                const f = (id, label, v, help, attr = '') => `<div class="fld"><label for="${id}">${label}</label><input class="inp" type="number" id="${id}" value="${v}" ${attr}>${help ? `<span class="help">${help}</span>` : ''}</div>`;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-sliders"></i>Contract labour rules</h2></div><div class="form">
+                    ${f('sSp', 'Service charge (%)', s.service_pct, 'Default; a contractor can have its own', 'min="0" max="50" step="0.01"')}
+                    ${f('sGp', 'GST (%)', s.gst_pct, 'Manpower supply: 18', 'min="0" max="28"')}
+                    <div class="fld"><label for="sGo">GST charged on</label><select class="inp" id="sGo"><option value="charge" ${s.gst_on === 'charge' ? 'selected' : ''}>Service charge only</option><option value="total" ${s.gst_on === 'total' ? 'selected' : ''}>Whole bill</option></select><span class="help">As in the contractor's invoice</span></div>
+                    ${f('sTd', 'TDS 194C (%)', s.tds_pct, 'Default; 1% individual, 2% others', 'min="0" max="10" step="0.01"')}
+                    ${f('sWd', 'Wages due by (day of next month)', s.wage_due_day, 'Law: 7th (10th for 1000+ workers)', 'min="1" max="10"')}
+                    ${f('sPv', 'Gate pass valid for (days)', s.pass_valid_days, '', 'min="7" max="1095"')}
+                    ${f('sMa', 'Minimum age', s.min_age, 'Factories Act: 18 for adults', 'min="14" max="21"')}
+                    <div class="fld" style="align-self:end"><label class="chk"><input type="checkbox" id="sWo" ${s.weekly_off_paid ? 'checked' : ''}>Pay weekly offs</label></div></div>
+                    <div class="hint" style="margin:6px 0 0">PF, ESIC, PT, overtime rate and minimum wage per skill come from <a href="hr_payroll.html#setup">Payroll › Setup</a>.</div>
+                    <div class="foot"><button class="btn pri" id="bSs">Save rules</button></div></div>`;
+                $('bSs').onclick = e => busy(e.currentTarget, async () => {
+                    S.setup = await H.post('/settings', { service_pct: val('sSp'), gst_pct: val('sGp'), gst_on: val('sGo'), tds_pct: val('sTd'), wage_due_day: val('sWd'), pass_valid_days: val('sPv'), min_age: val('sMa'), weekly_off_paid: chk('sWo') });
+                    toast('Rules saved', 'success');
+                });
+            }
+
+            /* ---------------- boot ---------------- */
+            async function boot() {
+                try {
+                    const r = await req('/hrms/me');
+                    S.me = r.me;
+                    if (!r.me.is_hr) { $('view').innerHTML = `<div class="card noprof"><div class="empty"><i class="bi bi-shield-lock"></i>Contract labour is for HR only.</div></div>`; return; }
+                    $('heroAv').textContent = initials(r.me.name || r.me.username);
+                    $('heroSub').textContent = `${r.me.name || r.me.username} · HR: contractors, workers, muster, wages and CLRA registers`;
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                fromHash();
+            }
+            window.addEventListener('beforeunload', e => { if (Object.keys(S.dirty).length) { e.preventDefault(); e.returnValue = ''; } });
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell('hr_contract');
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>
