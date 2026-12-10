@@ -138,6 +138,7 @@
         .ps-Launched { background: var(--c-bg); color: var(--c-ink); }
         .ps-Delayed { background: var(--n-bg); color: var(--n-ink); }
         .ps-OnSchedule { background: var(--p-bg); color: var(--p-ink); }
+        .ps-ReadyToLaunch { background: #ede9fe; color: #6d28d9; }
         .ps-Cancelled { background: #e5e7eb; color: #374151; text-decoration: line-through; }
         .ps- { background: #f8fafc; color: var(--mute); border-color: #cbd5e1; border-style: dashed; font-weight: 500; }
         .rline { font-size: 12.5px; line-height: 1.45; margin-bottom: 6px; overflow-wrap: anywhere; color: var(--mute); }
@@ -394,7 +395,7 @@
                 return st.some(v => v !== 'pending') ? 'in_progress' : 'pending';
             }
             const STATE = [['pending', 'Pending'], ['in_progress', 'In Progress'], ['complete', 'Complete'], ['na', 'N/A']];
-            const PSTAT = ['Hold', 'Launched', 'Delayed', 'On Schedule', 'Cancelled'];
+            const PSTAT = ['Hold', 'Launched', 'Delayed', 'On Schedule', 'Ready To Launch', 'Cancelled'];
             /* colours for trials (picked by H.O): this list plus any colour already used */
             const COLOURS = ['White', 'Black', 'Red', 'Blue', 'Navy Blue', 'Sky Blue', 'Green', 'Parrot Green', 'Yellow', 'Orange', 'Pink', 'Purple', 'Grey', 'Brown', 'Beige', 'Ivory', 'Maroon', 'Transparent', 'Natural'];
             const colourList = v => String(v || '').split(',').map(c => c.trim()).filter(Boolean);
