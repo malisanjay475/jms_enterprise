@@ -16,13 +16,14 @@
     {
       "version": "1.252.1",
       "date": "2026-12-10",
-      "title": "Fix: Supervisor app shows the correct STD for the job",
+      "title": "Fix: Supervisor app shows the correct STD and made qty for the job",
       "modules": [
         {
           "app": "supervisor_app",
           "changes": [
             { "type": "fix", "text": "DPR Entry One-time Setup now shows the STD (part weight, cycle time, Pcs/hr, manpower) of this factory's mould. Before, a plan in Unit 2 could show the STD of a Unit 1 plan that had the same Plan ID." },
-            { "type": "fix", "text": "If the server has no STD for a field, the STD box keeps the value from the job card instead of going blank." }
+            { "type": "fix", "text": "If the server has no STD for a field, the STD box keeps the value from the job card instead of going blank." },
+            { "type": "fix", "text": "The job card progress bar now shows how much is made on the plan (all machines it ran on, same as the DPR job popup) instead of always 0." }
           ]
         }
       ]

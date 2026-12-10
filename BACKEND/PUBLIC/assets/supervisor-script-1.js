@@ -2578,7 +2578,9 @@
             const _svCt    = Number(job.CycleTime || job.cycleTime || all['Cycle Time'] || 120);
             const _svCav   = Number(job.Cavity || job.cavity || all['Cavity'] || 1);
             const _svQty   = Number(job.PlanQty || job.planQty || all['Plan Qty'] || 0);
-            const _svBal   = Number(job.BalQty || job.balQty || all['Bal Qty'] || _svQty);
+            // BalQty 0 means the plan is made: keep it, don't fall back to the plan qty.
+            const _svBalRaw = job.BalQty ?? job.balQty ?? all['Bal Qty'];
+            const _svBal   = (_svBalRaw == null || _svBalRaw === '') ? _svQty : Number(_svBalRaw);
             const _svPcsHr = (_svCt > 0) ? (3600 / _svCt) * _svCav : 30;
             const _svStartTs = job.StartDateTime ? new Date(job.StartDateTime).getTime() : null;
             const _svEndTs   = _svStartTs ? (_svStartTs + (_svQty * 3600000) / _svPcsHr) : null;
@@ -2785,7 +2787,9 @@
       const _jq = _num(_v('PlanQty', 'planQty', 'Plan Qty', 'Planned Qty', 'PLANQTY'));
       const _jbRaw = _v('BalQty', 'balQty', 'Bal Qty');
       const _jb = _jbRaw === '' ? _jq : Math.max(0, _num(_jbRaw));
-      const _done = Math.max(0, _jq - _jb);
+      // ProducedQty = made on this plan across all its machines (same as the DPR popup).
+      const _madeRaw = _v('ProducedQty', 'producedQty');
+      const _done = _madeRaw === '' ? Math.max(0, _jq - _jb) : Math.max(0, _num(_madeRaw));
       const _pct = _jq > 0 ? Math.min(100, Math.round((_done / _jq) * 100)) : 0;
       const _qty = x => { const n = _num(x); return x === '' ? '' : (n ? fmtN(n) : safe(x)); };
       const _cav = _num(_v('Cavity', 'cavity', 'STD Cavity'));

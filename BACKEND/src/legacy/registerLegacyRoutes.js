@@ -30657,6 +30657,11 @@ WITH RankedPlans AS (
     pb.mould_name as "Mould",
     pb.plan_qty,
     pb.plan_qty as "PlanQty",
+    -- Made so far on this plan, on every machine it ran on -- the same count as the
+    -- DPR job detail popup (same order + plan id, soft-deleted rows left out).
+    -- Without it the supervisor card always showed 0 made.
+    COALESCE(made.good, 0) as "ProducedQty",
+    GREATEST(0, COALESCE(pb.plan_qty, 0) - COALESCE(made.good, 0)) as "BalQty",
     COALESCE(pb.colour_details, '[]'::jsonb) as colour_details,
     COALESCE(pb.colour_details, '[]'::jsonb) as "ColourDetails",
     pb.status,
@@ -30739,6 +30744,13 @@ WITH RankedPlans AS (
              mm.updated_at DESC NULLS LAST, mm.id DESC
     LIMIT 1
   ) m ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT SUM(COALESCE(dh.good_qty, 0)) AS good
+    FROM dpr_hourly dh
+    WHERE TRIM(dh.order_no) = TRIM(pb.order_no)
+      AND CAST(dh.plan_id AS TEXT) IN (pb.plan_id, CAST(pb.id AS TEXT))
+      AND COALESCE(dh.is_deleted, false) = false
+  ) made ON TRUE
   LEFT JOIN or_jr_report r ON r.or_jr_no = pb.order_no
   ${whereClause}
 )
