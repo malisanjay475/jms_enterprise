@@ -132,6 +132,7 @@ fun YouTab(
     onAttendance: () -> Unit,
     onApprovals: () -> Unit,
     onItHelp: () -> Unit = {},
+    onMyHr: () -> Unit = {},
     onFolders: () -> Unit,
     onDevices: () -> Unit,
     onSignOut: () -> Unit
@@ -153,6 +154,7 @@ fun YouTab(
             SettingRow(Icons.Default.DateRange, "My attendance", onAttendance)
             SettingRow(Icons.Default.Info, "Approvals", onApprovals)
             SettingRow(Icons.Default.Build, "IT Help (raise / track IT tickets)", onItHelp)
+            SettingRow(Icons.Default.Star, "My HR (KRA, goals, appraisal)", onMyHr)
             SettingRow(Icons.Default.Folder, "Chat folders", onFolders)
             SettingRow(Icons.Default.Phone, "My devices", onDevices, last = true)
         }
