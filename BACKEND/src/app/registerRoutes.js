@@ -340,6 +340,9 @@ function registerRoutes(app, deps) {
   registerHrmsExitRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance, payroll: hrmsPayroll });
   const { registerHrmsRecruitRoutes } = require('../modules/hrms/hrmsRecruit');
   registerHrmsRecruitRoutes(app, pool);
+  // HRMS phase 5: phone punch (GPS + selfie) and biometric devices (eSSL / ZKTeco ADMS on /iclock, JSON push).
+  const { registerHrmsPunchRoutes } = require('../modules/hrms/hrmsPunch');
+  registerHrmsPunchRoutes(app, pool, { attendance: hrmsAttendance });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

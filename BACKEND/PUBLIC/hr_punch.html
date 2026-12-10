@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punch &amp; Devices - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+
+        :root {
+            --k-ink: #0d2a3c; --k-mute: #5d778a; --k-line: #dbe8ef; --k-soft: #f3f8fb; --k-card: #fff;
+            --k-pri: #024c81; --k-pri2: #01a8dd; --k-teal: #00929e; --k-gold: #faac24;
+            --k-ok: #0e9f6e; --k-okbg: #e3f8ef; --k-warn: #c27803; --k-warnbg: #fff4dc; --k-bad: #d92d20; --k-badbg: #fdecea;
+            --k-r: 16px; --k-sh: 0 1px 2px rgba(13, 42, 60, .05), 0 8px 24px rgba(13, 42, 60, .06);
+            /* attendance status colours */
+            --s-p: #0e9f6e; --s-pbg: #e3f8ef; --s-hd: #b45309; --s-hdbg: #fff1d6; --s-a: #c0261b; --s-abg: #fde8e6;
+            --s-mp: #c2410c; --s-mpbg: #ffedd5; --s-wo: #5d778a; --s-wobg: #eef3f7; --s-h: #7c3aed; --s-hbg: #f1eafe;
+            --s-l: #00798a; --s-lbg: #ddf3f5; --s-od: #0369a1; --s-odbg: #e0f2fe;
+        }
+        .kp { flex: 1 1 auto; min-width: 0; max-width: 1480px; padding: 4px 6px 40px; color: var(--k-ink); font-size: 13.5px; }
+        .kp *, .ovl * { box-sizing: border-box; }
+        .kp [hidden], .ovl [hidden] { display: none !important; }
+        .kp button, .kp input, .kp select, .kp textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; color: inherit; }
+        .kp :focus-visible, .ovl :focus-visible { outline: 2px solid var(--k-pri2); outline-offset: 2px; }
+        h1, h2 { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+
+        .hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 24px; color: #fff; margin-bottom: 14px;
+            background-color: #052f5c; background-image: linear-gradient(135deg, #072450 0%, #04396b 55%, #015f73 100%); box-shadow: var(--k-sh); }
+        .hero::after { content: ""; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; border: 36px solid rgba(250, 172, 36, .16); }
+        .hero-top { display: flex; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; align-items: flex-start; position: relative; z-index: 1; }
+        .hero h1 { margin: 0; font-size: 26px; font-weight: 800; color: #fff; }
+        .hero .sub { opacity: .82; margin-top: 4px; font-size: 13.5px; }
+        .hero .who { display: flex; gap: 12px; align-items: center; }
+        .period { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); padding: 6px; border-radius: 14px; }
+        .period input { background: rgba(255, 255, 255, .95); border: 0; border-radius: 9px; padding: 6px 9px; font-size: 13px; color: var(--k-ink); }
+        .today-chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; position: relative; z-index: 1; background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; font-weight: 600; }
+        .today-chip .sc { background: #fff; }
+
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+        .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
+        .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
+        .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .tabs button b { background: var(--k-badbg); color: var(--k-bad); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+        .grid { display: grid; gap: 14px; }
+        .g-cal { grid-template-columns: 1fr minmax(280px, 360px); }
+        .g-2 { grid-template-columns: 1fr 1fr; }
+        .g-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        @media (max-width: 1050px) { .g-cal, .g-2 { grid-template-columns: 1fr; } }
+        .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: var(--k-r); box-shadow: var(--k-sh); padding: 16px 18px; min-width: 0; }
+        .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .card-h h2 { margin: 0; font-size: 16.5px; font-weight: 750; display: flex; gap: 8px; align-items: center; }
+        .card-h h2 i { color: var(--k-pri2); }
+        .hint { color: var(--k-mute); font-size: 12px; }
+        .muted { color: var(--k-mute); }
+        .btn { border: 1px solid var(--k-line); background: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; font-size: 13px; transition: background .15s, transform .15s; }
+        .btn:hover { background: var(--k-soft); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--k-pri); border-color: var(--k-pri); color: #fff; }
+        .btn.pri:hover { background: #033b64; }
+        .btn.ok { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .btn.ghost { background: transparent; border-color: transparent; }
+        .btn.ghost:hover { background: var(--k-soft); }
+        .btn.danger { color: var(--k-bad); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .btn.light { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff; }
+        .btn.light:hover { background: rgba(255, 255, 255, .24); }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--k-soft); border: 1px solid var(--k-line); }
+        .seg button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-weight: 650; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: #fff; color: var(--k-ink); box-shadow: 0 1px 3px rgba(13, 42, 60, .12); }
+        .inp { border: 1px solid var(--k-line); border-radius: 10px; padding: 8px 11px; font-size: 13px; background: #fff; width: 100%; }
+        .inp:focus { border-color: var(--k-pri2); outline: 0; box-shadow: 0 0 0 3px rgba(1, 168, 221, .15); }
+        textarea.inp { min-height: 76px; resize: vertical; }
+        .fld { display: flex; flex-direction: column; gap: 5px; }
+        .fld label { font-weight: 650; font-size: 12px; color: #33536a; }
+        .help { font-size: 11.5px; color: var(--k-mute); }
+        .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+        .form .full { grid-column: 1 / -1; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--k-soft); color: #33536a; }
+        .pill.ok { background: var(--k-okbg); color: var(--k-ok); }
+        .pill.warn { background: var(--k-warnbg); color: var(--k-warn); }
+        .pill.bad { background: var(--k-badbg); color: var(--k-bad); }
+        .pill.info { background: #e0f2fe; color: #0369a1; }
+        .empty { text-align: center; color: var(--k-mute); padding: 30px 16px; border: 1.5px dashed var(--k-line); border-radius: 14px; background: var(--k-soft); }
+        .empty i { font-size: 26px; display: block; margin-bottom: 6px; color: #9bb8c9; }
+        .avatar { width: 36px; height: 36px; border-radius: 11px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: 0 0 auto; font-family: 'Outfit', sans-serif; }
+        .avatar.lg { width: 54px; height: 54px; border-radius: 16px; font-size: 19px; }
+        .hero .avatar { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); }
+        .skel { background: linear-gradient(90deg, #eef4f8 25%, #f7fafc 50%, #eef4f8 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 12px; height: 120px; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+        .kpi b { display: block; font-family: 'Outfit', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.1; }
+        .kpi span { color: var(--k-mute); font-size: 12px; font-weight: 650; }
+        .kpi .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; margin-bottom: 8px; }
+        .kpi { padding: 13px 15px; }
+        .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-weight: 800; color: var(--k-pri); margin: 18px 0 10px; display: flex; gap: 8px; align-items: center; }
+        .sect::after { content: ""; flex: 1; height: 1px; background: var(--k-line); }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .toolbar .inp { width: auto; min-width: 160px; }
+        .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .who .n { font-weight: 700; }
+        .who .s { color: var(--k-mute); font-size: 12px; }
+        .back { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+        /* tables + muster */
+        .tbl-wrap { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 750; padding: 9px 11px; background: var(--k-soft); border-bottom: 1px solid var(--k-line); white-space: nowrap; }
+        .tbl td { padding: 9px 11px; border-bottom: 1px solid #edf3f7; vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: #f7fbfd; }
+        .mus { max-height: 70vh; overflow: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.mt { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        .mt th, .mt td { padding: 5px 4px; border-bottom: 1px solid #edf3f7; text-align: center; white-space: nowrap; background: #fff; }
+        .mt thead th { position: sticky; top: 0; z-index: 2; background: var(--k-soft); font-size: 11px; color: var(--k-mute); font-weight: 750; }
+        .mt thead th.we { color: var(--k-bad); }
+        .mt th.nm, .mt td.nm { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 190px; max-width: 230px; padding: 6px 10px; border-right: 1px solid var(--k-line); }
+        .mt thead th.nm { z-index: 3; }
+        .mt td.nm .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+        .mt td.nm .s { color: var(--k-mute); font-size: 11px; }
+        .mt td .sc { min-width: 26px; height: 20px; font-size: 10.5px; padding: 0 3px; }
+        .mt td .sc.lt { box-shadow: inset 0 -2px 0 var(--k-gold); }
+        .mt td.sum { font-weight: 700; font-variant-numeric: tabular-nums; background: #fbfdfe; }
+        .mt th.sum { background: #eef5fa; }
+        .mt tbody tr { cursor: pointer; }
+        .mt tbody tr:hover td { background: #f7fbfd; }
+        .mt td.today, .mt th.today { background: #eaf4fb; }
+
+        /* modal */
+        .ovl { position: fixed; inset: 0; background: rgba(7, 36, 80, .45); display: none; z-index: 2300; align-items: flex-start; justify-content: center; padding: 34px 12px; overflow-y: auto; backdrop-filter: blur(2px); }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 18px; width: 100%; max-width: 640px; padding: 20px 22px; box-shadow: 0 30px 60px rgba(0, 0, 0, .25); color: var(--k-ink); font-size: 13.5px; animation: pop .22s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes pop { from { transform: translateY(10px); opacity: .5; } }
+        .md.wide { max-width: 900px; }
+        .md h2 { margin: 0 0 4px; font-size: 20px; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+        .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 16px; }
+        .kv > div > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 700; }
+        .kv > div > b { font-weight: 650; }
+        .punches { display: flex; gap: 6px; flex-wrap: wrap; }
+        .punches .pill { font-variant-numeric: tabular-nums; }
+        .wk { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+        .wk label { border: 1px solid var(--k-line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--k-mute); }
+        .wk input { display: none; }
+        .wk input:checked + span { color: #fff; }
+        .wk label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .drop { border: 1.5px dashed #b9d3e0; border-radius: 14px; padding: 18px; text-align: center; background: var(--k-soft); }
+        .drop.on { border-color: var(--k-pri2); background: #eaf7fd; }
+        code.k { background: var(--k-soft); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+        .noprof { max-width: 560px; margin: 30px auto; }
+
+        /* payroll */
+        .g-kpi.k5 { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+        .k5 .kpi b { font-size: 21px; }
+        .steps { display: flex; gap: 0; align-items: center; flex-wrap: wrap; }
+        .steps .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; color: var(--k-mute); padding: 4px 0; }
+        .steps .st i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--k-line); font-style: normal; font-size: 12px; background: #fff; }
+        .steps .st.done { color: var(--k-ok); } .steps .st.done i { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .steps .st.now { color: var(--k-ink); } .steps .st.now i { border-color: var(--k-pri); color: var(--k-pri); }
+        .steps .bar { width: 34px; height: 2px; background: var(--k-line); margin: 0 8px; }
+        .steps .bar.done { background: var(--k-ok); }
+        .runbar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tbl td.r, .tbl th.r { text-align: right; }
+        .tbl tfoot td { font-weight: 800; background: var(--k-soft); border-top: 1px solid var(--k-line); }
+        .warnrow td:first-child { box-shadow: inset 3px 0 0 var(--k-warn); }
+        .menu { position: relative; }
+        .menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--k-line); border-radius: 12px; box-shadow: var(--k-sh); padding: 6px; min-width: 230px; z-index: 20; display: none; }
+        .menu.on .pop { display: grid; }
+        .menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 9px; align-items: center; font-size: 13px; font-weight: 600; }
+        .menu .pop button:hover { background: var(--k-soft); }
+        .menu .pop small { display: block; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .stat { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .stat div { border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 11px; }
+        .stat span { display: block; font-size: 11px; color: var(--k-mute); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+        .stat b { font-family: 'Outfit', sans-serif; font-size: 17px; }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+        .pf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .chk { display: inline-flex; gap: 7px; align-items: center; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+        .chk input { width: 16px; height: 16px; accent-color: var(--k-pri); }
+        .slab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+
+        /* payslip */
+        .slip { border: 1px solid var(--k-line); border-radius: 16px; overflow: hidden; background: #fff; }
+        .slip .sh { background: var(--k-ink); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .slip .sh h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 18px; }
+        .slip .sh .m { opacity: .8; font-size: 12.5px; }
+        .slip .sb { padding: 14px 18px; display: grid; gap: 14px; }
+        .slip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 640px) { .slip .cols { grid-template-columns: 1fr; } }
+        .slip table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .slip th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); padding: 6px 0; border-bottom: 1px solid var(--k-line); }
+        .slip td { padding: 6px 0; border-bottom: 1px solid #f0f5f8; }
+        .slip td.r, .slip th.r { text-align: right; font-variant-numeric: tabular-nums; }
+        .slip tr.tot td { font-weight: 800; border-bottom: 0; border-top: 1px solid var(--k-line); }
+        .slip .net { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--k-okbg); border-radius: 12px; padding: 12px 14px; }
+        .slip .net b { font-family: 'Outfit', sans-serif; font-size: 26px; color: var(--k-ok); }
+        .slip .words { font-size: 12px; color: #33536a; font-weight: 600; }
+        .slip .er { font-size: 12px; color: var(--k-mute); }
+        #printArea { display: none; }
+        @media print {
+            body.printing > *:not(#printArea) { display: none !important; }
+            body.printing #printArea { display: block; padding: 0; }
+            body.printing .slip { border-color: #999; }
+            body.printing .slip .sh { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body.printing .slip .net { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        /* exit + recruitment */
+        .stage-row { display: flex; gap: 6px; flex-wrap: wrap; }
+        .cl { display: grid; gap: 6px; }
+        .cl label { display: flex; gap: 10px; align-items: center; border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 12px; cursor: pointer; font-weight: 600; }
+        .cl label.done { background: var(--k-okbg); border-color: #b5e7cf; }
+        .cl input { width: 17px; height: 17px; accent-color: var(--k-ok); }
+        .cl small { margin-left: auto; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .warnbox { background: var(--k-warnbg); border: 1px solid #f3d9a6; color: #7a4b00; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; display: grid; gap: 4px; }
+        .reasons { display: flex; gap: 6px; flex-wrap: wrap; }
+        .reasons label { border: 1px solid var(--k-line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 650; cursor: pointer; color: var(--k-mute); }
+        .reasons input { display: none; }
+        .reasons label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .stars { display: inline-flex; gap: 2px; }
+        .stars button { border: 0; background: none; font-size: 20px; color: #c9d8e2; cursor: pointer; padding: 0 2px; }
+        .stars button.on { color: var(--k-gold); }
+        .xl-row { display: grid; grid-template-columns: 130px 1fr 130px auto; gap: 8px; margin-bottom: 6px; }
+        @media (max-width: 640px) { .xl-row { grid-template-columns: 1fr 1fr; } }
+        .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+        .col { background: var(--k-soft); border: 1px solid var(--k-line); border-radius: 16px; padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; }
+        .col h3 { margin: 0 0 2px; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+        .col h3 .pill { background: #fff; }
+        .cc { background: #fff; border: 1px solid var(--k-line); border-radius: 12px; padding: 10px 11px; cursor: pointer; box-shadow: 0 1px 2px rgba(13, 42, 60, .05); transition: transform .15s, box-shadow .15s; text-align: left; width: 100%; }
+        .cc:hover { transform: translateY(-1px); box-shadow: var(--k-sh); }
+        .cc .n { font-weight: 750; }
+        .cc .s { color: var(--k-mute); font-size: 11.5px; margin-top: 2px; }
+        .cc .t { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+        .tl { display: grid; gap: 0; }
+        .tl > div { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding-bottom: 12px; position: relative; }
+        .tl > div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--k-pri2); margin-top: 4px; }
+        .tl > div:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 16px; bottom: 0; width: 2px; background: var(--k-line); }
+        .tl b { font-weight: 700; }
+        .tl .hint { margin-top: 1px; }
+        .letter { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; line-height: 1.6; color: #111; padding: 10px 4px; }
+        .letter h3 { font-family: 'Outfit', sans-serif; margin: 0 0 14px; }
+        .letter table { border-collapse: collapse; margin: 10px 0; }
+        .letter td { border: 1px solid #bbb; padding: 5px 10px; }
+        .sf { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--k-soft); border: 1px solid var(--k-line); cursor: zoom-in; display: block; }
+        .sf.none { display: grid; place-items: center; color: var(--k-mute); cursor: default; }
+        .bigsf { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #000; }
+        .codebox { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--k-soft); border: 1px solid var(--k-line); border-radius: 10px; padding: 10px 12px; word-break: break-all; user-select: all; }
+        .steps { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+        .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+        .seg { display: inline-flex; border: 1px solid var(--k-line); border-radius: 10px; overflow: hidden; }
+        .seg button { border: 0; background: #fff; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: var(--k-pri); color: #fff; }
+        .emp-list { max-height: 360px; overflow: auto; border: 1px solid var(--k-line); border-radius: 12px; }
+        .emp-list label { display: flex; gap: 10px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--k-line); font-size: 13px; }
+        .emp-list label:last-child { border-bottom: 0; }
+        .emp-list .hint { margin-left: auto; }
+    </style>
+</head>
+<body>
+    <div class="kp" id="kp">
+        <section class="hero" aria-label="Summary">
+            <div class="hero-top">
+                <div class="who">
+                    <div class="avatar lg" id="heroAv"><i class="bi bi-fingerprint"></i></div>
+                    <div>
+                        <h1>Punch &amp; Devices</h1>
+                        <div class="sub" id="heroSub">Phone punch with selfie and location, and biometric machines.</div>
+                    </div>
+                </div>
+                <div class="acts"><button class="btn sm light" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button></div>
+            </div>
+        </section>
+        <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+        <main id="view"><div class="grid g-2"><div class="skel"></div><div class="skel"></div></div></main>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const req = (url, opt = {}) => JPSMS.api.request(url, { skipLoader: true, ...opt });
+            const H = { get: u => req('/hrms' + u), post: (u, b) => req('/hrms' + u, { method: 'POST', body: JSON.stringify(b || {}) }) };
+            const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const fmtTs = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const ago = d => { if (!d) return 'never'; const m = Math.round((Date.now() - new Date(d).getTime()) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+            const hue = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+            const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            const av = name => `<span class="avatar" style="background:hsl(${hue(name)} 55% 42%)">${esc(initials(name))}</span>`;
+            const val = id => ($(id) && $(id).value || '').trim();
+            const chk = id => !!($(id) && $(id).checked);
+            const metres = m => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+            const mapLink = (lat, lng) => `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
+            const S = { me: null, tab: 'review', setup: null, day: istDay(), only: '' };
+
+            /* ---------------- tabs ---------------- */
+            const TABS = [{ k: 'review', l: 'Phone punches', i: 'bi-phone' }, { k: 'locations', l: 'Work locations', i: 'bi-geo-alt' }, { k: 'devices', l: 'Biometric machines', i: 'bi-fingerprint' }, { k: 'rules', l: 'Rules & who', i: 'bi-sliders' }];
+            function renderTabs() {
+                const pend = S.setup && S.setup.unmatched ? S.setup.unmatched.pins : 0;
+                $('tabs').innerHTML = TABS.map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}${t.k === 'devices' && pend ? ` <span class="pill warn">${pend}</span>` : ''}</button>`).join('');
+            }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            window.addEventListener('hashchange', () => { if (S.me && S.me.is_hr && location.hash.slice(1) !== S.tab) fromHash(); });
+            function fromHash() { const h = location.hash.slice(1); S.tab = TABS.some(t => t.k === h) ? h : 'review'; renderTabs(); refresh(); }
+            function go(tab) { S.tab = tab; if (location.hash.slice(1) !== tab) history.pushState(null, '', '#' + tab); renderTabs(); refresh(); }
+            async function refresh() {
+                try {
+                    if (!S.setup) { S.setup = await H.get('/punch/setup'); renderTabs(); }
+                    if (S.tab === 'review') await viewReview();
+                    else if (S.tab === 'locations') viewLocations();
+                    else if (S.tab === 'devices') await viewDevices();
+                    else viewRules();
+                } catch (e) { $('view').innerHTML = `<div class="empty"><i class="bi bi-exclamation-octagon"></i>${esc(e.message)}</div>`; }
+            }
+            const setSetup = r => { S.setup = r; renderTabs(); };
+            $('bRefresh').onclick = () => { S.setup = null; refresh(); };
+
+            /* ---------------- modal ---------------- */
+            function modal(html, wide) {
+                $('md').className = 'md' + (wide ? ' wide' : '');
+                $('md').innerHTML = html;
+                $('ovl').classList.add('on');
+                const f = $('md').querySelector('input, select, textarea, button.pri');
+                if (f) setTimeout(() => f.focus(), 30);
+            }
+            const closeModal = () => $('ovl').classList.remove('on');
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) closeModal(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+            async function busy(btn, fn) {
+                if (btn) btn.disabled = true;
+                try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { if (btn) btn.disabled = false; }
+            }
+            function confirmBox(title, text, okLabel, fn, danger) {
+                modal(`<h2>${esc(title)}</h2><div class="hint" style="font-size:13px">${esc(text)}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'pri'}" id="bCf">${esc(okLabel)}</button></div>`);
+                $('bCf').onclick = e => busy(e.currentTarget, async () => { await fn(); closeModal(); });
+            }
+
+            /* Selfies are private: fetch with the login token and show as blob URLs. */
+            const blobs = [];
+            async function loadSelfies(root) {
+                const headers = {}; const token = localStorage.getItem('token'); if (token) headers.Authorization = 'Bearer ' + token;
+                for (const img of root.querySelectorAll('img[data-sf]')) {
+                    try {
+                        const r = await fetch(`/api/hrms/punch/${img.dataset.sf}/selfie`, { headers });
+                        if (!r.ok) continue;
+                        const u = URL.createObjectURL(await r.blob()); blobs.push(u); img.src = u;
+                    } catch (e) { /* leave blank */ }
+                }
+            }
+            const freeBlobs = () => { while (blobs.length) URL.revokeObjectURL(blobs.pop()); };
+
+            /* ---------------- phone punches ---------------- */
+            async function viewReview() {
+                const d = await H.get(`/punch/review?day=${S.day}${S.only ? `&only=${S.only}` : ''}`);
+                freeBlobs();
+                const seg = [['', 'All'], ['outside', 'Outside'], ['pending', 'To check']].map(([k, l]) => `<button data-only="${k}" class="${S.only === k ? 'on' : ''}">${l}</button>`).join('');
+                const inside = d.rows.filter(r => r.inside).length;
+                $('view').innerHTML = `
+                    <div class="grid g-kpi" style="margin-bottom:14px">
+                        <div class="card kpi"><div class="ic" style="background:#eef5fa;color:var(--k-pri)"><i class="bi bi-phone"></i></div><b>${d.rows.length}</b><span>Phone punches on this day${S.only ? ' (filtered)' : ''}</span></div>
+                        <div class="card kpi"><div class="ic" style="background:var(--k-okbg);color:var(--k-ok)"><i class="bi bi-geo-alt"></i></div><b>${inside}</b><span>Inside a work location</span></div>
+                        <div class="card kpi"><div class="ic" style="background:var(--k-warnbg);color:var(--k-warn)"><i class="bi bi-hourglass-split"></i></div><b>${d.pending_total}</b><span>Waiting for HR check (all days)</span></div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-phone"></i>Phone punches</h2>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="seg" id="seg">${seg}</div><input class="inp" type="date" id="rDay" value="${S.day}" max="${istDay()}" style="width:auto"></div></div>
+                    ${d.rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Employee</th><th>Time</th><th>Where</th><th>GPS</th><th>Check</th></tr></thead><tbody>
+                    ${d.rows.map(r => `<tr>
+                        <td>${r.has_selfie ? `<img class="sf" data-sf="${r.id}" data-big="${r.id}" alt="Selfie of ${esc(r.full_name)}">` : `<span class="sf none"><i class="bi bi-person"></i></span>`}</td>
+                        <td><div style="display:flex;gap:8px;align-items:center">${av(r.full_name)}<div><b>${esc(r.full_name)}</b><div class="hint">${esc(r.employee_code)} · ${esc(r.department || '')}</div></div></div></td>
+                        <td><b>${esc(r.time)}</b></td>
+                        <td>${r.inside ? `<span class="pill ok"><i class="bi bi-check2"></i> ${esc(r.location_name || '')}</span>` : `<span class="pill warn">${esc(r.reason || 'Outside')}</span>`}</td>
+                        <td><a href="${mapLink(r.lat, r.lng)}" target="_blank" rel="noopener" class="hint">±${r.accuracy_m} m · map <i class="bi bi-box-arrow-up-right"></i></a></td>
+                        <td>${r.review === 'pending' ? `<button class="btn sm pri" data-rv="${r.id}" data-d="ok">Accept</button> <button class="btn sm danger" data-rv="${r.id}" data-d="rejected">Reject</button>`
+                            : r.review === 'ok' ? `<span class="pill ok">Accepted</span><div class="hint">${esc(r.reviewed_by || '')}</div>`
+                            : r.review === 'rejected' ? `<span class="pill bad">Rejected</span><div class="hint">${esc(r.review_note || r.reviewed_by || '')}</div>`
+                            : `<span class="hint">-</span>`}</td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-phone"></i>No phone punches${S.only ? ' of this kind' : ''} on this day.<br>Employees punch from <b>JMS Chat › My HR › Punch</b>.</div>`}</div>`;
+                $('seg').onclick = e => { const b = e.target.closest('[data-only]'); if (b) { S.only = b.dataset.only; refresh(); } };
+                $('rDay').onchange = () => { if (val('rDay')) { S.day = val('rDay'); refresh(); } };
+                $('view').querySelectorAll('[data-big]').forEach(img => img.onclick = () => { if (img.src) modal(`<h2>Selfie</h2><img class="bigsf" src="${img.src}" alt="Selfie"><div class="foot"><button class="btn" data-close>Close</button></div>`, true); });
+                $('view').querySelectorAll('[data-rv]').forEach(b => b.onclick = () => {
+                    const rej = b.dataset.d === 'rejected';
+                    modal(`<h2>${rej ? 'Reject' : 'Accept'} this punch?</h2><div class="hint" style="font-size:13px">${rej ? 'The punch is removed from attendance.' : 'The punch stays in attendance.'}</div>
+                        <div class="fld" style="margin-top:12px"><label for="rvN">Note${rej ? ' (the employee sees it)' : ''}</label><input class="inp" id="rvN" maxlength="200"></div>
+                        <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ${rej ? 'danger' : 'pri'}" id="bRv">${rej ? 'Reject' : 'Accept'}</button></div>`);
+                    $('bRv').onclick = e => busy(e.currentTarget, async () => { await H.post(`/punch/review/${b.dataset.rv}`, { decision: b.dataset.d, note: val('rvN') }); closeModal(); toast(rej ? 'Punch rejected' : 'Punch accepted', 'success'); refresh(); });
+                });
+                loadSelfies($('view'));
+            }
+
+            /* ---------------- locations ---------------- */
+            function viewLocations() {
+                const L = S.setup.locations;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-geo-alt"></i>Work locations</h2><button class="btn pri sm" id="bAddL"><i class="bi bi-plus-lg"></i>Add location</button></div>
+                    <div class="hint" style="margin-bottom:10px">A phone punch counts only inside one of these circles. Keep the circle a little bigger than the plot: phones inside buildings are often 20 to 50 m off.</div>
+                    ${L.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Centre</th><th class="r">Radius</th><th>Status</th><th></th></tr></thead><tbody>
+                    ${L.map(l => `<tr><td><b>${esc(l.name)}</b></td><td><a href="${mapLink(l.lat, l.lng)}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lng.toFixed(5)} <i class="bi bi-box-arrow-up-right"></i></a></td>
+                        <td class="r">${l.radius_m} m</td><td>${l.is_active ? '<span class="pill ok">In use</span>' : '<span class="pill">Removed</span>'}</td>
+                        <td class="r"><button class="btn sm" data-el="${l.id}">Edit</button>${l.is_active ? ` <button class="btn sm danger" data-dl="${l.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-geo"></i>No work location yet. Phone punch stays closed until you add one.<br><button class="btn pri sm" id="bAddL2" style="margin-top:8px">Add the first location</button></div>`}</div>`;
+                const add = () => editLocation(null);
+                $('bAddL').onclick = add; if ($('bAddL2')) $('bAddL2').onclick = add;
+                $('view').querySelectorAll('[data-el]').forEach(b => b.onclick = () => editLocation(L.find(l => l.id === +b.dataset.el)));
+                $('view').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => confirmBox('Remove this location?', 'Phones can no longer punch there. Past punches stay.', 'Remove',
+                    async () => { setSetup(await H.post(`/punch/locations/${b.dataset.dl}/delete`)); viewLocations(); }, true));
+            }
+            function editLocation(l) {
+                modal(`<h2>${l ? 'Edit' : 'Add'} work location</h2><div class="form">
+                    <div class="fld full"><label for="lN">Name</label><input class="inp" id="lN" maxlength="80" placeholder="e.g. Unit 1 main gate" value="${esc(l ? l.name : '')}"></div>
+                    <div class="fld full"><label for="lP">Latitude, longitude</label><input class="inp" id="lP" placeholder="20.39012, 72.93011" value="${l ? `${l.lat}, ${l.lng}` : ''}">
+                        <span class="help">In Google Maps, long-press the spot and copy the numbers. Or stand there and press <b>Use where I am</b>.</span></div>
+                    <div class="fld"><label for="lR">Radius (m)</label><input class="inp" type="number" id="lR" min="30" max="5000" value="${l ? l.radius_m : 150}"></div>
+                    <div class="fld" style="align-self:end"><button class="btn" id="bHere" type="button"><i class="bi bi-crosshair"></i>Use where I am</button></div>
+                    <div class="fld full hint" id="lMsg"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSl">Save</button></div>`);
+                $('bHere').onclick = () => {
+                    if (!navigator.geolocation) return toast('This browser cannot read location', 'error');
+                    $('lMsg').textContent = 'Reading location…';
+                    navigator.geolocation.getCurrentPosition(p => {
+                        $('lP').value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`;
+                        $('lMsg').textContent = `Got it (±${Math.round(p.coords.accuracy)} m). A desktop PC may be far off; a phone outdoors is best.`;
+                    }, err => { $('lMsg').textContent = err.message || 'Location not allowed'; }, { enableHighAccuracy: true, timeout: 15000 });
+                };
+                $('bSl').onclick = e => busy(e.currentTarget, async () => {
+                    const m = val('lP').match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+                    if (!m) throw new Error('Type the latitude and longitude, e.g. 20.39012, 72.93011');
+                    setSetup(await H.post('/punch/locations', { id: l ? l.id : undefined, name: val('lN'), lat: +m[1], lng: +m[2], radius_m: +val('lR') }));
+                    closeModal(); toast('Location saved', 'success'); viewLocations();
+                });
+            }
+
+            /* ---------------- devices ---------------- */
+            async function viewDevices() {
+                const s = S.setup;
+                const um = s.unmatched.n ? await H.get('/devices/unmatched') : { rows: [] };
+                const host = location.host;
+                const dev = d => `<tr><td><b>${esc(d.name)}</b>${d.note ? `<div class="hint">${esc(d.note)}</div>` : ''}</td>
+                    <td>${d.kind === 'api' ? '<span class="pill info">JSON push</span>' : `<span class="pill">eSSL / ZKTeco</span><div class="hint">SN ${esc(d.serial)}</div>`}</td>
+                    <td><span class="dot" style="background:${!d.is_active ? 'var(--k-line)' : d.last_seen && Date.now() - new Date(d.last_seen) < 3600000 ? 'var(--k-ok)' : 'var(--k-warn)'}"></span>${ago(d.last_seen)}${d.last_via === 'local' ? '<div class="hint">via factory server</div>' : ''}</td>
+                    <td>${d.last_punch_at ? fmtTs(d.last_punch_at) : '-'}</td><td class="r">${d.punch_count.toLocaleString('en-IN')}</td>
+                    <td class="r">${!d.is_active ? '<span class="pill">Removed</span>' : `${d.kind === 'api' ? `<button class="btn sm" data-tk="${d.id}">New key</button> ` : ''}<button class="btn sm danger" data-dd="${d.id}">Remove</button>`}</td></tr>`;
+                $('view').innerHTML = `
+                    ${s.unknown_devices.length ? `<div class="card" style="margin-bottom:14px;border-color:var(--k-warn)"><div class="card-h"><h2><i class="bi bi-question-diamond"></i>Machines trying to connect</h2></div>
+                        <div class="hint" style="margin-bottom:8px">These machines reached JMS but are not added, so their punches are refused. Add the ones that are yours.</div>
+                        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Serial</th><th>Last seen</th><th>From</th><th class="r">Tries</th><th></th></tr></thead><tbody>
+                        ${s.unknown_devices.map(u => `<tr><td><b>${esc(u.serial)}</b></td><td>${ago(u.last_seen)}</td><td class="hint">${esc(u.last_ip || '')}${u.via === 'local' ? ' · factory server' : ''}</td><td class="r">${u.hits}</td>
+                            <td class="r"><button class="btn sm pri" data-addsn="${esc(u.serial)}">Add</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+                    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-fingerprint"></i>Biometric machines</h2><button class="btn pri sm" id="bAddD"><i class="bi bi-plus-lg"></i>Add machine</button></div>
+                    ${s.devices.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Machine</th><th>Type</th><th>Last contact</th><th>Last punch</th><th class="r">Punches</th><th></th></tr></thead><tbody>${s.devices.map(dev).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-fingerprint"></i>No machine added yet. See the steps below.</div>`}</div>
+                    ${um.rows.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-person-exclamation"></i>Machine users not matched</h2><span class="pill warn">${um.rows.length} PIN${um.rows.length > 1 ? 's' : ''}</span></div>
+                        <div class="hint" style="margin-bottom:8px">The machine's user number did not match any employee code. Pick the employee; the waiting punches are added at once.</div>
+                        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>PIN</th><th>Machine</th><th class="r">Punches</th><th>From – to</th><th></th></tr></thead><tbody>
+                        ${um.rows.map(r => `<tr><td><b>${esc(r.pin)}</b></td><td>${esc(r.devices || '')}</td><td class="r">${r.punches}</td><td class="hint">${fmtTs(r.first_at)} – ${fmtTs(r.last_at)}</td>
+                            <td class="r"><button class="btn sm pri" data-map="${esc(r.pin)}">Match</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+                    <div class="grid g-2">
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-plug"></i>Connect an eSSL / ZKTeco machine</h2></div>
+                            <ol class="steps">
+                                <li>On the machine: <b>Menu › Comm. › Cloud Server Setting</b> (some models: <i>ADMS</i>).</li>
+                                <li><b>Server address</b>: the factory JMS server's IP (punches go through it to the main server). Port <b>80</b> or the port JMS runs on. Or, if the machine has internet and supports HTTPS: <span class="codebox" style="display:inline-block;padding:2px 6px">${esc(host)}</span> port 443.</li>
+                                <li>Turn <b>Enable proxy</b> off and <b>HTTPS</b> on only for the internet route.</li>
+                                <li>The machine appears under <b>Machines trying to connect</b> within a minute. Press <b>Add</b>.</li>
+                                <li>The user number (PIN) on the machine should be the JMS employee code. If not, match it here once.</li>
+                                <li>Set the machine's clock to Indian time.</li></ol></div>
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-braces"></i>Other brands (JSON push)</h2></div>
+                            <div class="hint" style="font-size:13px">Add a machine of type <b>JSON push</b> to get a key. The machine's software (or a small bridge) sends:</div>
+                            <div class="codebox" style="margin-top:8px">POST https://${esc(host)}/api/hrms/device/punches<br>x-device-key: jmsdev_…<br>{ "punches": [ { "pin": "PR-101", "time": "2026-12-10 08:58:12" } ] }</div>
+                            <div class="hint" style="margin-top:8px">Time is Indian time. Sending the same punch twice is safe.</div></div></div>
+                    <div class="card" style="margin-top:14px"><div class="card-h"><h2><i class="bi bi-link-45deg"></i>Matched PINs</h2><button class="btn sm" id="bMapNew"><i class="bi bi-plus-lg"></i>Match a PIN</button></div>
+                        ${s.pins.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>PIN</th><th>Employee</th><th></th></tr></thead><tbody>
+                        ${s.pins.map(p => `<tr><td><b>${esc(p.pin)}</b></td><td>${esc(p.full_name || '?')} · ${esc(p.employee_code || '')}</td><td class="r"><button class="btn sm danger" data-unpin="${esc(p.pin)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
+                        : `<div class="hint">None. PINs that equal the employee code match by themselves (leading zeros ignored).</div>`}</div>`;
+                $('bAddD').onclick = () => addDevice('');
+                $('bMapNew').onclick = () => matchPin('');
+                $('view').querySelectorAll('[data-addsn]').forEach(b => b.onclick = () => addDevice(b.dataset.addsn));
+                $('view').querySelectorAll('[data-map]').forEach(b => b.onclick = () => matchPin(b.dataset.map));
+                $('view').querySelectorAll('[data-unpin]').forEach(b => b.onclick = () => confirmBox(`Remove PIN ${b.dataset.unpin}?`, 'New punches with this PIN wait unmatched again. Past punches stay.', 'Remove',
+                    async () => { setSetup(await H.post('/devices/pins/delete', { pin: b.dataset.unpin })); viewDevices(); }, true));
+                $('view').querySelectorAll('[data-dd]').forEach(b => b.onclick = () => confirmBox('Remove this machine?', 'Its punches are refused from now on. Past punches stay.', 'Remove',
+                    async () => { setSetup(await H.post(`/devices/${b.dataset.dd}/delete`)); viewDevices(); }, true));
+                $('view').querySelectorAll('[data-tk]').forEach(b => b.onclick = () => confirmBox('Make a new key?', 'The old key stops working at once. Put the new key in the machine software.', 'Make new key',
+                    async () => { const r = await H.post(`/devices/${b.dataset.tk}/token`); setSetup(r); viewDevices(); showKey(r.token); }));
+            }
+            function showKey(token) {
+                setTimeout(() => modal(`<h2>Device key</h2><div class="hint" style="font-size:13px">Copy it now. JMS keeps only a fingerprint of it and cannot show it again.</div>
+                    <div class="codebox" style="margin-top:10px">${esc(token)}</div>
+                    <div class="foot"><button class="btn" id="bCp"><i class="bi bi-clipboard"></i>Copy</button><button class="btn pri" data-close>Done</button></div>`), 50);
+                setTimeout(() => { if ($('bCp')) $('bCp').onclick = () => navigator.clipboard.writeText(token).then(() => toast('Copied', 'success')); }, 80);
+            }
+            function addDevice(serial) {
+                modal(`<h2>Add biometric machine</h2><div class="form">
+                    <div class="fld full"><label for="dN">Name</label><input class="inp" id="dN" maxlength="80" placeholder="e.g. Unit 1 main gate"></div>
+                    <div class="fld"><label for="dK">Type</label><select class="inp" id="dK"><option value="adms">eSSL / ZKTeco (cloud / ADMS)</option><option value="api">Other brand (JSON push)</option></select></div>
+                    <div class="fld"><label for="dS">Serial number</label><input class="inp" id="dS" maxlength="40" value="${esc(serial)}" placeholder="Menu › System info"></div>
+                    <div class="fld full"><label for="dT">Note</label><input class="inp" id="dT" maxlength="200" placeholder="Where it is, who looks after it"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSd">Add</button></div>`);
+                $('bSd').onclick = e => busy(e.currentTarget, async () => {
+                    const r = await H.post('/devices', { name: val('dN'), kind: val('dK'), serial: val('dS') || undefined, note: val('dT') });
+                    closeModal(); setSetup(r); await viewDevices(); toast('Machine added', 'success');
+                    if (r.token) showKey(r.token);
+                });
+            }
+            function matchPin(pin) {
+                const emps = S.setup.employees;
+                modal(`<h2>Match a machine PIN</h2><div class="form">
+                    <div class="fld"><label for="mP">PIN on the machine</label><input class="inp" id="mP" maxlength="40" value="${esc(pin)}"></div>
+                    <div class="fld full"><label for="mE">Employee</label><select class="inp" id="mE"><option value="">Pick an employee</option>${emps.map(e => `<option value="${e.user_id}">${esc(e.full_name)} · ${esc(e.employee_code)} · ${esc(e.department || '')}</option>`).join('')}</select></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bMp">Match</button></div>`);
+                $('bMp').onclick = e => busy(e.currentTarget, async () => {
+                    const r = await H.post('/devices/pins', { pin: val('mP'), user_id: +val('mE') });
+                    closeModal(); setSetup(r); await viewDevices(); toast(r.applied ? `Matched. ${r.applied} waiting punch${r.applied > 1 ? 'es' : ''} added.` : 'Matched', 'success');
+                });
+            }
+
+            /* ---------------- rules ---------------- */
+            function viewRules() {
+                const s = S.setup.settings;
+                const emps = S.setup.employees;
+                const on = emps.filter(e => e.phone_on).length;
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-sliders"></i>Phone punch rules</h2></div><div class="form">
+                        <div class="fld full"><label class="chk"><input type="checkbox" id="rOn" ${s.mobile_enabled ? 'checked' : ''}>Allow punching from JMS Chat</label></div>
+                        <div class="fld full"><label class="chk"><input type="checkbox" id="rSf" ${s.selfie_required ? 'checked' : ''}>Selfie with every punch</label></div>
+                        <div class="fld"><label for="rWho">Who may punch from the phone</label><select class="inp" id="rWho"><option value="all" ${s.mobile_scope === 'all' ? 'selected' : ''}>Every employee</option><option value="selected" ${s.mobile_scope === 'selected' ? 'selected' : ''}>Only the employees ticked</option></select></div>
+                        <div class="fld"><label for="rOut">Outside every location</label><select class="inp" id="rOut"><option value="refuse" ${s.outside_rule === 'refuse' ? 'selected' : ''}>Refuse the punch</option><option value="flag" ${s.outside_rule === 'flag' ? 'selected' : ''}>Take it, HR checks it</option></select>
+                            <span class="help">"HR checks it" suits field staff and drivers.</span></div>
+                        <div class="fld"><label for="rAcc">Worst GPS accepted (m)</label><input class="inp" type="number" id="rAcc" min="10" max="500" value="${s.max_accuracy_m}"><span class="help">A fix less exact than this is refused.</span></div>
+                        <div class="fld"><label for="rGr">GPS error allowed (m)</label><input class="inp" type="number" id="rGr" min="0" max="200" value="${s.accuracy_grace_m}"><span class="help">How much of the phone's error counts in the employee's favour.</span></div>
+                        <div class="fld"><label for="rGap">Minutes between punches</label><input class="inp" type="number" id="rGap" min="0" max="60" value="${s.min_gap_min}"><span class="help">Stops double taps.</span></div></div>
+                        <div class="foot"><button class="btn pri" id="bSr">Save rules</button></div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-people"></i>Employees allowed</h2><span class="pill ${s.mobile_scope === 'all' ? 'ok' : 'info'}">${s.mobile_scope === 'all' ? 'Everyone' : `${on} ticked`}</span></div>
+                        ${s.mobile_scope === 'all' ? `<div class="empty" style="padding:18px"><i class="bi bi-people"></i>Every employee may punch from the phone.<br>Pick <b>Only the employees ticked</b> to limit it, for example to field staff.</div>`
+                        : `<input class="inp" id="eF" placeholder="Search name, code or department" style="margin-bottom:8px">
+                        <div class="emp-list" id="eL">${emps.map(e => `<label data-s="${esc(`${e.full_name} ${e.employee_code} ${e.department || ''}`.toLowerCase())}"><input type="checkbox" data-u="${e.user_id}" ${e.phone_on ? 'checked' : ''}>${esc(e.full_name)}<span class="hint">${esc(e.employee_code)} · ${esc(e.department || '')}</span></label>`).join('')}</div>
+                        <div class="hint" style="margin-top:6px">A tick saves at once.</div>`}</div></div>`;
+                $('bSr').onclick = e => busy(e.currentTarget, async () => {
+                    setSetup(await H.post('/punch/settings', { mobile_enabled: chk('rOn'), selfie_required: chk('rSf'), mobile_scope: val('rWho'), outside_rule: val('rOut'),
+                        max_accuracy_m: val('rAcc'), accuracy_grace_m: val('rGr'), min_gap_min: val('rGap') }));
+                    toast('Rules saved', 'success'); viewRules();
+                });
+                if ($('eF')) $('eF').oninput = () => { const q = val('eF').toLowerCase(); $('eL').querySelectorAll('label').forEach(l => { l.hidden = q && !l.dataset.s.includes(q); }); };
+                if ($('eL')) $('eL').onchange = e => {
+                    const c = e.target.closest('[data-u]'); if (!c) return;
+                    busy(null, async () => { try { setSetup(await H.post('/punch/users', { user_ids: [+c.dataset.u], allowed: c.checked })); } catch (err) { c.checked = !c.checked; throw err; } });
+                };
+            }
+
+            /* ---------------- boot ---------------- */
+            async function boot() {
+                try {
+                    const r = await H.get('/me');
+                    S.me = r.me;
+                    if (!r.me.is_hr) { $('view').innerHTML = `<div class="card noprof"><div class="empty"><i class="bi bi-shield-lock"></i>Punch setup is for HR only.<br>To punch, open <b>JMS Chat › My HR › Punch</b>.</div></div>`; return; }
+                    $('heroAv').textContent = initials(r.me.name || r.me.username);
+                    $('heroSub').textContent = `${r.me.name || r.me.username} · HR: phone punch, work locations and biometric machines`;
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                fromHash();
+            }
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell('hr_punch');
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

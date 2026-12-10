@@ -358,6 +358,10 @@ object Api {
     /* payslips (HRMS phase 3) */
     suspend fun hrPayslips(): HrPayslipsReply = get("/api/chat/hr/payroll/payslips")
     suspend fun hrPayslip(month: String): HrPayslip = get("/api/chat/hr/payroll/payslip?month=${q(month)}")
+    suspend fun hrPunchStatus(): HrPunchStatus = get("/api/chat/hr/punch/status")
+    suspend fun hrPunch(lat: Double, lng: Double, accuracy: Double, mocked: Boolean, selfie: String?): HrPunchStatus =
+        json.decodeFromString(call("POST", "/api/chat/hr/punch", jsonBody("lat" to lat, "lng" to lng, "accuracy" to accuracy, "mocked" to mocked,
+            "selfie" to selfie, "app_version" to BuildConfig.VERSION_NAME)))
     suspend fun hrMySalary(): HrMySalaryReply = get("/api/chat/hr/payroll/my-salary")
     suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
     suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
