@@ -813,3 +813,141 @@ data class HrPotential(val user_id: Int = 0, val potential: Int = 0, val note: S
 
 @Serializable
 data class HrPotentialReply(val rows: List<HrPotential> = emptyList())
+
+/* ---------- HRMS phase 2: attendance and leave ---------- */
+
+@Serializable
+data class HrAttDay(
+    val day: String = "",
+    val status: String = "",
+    val label: String = "",
+    val code: String = "",
+    val present: Double = 0.0,
+    val absent: Double = 0.0,
+    val leave: Double = 0.0,
+    val leave_code: String? = null,
+    @SerialName("in") val inTime: String? = null,
+    @SerialName("out") val outTime: String? = null,
+    val worked_minutes: Int = 0,
+    val late_minutes: Int = 0,
+    val early_minutes: Int = 0,
+    val ot_minutes: Int = 0,
+    val shift: String? = null,
+    val holiday: String? = null,
+    val override: HrAttOverride? = null
+)
+
+@Serializable
+data class HrAttOverride(val status: String? = null, val in_time: String? = null, val out_time: String? = null, val reason: String? = null, val source: String? = null)
+
+@Serializable
+data class HrAttSummary(
+    val present: Double = 0.0,
+    val absent: Double = 0.0,
+    val half_days: Int = 0,
+    val paid_leave: Double = 0.0,
+    val unpaid_leave: Double = 0.0,
+    val weekly_off: Int = 0,
+    val holidays: Int = 0,
+    val missed_punch: Int = 0,
+    val late_marks: Int = 0,
+    val late_cut: Double = 0.0,
+    val ot_minutes: Int = 0,
+    val worked_minutes: Int = 0,
+    val comp_off_earned: Double = 0.0,
+    val calendar_days: Int = 0,
+    val payable_days: Double = 0.0,
+    val attendance_pct: Double? = null
+)
+
+@Serializable
+data class HrAttEmployee(val user_id: Int = 0, val employee_code: String = "", val full_name: String = "", val department: String? = null, val designation: String? = null)
+
+@Serializable
+data class HrAttCan(val lead: Boolean = false, val hr: Boolean = false, val self: Boolean = false)
+
+@Serializable
+data class HrRegularization(
+    val id: Int = 0,
+    val day: String = "",
+    val kind: String = "",
+    val in_time: String? = null,
+    val out_time: String? = null,
+    val od_half: Boolean = false,
+    val reason: String = "",
+    val status: String = "",
+    val decided_by: String? = null,
+    val decision_note: String? = null,
+    val full_name: String? = null,
+    val employee_code: String? = null,
+    val department: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrAttMonth(
+    val month: String = "",
+    val today: String = "",
+    val employee: HrAttEmployee = HrAttEmployee(),
+    val can: HrAttCan = HrAttCan(),
+    val shift: String = "AUTO",
+    val weekly_off: List<Int> = emptyList(),
+    val days: List<HrAttDay> = emptyList(),
+    val summary: HrAttSummary = HrAttSummary(),
+    val regularizations: List<HrRegularization> = emptyList()
+)
+
+@Serializable
+data class HrLeaveBalance(
+    val code: String = "",
+    val name: String = "",
+    val paid: Boolean = true,
+    val balance_check: Boolean = true,
+    val allow_half: Boolean = true,
+    val credited: Double = 0.0,
+    val adjusted: Double = 0.0,
+    val taken: Double = 0.0,
+    val balance: Double = 0.0,
+    val pending: Double = 0.0,
+    val available: Double? = null
+)
+
+@Serializable
+data class HrLeaveBalancesReply(val year: Int = 0, val balances: List<HrLeaveBalance> = emptyList())
+
+@Serializable
+data class HrLeaveRequest(
+    val id: Int = 0,
+    val leave_code: String = "",
+    val leave_name: String? = null,
+    val from_day: String = "",
+    val to_day: String = "",
+    val half: String = "none",
+    val days: Double = 0.0,
+    val reason: String = "",
+    val status: String = "",
+    val decided_by: String? = null,
+    val decision_note: String? = null,
+    val full_name: String? = null,
+    val employee_code: String? = null,
+    val department: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrLeaveRequestsReply(val rows: List<HrLeaveRequest> = emptyList())
+
+@Serializable
+data class HrRegularizationsReply(val rows: List<HrRegularization> = emptyList())
+
+@Serializable
+data class HrApprovalsCount(val leave: Int = 0, val corrections: Int = 0)
+
+@Serializable
+data class HrHoliday(val id: Int = 0, val day: String = "", val name: String = "", val kind: String = "")
+
+@Serializable
+data class HrHolidaysReply(val year: Int = 0, val rows: List<HrHoliday> = emptyList())
+
+@Serializable
+data class HrOkReply(val ok: Boolean = false, val id: Int = 0, val days: Double = 0.0)

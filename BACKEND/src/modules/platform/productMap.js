@@ -228,6 +228,7 @@ const MODULES = [
       { href: 'hr.html', name: 'HR', disposition: 'keep' },
       { href: 'hr_new.html', name: 'HR (parallel page)', disposition: 'merge' },
       { href: 'hr_performance.html', name: 'Performance', disposition: 'keep' },
+      { href: 'hr_attendance.html', name: 'Attendance & leave', disposition: 'keep' },
       { href: 'hr_interview_panel.html', name: 'Interview panel', disposition: 'keep' }
     ]
   },

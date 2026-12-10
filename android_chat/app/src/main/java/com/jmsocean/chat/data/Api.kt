@@ -334,6 +334,27 @@ object Api {
     suspend fun hrUploadDocument(type: String, title: String, fileName: String, dataUrl: String): HrDocsReply =
         json.decodeFromString(call("POST", "/api/chat/hr/documents", jsonBody("doc_type" to type, "title" to title, "file_name" to fileName, "data" to dataUrl)))
     suspend fun hrDeleteDocument(id: Int): HrDocsReply = json.decodeFromString(call("POST", "/api/chat/hr/documents/$id/delete", jsonBody()))
+    /* attendance + leave (HRMS phase 2) */
+    suspend fun hrAttendance(user: Int?, month: String): HrAttMonth =
+        get("/api/chat/hr/attendance/month?month=${q(month)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrRegularize(day: String, kind: String, inTime: String?, outTime: String?, odHalf: Boolean, reason: String): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/attendance/regularize",
+            jsonBody("day" to day, "kind" to kind, "in_time" to inTime, "out_time" to outTime, "od_half" to odHalf, "reason" to reason)))
+    suspend fun hrRegularizations(scope: String): HrRegularizationsReply = get("/api/chat/hr/regularizations?scope=${q(scope)}")
+    suspend fun hrDecideRegularization(id: Int, approve: Boolean, note: String?): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/regularizations/$id/decide", jsonBody("approve" to approve, "note" to note)))
+    suspend fun hrCancelRegularization(id: Int): HrOkReply = json.decodeFromString(call("POST", "/api/chat/hr/regularizations/$id/cancel", jsonBody()))
+    suspend fun hrLeaveBalances(year: Int): HrLeaveBalancesReply = get("/api/chat/hr/leave/balances?year=$year")
+    suspend fun hrLeaveRequests(scope: String, year: Int? = null): HrLeaveRequestsReply =
+        get("/api/chat/hr/leave/requests?scope=${q(scope)}${year?.let { "&year=$it" } ?: ""}")
+    suspend fun hrApplyLeave(code: String, from: String, to: String, half: String, reason: String): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/leave/apply",
+            jsonBody("leave_code" to code, "from_day" to from, "to_day" to to, "half" to half, "reason" to reason)))
+    suspend fun hrDecideLeave(id: Int, approve: Boolean, note: String?): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/leave/requests/$id/decide", jsonBody("approve" to approve, "note" to note)))
+    suspend fun hrCancelLeave(id: Int): HrOkReply = json.decodeFromString(call("POST", "/api/chat/hr/leave/requests/$id/cancel", jsonBody()))
+    suspend fun hrApprovalsCount(): HrApprovalsCount = get("/api/chat/hr/approvals/count")
+    suspend fun hrHolidays(year: Int): HrHolidaysReply = get("/api/chat/hr/holidays?year=$year")
     suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
     suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
         json.decodeFromString(call("POST", "/api/chat/hr/potential", jsonBody("user" to user, "period" to period, "potential" to potential)))

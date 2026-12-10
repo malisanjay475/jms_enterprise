@@ -18,6 +18,15 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.254.0 - HRMS phase 2: Attendance & Leave (staging only)
+- New `src/modules/hrms/attendanceCore.js` (pure rules, unit-tested in `tests/hrmsAttendanceCore.test.js`) and `hrmsAttendance.js` (routes on `/api/hrms/*` and `/api/chat/hr/*`; setup, punch import, overrides, holidays, leave types / adjust / year opening / comp-off and the muster CSV are website-only, HR only).
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_shifts`, `hr_attendance_assign`, `hr_attendance_policy`, `hr_holidays`, `hr_punches` (unique user + time, so a re-import skips duplicates), `hr_attendance_overrides`, `hr_regularizations`, `hr_leave_types`, `hr_leave_requests`, `hr_leave_ledger` (unique ref, so year opening and comp-off credits can be re-run).
+- Attendance is worked out on the fly from punches, leave, holidays and overrides (nothing stored per day). Session = punches within 15 h of the first; work day = nearest shift start (night shift belongs to the day it started). Worked time minus break after 5 h; P >= full day, HD >= half day, else A; single punch = MP. Late after start + grace; every N late marks (default 3) cut half a day; OT in 30-min blocks above the shift; WO / holiday worked earns comp-off.
+- Leave: EL per Factories Act s.79 (1 per 20 days worked, only after 240 days; carry forward up to 30), CL / SL 7 a year pro-rata for joiners, CO earned, ML 182 days (women), LWP unpaid. Manager / HR approve; notifications as "JMS HR" Chat message + bell.
+- Page `PUBLIC/hr_attendance.html` (menu HR > Attendance & Leave): My attendance, Leave, Approvals, Muster, Punches (HR), Setup (HR).
+- JMS Chat app 3.14.0: My HR gets Attendance (calendar, ask correction), Leave (balances, apply, cancel, holidays) and Approvals tabs; team member screen gets Attendance.
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
 ### 1.253.0 - HRMS phase 1: People & KRA (goals, appraisal, employee record, JMS Chat "My HR")
 - New module `src/modules/hrms/` (`hrmsCore.js` pure rules + `registerHrmsRoutes.js`). APIs on `/api/hrms/*` (website) and `/api/chat/hr/*` (JMS Chat app), same handlers; HR-only actions (appraisal final / reopen, employee list, statutory details) are website-only. Access: self, reporting manager (from `hr_employee_profiles.manager_user_id`), HR (admin, superadmin, hr_manager).
 - New MAIN-only tables, **not synced** (so PAN / bank never reach factory PCs; a LOCAL refuses writes): `hr_employee_details` (DOJ, DOB, employment type, skill, UAN, ESIC IP, PAN, Aadhaar last 4 only, bank, emergency, exit), `hr_kra_goals` (period goals, weightage total 100, max 15, direction higher / lower / yes-no, achievement capped at 120%), `hr_appraisals` (open -> self_done -> manager_done -> final; final freezes the score), `hr_activity` (audit trail; KYC saves log field names only).

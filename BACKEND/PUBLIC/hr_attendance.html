@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance &amp; Leave - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        :root {
+            --k-ink: #0d2a3c; --k-mute: #5d778a; --k-line: #dbe8ef; --k-soft: #f3f8fb; --k-card: #fff;
+            --k-pri: #024c81; --k-pri2: #01a8dd; --k-teal: #00929e; --k-gold: #faac24;
+            --k-ok: #0e9f6e; --k-okbg: #e3f8ef; --k-warn: #c27803; --k-warnbg: #fff4dc; --k-bad: #d92d20; --k-badbg: #fdecea;
+            --k-r: 16px; --k-sh: 0 1px 2px rgba(13, 42, 60, .05), 0 8px 24px rgba(13, 42, 60, .06);
+            /* attendance status colours */
+            --s-p: #0e9f6e; --s-pbg: #e3f8ef; --s-hd: #b45309; --s-hdbg: #fff1d6; --s-a: #c0261b; --s-abg: #fde8e6;
+            --s-mp: #c2410c; --s-mpbg: #ffedd5; --s-wo: #5d778a; --s-wobg: #eef3f7; --s-h: #7c3aed; --s-hbg: #f1eafe;
+            --s-l: #00798a; --s-lbg: #ddf3f5; --s-od: #0369a1; --s-odbg: #e0f2fe;
+        }
+        .kp { flex: 1 1 auto; min-width: 0; max-width: 1480px; padding: 4px 6px 40px; color: var(--k-ink); font-size: 13.5px; }
+        .kp *, .ovl * { box-sizing: border-box; }
+        .kp [hidden], .ovl [hidden] { display: none !important; }
+        .kp button, .kp input, .kp select, .kp textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; color: inherit; }
+        .kp :focus-visible, .ovl :focus-visible { outline: 2px solid var(--k-pri2); outline-offset: 2px; }
+        h1, h2 { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+
+        .hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 24px; color: #fff; margin-bottom: 14px;
+            background-color: #052f5c; background-image: linear-gradient(135deg, #072450 0%, #04396b 55%, #015f73 100%); box-shadow: var(--k-sh); }
+        .hero::after { content: ""; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; border: 36px solid rgba(250, 172, 36, .16); }
+        .hero-top { display: flex; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; align-items: flex-start; position: relative; z-index: 1; }
+        .hero h1 { margin: 0; font-size: 26px; font-weight: 800; color: #fff; }
+        .hero .sub { opacity: .82; margin-top: 4px; font-size: 13.5px; }
+        .hero .who { display: flex; gap: 12px; align-items: center; }
+        .period { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); padding: 6px; border-radius: 14px; }
+        .period input { background: rgba(255, 255, 255, .95); border: 0; border-radius: 9px; padding: 6px 9px; font-size: 13px; color: var(--k-ink); }
+        .today-chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; position: relative; z-index: 1; background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; font-weight: 600; }
+        .today-chip .sc { background: #fff; }
+
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+        .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
+        .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
+        .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .tabs button b { background: var(--k-badbg); color: var(--k-bad); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+        .grid { display: grid; gap: 14px; }
+        .g-cal { grid-template-columns: 1fr minmax(280px, 360px); }
+        .g-2 { grid-template-columns: 1fr 1fr; }
+        .g-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        @media (max-width: 1050px) { .g-cal, .g-2 { grid-template-columns: 1fr; } }
+        .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: var(--k-r); box-shadow: var(--k-sh); padding: 16px 18px; min-width: 0; }
+        .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .card-h h2 { margin: 0; font-size: 16.5px; font-weight: 750; display: flex; gap: 8px; align-items: center; }
+        .card-h h2 i { color: var(--k-pri2); }
+        .hint { color: var(--k-mute); font-size: 12px; }
+        .muted { color: var(--k-mute); }
+        .btn { border: 1px solid var(--k-line); background: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; font-size: 13px; transition: background .15s, transform .15s; }
+        .btn:hover { background: var(--k-soft); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--k-pri); border-color: var(--k-pri); color: #fff; }
+        .btn.pri:hover { background: #033b64; }
+        .btn.ok { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .btn.ghost { background: transparent; border-color: transparent; }
+        .btn.ghost:hover { background: var(--k-soft); }
+        .btn.danger { color: var(--k-bad); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .btn.light { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff; }
+        .btn.light:hover { background: rgba(255, 255, 255, .24); }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--k-soft); border: 1px solid var(--k-line); }
+        .seg button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-weight: 650; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: #fff; color: var(--k-ink); box-shadow: 0 1px 3px rgba(13, 42, 60, .12); }
+        .inp { border: 1px solid var(--k-line); border-radius: 10px; padding: 8px 11px; font-size: 13px; background: #fff; width: 100%; }
+        .inp:focus { border-color: var(--k-pri2); outline: 0; box-shadow: 0 0 0 3px rgba(1, 168, 221, .15); }
+        textarea.inp { min-height: 76px; resize: vertical; }
+        .fld { display: flex; flex-direction: column; gap: 5px; }
+        .fld label { font-weight: 650; font-size: 12px; color: #33536a; }
+        .help { font-size: 11.5px; color: var(--k-mute); }
+        .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+        .form .full { grid-column: 1 / -1; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--k-soft); color: #33536a; }
+        .pill.ok { background: var(--k-okbg); color: var(--k-ok); }
+        .pill.warn { background: var(--k-warnbg); color: var(--k-warn); }
+        .pill.bad { background: var(--k-badbg); color: var(--k-bad); }
+        .pill.info { background: #e0f2fe; color: #0369a1; }
+        .empty { text-align: center; color: var(--k-mute); padding: 30px 16px; border: 1.5px dashed var(--k-line); border-radius: 14px; background: var(--k-soft); }
+        .empty i { font-size: 26px; display: block; margin-bottom: 6px; color: #9bb8c9; }
+        .avatar { width: 36px; height: 36px; border-radius: 11px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: 0 0 auto; font-family: 'Outfit', sans-serif; }
+        .avatar.lg { width: 54px; height: 54px; border-radius: 16px; font-size: 19px; }
+        .hero .avatar { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); }
+        .skel { background: linear-gradient(90deg, #eef4f8 25%, #f7fafc 50%, #eef4f8 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 12px; height: 120px; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+        .kpi b { display: block; font-family: 'Outfit', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.1; }
+        .kpi span { color: var(--k-mute); font-size: 12px; font-weight: 650; }
+        .kpi .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; margin-bottom: 8px; }
+        .kpi { padding: 13px 15px; }
+        .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-weight: 800; color: var(--k-pri); margin: 18px 0 10px; display: flex; gap: 8px; align-items: center; }
+        .sect::after { content: ""; flex: 1; height: 1px; background: var(--k-line); }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .toolbar .inp { width: auto; min-width: 160px; }
+        .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .who .n { font-weight: 700; }
+        .who .s { color: var(--k-mute); font-size: 12px; }
+        .back { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+        /* status chips */
+        .sc { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 7px; font-weight: 800; font-size: 11px; font-family: 'Outfit', sans-serif; background: var(--s-wobg); color: var(--s-wo); }
+        .s-P, .s-WOX { background: var(--s-pbg); color: var(--s-p); }
+        .s-HD { background: var(--s-hdbg); color: var(--s-hd); }
+        .s-A { background: var(--s-abg); color: var(--s-a); }
+        .s-MP { background: var(--s-mpbg); color: var(--s-mp); }
+        .s-WO, .s-WOW { background: var(--s-wobg); color: var(--s-wo); }
+        .s-H, .s-HW { background: var(--s-hbg); color: var(--s-h); }
+        .s-L, .s-HL { background: var(--s-lbg); color: var(--s-l); }
+        .s-OD { background: var(--s-odbg); color: var(--s-od); }
+        .s-NA, .s-FUTURE, .s-PENDING { background: transparent; color: var(--k-mute); }
+
+        /* calendar */
+        .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+        .cal .dow { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 750; color: var(--k-mute); text-align: center; padding: 2px 0; }
+        .cd { border: 1px solid var(--k-line); border-radius: 12px; padding: 7px 8px; min-height: 82px; background: #fff; display: flex; flex-direction: column; gap: 4px; cursor: pointer; text-align: left; transition: box-shadow .15s, border-color .15s; min-width: 0; }
+        .cd:hover { border-color: #9fc6d9; background: #f7fbfd; }
+        .cd.blank { visibility: hidden; }
+        .cd.today { border: 2px solid var(--k-pri); padding: 6px 7px; }
+        .cd.fut { background: #fbfdfe; cursor: default; }
+        .cd .dn { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+        .cd .dn b { font-family: 'Outfit', sans-serif; font-size: 15px; }
+        .cd .tm { font-size: 11px; color: var(--k-mute); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cd .fl { display: flex; gap: 3px; flex-wrap: wrap; }
+        .cd .fl i { font-style: normal; font-size: 10px; font-weight: 750; border-radius: 5px; padding: 0 4px; }
+        .fl .late { background: var(--k-warnbg); color: var(--k-warn); }
+        .fl .ot { background: #e0f2fe; color: #0369a1; }
+        .fl .fix { background: var(--k-soft); color: var(--k-mute); }
+        .cd.st-A { background: #fffafa; } .cd.st-MP { background: #fffaf5; } .cd.st-WO, .cd.st-H { background: #fafcfd; }
+        @media (max-width: 640px) {
+            .cd { min-height: 58px; padding: 5px; border-radius: 9px; }
+            .cd .tm, .cd .fl { display: none; }
+            .cd .dn { flex-direction: column; align-items: flex-start; }
+            .cd .dn b { font-size: 13px; }
+            .cal { gap: 4px; }
+        }
+        .legend { display: flex; gap: 8px 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--k-mute); margin-top: 12px; align-items: center; }
+
+        /* lists */
+        .rq { border: 1px solid var(--k-line); border-radius: 13px; padding: 11px 12px; display: grid; gap: 6px; background: #fff; }
+        .rq .top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+        .rq .t { font-weight: 700; }
+        .rq .m { color: var(--k-mute); font-size: 12px; }
+        .rq .act { display: flex; gap: 6px; flex-wrap: wrap; }
+        .rqs { display: grid; gap: 8px; }
+
+        /* leave balances */
+        .bals { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+        .bal { border: 1px solid var(--k-line); border-radius: 15px; padding: 13px 14px; background: #fff; display: grid; gap: 4px; position: relative; overflow: hidden; }
+        .bal .code::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c, var(--k-pri2)); }
+        .bal .code { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--k-mute); }
+        .bal b { font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 800; line-height: 1; }
+        .bal b small { font-size: 12px; color: var(--k-mute); font-weight: 600; font-family: 'Inter', sans-serif; }
+        .bal .nm { font-weight: 700; font-size: 13px; }
+        .bal .m { font-size: 11.5px; color: var(--k-mute); }
+
+        /* tables + muster */
+        .tbl-wrap { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 750; padding: 9px 11px; background: var(--k-soft); border-bottom: 1px solid var(--k-line); white-space: nowrap; }
+        .tbl td { padding: 9px 11px; border-bottom: 1px solid #edf3f7; vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: #f7fbfd; }
+        .mus { max-height: 70vh; overflow: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.mt { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        .mt th, .mt td { padding: 5px 4px; border-bottom: 1px solid #edf3f7; text-align: center; white-space: nowrap; background: #fff; }
+        .mt thead th { position: sticky; top: 0; z-index: 2; background: var(--k-soft); font-size: 11px; color: var(--k-mute); font-weight: 750; }
+        .mt thead th.we { color: var(--k-bad); }
+        .mt th.nm, .mt td.nm { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 190px; max-width: 230px; padding: 6px 10px; border-right: 1px solid var(--k-line); }
+        .mt thead th.nm { z-index: 3; }
+        .mt td.nm .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+        .mt td.nm .s { color: var(--k-mute); font-size: 11px; }
+        .mt td .sc { min-width: 26px; height: 20px; font-size: 10.5px; padding: 0 3px; }
+        .mt td .sc.lt { box-shadow: inset 0 -2px 0 var(--k-gold); }
+        .mt td.sum { font-weight: 700; font-variant-numeric: tabular-nums; background: #fbfdfe; }
+        .mt th.sum { background: #eef5fa; }
+        .mt tbody tr { cursor: pointer; }
+        .mt tbody tr:hover td { background: #f7fbfd; }
+        .mt td.today, .mt th.today { background: #eaf4fb; }
+
+        /* modal */
+        .ovl { position: fixed; inset: 0; background: rgba(7, 36, 80, .45); display: none; z-index: 2300; align-items: flex-start; justify-content: center; padding: 34px 12px; overflow-y: auto; backdrop-filter: blur(2px); }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 18px; width: 100%; max-width: 640px; padding: 20px 22px; box-shadow: 0 30px 60px rgba(0, 0, 0, .25); color: var(--k-ink); font-size: 13.5px; animation: pop .22s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes pop { from { transform: translateY(10px); opacity: .5; } }
+        .md.wide { max-width: 900px; }
+        .md h2 { margin: 0 0 4px; font-size: 20px; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+        .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 16px; }
+        .kv > div > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 700; }
+        .kv > div > b { font-weight: 650; }
+        .punches { display: flex; gap: 6px; flex-wrap: wrap; }
+        .punches .pill { font-variant-numeric: tabular-nums; }
+        .wk { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+        .wk label { border: 1px solid var(--k-line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--k-mute); }
+        .wk input { display: none; }
+        .wk input:checked + span { color: #fff; }
+        .wk label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .drop { border: 1.5px dashed #b9d3e0; border-radius: 14px; padding: 18px; text-align: center; background: var(--k-soft); }
+        .drop.on { border-color: var(--k-pri2); background: #eaf7fd; }
+        code.k { background: var(--k-soft); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+        .noprof { max-width: 560px; margin: 30px auto; }
+    </style>
+</head>
+
+<body>
+    <div class="kp" id="kp">
+        <section class="hero" aria-label="Summary">
+            <div class="hero-top">
+                <div class="who">
+                    <div class="avatar lg" id="heroAv"><i class="bi bi-calendar2-check"></i></div>
+                    <div>
+                        <h1 id="heroTitle">Attendance &amp; Leave</h1>
+                        <div class="sub" id="heroSub">Punches, shifts, holidays, leave and approvals.</div>
+                    </div>
+                </div>
+                <div class="period" role="group" aria-label="Month">
+                    <button class="btn sm light" id="bPrev" title="Previous month" aria-label="Previous month"><i class="bi bi-chevron-left"></i></button>
+                    <input type="month" id="pMonth" aria-label="Month">
+                    <button class="btn sm light" id="bNext" title="Next month" aria-label="Next month"><i class="bi bi-chevron-right"></i></button>
+                    <button class="btn sm light" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                </div>
+            </div>
+            <div class="today-chip" id="todayChip" hidden></div>
+        </section>
+        <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+        <main id="view"><div class="grid g-cal"><div class="skel"></div><div class="skel"></div></div></main>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const req = (url, opt = {}) => JPSMS.api.request(url, { skipLoader: true, ...opt });
+            const H = { get: u => req('/hrms' + u), post: (u, b) => req('/hrms' + u, { method: 'POST', body: JSON.stringify(b || {}) }) };
+            const pad = n => String(n).padStart(2, '0');
+            const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const fmtDay = d => { if (!d) return '-'; const s = String(d).slice(0, 10); return `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`; };
+            const fmtShort = d => { const s = String(d).slice(0, 10); return `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]}`; };
+            const fmtTs = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const monthLabel = m => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+            const hrs = min => { min = Math.round(min || 0); return `${Math.floor(min / 60)}h ${pad(min % 60)}m`; };
+            const hue = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+            const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            const av = name => `<span class="avatar" style="background:hsl(${hue(name)} 55% 42%)">${esc(initials(name))}</span>`;
+            const num = v => Number.isInteger(v) ? String(v) : String(Math.round(v * 10) / 10);
+            const STAT = { pending: ['Pending', 'warn'], approved: ['Approved', 'ok'], rejected: ['Rejected', 'bad'], cancelled: ['Cancelled', ''] };
+            const statPill = s => `<span class="pill ${STAT[s]?.[1] || ''}">${esc(STAT[s]?.[0] || s)}</span>`;
+            const LEAVE_COL = { EL: '#0e9f6e', CL: '#01a8dd', SL: '#d97706', CO: '#7c3aed', ML: '#db2777', LWP: '#5d778a' };
+            const chip = (d, extra = '') => {
+                const code = d.code !== undefined ? d.code : d;
+                const st = d.status || code;
+                return `<span class="sc s-${esc(st)} ${extra}" title="${esc(d.label || '')}">${esc(code)}</span>`;
+            };
+            /* the muster gives only short codes; map them back to a status for colour */
+            const codeStatus = code => {
+                if (!code) return 'FUTURE';
+                if (code === '-') return 'NA';
+                if (code === '·') return 'PENDING';
+                if (code === 'WO*') return 'WOW';
+                if (code === 'H*') return 'HW';
+                if (['P', 'HD', 'A', 'MP', 'WO', 'H', 'OD'].includes(code)) return code;
+                return code.endsWith('½') ? 'HL' : 'L';
+            };
+
+            const S = { me: null, tab: 'my', month: istDay().slice(0, 7), user: null, setup: null, counts: { leave: 0, corrections: 0 },
+                musQ: '', musDept: '', musScope: 'all', holYear: +istDay().slice(0, 4), imp: null };
+
+            /* ---------------- month picker ---------------- */
+            $('pMonth').value = S.month;
+            const shiftMonth = n => { const [y, m] = S.month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); S.month = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; $('pMonth').value = S.month; refresh(); };
+            $('bPrev').onclick = () => shiftMonth(-1);
+            $('bNext').onclick = () => shiftMonth(1);
+            $('pMonth').onchange = () => { if ($('pMonth').value) { S.month = $('pMonth').value; refresh(); } };
+            $('bRefresh').onclick = () => { S.setup = null; loadCounts(); refresh(); };
+
+            /* ---------------- tabs ---------------- */
+            function tabsDef() {
+                const me = S.me || {};
+                const t = [];
+                if (me.has_profile) t.push({ k: 'my', l: 'My attendance', i: 'bi-calendar2-week' }, { k: 'leave', l: 'Leave', i: 'bi-airplane' });
+                if (me.is_hr || me.team_count) {
+                    const n = (S.counts.leave || 0) + (S.counts.corrections || 0);
+                    t.push({ k: 'appr', l: 'Approvals', i: 'bi-inbox', badge: n }, { k: 'muster', l: me.is_hr ? 'Muster' : 'Team muster', i: 'bi-grid-3x3-gap' });
+                }
+                if (me.is_hr) t.push({ k: 'import', l: 'Punches', i: 'bi-fingerprint' }, { k: 'setup', l: 'Setup', i: 'bi-sliders' });
+                return t;
+            }
+            function renderTabs() {
+                const active = S.tab === 'my' && S.user && S.me && S.user !== S.me.user_id ? 'muster' : S.tab;
+                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${active === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}${t.badge ? ` <b>${t.badge}</b>` : ''}</button>`).join('');
+            }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { S.user = null; go(b.dataset.tab); } });
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.me && h && h !== S.tab) go(h); });
+            function go(tab) {
+                const defs = tabsDef();
+                if (!defs.some(t => t.k === tab)) tab = defs[0]?.k || 'none';
+                S.tab = tab;
+                if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
+                renderTabs();
+                refresh();
+            }
+            async function refresh() {
+                const v = $('view');
+                try {
+                    if (S.tab === 'my') await viewMonth();
+                    else if (S.tab === 'leave') await viewLeave();
+                    else if (S.tab === 'appr') await viewApprovals();
+                    else if (S.tab === 'muster') await viewMuster();
+                    else if (S.tab === 'import') await viewImport();
+                    else if (S.tab === 'setup') await viewSetup();
+                    else v.innerHTML = noProfile();
+                } catch (e) { v.innerHTML = `<div class="empty"><i class="bi bi-exclamation-octagon"></i>${esc(e.message)}</div>`; }
+            }
+            async function loadCounts() {
+                if (!S.me || !(S.me.is_hr || S.me.team_count)) return;
+                try { const c = await H.get('/approvals/count'); S.counts = c; renderTabs(); } catch (e) { /* badge only */ }
+            }
+            const noProfile = () => `<div class="card noprof"><div class="empty" style="border:0;background:none"><i class="bi bi-person-plus"></i>
+                <h2 style="margin:4px 0">No HR profile yet</h2>Ask HR to add you on People &amp; KRA, Employees tab. Then your attendance and leave show here and in JMS Chat (My HR).</div></div>`;
+
+            /* ---------------- modal ---------------- */
+            function modal(html, wide) {
+                $('md').className = 'md' + (wide ? ' wide' : '');
+                $('md').innerHTML = html;
+                $('ovl').classList.add('on');
+                const f = $('md').querySelector('input, select, textarea, button.pri');
+                if (f) setTimeout(() => f.focus(), 30);
+            }
+            const closeModal = () => $('ovl').classList.remove('on');
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) closeModal(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+            const val = id => ($(id) && $(id).value || '').trim();
+            async function busy(btn, fn) {
+                if (btn) btn.disabled = true;
+                try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { if (btn) btn.disabled = false; }
+            }
+
+            /* ---------------- my / employee month ---------------- */
+            let M = null;
+            async function viewMonth() {
+                const q = `?month=${S.month}${S.user ? `&user=${S.user}` : ''}`;
+                M = await H.get('/attendance/month' + q);
+                const s = M.summary;
+                const other = S.user && S.user !== S.me.user_id;
+                const k = (ic, bg, fg, v, l) => `<div class="card kpi"><div class="ic" style="background:${bg};color:${fg}"><i class="bi ${ic}"></i></div><b>${v}</b><span>${l}</span></div>`;
+                const first = M.days[0].day;
+                const lead = (new Date(first + 'T00:00:00Z').getUTCDay() + 6) % 7; // Monday first
+                const cells = [];
+                for (let i = 0; i < lead; i++) cells.push('<div class="cd blank" aria-hidden="true"></div>');
+                for (const d of M.days) {
+                    const fut = d.status === 'FUTURE';
+                    const flags = [];
+                    if (d.late_minutes > 0 && d.status !== 'WOW' && d.status !== 'HW') flags.push(`<i class="late">Late ${d.late_minutes}m</i>`);
+                    if (d.ot_minutes > 0) flags.push(`<i class="ot">OT ${hrs(d.ot_minutes)}</i>`);
+                    if (d.override) flags.push(`<i class="fix">${d.override.source === 'regularization' ? 'Corrected' : 'HR'}</i>`);
+                    const time = d.in ? `${d.in}${d.out ? ` – ${d.out}` : ''}` : d.holiday ? esc(d.holiday) : '';
+                    cells.push(`<button class="cd st-${d.status} ${d.day === M.today ? 'today' : ''} ${fut ? 'fut' : ''}" data-day="${d.day}" ${fut ? 'tabindex="-1"' : ''}
+                        aria-label="${fmtDay(d.day)}: ${esc(d.label || 'not yet')}">
+                        <span class="dn"><b>${+d.day.slice(8)}</b>${fut ? '' : chip(d)}</span>
+                        <span class="tm">${time}</span><span class="fl">${flags.join('')}</span></button>`);
+                }
+                const regs = M.regularizations || [];
+                $('view').innerHTML = `
+                    ${other ? `<button class="btn sm back" id="bBack"><i class="bi bi-arrow-left"></i>Back to muster</button>` : ''}
+                    ${other ? `<div class="card" style="margin-bottom:14px"><div class="who">${av(M.employee.full_name)}<div><div class="n">${esc(M.employee.full_name)}</div>
+                        <div class="s">${esc(M.employee.employee_code)} · ${esc(M.employee.designation)} · ${esc(M.employee.department)} · shift ${esc(M.shift)}</div></div></div></div>` : ''}
+                    <div class="grid g-kpi" style="margin-bottom:14px">
+                        ${k('bi-check2-circle', 'var(--s-pbg)', 'var(--s-p)', num(s.present), 'Days present')}
+                        ${k('bi-x-circle', 'var(--s-abg)', 'var(--s-a)', num(s.absent), 'Absent')}
+                        ${k('bi-airplane', 'var(--s-lbg)', 'var(--s-l)', num(s.paid_leave + s.unpaid_leave), `Leave${s.unpaid_leave ? ` (${num(s.unpaid_leave)} unpaid)` : ''}`)}
+                        ${k('bi-alarm', 'var(--k-warnbg)', 'var(--k-warn)', s.late_marks, `Late marks${s.late_cut ? ` · ${num(s.late_cut)} day cut` : ''}`)}
+                        ${k('bi-lightning-charge', '#e0f2fe', '#0369a1', hrs(s.ot_minutes), 'Overtime')}
+                        ${k('bi-wallet2', '#eef5fa', 'var(--k-pri)', num(s.payable_days), `Paid days of ${s.calendar_days}`)}
+                    </div>
+                    <div class="grid g-cal">
+                        <div class="card">
+                            <div class="card-h"><h2><i class="bi bi-calendar3"></i>${monthLabel(M.month)}</h2>
+                                <span class="hint">${s.attendance_pct === null ? '' : `${s.attendance_pct}% attendance · `}worked ${hrs(s.worked_minutes)}${s.missed_punch ? ` · <b style="color:var(--s-mp)">${s.missed_punch} missed punch</b>` : ''}</span></div>
+                            <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="dow">${x}</div>`).join('')}${cells.join('')}</div>
+                            <div class="legend">${[['P', 'Present'], ['HD', 'Half day'], ['A', 'Absent'], ['MP', 'Missed punch'], ['WO', 'Weekly off'], ['H', 'Holiday'], ['CL', 'Leave'], ['OD', 'On duty']]
+                                .map(([c, l]) => `<span>${chip({ code: c, status: codeStatus(c) })} ${l}</span>`).join('')}</div>
+                        </div>
+                        <div class="grid" style="align-content:start">
+                            <div class="card">
+                                <div class="card-h"><h2><i class="bi bi-pencil-square"></i>Corrections</h2>${!other ? '<button class="btn sm pri" id="bReg"><i class="bi bi-plus-lg"></i>Ask</button>' : ''}</div>
+                                <div class="hint" style="margin-bottom:10px">Forgot to punch, or out on company work? Ask for a correction; your manager approves it.</div>
+                                <div class="rqs">${regs.length ? regs.map(regCard).join('') : '<div class="empty">No corrections this month</div>'}</div>
+                            </div>
+                            <div class="card"><div class="card-h"><h2><i class="bi bi-clock-history"></i>Shift</h2></div>
+                                <div class="kv"><div><span>Shift</span><b>${M.shift === 'AUTO' ? 'Auto (from punch)' : esc(M.shift)}</b></div>
+                                <div><span>Weekly off</span><b>${(M.weekly_off || []).map(d => DOW[d]).join(', ') || '-'}</b></div>
+                                <div><span>Comp-off earned</span><b>${num(s.comp_off_earned)} day(s)</b></div>
+                                <div><span>Over 9 h days</span><b>${s.over_limit_days}</b></div></div></div>
+                        </div>
+                    </div>`;
+                if ($('bBack')) $('bBack').onclick = () => { S.user = null; go('muster'); };
+                if ($('bReg')) $('bReg').onclick = () => regForm(null);
+                $('view').querySelectorAll('.cd[data-day]').forEach(b => b.addEventListener('click', () => { if (!b.classList.contains('fut')) daySheet(b.dataset.day); }));
+                $('view').querySelectorAll('[data-reg-cancel]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+                    await H.post(`/regularizations/${b.dataset.regCancel}/cancel`); toast('Cancelled', 'success'); refresh();
+                })));
+            }
+            function regCard(r) {
+                const what = r.kind === 'on_duty' ? `On duty${r.od_half ? ' (half day)' : ''}` : `In ${r.in_time} · out ${r.out_time}`;
+                return `<div class="rq"><div class="top"><div><div class="t">${fmtDay(r.day)}</div><div class="m">${esc(what)}</div></div>${statPill(r.status)}</div>
+                    <div class="m">${esc(r.reason)}</div>${r.decision_note ? `<div class="m"><b>${esc(r.decided_by || '')}:</b> ${esc(r.decision_note)}</div>` : ''}
+                    ${r.status === 'pending' && !S.user ? `<div class="act"><button class="btn sm danger" data-reg-cancel="${r.id}">Cancel</button></div>` : ''}</div>`;
+            }
+            function daySheet(day) {
+                const d = M.days.find(x => x.day === day);
+                const ps = (M.punches || []).filter(p => p.day === day || (d.in && p.day === day));
+                const near = (M.punches || []).filter(p => p.day === day || p.day === nextDay(day));
+                const other = S.user && S.user !== S.me.user_id;
+                const isHr = M.can && M.can.hr;
+                const canAsk = !other && day <= M.today;
+                modal(`<h2>${fmtDay(day)} · ${DOW[new Date(day + 'T00:00:00Z').getUTCDay()]}</h2>
+                    <div style="display:flex;gap:8px;align-items:center;margin:6px 0 14px">${chip(d)} <b>${esc(d.label)}</b>${d.holiday ? ` · ${esc(d.holiday)}` : ''}${d.leave_code ? ` · ${esc(d.leave_code)}` : ''}</div>
+                    <div class="kv">
+                        <div><span>Shift</span><b>${esc(d.shift || '-')}</b></div>
+                        <div><span>In</span><b>${esc(d.in || '-')}</b></div><div><span>Out</span><b>${esc(d.out || '-')}</b></div>
+                        <div><span>Worked</span><b>${d.worked_minutes ? hrs(d.worked_minutes) : '-'}</b></div>
+                        <div><span>Late</span><b>${d.late_minutes ? d.late_minutes + ' min' : '-'}</b></div>
+                        <div><span>Left early</span><b>${d.early_minutes ? d.early_minutes + ' min' : '-'}</b></div>
+                        <div><span>Overtime</span><b>${d.ot_minutes ? hrs(d.ot_minutes) : '-'}</b></div>
+                    </div>
+                    <div class="sect">Punches around this day</div>
+                    <div class="punches">${near.length ? near.map(p => `<span class="pill ${p.source === 'manual' ? 'info' : ''}">${fmtShort(p.day)} ${esc(p.local)}${p.source === 'manual' ? ' · manual' : ''}
+                        ${isHr && p.source === 'manual' ? `<button class="btn ghost sm" style="padding:0 2px" data-del-punch="${p.id}" aria-label="Delete punch"><i class="bi bi-x"></i></button>` : ''}</span>`).join('') : '<span class="muted">No punches</span>'}</div>
+                    ${d.override ? `<div class="sect">Correction</div><div>${d.override.status ? `Marked <b>${esc(d.override.status)}</b>` : `Times <b>${esc(d.override.in_time || '?')} – ${esc(d.override.out_time || '?')}</b>`} · ${esc(d.override.reason || '')}
+                        <span class="muted">(${d.override.source === 'regularization' ? 'approved request' : 'by HR'})</span></div>` : ''}
+                    ${isHr ? `<div class="sect">HR correction</div>
+                        <div class="form">
+                            <div class="fld"><label for="ovS">Mark as</label><select class="inp" id="ovS"><option value="">Use times / punches</option>${['P', 'HD', 'A', 'OD', 'WO', 'H'].map(x => `<option ${d.override && d.override.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+                            <div class="fld"><label for="ovIn">In</label><input class="inp" type="time" id="ovIn" value="${esc(d.override && d.override.in_time || '')}"></div>
+                            <div class="fld"><label for="ovOut">Out</label><input class="inp" type="time" id="ovOut" value="${esc(d.override && d.override.out_time || '')}"></div>
+                            <div class="fld full"><label for="ovR">Reason</label><input class="inp" id="ovR" maxlength="300" value="${esc(d.override && d.override.reason || '')}" placeholder="Why the day is corrected"></div>
+                        </div>
+                        <div class="toolbar" style="margin-top:10px"><button class="btn pri sm" id="bOv"><i class="bi bi-check2"></i>Save correction</button>
+                            ${d.override ? '<button class="btn sm danger" id="bOvClr">Remove correction</button>' : ''}
+                            <span style="flex:1"></span><input class="inp" type="time" id="mpT" style="width:auto" aria-label="Manual punch time"><button class="btn sm" id="bMp"><i class="bi bi-fingerprint"></i>Add punch</button></div>` : ''}
+                    <div class="foot">${canAsk ? `<button class="btn" id="bAsk"><i class="bi bi-pencil-square"></i>Ask correction</button>` : ''}<button class="btn pri" data-close>Close</button></div>`);
+                if ($('bAsk')) $('bAsk').onclick = () => regForm(day);
+                if ($('bOv')) $('bOv').onclick = e => busy(e.currentTarget, async () => {
+                    const st = val('ovS');
+                    await H.post('/attendance/override', { user: M.employee.user_id, day, status: st || null, in_time: st ? null : val('ovIn') || null, out_time: st ? null : val('ovOut') || null, reason: val('ovR') });
+                    toast('Correction saved', 'success'); closeModal(); refresh();
+                });
+                if ($('bOvClr')) $('bOvClr').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/attendance/override', { user: M.employee.user_id, day }); toast('Correction removed', 'success'); closeModal(); refresh();
+                });
+                if ($('bMp')) $('bMp').onclick = e => busy(e.currentTarget, async () => {
+                    if (!val('mpT')) throw new Error('Pick the punch time');
+                    const t = val('mpT'); const nightNext = d.shift === 'C' && t < '12:00';
+                    await H.post('/attendance/punches/manual', { user: M.employee.user_id, day: nightNext ? nextDay(day) : day, time: t, note: 'Added on the day sheet' });
+                    toast('Punch added', 'success'); closeModal(); refresh();
+                });
+                $('md').querySelectorAll('[data-del-punch]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+                    if (!confirm('Delete this manual punch?')) return;
+                    await H.post(`/attendance/punches/${b.dataset.delPunch}/delete`); toast('Punch deleted', 'success'); closeModal(); refresh();
+                })));
+            }
+            const nextDay = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+            function regForm(day) {
+                modal(`<h2>Ask for a correction</h2><div class="muted" style="margin-bottom:14px">Your reporting manager (or HR) approves it. Days older than 45 days: ask HR.</div>
+                    <div class="form">
+                        <div class="fld"><label for="rgD">Date</label><input class="inp" type="date" id="rgD" max="${istDay()}" value="${esc(day || '')}"></div>
+                        <div class="fld"><label for="rgK">What happened</label><select class="inp" id="rgK"><option value="missed_punch">Forgot / missed punch</option><option value="on_duty">On company work outside (on duty)</option></select></div>
+                        <div class="fld" data-mp><label for="rgIn">In time</label><input class="inp" type="time" id="rgIn"></div>
+                        <div class="fld" data-mp><label for="rgOut">Out time</label><input class="inp" type="time" id="rgOut"></div>
+                        <div class="fld" data-od hidden><label for="rgH">Duration</label><select class="inp" id="rgH"><option value="0">Full day</option><option value="1">Half day</option></select></div>
+                        <div class="fld full"><label for="rgR">Reason</label><textarea class="inp" id="rgR" maxlength="500" placeholder="For example: card did not read at the gate"></textarea></div>
+                    </div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bRgSend"><i class="bi bi-send"></i>Send</button></div>`);
+                $('rgK').onchange = () => { const od = $('rgK').value === 'on_duty'; $('md').querySelectorAll('[data-mp]').forEach(x => x.hidden = od); $('md').querySelector('[data-od]').hidden = !od; };
+                $('bRgSend').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/attendance/regularize', { day: val('rgD'), kind: val('rgK'), in_time: val('rgIn'), out_time: val('rgOut'), od_half: val('rgH') === '1', reason: val('rgR') });
+                    toast('Sent for approval', 'success'); closeModal(); refresh();
+                });
+            }
+
+            /* ---------------- leave ---------------- */
+            async function viewLeave() {
+                const year = +S.month.slice(0, 4);
+                const [b, r, h] = await Promise.all([H.get(`/leave/balances?year=${year}`), H.get(`/leave/requests?scope=mine&year=${year}`), H.get(`/holidays?year=${year}`)]);
+                const types = b.balances;
+                const upcoming = h.rows.filter(x => x.day >= istDay());
+                $('view').innerHTML = `
+                    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-wallet2"></i>Leave balance ${year}</h2><span class="hint">Pending applications are held from "available".</span></div>
+                        <div class="bals">${types.map(t => `<div class="bal" style="--c:${LEAVE_COL[t.code] || 'var(--k-pri2)'}">
+                            <span class="code">${esc(t.code)}${t.paid ? '' : ' · UNPAID'}</span><span class="nm">${esc(t.name)}</span>
+                            <b>${t.balance_check ? num(t.available) : '∞'} <small>${t.balance_check ? 'available' : 'no limit'}</small></b>
+                            <span class="m">Taken ${num(t.taken)}${t.pending ? ` · pending ${num(t.pending)}` : ''}${t.balance_check ? ` · credited ${num(t.credited + t.adjusted)}` : ''}</span></div>`).join('')}</div></div>
+                    <div class="grid g-2">
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-send-plus"></i>Apply for leave</h2></div>
+                            <div class="form">
+                                <div class="fld full"><label for="lvT">Leave type</label><select class="inp" id="lvT">${types.map(t => `<option value="${esc(t.code)}">${esc(t.name)}${t.balance_check ? ` (${num(t.available)} left)` : ''}</option>`).join('')}</select></div>
+                                <div class="fld"><label for="lvF">From</label><input class="inp" type="date" id="lvF" value="${istDay()}"></div>
+                                <div class="fld"><label for="lvTo">To</label><input class="inp" type="date" id="lvTo" value="${istDay()}"></div>
+                                <div class="fld"><label for="lvH">Half day</label><select class="inp" id="lvH"><option value="none">Full day(s)</option><option value="first">First half</option><option value="second">Second half</option></select></div>
+                                <div class="fld full"><label for="lvR">Reason</label><textarea class="inp" id="lvR" maxlength="500" placeholder="Short reason for your manager"></textarea></div>
+                            </div>
+                            <div class="help" style="margin-top:8px">Weekly offs and holidays inside the dates are not counted.</div>
+                            <div class="foot"><button class="btn pri" id="bLv"><i class="bi bi-send"></i>Apply</button></div></div>
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-calendar-heart"></i>Holidays ${year}</h2><span class="hint">${upcoming.length} still to come</span></div>
+                            ${h.rows.length ? `<div class="rqs">${h.rows.map(x => `<div class="rq" style="${x.day < istDay() ? 'opacity:.6' : ''}"><div class="top"><div><div class="t">${esc(x.name)}</div>
+                                <div class="m">${fmtDay(x.day)} · ${DOW[new Date(x.day + 'T00:00:00Z').getUTCDay()]}</div></div><span class="pill ${x.kind === 'national' ? 'info' : ''}">${esc(x.kind)}</span></div></div>`).join('')}</div>`
+                                : '<div class="empty">HR has not added holidays for this year yet</div>'}</div>
+                    </div>
+                    <div class="card" style="margin-top:14px"><div class="card-h"><h2><i class="bi bi-list-check"></i>My leave ${year}</h2></div>
+                        ${r.rows.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th></th></tr></thead><tbody>
+                        ${r.rows.map(x => `<tr><td><b>${esc(x.leave_code)}</b> <span class="muted">${esc(x.leave_name || '')}</span></td>
+                            <td>${x.from_day === x.to_day ? fmtDay(x.from_day) + (x.half !== 'none' ? ` (${x.half} half)` : '') : `${fmtShort(x.from_day)} – ${fmtDay(x.to_day)}`}</td><td>${num(x.days)}</td>
+                            <td>${esc(x.reason)}${x.decision_note ? `<div class="muted" style="font-size:12px">${esc(x.decided_by || '')}: ${esc(x.decision_note)}</div>` : ''}</td><td>${statPill(x.status)}</td>
+                            <td>${x.status === 'pending' || (x.status === 'approved' && x.from_day > istDay()) ? `<button class="btn sm danger" data-lv-cancel="${x.id}">Cancel</button>` : ''}</td></tr>`).join('')}
+                        </tbody></table></div>` : '<div class="empty"><i class="bi bi-airplane"></i>No leave applied this year</div>'}</div>`;
+                const usable = types.find(t => !t.balance_check || t.available > 0); if (usable && usable.balance_check) $('lvT').value = usable.code;
+                $('lvF').onchange = () => { if (val('lvTo') < val('lvF')) $('lvTo').value = val('lvF'); };
+                $('bLv').onclick = e => busy(e.currentTarget, async () => {
+                    const res = await H.post('/leave/apply', { leave_code: val('lvT'), from_day: val('lvF'), to_day: val('lvTo'), half: val('lvH'), reason: val('lvR') });
+                    toast(`Applied: ${num(res.days)} day(s). Your manager is told.`, 'success'); refresh();
+                });
+                $('view').querySelectorAll('[data-lv-cancel]').forEach(b => b.addEventListener('click', () => busy(b, async () => {
+                    if (!confirm('Cancel this leave?')) return;
+                    await H.post(`/leave/requests/${b.dataset.lvCancel}/cancel`); toast('Leave cancelled', 'success'); refresh();
+                })));
+            }
+
+            /* ---------------- approvals ---------------- */
+            async function viewApprovals() {
+                const [l, g] = await Promise.all([H.get('/leave/requests?scope=approvals'), H.get('/regularizations?scope=approvals')]);
+                S.counts = { leave: l.rows.length, corrections: g.rows.length }; renderTabs();
+                const who = x => `<div class="who">${av(x.full_name)}<div><div class="n">${esc(x.full_name)}</div><div class="s">${esc(x.employee_code)} · ${esc(x.department)}</div></div></div>`;
+                const acts = (kind, id) => `<div class="act"><button class="btn sm ok" data-ok="${kind}:${id}"><i class="bi bi-check2"></i>Approve</button>
+                    <button class="btn sm danger" data-no="${kind}:${id}"><i class="bi bi-x"></i>Reject</button></div>`;
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-airplane"></i>Leave to approve</h2><span class="pill ${l.rows.length ? 'warn' : 'ok'}">${l.rows.length}</span></div>
+                        <div class="rqs">${l.rows.length ? l.rows.map(x => `<div class="rq"><div class="top">${who(x)}<span class="pill info">${esc(x.leave_code)} · ${num(x.days)} day(s)</span></div>
+                            <div><b>${x.from_day === x.to_day ? fmtDay(x.from_day) + (x.half !== 'none' ? ` (${x.half} half)` : '') : `${fmtShort(x.from_day)} – ${fmtDay(x.to_day)}`}</b> · ${esc(x.leave_name || '')}</div>
+                            <div class="m">${esc(x.reason)} · applied ${fmtTs(x.created_at)}</div>${acts('leave', x.id)}</div>`).join('') : '<div class="empty"><i class="bi bi-check2-all"></i>Nothing waiting</div>'}</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-pencil-square"></i>Attendance corrections</h2><span class="pill ${g.rows.length ? 'warn' : 'ok'}">${g.rows.length}</span></div>
+                        <div class="rqs">${g.rows.length ? g.rows.map(x => `<div class="rq"><div class="top">${who(x)}<span class="pill">${x.kind === 'on_duty' ? 'On duty' : 'Missed punch'}</span></div>
+                            <div><b>${fmtDay(x.day)}</b> · ${x.kind === 'on_duty' ? (x.od_half ? 'half day' : 'full day') : `in ${esc(x.in_time)} · out ${esc(x.out_time)}`}</div>
+                            <div class="m">${esc(x.reason)} · asked ${fmtTs(x.created_at)}</div>${acts('reg', x.id)}</div>`).join('') : '<div class="empty"><i class="bi bi-check2-all"></i>Nothing waiting</div>'}</div></div></div>`;
+                $('view').querySelectorAll('[data-ok],[data-no]').forEach(b => b.addEventListener('click', () => {
+                    const [kind, id] = (b.dataset.ok || b.dataset.no).split(':');
+                    const approve = !!b.dataset.ok;
+                    const path = kind === 'leave' ? `/leave/requests/${id}/decide` : `/regularizations/${id}/decide`;
+                    if (approve) return busy(b, async () => { await H.post(path, { approve: true }); toast('Approved', 'success'); refresh(); });
+                    modal(`<h2>Reject</h2><div class="muted" style="margin-bottom:10px">The employee sees this note in JMS Chat.</div>
+                        <div class="fld"><label for="rjN">Reason</label><textarea class="inp" id="rjN" maxlength="300"></textarea></div>
+                        <div class="foot"><button class="btn" data-close>Back</button><button class="btn pri" id="bRj">Reject</button></div>`);
+                    $('bRj').onclick = e => busy(e.currentTarget, async () => { await H.post(path, { approve: false, note: val('rjN') }); toast('Rejected', 'success'); closeModal(); refresh(); });
+                }));
+            }
+
+            /* ---------------- muster ---------------- */
+            let MU = null;
+            async function viewMuster() {
+                MU = await H.get(`/attendance/team?month=${S.month}${S.me.is_hr && S.musScope === 'team' ? '&scope=team' : ''}`);
+                renderMuster();
+            }
+            function renderMuster() {
+                const q = S.musQ.toLowerCase();
+                const depts = [...new Set(MU.rows.map(r => r.department))].sort();
+                const rows = MU.rows.filter(r => (!S.musDept || r.department === S.musDept) && (!q || `${r.full_name} ${r.employee_code}`.toLowerCase().includes(q)));
+                const t = MU.totals;
+                const wk = MU.days.map(d => new Date(d + 'T00:00:00Z').getUTCDay());
+                const ti = MU.days.indexOf(MU.today);
+                const k = (v, l, c) => `<div class="card kpi"><b style="color:${c}">${v}</b><span>${l}</span></div>`;
+                $('view').innerHTML = `
+                    ${ti >= 0 ? `<div class="grid g-kpi" style="margin-bottom:14px">${k(t.employees, 'Employees', 'var(--k-ink)')}${k(t.present_today, 'In today', 'var(--s-p)')}
+                        ${k(t.leave_today, 'On leave today', 'var(--s-l)')}${k(t.absent_today, 'Not in yet', 'var(--s-a)')}${k(t.missed_today, 'Single punch today', 'var(--s-mp)')}</div>` : ''}
+                    <div class="card">
+                        <div class="toolbar">
+                            <input class="inp" id="muQ" placeholder="Search name or code" value="${esc(S.musQ)}" aria-label="Search">
+                            <select class="inp" id="muD" aria-label="Department"><option value="">All departments</option>${depts.map(d => `<option ${d === S.musDept ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+                            ${S.me.is_hr && S.me.team_count ? `<div class="seg" id="muS"><button data-s="all" class="${S.musScope === 'all' ? 'on' : ''}">Everyone</button><button data-s="team" class="${S.musScope === 'team' ? 'on' : ''}">My team</button></div>` : ''}
+                            <span style="flex:1"></span><span class="hint">${rows.length} of ${MU.rows.length} · ${monthLabel(MU.month)}</span>
+                            ${S.me.is_hr || S.me.team_count ? `<button class="btn sm" id="muCsv"><i class="bi bi-download"></i>Excel (CSV)</button>` : ''}
+                        </div>
+                        ${rows.length ? `<div class="mus"><table class="mt"><thead><tr><th class="nm">Employee</th>
+                            ${MU.days.map((d, i) => `<th class="${wk[i] === 0 ? 'we' : ''} ${i === ti ? 'today' : ''}">${+d.slice(8)}<br><span style="font-weight:600">${DOW[wk[i]][0]}</span></th>`).join('')}
+                            <th class="sum">P</th><th class="sum">A</th><th class="sum">Leave</th><th class="sum">LWP</th><th class="sum">Late</th><th class="sum">OT h</th><th class="sum">Paid days</th></tr></thead>
+                            <tbody>${rows.map(r => `<tr data-u="${r.user_id}"><td class="nm"><div class="n">${esc(r.full_name)}</div><div class="s">${esc(r.employee_code)} · ${esc(r.shift)}</div></td>
+                                ${r.codes.map((c, i) => `<td class="${i === ti ? 'today' : ''}">${c ? `<span class="sc s-${codeStatus(c)} ${r.late[i] ? 'lt' : ''}">${esc(c)}</span>` : ''}</td>`).join('')}
+                                <td class="sum">${num(r.summary.present)}</td><td class="sum" style="color:var(--s-a)">${num(r.summary.absent)}</td><td class="sum">${num(r.summary.paid_leave)}</td>
+                                <td class="sum">${num(r.summary.unpaid_leave)}</td><td class="sum">${r.summary.late_marks}</td><td class="sum">${num(r.summary.ot_minutes / 60)}</td><td class="sum">${num(r.summary.payable_days)}</td></tr>`).join('')}</tbody></table></div>
+                            <div class="legend">Click a row to open that person's month. <span class="sc s-P lt">P</span> late in. <span>WO* / H* = worked on weekly off / holiday (comp-off).</span></div>`
+                            : '<div class="empty">No employees match</div>'}
+                    </div>`;
+                $('muQ').oninput = () => { S.musQ = $('muQ').value; const pos = $('muQ').selectionStart; renderMuster(); $('muQ').focus(); $('muQ').setSelectionRange(pos, pos); };
+                $('muD').onchange = () => { S.musDept = $('muD').value; renderMuster(); };
+                if ($('muS')) $('muS').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.musScope = b.dataset.s; viewMuster().catch(err => toast(err.message, 'error')); } };
+                if ($('muCsv')) $('muCsv').onclick = e => busy(e.currentTarget, async () => {
+                    const headers = {}; const token = localStorage.getItem('token'); if (token) headers.Authorization = 'Bearer ' + token;
+                    const res = await fetch(`/api/hrms/attendance/muster.csv?month=${S.month}${S.me.is_hr && S.musScope === 'team' ? '&scope=team' : ''}`, { headers });
+                    if (!res.ok) throw new Error('Could not download');
+                    const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = `attendance-${S.month}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+                });
+                $('view').querySelectorAll('tr[data-u]').forEach(tr => tr.addEventListener('click', () => { S.user = +tr.dataset.u; S.tab = 'my'; renderTabs(); refresh(); window.scrollTo({ top: 0 }); }));
+            }
+
+            /* ---------------- punches import (HR) ---------------- */
+            async function viewImport() {
+                const st = S.setup || (S.setup = await H.get('/attendance/setup'));
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-upload"></i>Import from biometric</h2></div>
+                        <div class="help" style="margin-bottom:10px">Export the punch log from the machine software as CSV / TXT / Excel-saved-as-CSV. One punch per line:
+                            <code class="k">employee code, date, time</code> or <code class="k">employee code, date time</code>. Codes must match the employee code in JMS. Dates like 10/12/2026, 2026-12-10 or 10-Dec-2026.
+                            Importing the same file again is safe (duplicates are skipped).</div>
+                        <label class="drop" id="drop" for="impFile"><i class="bi bi-file-earmark-arrow-up" style="font-size:26px;color:var(--k-pri2)"></i><div><b>Choose file</b> or drop it here</div>
+                            <div class="help" id="impName">CSV or TXT, up to 50,000 lines</div></label>
+                        <input type="file" id="impFile" accept=".csv,.txt,.dat,text/csv,text/plain" hidden>
+                        <div class="fld" style="margin-top:10px"><label for="impText">…or paste lines</label><textarea class="inp" id="impText" placeholder="PR-101, 10/12/2026, 09:02&#10;PR-101, 10/12/2026, 17:41"></textarea></div>
+                        <div class="foot"><button class="btn" id="bPrev2"><i class="bi bi-eye"></i>Check file</button><button class="btn pri" id="bSave" disabled><i class="bi bi-cloud-arrow-up"></i>Save punches</button></div>
+                        <div id="impRes"></div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-hand-index"></i>Add one punch by hand</h2></div>
+                        <div class="form">
+                            <div class="fld full"><label for="mpU">Employee</label><select class="inp" id="mpU">${st.employees.map(e => `<option value="${e.user_id}">${esc(e.full_name)} · ${esc(e.employee_code)}</option>`).join('')}</select></div>
+                            <div class="fld"><label for="mpD">Date</label><input class="inp" type="date" id="mpD" value="${istDay()}"></div>
+                            <div class="fld"><label for="mpT2">Time</label><input class="inp" type="time" id="mpT2"></div>
+                            <div class="fld full"><label for="mpN">Note</label><input class="inp" id="mpN" maxlength="200" placeholder="Why (for example: machine was down)"></div>
+                        </div>
+                        <div class="foot"><button class="btn pri" id="bMp2"><i class="bi bi-plus-lg"></i>Add punch</button></div>
+                        <div class="sect">Coming next</div>
+                        <div class="help">Direct push from the biometric machine (no file needed) can be added once the machine brand is known (eSSL / ZKTeco / Realtime / Matrix).</div></div></div>`;
+                const setText = t => { $('impText').value = t; S.imp = null; $('bSave').disabled = true; $('impRes').innerHTML = ''; };
+                $('impFile').onchange = async () => { const f = $('impFile').files[0]; if (!f) return; $('impName').textContent = `${f.name} · ${Math.round(f.size / 1024)} KB`; setText(await f.text()); };
+                const drop = $('drop');
+                ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('on'); }));
+                ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('on'); }));
+                drop.addEventListener('drop', async e => { const f = e.dataTransfer.files[0]; if (f) { $('impName').textContent = f.name; setText(await f.text()); } });
+                $('impText').oninput = () => { S.imp = null; $('bSave').disabled = true; };
+                const show = (r, saved) => {
+                    $('impRes').innerHTML = `<div class="sect">${saved ? 'Saved' : 'Check'}</div>
+                        <div class="kv"><div><span>Punches read</span><b>${r.lines_read}</b></div><div><span>Matched</span><b>${r.matched}</b></div>
+                        <div><span>Employees</span><b>${r.employees}</b></div><div><span>Dates</span><b>${r.from ? `${fmtShort(r.from)} – ${fmtDay(r.to)}` : '-'}</b></div>
+                        ${saved ? `<div><span>New</span><b style="color:var(--k-ok)">${r.inserted}</b></div><div><span>Already there</span><b>${r.duplicates}</b></div>` : ''}</div>
+                        ${r.unknown_codes.length ? `<div class="sect">Codes not found in JMS (${r.unknown_codes.length})</div><div class="punches">${r.unknown_codes.map(u => `<span class="pill warn">${esc(u.code)} · ${u.punches}</span>`).join('')}</div>
+                            <div class="help">Add these employees (or fix their employee code) on People &amp; KRA, then import again.</div>` : ''}
+                        ${r.error_count ? `<div class="sect">Lines skipped (${r.error_count})</div>${r.errors.map(x => `<div class="help">Line ${x.line}: ${esc(x.error)} · <code class="k">${esc(x.text)}</code></div>`).join('')}` : ''}`;
+                };
+                $('bPrev2').onclick = e => busy(e.currentTarget, async () => {
+                    if (!val('impText')) throw new Error('Choose a file or paste lines first');
+                    const r = await H.post('/attendance/punches/import', { text: $('impText').value, dry_run: true });
+                    S.imp = r; show(r, false); $('bSave').disabled = !r.matched;
+                });
+                $('bSave').onclick = e => busy(e.currentTarget, async () => {
+                    const r = await H.post('/attendance/punches/import', { text: $('impText').value, dry_run: false });
+                    show(r, true); $('bSave').disabled = true; toast(`${r.inserted} new punches saved`, 'success');
+                });
+                $('bMp2').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/attendance/punches/manual', { user: val('mpU'), day: val('mpD'), time: val('mpT2'), note: val('mpN') });
+                    toast('Punch added', 'success'); $('mpT2').value = ''; $('mpN').value = '';
+                });
+            }
+
+            /* ---------------- setup (HR) ---------------- */
+            async function viewSetup(force) {
+                if (!S.setup || force) S.setup = await H.get('/attendance/setup');
+                const st = S.setup;
+                const hol = await H.get(`/holidays?year=${S.holYear}`);
+                const p = st.policy;
+                const shiftOpts = sel => `<option value="AUTO" ${sel === 'AUTO' ? 'selected' : ''}>Auto (from punch)</option>${st.shifts.filter(s => s.is_active).map(s => `<option ${sel === s.code ? 'selected' : ''}>${esc(s.code)}</option>`).join('')}`;
+                const wkBoxes = (name, sel) => `<div class="wk">${DOW.map((d, i) => `<label><input type="checkbox" name="${name}" value="${i}" ${(sel || []).includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div>`;
+                $('view').innerHTML = `
+                    <div class="grid g-2">
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-clock"></i>Shifts</h2><button class="btn sm pri" id="bShAdd"><i class="bi bi-plus-lg"></i>Shift</button></div>
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Code</th><th>Time</th><th>Break</th><th>Grace</th><th>Half / full day</th><th></th></tr></thead><tbody>
+                            ${st.shifts.map(s => `<tr style="${s.is_active ? '' : 'opacity:.5'}"><td><b>${esc(s.code)}</b> <span class="muted">${esc(s.name)}</span></td><td>${esc(s.start_time)} – ${esc(s.end_time)}</td>
+                                <td>${s.break_minutes}m</td><td>${s.grace_minutes}m</td><td>${hrs(s.half_day_minutes)} / ${hrs(s.full_day_minutes)}</td><td><button class="btn sm ghost" data-sh="${esc(s.code)}" aria-label="Edit"><i class="bi bi-pencil"></i></button></td></tr>`).join('')}</tbody></table></div>
+                            <div class="help" style="margin-top:8px">Auto shift: JMS picks the shift whose start is nearest the first punch, so A / B / C rotation needs no change. Break is taken off after 5 h of work (Factories Act s.55).</div></div>
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-sliders"></i>Rules</h2></div>
+                            <div class="form">
+                                <div class="fld"><label for="poL">Late marks for ½ day cut</label><input class="inp" type="number" min="0" max="10" id="poL" value="${p.late_marks_per_half_day}"><span class="help">0 = no cut</span></div>
+                                <div class="fld"><label for="poO">Minimum OT (minutes)</label><input class="inp" type="number" min="0" max="240" id="poO" value="${p.ot_min_minutes}"></div>
+                                <div class="fld"><label for="poS">Default shift</label><select class="inp" id="poS">${shiftOpts(p.default_shift)}</select></div>
+                                <div class="fld full"><label>Default weekly off</label>${wkBoxes('poW', p.default_weekly_off)}</div>
+                            </div><div class="foot"><button class="btn pri" id="bPo"><i class="bi bi-check2"></i>Save rules</button></div></div>
+                    </div>
+                    <div class="card" style="margin-top:14px"><div class="card-h"><h2><i class="bi bi-person-gear"></i>Employee shift &amp; weekly off</h2><span class="hint">Tick people, pick shift and off days, then Apply.</span></div>
+                        <div class="toolbar"><select class="inp" id="asS" aria-label="Shift">${shiftOpts('AUTO')}</select>${wkBoxes('asW', p.default_weekly_off)}
+                            <button class="btn sm pri" id="bAs"><i class="bi bi-check2-all"></i>Apply to ticked</button><span style="flex:1"></span><input class="inp" id="asQ" placeholder="Search" aria-label="Search employees"></div>
+                        <div class="tbl-wrap" style="max-height:360px;overflow:auto"><table class="tbl"><thead><tr><th><input type="checkbox" id="asAll" aria-label="Tick all"></th><th>Employee</th><th>Department</th><th>Shift</th><th>Weekly off</th><th>Joined</th></tr></thead>
+                            <tbody>${st.employees.map(e => `<tr data-q="${esc((e.full_name + ' ' + e.employee_code + ' ' + e.department).toLowerCase())}"><td><input type="checkbox" class="asC" value="${e.user_id}" aria-label="Tick ${esc(e.full_name)}"></td>
+                                <td><b>${esc(e.full_name)}</b> <span class="muted">${esc(e.employee_code)}</span></td><td>${esc(e.department)}</td><td>${esc(e.shift)}</td>
+                                <td>${(e.weekly_off || p.default_weekly_off).map(d => DOW[d]).join(', ')}${e.weekly_off ? '' : ' <span class="muted">(default)</span>'}</td><td>${e.date_of_joining ? fmtDay(e.date_of_joining) : '<span class="muted">not set</span>'}</td></tr>`).join('')}</tbody></table></div>
+                        <div class="help" style="margin-top:8px">Joining date comes from the employee's HR details (People &amp; KRA). Days before joining are not counted.</div></div>
+                    <div class="grid g-2" style="margin-top:14px">
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-calendar-heart"></i>Holidays</h2>
+                            <div class="toolbar" style="margin:0"><select class="inp" id="hoY" style="min-width:90px" aria-label="Year">${[S.holYear + 1, +istDay().slice(0, 4), S.holYear - 1].filter((v, i, a) => a.indexOf(v) === i).sort().map(y => `<option ${y === S.holYear ? 'selected' : ''}>${y}</option>`).join('')}</select>
+                            <button class="btn sm" id="bNat">Add national holidays</button></div></div>
+                            <div class="form"><div class="fld"><label for="hoD">Date</label><input class="inp" type="date" id="hoD"></div><div class="fld"><label for="hoN">Name</label><input class="inp" id="hoN" maxlength="80" placeholder="Diwali"></div>
+                                <div class="fld"><label for="hoK">Kind</label><select class="inp" id="hoK"><option value="festival">Festival</option><option value="national">National</option><option value="optional">Optional</option></select></div>
+                                <div class="fld" style="justify-content:flex-end"><button class="btn pri" id="bHo"><i class="bi bi-plus-lg"></i>Add</button></div></div>
+                            <div class="rqs" style="margin-top:12px">${hol.rows.length ? hol.rows.map(h => `<div class="rq" style="grid-template-columns:1fr auto;display:grid;align-items:center"><div><div class="t">${esc(h.name)}</div><div class="m">${fmtDay(h.day)} · ${DOW[new Date(h.day + 'T00:00:00Z').getUTCDay()]} · ${esc(h.kind)}</div></div>
+                                <button class="btn sm ghost danger" data-hol-del="${h.id}" aria-label="Delete ${esc(h.name)}"><i class="bi bi-trash"></i></button></div>`).join('') : '<div class="empty">No holidays for this year</div>'}</div>
+                            <div class="help" style="margin-top:8px">National: 26 Jan, 1 May (Gujarat Day), 15 Aug, 2 Oct. Add festival holidays as notified for your factory (Factories Act / state rules).</div></div>
+                        <div class="card"><div class="card-h"><h2><i class="bi bi-airplane"></i>Leave types</h2><button class="btn sm pri" id="bLtAdd"><i class="bi bi-plus-lg"></i>Type</button></div>
+                            <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Code</th><th>Credit</th><th>Carry</th><th>Rules</th><th></th></tr></thead><tbody>
+                            ${st.leave_types.map(t => `<tr style="${t.is_active ? '' : 'opacity:.5'}"><td><b>${esc(t.code)}</b> <span class="muted">${esc(t.name)}</span></td>
+                                <td>${t.accrual === 'yearly' ? `${num(t.annual_quota)} / year` : t.accrual === 'factories_act' ? '1 per 20 days worked' : t.accrual === 'earned' ? 'Earned (comp-off)' : 'No balance'}</td>
+                                <td>${num(t.carry_forward_max)}</td><td>${[t.paid ? '' : 'unpaid', t.allow_half ? '½ day ok' : 'full days', t.max_per_request ? `max ${num(t.max_per_request)}` : '', t.gender ? t.gender + ' only' : ''].filter(Boolean).join(' · ')}</td>
+                                <td><button class="btn sm ghost" data-lt="${esc(t.code)}" aria-label="Edit"><i class="bi bi-pencil"></i></button></td></tr>`).join('')}</tbody></table></div></div>
+                    </div>
+                    <div class="card" style="margin-top:14px"><div class="card-h"><h2><i class="bi bi-calculator"></i>Leave credits</h2></div>
+                        <div class="grid g-2">
+                            <div><div class="sect" style="margin-top:0">Year opening</div><div class="help" style="margin-bottom:8px">Carries forward last year's balance (up to the carry limit), credits CL / SL (pro-rata for joiners) and Earned Leave from last year's attendance (Factories Act: 1 day per 20 days worked, 240 days needed). Safe to run again.</div>
+                                <div class="toolbar"><input class="inp" type="number" id="yoY" value="${+istDay().slice(0, 4)}" style="min-width:110px" aria-label="Year"><button class="btn pri" id="bYo"><i class="bi bi-play"></i>Run year opening</button></div>
+                                <div class="sect">Comp-off</div><div class="help" style="margin-bottom:8px">Credits 1 day (½ for a half day) of CO for every day worked on a weekly off or holiday in the month. Safe to run again.</div>
+                                <div class="toolbar"><input class="inp" type="month" id="coM" value="${S.month}" aria-label="Month"><button class="btn" id="bCo"><i class="bi bi-plus-circle"></i>Credit comp-off</button></div></div>
+                            <div><div class="sect" style="margin-top:0">Adjust a balance</div><div class="help" style="margin-bottom:8px">Opening balances from old registers, corrections, encashment (minus).</div>
+                                <div class="form"><div class="fld full"><label for="adU">Employee</label><select class="inp" id="adU">${st.employees.map(e => `<option value="${e.user_id}">${esc(e.full_name)} · ${esc(e.employee_code)}</option>`).join('')}</select></div>
+                                    <div class="fld"><label for="adT">Leave</label><select class="inp" id="adT">${st.leave_types.map(t => `<option>${esc(t.code)}</option>`).join('')}</select></div>
+                                    <div class="fld"><label for="adY">Year</label><input class="inp" type="number" id="adY" value="${+istDay().slice(0, 4)}"></div>
+                                    <div class="fld"><label for="adD">Days (+ / −)</label><input class="inp" type="number" step="0.5" id="adD" placeholder="e.g. 12.5"></div>
+                                    <div class="fld full"><label for="adN">Why</label><input class="inp" id="adN" maxlength="200" placeholder="Opening balance from old register"></div></div>
+                                <div class="foot"><button class="btn pri" id="bAd"><i class="bi bi-check2"></i>Save adjustment</button></div></div>
+                        </div></div>`;
+                const checked = name => [...$('view').querySelectorAll(`input[name="${name}"]:checked`)].map(x => +x.value);
+                $('bPo').onclick = e => busy(e.currentTarget, async () => {
+                    S.setup = await H.post('/attendance/policy', { late_marks_per_half_day: +val('poL'), ot_min_minutes: +val('poO'), default_shift: val('poS'), default_weekly_off: checked('poW') });
+                    toast('Rules saved', 'success'); viewSetup();
+                });
+                $('asQ').oninput = () => { const q = val('asQ').toLowerCase(); $('view').querySelectorAll('tr[data-q]').forEach(tr => tr.hidden = q && !tr.dataset.q.includes(q)); };
+                $('asAll').onchange = () => $('view').querySelectorAll('tr[data-q]:not([hidden]) .asC').forEach(c => c.checked = $('asAll').checked);
+                $('bAs').onclick = e => busy(e.currentTarget, async () => {
+                    const users = [...$('view').querySelectorAll('.asC:checked')].map(c => +c.value);
+                    if (!users.length) throw new Error('Tick at least one employee');
+                    S.setup = await H.post('/attendance/assign', { users, shift: val('asS'), weekly_off: checked('asW') });
+                    toast(`Updated ${users.length} employee(s)`, 'success'); viewSetup();
+                });
+                $('hoY').onchange = () => { S.holYear = +val('hoY'); viewSetup(); };
+                $('bNat').onclick = e => busy(e.currentTarget, async () => { await H.post('/holidays/national', { year: S.holYear }); toast('National holidays added', 'success'); viewSetup(); });
+                $('bHo').onclick = e => busy(e.currentTarget, async () => { await H.post('/holidays', { day: val('hoD'), name: val('hoN'), kind: val('hoK') }); toast('Holiday saved', 'success'); S.holYear = +val('hoD').slice(0, 4) || S.holYear; viewSetup(); });
+                $('view').querySelectorAll('[data-hol-del]').forEach(b => b.addEventListener('click', () => busy(b, async () => { if (!confirm('Delete this holiday?')) return; await H.post(`/holidays/${b.dataset.holDel}/delete`); viewSetup(); })));
+                $('bShAdd').onclick = () => shiftForm(null);
+                $('view').querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', () => shiftForm(st.shifts.find(s => s.code === b.dataset.sh))));
+                $('bLtAdd').onclick = () => typeForm(null);
+                $('view').querySelectorAll('[data-lt]').forEach(b => b.addEventListener('click', () => typeForm(st.leave_types.find(t => t.code === b.dataset.lt))));
+                $('bYo').onclick = e => busy(e.currentTarget, async () => {
+                    if (!confirm(`Run year opening for ${val('yoY')}?`)) return;
+                    const r = await H.post('/leave/year-open', { year: +val('yoY') });
+                    toast(`${r.added} credit(s) added for ${r.employees} employees${r.already ? ` · ${r.already} were already done` : ''}`, 'success');
+                });
+                $('bCo').onclick = e => busy(e.currentTarget, async () => { const r = await H.post('/leave/comp-off', { month: val('coM') }); toast(`${r.added} comp-off credit(s) added (${r.days_found} day(s) found)`, 'success'); });
+                $('bAd').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/leave/adjust', { user: val('adU'), leave_code: val('adT'), year: +val('adY'), days: +val('adD'), note: val('adN') });
+                    toast('Balance adjusted', 'success'); $('adD').value = ''; $('adN').value = '';
+                });
+            }
+            function shiftForm(s) {
+                s = s || { code: '', name: '', start_time: '09:00', end_time: '17:30', break_minutes: 30, grace_minutes: 10, half_day_minutes: 240, full_day_minutes: 420, is_active: true };
+                modal(`<h2>${s.code ? 'Edit shift ' + esc(s.code) : 'New shift'}</h2><div class="form" style="margin-top:12px">
+                    <div class="fld"><label for="sfC">Code</label><input class="inp" id="sfC" maxlength="10" value="${esc(s.code)}" ${s.code ? 'readonly' : ''}></div>
+                    <div class="fld"><label for="sfN">Name</label><input class="inp" id="sfN" maxlength="60" value="${esc(s.name)}"></div>
+                    <div class="fld"><label for="sfS">Start</label><input class="inp" type="time" id="sfS" value="${esc(s.start_time)}"></div>
+                    <div class="fld"><label for="sfE">End</label><input class="inp" type="time" id="sfE" value="${esc(s.end_time)}"></div>
+                    <div class="fld"><label for="sfB">Break (min)</label><input class="inp" type="number" id="sfB" value="${s.break_minutes}"></div>
+                    <div class="fld"><label for="sfG">Late grace (min)</label><input class="inp" type="number" id="sfG" value="${s.grace_minutes}"></div>
+                    <div class="fld"><label for="sfH">Half day from (min)</label><input class="inp" type="number" id="sfH" value="${s.half_day_minutes}"></div>
+                    <div class="fld"><label for="sfF">Full day from (min)</label><input class="inp" type="number" id="sfF" value="${s.full_day_minutes}"></div>
+                    <div class="fld"><label for="sfA">In use</label><select class="inp" id="sfA"><option value="1">Yes</option><option value="0" ${s.is_active ? '' : 'selected'}>No</option></select></div>
+                    </div><div class="help" style="margin-top:8px">Worked time = last punch − first punch, minus the break when over 5 h. Full day 420 = 7 h.</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSf">Save shift</button></div>`);
+                $('bSf').onclick = e => busy(e.currentTarget, async () => {
+                    S.setup = await H.post('/attendance/shifts', { code: val('sfC'), name: val('sfN'), start_time: val('sfS'), end_time: val('sfE'), break_minutes: +val('sfB'), grace_minutes: +val('sfG'),
+                        half_day_minutes: +val('sfH'), full_day_minutes: +val('sfF'), is_active: val('sfA') === '1' });
+                    toast('Shift saved', 'success'); closeModal(); viewSetup();
+                });
+            }
+            function typeForm(t) {
+                t = t || { code: '', name: '', paid: true, accrual: 'yearly', annual_quota: 7, carry_forward_max: 0, max_per_request: null, allow_half: true, balance_check: true, gender: null, sort_order: 50, is_active: true };
+                const yn = (id, v, l) => `<div class="fld"><label for="${id}">${l}</label><select class="inp" id="${id}"><option value="1">Yes</option><option value="0" ${v ? '' : 'selected'}>No</option></select></div>`;
+                modal(`<h2>${t.code ? 'Edit ' + esc(t.code) : 'New leave type'}</h2><div class="form" style="margin-top:12px">
+                    <div class="fld"><label for="ltC">Code</label><input class="inp" id="ltC" maxlength="6" value="${esc(t.code)}" ${t.code ? 'readonly' : ''}></div>
+                    <div class="fld"><label for="ltN">Name</label><input class="inp" id="ltN" maxlength="60" value="${esc(t.name)}"></div>
+                    <div class="fld"><label for="ltA">Credit</label><select class="inp" id="ltA">${[['yearly', 'Fixed days per year'], ['factories_act', 'Factories Act (1 per 20 days)'], ['earned', 'Earned (comp-off)'], ['none', 'No balance / per request']]
+                        .map(([k, l]) => `<option value="${k}" ${t.accrual === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                    <div class="fld"><label for="ltQ">Days per year</label><input class="inp" type="number" step="0.5" id="ltQ" value="${t.annual_quota ?? ''}"></div>
+                    <div class="fld"><label for="ltCf">Carry forward max</label><input class="inp" type="number" step="0.5" id="ltCf" value="${t.carry_forward_max ?? 0}"></div>
+                    <div class="fld"><label for="ltM">Max per application</label><input class="inp" type="number" step="0.5" id="ltM" value="${t.max_per_request ?? ''}"></div>
+                    ${yn('ltP', t.paid, 'Paid')}${yn('ltH', t.allow_half, 'Half day allowed')}${yn('ltB', t.balance_check, 'Check balance')}
+                    <div class="fld"><label for="ltG">For</label><select class="inp" id="ltG"><option value="">Everyone</option><option value="female" ${t.gender === 'female' ? 'selected' : ''}>Women only</option><option value="male" ${t.gender === 'male' ? 'selected' : ''}>Men only</option></select></div>
+                    ${yn('ltAc', t.is_active, 'In use')}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bLt">Save</button></div>`);
+                $('bLt').onclick = e => busy(e.currentTarget, async () => {
+                    S.setup = await H.post('/leave/types', { code: val('ltC'), name: val('ltN'), accrual: val('ltA'), annual_quota: val('ltQ'), carry_forward_max: val('ltCf'), max_per_request: val('ltM'),
+                        paid: val('ltP') === '1', allow_half: val('ltH') === '1', balance_check: val('ltB') === '1', gender: val('ltG') || null, sort_order: t.sort_order, is_active: val('ltAc') === '1' });
+                    toast('Leave type saved', 'success'); closeModal(); viewSetup();
+                });
+            }
+
+            /* ---------------- boot ---------------- */
+            async function boot() {
+                try {
+                    const r = await H.get('/me');
+                    S.me = r.me;
+                    const name = r.me.name || r.me.username;
+                    if (r.me.has_profile) { $('heroAv').textContent = initials(name); $('heroTitle').textContent = 'Attendance & Leave'; }
+                    $('heroSub').textContent = r.me.has_profile
+                        ? `${name}${r.me.designation ? ' · ' + r.me.designation : ''}${r.me.is_hr ? ' · HR access' : r.me.team_count ? ` · ${r.me.team_count} in your team` : ''}`
+                        : (r.me.is_hr ? 'HR: muster, punches, shifts, holidays and leave rules.' : 'Punches, leave and approvals.');
+                    if (r.me.has_profile) {
+                        H.get(`/attendance/month?month=${istDay().slice(0, 7)}`).then(m => {
+                            const d = m.days.find(x => x.day === m.today); if (!d) return;
+                            $('todayChip').innerHTML = `${chip(d.status === 'PENDING' ? { code: 'Today', status: 'WO' } : d)} ${d.in ? `In at ${esc(d.in)}${d.out ? ` · out ${esc(d.out)}` : ''}` : esc(d.status === 'PENDING' ? 'No punch yet today' : d.label)}`;
+                            $('todayChip').hidden = false;
+                        }).catch(() => {});
+                    }
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                const h = location.hash.slice(1);
+                go(h || (S.me.has_profile ? 'my' : 'muster'));
+                loadCounts();
+            }
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell('hr_attendance');
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

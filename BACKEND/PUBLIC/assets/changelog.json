@@ -11,8 +11,48 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.253.0",
+  "latest": "1.254.0",
   "versions": [
+    {
+      "version": "1.254.0",
+      "date": "2026-12-10",
+      "title": "New: Attendance & Leave - punches, shifts, holidays, corrections and leave",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Attendance & Leave: a month calendar for every employee (present, half day, absent, missed punch, weekly off, holiday, leave, on duty), with in / out time, late marks and overtime."
+            },
+            {
+              "type": "feat",
+              "text": "Shifts General, A, B and C (and your own); auto shift picks the shift from the first punch, so A / B / C rotation needs no setup. Grace time, half-day and full-day hours per shift."
+            },
+            {
+              "type": "feat",
+              "text": "Rules: every 3 late marks cut half a day; overtime counted in 30-minute blocks; work on a weekly off or holiday earns a comp-off."
+            },
+            {
+              "type": "feat",
+              "text": "Leave: Earned (Factories Act, 1 day per 20 days worked), Casual, Sick, Comp-off, Maternity and Leave without pay. Apply, cancel, manager approves, balances and a full ledger. Weekly offs and holidays inside the dates are not counted."
+            },
+            {
+              "type": "feat",
+              "text": "Missed punch or on-duty correction: the employee asks, the manager approves, the day is fixed."
+            },
+            {
+              "type": "feat",
+              "text": "Team muster for managers and HR, with Excel (CSV) download and payable days; biometric punch file import with a check before saving; manual punch by HR."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.14.0: My HR gets Attendance, Leave and Approvals tabs."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.253.0",
       "date": "2026-12-10",
