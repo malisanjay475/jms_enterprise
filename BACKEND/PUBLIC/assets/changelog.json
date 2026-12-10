@@ -31,6 +31,22 @@
       ]
     },
     {
+      "version": "1.251.1",
+      "date": "2026-12-10",
+      "title": "JMS Chat 3.11.1: call screen keeps the name",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "JMS Chat: after a call ends, the call screen no longer flashes a \"?\" with no name. It keeps the person's name while it closes, and opening it when no call is running closes it straight away."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.251.0",
       "date": "2026-12-10",
       "title": "NPD Tracker: Ready To Launch status",
