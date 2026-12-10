@@ -747,3 +747,69 @@ data class HrTeamSummary(val employees: Int = 0, val average: Double? = null, va
 
 @Serializable
 data class HrTeamReply(val period: HrPeriod = HrPeriod(), val rows: List<HrTeamRow> = emptyList(), val summary: HrTeamSummary = HrTeamSummary())
+
+// ---- My HR extras: org chart, feedback, documents, potential (src/modules/hrms/hrmsExtras.js) ----
+
+@Serializable
+data class HrOrgRow(
+    val user_id: Int = 0,
+    val name: String = "",
+    val designation: String? = null,
+    val department: String? = null,
+    val manager_user_id: Int? = null,
+    val username: String = "",
+    val factory_name: String? = null,
+    val reports: Int = 0
+)
+
+@Serializable
+data class HrOrgReply(val rows: List<HrOrgRow> = emptyList())
+
+@Serializable
+data class HrFeedback(
+    val id: Int = 0,
+    val from_user: String = "",
+    val from_name: String? = null,
+    val kind: String = "praise",
+    val kind_label: String = "",
+    val body: String = "",
+    val is_private: Boolean = false,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrFeedbackCan(val give: Boolean = false, val coach: Boolean = false)
+
+/** A colleague's praise comes back as just { sent: true } (they may not read the list). */
+@Serializable
+data class HrFeedbackReply(val rows: List<HrFeedback>? = null, val can: HrFeedbackCan = HrFeedbackCan(), val sent: Boolean = false)
+
+@Serializable
+data class HrDoc(
+    val id: Int = 0,
+    val doc_type: String = "",
+    val doc_label: String = "",
+    val title: String? = null,
+    val file_name: String = "",
+    val mime: String = "",
+    val size_bytes: Long = 0,
+    val uploaded_by: String? = null,
+    val verified_by: String? = null,
+    val verified_at: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrDocType(val code: String = "", val label: String = "")
+
+@Serializable
+data class HrDocCan(val upload: Boolean = false, val verify: Boolean = false)
+
+@Serializable
+data class HrDocsReply(val rows: List<HrDoc> = emptyList(), val types: List<HrDocType> = emptyList(), val can: HrDocCan = HrDocCan())
+
+@Serializable
+data class HrPotential(val user_id: Int = 0, val potential: Int = 0, val note: String? = null)
+
+@Serializable
+data class HrPotentialReply(val rows: List<HrPotential> = emptyList())

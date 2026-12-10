@@ -325,7 +325,10 @@ function registerRoutes(app, deps) {
   registerItHelpdeskRoutes(app, pool);
   // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
   const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
-  registerHrmsRoutes(app, pool);
+  const hrms = registerHrmsRoutes(app, pool);
+  // HRMS extras: org chart, employee documents, continuous feedback, potential (9-box)
+  const { registerHrmsExtrasRoutes } = require('../modules/hrms/hrmsExtras');
+  registerHrmsExtrasRoutes(app, pool, { notify: hrms.notify });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

@@ -274,7 +274,7 @@ private fun Stars(value: Int, enabled: Boolean, onPick: (Int) -> Unit) {
 
 /** Appraisal steps, reviews so far, and the self / manager review form. */
 @Composable
-private fun AppraisalCard(r: HrPeriodReply, onSelf: (Int, String) -> Unit, onManager: (Int, String, String, String) -> Unit) {
+private fun AppraisalCard(r: HrPeriodReply, potential: Int, onSelf: (Int, String) -> Unit, onManager: (Int, String, String, String, Int) -> Unit) {
     val a: HrAppraisal = r.appraisal
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -317,7 +317,12 @@ private fun AppraisalCard(r: HrPeriodReply, onSelf: (Int, String) -> Unit, onMan
             OutlinedTextField(value = text, onValueChange = { text = it.take(3000) }, label = { Text("Review") }, modifier = Modifier.fillMaxWidth().height(110.dp))
             OutlinedTextField(value = str, onValueChange = { str = it.take(1500) }, label = { Text("Strengths") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = imp, onValueChange = { imp = it.take(1500) }, label = { Text("Areas to improve") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { onManager(rating, text, str, imp) }, enabled = rating > 0 && text.isNotBlank(), modifier = Modifier.fillMaxWidth(),
+            var pot by remember(potential) { mutableStateOf(potential) }
+            Muted("Potential (places them in the 9-box on the website)")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(3 to "High", 2 to "Medium", 1 to "Low").forEach { (v, l) -> FilterChip(selected = pot == v, onClick = { pot = v }, label = { Text(l) }) }
+            }
+            Button(onClick = { onManager(rating, text, str, imp, pot) }, enabled = rating > 0 && text.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = INK)) { Text("Save manager review") }
         }
     }
@@ -332,10 +337,14 @@ private fun GoalsAndAppraisal(user: Int?, period: String, tab: String) {
     var appr by remember { mutableStateOf<HrPeriodReply?>(null) }
     var reload by remember { mutableStateOf(0) }
     var dialog by remember { mutableStateOf<Pair<HrGoal, Boolean>?>(null) }
+    var potential by remember { mutableStateOf(0) }
     LaunchedEffect(user, period, reload) {
         runCatching { Api.hrGoals(user, period) to Api.hrAppraisal(user, period) }
             .onSuccess { goals = it.first; appr = it.second }
             .onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+        if (appr?.can?.manager == true && user != null) {
+            potential = runCatching { Api.hrPotential(period).rows.firstOrNull { p -> p.user_id == user }?.potential ?: 0 }.getOrDefault(0)
+        }
     }
     fun act(block: suspend () -> Unit) = scope.launch {
         runCatching { block() }.onSuccess { reload++; Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() }
@@ -355,9 +364,9 @@ private fun GoalsAndAppraisal(user: Int?, period: String, tab: String) {
         }
     } else {
         appr?.let { a ->
-            AppraisalCard(a,
+            AppraisalCard(a, potential,
                 onSelf = { rating, text -> act { Api.hrSelfReview(period, rating, text) } },
-                onManager = { rating, text, s, i -> act { Api.hrManagerReview(user ?: 0, period, rating, text, s, i) } })
+                onManager = { rating, text, s, i, p -> act { Api.hrManagerReview(user ?: 0, period, rating, text, s, i); if (p > 0) Api.hrSetPotential(user ?: 0, period, p) } })
         }
     }
     dialog?.let { (x, review) ->
@@ -394,7 +403,7 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
     }
     val m = me
     val tabs = buildList {
-        add("today" to "Today"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record")
+        add("today" to "Today"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record"); add("feedback" to "Feedback"); add("docs" to "Documents")
         if (m != null && (m.me.team_count > 0 || m.me.is_hr)) add("team" to "Team")
     }
     Scaffold(topBar = { HrBar("🎯 My HR", onBack) { reload++ } }) { pad ->
@@ -431,6 +440,8 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
                             "goals" -> GoalsAndAppraisal(null, period, "goals")
                             "appraisal" -> GoalsAndAppraisal(null, period, "appraisal")
                             "record" -> RecordTab(m)
+                            "feedback" -> HrFeedbackTab(null)
+                            "docs" -> HrDocumentsTab()
                             "team" -> TeamList(period, onMember)
                         }
                         Spacer(Modifier.height(24.dp))
@@ -511,14 +522,15 @@ fun HrMemberScreen(userId: Int, name: String, onBack: () -> Unit) {
     val period = today().take(7)
     Scaffold(topBar = { HrBar(name, onBack) { reload++ } }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            val tabs = listOf("Goals", "Appraisal", "Checklist")
+            val tabs = listOf("Goals", "Appraisal", "Checklist", "Feedback")
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                 androidx.compose.runtime.key(reload) {
                     when (tab) {
                         0 -> GoalsAndAppraisal(userId, period, "goals")
                         1 -> GoalsAndAppraisal(userId, period, "appraisal")
-                        else -> ChecklistCard(userId, null)
+                        2 -> ChecklistCard(userId, null)
+                        else -> HrFeedbackTab(userId)
                     }
                 }
                 Spacer(Modifier.height(24.dp))

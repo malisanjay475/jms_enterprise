@@ -842,6 +842,9 @@ function registerHrmsRoutes(app, pool) {
   app.post('/api/hrms/appraisal/reopen', wrap((a, req) => H.appraisalReopen(a, req.body || {})));
   app.get('/api/hrms/employees', wrap((a) => H.employees(a)));
   app.post('/api/hrms/employee/:userId/details', wrap((a, req) => H.detailsSave(a, req.params.userId, req.body || {})));
+
+  // Shared with hrmsExtras.js (feedback notifications) so both send as "JMS HR".
+  return { notify };
 }
 
 module.exports = { registerHrmsRoutes, ensureSchema };

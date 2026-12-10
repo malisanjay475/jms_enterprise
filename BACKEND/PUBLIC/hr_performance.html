@@ -37,6 +37,8 @@
 
         /* tabs */
         .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; position: relative; z-index: 1; }
+        #drTabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+        #drTabs button { flex: 0 0 auto; }
         .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
         .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
         .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
@@ -238,6 +240,56 @@
         .rep { display: flex; gap: 14px; align-items: flex-start; }
         .rep .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 20px; flex: 0 0 auto; }
         .noprof { max-width: 560px; margin: 30px auto; }
+        /* org chart: indented tree with connector lines (reads well at any width) */
+        .org ul { list-style: none; margin: 0; padding: 0 0 0 26px; position: relative; }
+        .org > ul { padding-left: 0; }
+        .org li { position: relative; padding: 6px 0 0 0; }
+        .org ul ul > li::before { content: ""; position: absolute; left: -16px; top: 0; bottom: 0; border-left: 2px solid var(--k-line); }
+        .org ul ul > li:last-child::before { bottom: auto; height: 30px; }
+        .org ul ul > li::after { content: ""; position: absolute; left: -16px; top: 30px; width: 14px; border-top: 2px solid var(--k-line); }
+        .on-card { display: flex; align-items: center; gap: 10px; border: 1px solid var(--k-line); border-radius: 13px; padding: 8px 10px; background: #fff; max-width: 620px; }
+        .on-card.hit { border-color: var(--k-pri2); box-shadow: 0 0 0 3px rgba(1, 168, 221, .14); }
+        .on-t { flex: 1; min-width: 0; }
+        .on-t .n { font-weight: 700; } .on-t .s { font-size: 12px; color: var(--k-mute); }
+        .lnk { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--k-pri); cursor: pointer; text-align: left; }
+        .lnk:hover { text-decoration: underline; }
+        /* documents */
+        .doc-up { display: grid; grid-template-columns: 1.2fr 1.2fr 1.4fr auto; gap: 8px; align-items: center; }
+        @media (max-width: 760px) { .doc-up { grid-template-columns: 1fr; } }
+        .docs { display: grid; gap: 8px; margin-top: 12px; }
+        .doc { display: flex; align-items: center; gap: 10px; border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 11px; flex-wrap: wrap; }
+        .doc > .bi { font-size: 22px; color: var(--k-pri); }
+        .doc.ver { border-color: #bfe8d4; background: #f6fcf9; }
+        .doc-t { flex: 1; min-width: 160px; } .doc-t .s { font-size: 11.5px; color: var(--k-mute); overflow-wrap: anywhere; }
+        .doc-a { display: flex; gap: 6px; }
+        /* feedback */
+        .fb-new { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px dashed var(--k-line); }
+        .fb-new textarea { min-height: 70px; }
+        .chk { display: flex; gap: 7px; align-items: center; font-size: 12.5px; color: var(--k-mute); }
+        .fbs { display: grid; gap: 10px; }
+        .fb { display: grid; grid-template-columns: 34px 1fr; gap: 10px; }
+        .fb-ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--k-soft); color: var(--k-pri); }
+        .fb-ic.ok { background: var(--k-okbg); color: var(--k-ok); } .fb-ic.bad { background: var(--k-badbg); color: var(--k-bad); } .fb-ic.info { background: #e0f2fe; color: #0369a1; }
+        .fb-h { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+        .fb-h .w { margin-left: auto; color: var(--k-mute); font-size: 11.5px; }
+        .fb-b { white-space: pre-wrap; margin-top: 3px; }
+        /* 9-box */
+        .nine { display: grid; grid-template-columns: 26px repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(118px, auto)) 30px; gap: 6px; }
+        .nine .ax { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); display: grid; place-items: center; text-align: center; }
+        .nine .ax.v { writing-mode: vertical-rl; transform: rotate(180deg); }
+        .nine .cell { border-radius: 13px; padding: 8px 9px; border: 1px solid rgba(13, 42, 60, .06); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .nine .cell .nb-h { margin: 0; font-size: 12px; font-weight: 750; display: flex; justify-content: space-between; gap: 6px; }
+        .nine .ppl { display: flex; flex-wrap: wrap; gap: 4px; }
+        .nine .ppl button { border: 1px solid rgba(13, 42, 60, .12); background: #fff; border-radius: 999px; padding: 2px 8px; font-size: 11.5px; font-weight: 650; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .t6 { background: #d7f5e3; } .t5 { background: #e6f7ee; } .t4 { background: #eef5fa; } .t3 { background: #fff4dc; } .t2 { background: #fde8e6; }
+        /* bell curve */
+        .bell { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: end; }
+        .bc { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .bc .bars { height: 170px; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 5px; border-bottom: 2px solid var(--k-line); }
+        .bc .bars i { width: 34%; border-radius: 7px 7px 0 0; display: block; min-height: 2px; }
+        .bc .act { background: var(--k-pri); } .bc .exp { background: repeating-linear-gradient(45deg, #cfdde7 0 5px, #e8f0f5 5px 10px); }
+        .bc b { font-size: 14px; } .bc span { font-size: 11.5px; color: var(--k-mute); text-align: center; }
+        .legend i.sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
     </style>
 </head>
 
@@ -356,6 +408,8 @@
                 const t = [];
                 if (me.has_profile) t.push({ k: 'my', l: 'My KRA', i: 'bi-person-workspace' });
                 if (me.is_hr || me.team_count) t.push({ k: 'team', l: me.is_hr ? 'Team & Company' : 'My Team', i: 'bi-people' });
+                if (me.is_hr || me.team_count) t.push({ k: 'talent', l: '9-box & bell curve', i: 'bi-grid-3x3' });
+                if (me.has_profile || me.is_hr) t.push({ k: 'org', l: 'Org chart', i: 'bi-diagram-3' });
                 if (me.is_hr) t.push({ k: 'emp', l: 'Employees', i: 'bi-person-vcard' }, { k: 'tpl', l: 'KRA Templates', i: 'bi-ui-checks-grid' }, { k: 'rep', l: 'Reports', i: 'bi-file-earmark-spreadsheet' });
                 return t;
             }
@@ -376,6 +430,8 @@
                 try {
                     if (S.tab === 'my') await viewMy(force);
                     else if (S.tab === 'team') await viewTeam();
+                    else if (S.tab === 'talent') await viewTalent();
+                    else if (S.tab === 'org') await viewOrg();
                     else if (S.tab === 'emp') await viewEmp(force);
                     else if (S.tab === 'tpl') await viewTpl(force);
                     else if (S.tab === 'rep') viewRep();
@@ -476,6 +532,7 @@
                         </div>
                         <div class="card"><div class="card-h"><h2><i class="bi bi-bar-chart-line"></i>Last 6 months</h2></div>${chart(hist)}</div>
                         <div class="card"><div class="card-h"><h2><i class="bi bi-person-badge"></i>My record</h2><span class="hint">PAN / bank shown masked</span></div><div id="myRec" class="kv"></div></div>
+                        <div class="card" id="myFb"><div class="skel"></div></div>
                     </div>
                     <div class="grid" style="align-content:start">
                         <div class="card" id="ckCard">${checklistHtml(S.ck, true)}</div>
@@ -483,8 +540,11 @@
                             <span class="hint">${g.goals.length ? `${g.score.goals.entered}/${g.score.goals.count} entered` : ''}</span></div>
                             <div class="grid" id="myGoals">${g.goals.length ? g.goals.map(x => goalCard(x, g.can, S.me.user_id)).join('') : `<div class="empty"><i class="bi bi-bullseye"></i>No goals set for ${esc(g.period.label)} yet. Your manager or HR sets them.</div>`}</div></div>
                         <div class="card" id="myAppr">${appraisalHtml(a, 'my')}</div>
+                        <div class="card" id="myDocs"><div class="skel"></div></div>
                     </div></div>`;
                 renderMyRecord();
+                mountFeedback($('myFb'), S.me.user_id, true);
+                mountDocs($('myDocs'), S.me.user_id, true);
             }
             async function renderMyRecord() {
                 try {
@@ -565,7 +625,8 @@
                     <div class="fld"><label>Overall rating</label>${stars('mgr', ap.manager_rating)}</div>
                     <div class="form" style="margin-top:10px"><div class="fld full"><label>Review</label><textarea class="inp" data-mgr-c>${esc(ap.manager_comment || '')}</textarea></div>
                     <div class="fld"><label>Strengths</label><textarea class="inp" data-mgr-s>${esc(ap.strengths || '')}</textarea></div>
-                    <div class="fld"><label>Areas to improve</label><textarea class="inp" data-mgr-i>${esc(ap.improvements || '')}</textarea></div></div>
+                    <div class="fld"><label>Areas to improve</label><textarea class="inp" data-mgr-i>${esc(ap.improvements || '')}</textarea></div>
+                    <div class="fld"><label>Potential (places them in the 9-box)</label><select class="inp" data-mgr-p><option value="">Not rated</option>${[[3, 'High: ready for a bigger role'], [2, 'Medium: can grow in this role'], [1, 'Low: best in the current role']].map(([v, l]) => `<option value="${v}" ${+a.potential === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
                     <div class="foot"><button class="btn pri" data-appr="manager"><i class="bi bi-clipboard-check"></i> Save manager review</button></div>`;
                 if (a.can.final) body += `<div class="sect">HR final</div><div class="fld"><label>HR note (optional)</label><textarea class="inp" data-hr-c>${esc(ap.hr_comment || '')}</textarea></div>
                     <div class="foot"><span class="muted" style="margin-right:auto;align-self:center">Freezes score ${pct(sc.final)} · grade ${esc(sc.grade)}</span><button class="btn ok" data-appr="final"><i class="bi bi-flag"></i> Make final</button></div>`;
@@ -577,6 +638,7 @@
                 if (kind === 'self') await H.post('/appraisal/self', { period, self_rating: starVal(root, 'self'), self_comment: root.querySelector('[data-self-c]').value });
                 if (kind === 'manager') await H.post('/appraisal/manager', { user: uid, period, manager_rating: starVal(root, 'mgr'), manager_comment: root.querySelector('[data-mgr-c]').value,
                     strengths: root.querySelector('[data-mgr-s]').value, improvements: root.querySelector('[data-mgr-i]').value });
+                if (kind === 'manager') { const pv = root.querySelector('[data-mgr-p]')?.value; if (pv) await H.post('/potential', { user: uid, period, potential: +pv }); }
                 if (kind === 'final') { if (!confirm('Make this appraisal final? The score and grade are frozen.')) return; await H.post('/appraisal/final', { user: uid, period, hr_comment: root.querySelector('[data-hr-c]').value }); }
                 if (kind === 'reopen') { const reason = prompt('Why reopen?'); if (reason === null) return; await H.post('/appraisal/reopen', { user: uid, period, reason }); }
                 toast('Saved', 'success'); after();
@@ -660,12 +722,15 @@
                 try {
                     const [emp, g, a] = await Promise.all([H.get(`/employee/${uid}`), H.get(`/goals?user=${uid}&period=${encodeURIComponent(S.period)}`), H.get(`/appraisal?user=${uid}&period=${encodeURIComponent(S.period)}`)]);
                     Object.assign(S.dr, { emp, g, a });
+                    if (a.can.manager) { try { const p = await H.get(`/potential?period=${encodeURIComponent(S.period)}`); a.potential = (p.rows.find(x => x.user_id === uid) || {}).potential; } catch (_) { } }
                 } catch (e) { $('drBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 const e = S.dr.emp.employee;
                 $('drAv').outerHTML = av(e.full_name, 'lg').replace('class="avatar lg"', 'class="avatar lg" id="drAv"');
                 $('drName').textContent = e.full_name;
                 $('drSub').innerHTML = `${esc(e.employee_code)} · ${esc(e.designation)} · ${esc(e.department)}${e.factory_name ? ' · ' + esc(e.factory_name) : ''}`;
                 const tabs = [['overview', 'Overview', 'bi-grid'], ['goals', 'Goals', 'bi-bullseye'], ['checklist', 'Checklist', 'bi-list-check'], ['appraisal', 'Appraisal', 'bi-award'], ['history', 'History', 'bi-clock-history']];
+                tabs.push(['feedback', 'Feedback', 'bi-chat-dots']);
+                if (S.me.is_hr) tabs.push(['documents', 'Documents', 'bi-folder2-open']);
                 if (S.dr.emp.can.edit_details) tabs.push(['details', 'Personal & statutory', 'bi-shield-lock']);
                 if (!tabs.some(t => t[0] === S.drTab)) S.drTab = 'overview';
                 $('drTabs').innerHTML = tabs.map(([k, l, i]) => `<button data-dt="${k}" class="${S.drTab === k ? 'on' : ''}"><i class="bi ${i}"></i>${l}</button>`).join('');
@@ -710,6 +775,12 @@
                         ${emp.activity.length ? `<div class="tl">${emp.activity.map(x => `<div class="it"><span class="dot"></span><div><div><i class="bi ${ACT[x.action] || 'bi-dot'}"></i> ${esc(x.detail || x.action)}</div><div class="w">${esc(x.actor || '')} · ${fmtTs(x.created_at)}</div></div></div>`).join('')}</div>` : '<div class="empty">Nothing recorded yet</div>'}</div>`;
                 } else if (S.drTab === 'details') {
                     B.innerHTML = detailsForm(d);
+                } else if (S.drTab === 'feedback') {
+                    B.innerHTML = '<div class="card" id="drFb"><div class="skel"></div></div>';
+                    mountFeedback($('drFb'), uid, false);
+                } else if (S.drTab === 'documents') {
+                    B.innerHTML = '<div class="card" id="drDocs"><div class="skel"></div></div>';
+                    mountDocs($('drDocs'), uid, false);
                 }
             }
             $('drBody').addEventListener('click', async e => {
@@ -957,6 +1028,199 @@
                     const a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
                 } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
             });
+
+            /* ---------------- Org chart · documents · feedback · 9-box · bell curve ---------------- */
+            const authFetch = url => { const headers = {}; const token = localStorage.getItem('token'); if (token) headers.Authorization = 'Bearer ' + token; return fetch(url, { headers }); };
+            const FB = { praise: ['bi-hand-thumbs-up', 'ok', 'Praise'], suggestion: ['bi-lightbulb', 'info', 'Suggestion'], concern: ['bi-exclamation-triangle', 'bad', 'Concern'], one_on_one: ['bi-chat-square-text', '', 'One-on-one note'] };
+            const NINE = { 3: { 1: 'Enigma', 2: 'Growth employee', 3: 'Future leader' }, 2: { 1: 'Dilemma', 2: 'Core employee', 3: 'High impact performer' }, 1: { 1: 'Under-performer', 2: 'Effective employee', 3: 'Trusted professional' } };
+            const NINE_TIP = { 3: { 1: 'High potential, low results: find what blocks them', 2: 'Coach and stretch', 3: 'Promote or give a bigger role' }, 2: { 1: 'Coach closely, set clear goals', 2: 'Develop steadily', 3: 'Stretch assignments' }, 1: { 1: 'Improvement plan', 2: 'Keep engaged in the role', 3: 'Recognise and retain' } };
+            const BELL = { 'A+': 10, A: 20, B: 40, C: 20, D: 10 };
+            const band = s => s === null || s === undefined ? null : s >= 85 ? 3 : s >= 65 ? 2 : 1;
+            const POT = { 1: 'Low', 2: 'Medium', 3: 'High' };
+            const kb = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+            /* org chart */
+            async function viewOrg() {
+                const r = await H.get('/org');
+                S.org = r.rows;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-diagram-3"></i>Org chart</h2><span class="hint">${r.rows.length} people · who reports to whom</span></div>
+                    <div class="toolbar"><input class="inp" id="oQ" placeholder="Find a person, designation or department" value="${esc(S.orgQ || '')}" style="max-width:380px">
+                    <span class="muted" style="margin-left:auto"><i class="bi bi-hand-thumbs-up"></i> Praise a colleague for good work: it reaches them on JMS Chat</span></div>
+                    <div id="orgTree" class="org" style="margin-top:6px"></div></div>`;
+                renderOrg();
+                $('oQ').oninput = e => { S.orgQ = e.target.value; renderOrg(); };
+            }
+            function renderOrg() {
+                const rows = S.org || [], q = (S.orgQ || '').trim().toLowerCase();
+                const by = Object.fromEntries(rows.map(r => [r.user_id, r]));
+                const kids = {}; rows.forEach(r => (kids[r.manager_user_id || 0] = kids[r.manager_user_id || 0] || []).push(r));
+                const hits = new Set(q ? rows.filter(r => [r.name, r.designation, r.department, r.username].join(' ').toLowerCase().includes(q)).map(r => r.user_id) : []);
+                let keep = null;
+                if (q) { keep = new Set(); hits.forEach(id => { let x = by[id]; const seen = new Set(); while (x && !seen.has(x.user_id)) { seen.add(x.user_id); keep.add(x.user_id); x = by[x.manager_user_id]; } }); }
+                const canOpen = r => S.me.is_hr || r.manager_user_id === S.me.user_id;
+                const done = new Set();
+                const node = r => {
+                    if (done.has(r.user_id) || (keep && !keep.has(r.user_id))) return '';
+                    done.add(r.user_id);
+                    const ch = (kids[r.user_id] || []).map(node).join('');
+                    return `<li><div class="on-card ${hits.has(r.user_id) ? 'hit' : ''}">${av(r.name)}<div class="on-t">
+                        <div class="n">${canOpen(r) ? `<button class="lnk" data-open="${r.user_id}">${esc(r.name)}</button>` : esc(r.name)}${r.user_id === S.me.user_id ? ' <span class="pill info">You</span>' : ''}</div>
+                        <div class="s">${esc([r.designation, r.department, r.factory_name].filter(Boolean).join(' · '))}</div></div>
+                        ${r.reports ? `<span class="pill" title="Direct reports"><i class="bi bi-people"></i>${r.reports}</span>` : ''}
+                        ${r.user_id !== S.me.user_id ? `<button class="btn sm" data-praise="${r.user_id}" data-name="${esc(r.name)}" aria-label="Praise ${esc(r.name)}"><i class="bi bi-hand-thumbs-up"></i>Praise</button>` : ''}
+                        </div>${ch ? `<ul>${ch}</ul>` : ''}</li>`;
+                };
+                // Roots first; anyone left over (e.g. a manager loop) is shown at the top level so nobody disappears.
+                let html = (kids[0] || []).map(node).join('');
+                html += rows.map(node).join('');
+                $('orgTree').innerHTML = html ? `<ul>${html}</ul>` : '<div class="empty">No one found</div>';
+            }
+            function openPraise(uid, name) {
+                openModal(`<h2>Praise ${esc(name)}</h2><div class="muted">Say what they did and why it mattered. ${esc(name)} gets it on JMS Chat, and it stays on their HR record.</div>
+                    <div class="fld" style="margin-top:12px"><label for="prText">Your message</label><textarea class="inp" id="prText" style="min-height:110px" maxlength="1500" placeholder="e.g. Thanks for staying back to fix the mould heater on Line 3. We made the dispatch on time."></textarea></div>
+                    <div class="foot"><button class="btn" data-close-md>Cancel</button><button class="btn pri" id="prSend"><i class="bi bi-send"></i> Send praise</button></div>`);
+                $('prSend').onclick = async () => {
+                    const text = $('prText').value.trim(); if (text.length < 3) return toast('Write a few words', 'error');
+                    try { await H.post('/feedback', { user: uid, kind: 'praise', text }); closeModal(); toast(`Praise sent to ${name}`, 'success'); } catch (_) { }
+                };
+            }
+
+            /* documents (employee + HR only) */
+            async function mountDocs(el, uid, mine) {
+                if (!el) return;
+                try { const r = await H.get(`/documents?user=${uid}`); el.innerHTML = docsHtml(r, mine); bindDocs(el, uid, mine); }
+                catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            function docsHtml(r, mine) {
+                const rows = r.rows.map(d => `<div class="doc ${d.verified_at ? 'ver' : ''}"><i class="bi ${d.mime === 'application/pdf' ? 'bi-file-earmark-pdf' : 'bi-file-earmark-image'}"></i>
+                    <div class="doc-t"><b>${esc(d.doc_label)}</b>${d.title ? ` · ${esc(d.title)}` : ''}<div class="s">${esc(d.file_name)} · ${kb(d.size_bytes)} · ${fmtTs(d.created_at)} · ${esc(d.uploaded_by || '')}</div></div>
+                    ${d.verified_at ? `<span class="pill ok" title="Verified by ${esc(d.verified_by)}, ${fmtTs(d.verified_at)}"><i class="bi bi-patch-check"></i>Verified</span>` : '<span class="pill warn">Not verified</span>'}
+                    <div class="doc-a"><button class="btn sm" data-doc-view="${d.id}" aria-label="Open ${esc(d.doc_label)}"><i class="bi bi-eye"></i></button>
+                    ${r.can.verify ? `<button class="btn sm" data-doc-verify="${d.id}" data-v="${d.verified_at ? 0 : 1}">${d.verified_at ? 'Undo verify' : '<i class="bi bi-patch-check"></i>Verify'}</button>` : ''}
+                    ${r.can.verify || !d.verified_at ? `<button class="btn sm danger" data-doc-del="${d.id}" aria-label="Remove ${esc(d.doc_label)}"><i class="bi bi-trash"></i></button>` : ''}</div></div>`).join('');
+                const form = r.can.upload ? `<div class="doc-up"><select class="inp" data-doc-type aria-label="Document type"><option value="">Document type…</option>${r.types.map(t => `<option value="${t.code}">${esc(t.label)}</option>`).join('')}</select>
+                    <input class="inp" data-doc-title maxlength="150" placeholder="Note (optional), e.g. front side" aria-label="Note">
+                    <input type="file" class="inp" data-doc-file accept="application/pdf,image/jpeg,image/png" aria-label="File">
+                    <button class="btn pri" data-doc-up><i class="bi bi-upload"></i> Upload</button></div>
+                    <div class="muted" style="font-size:12px;margin-top:6px">PDF, JPG or PNG up to 4 MB. ${mine ? 'Only you and HR can see your documents.' : 'Only the employee and HR can see these.'}</div>` : '';
+                return `<div class="card-h"><h2><i class="bi bi-folder2-open"></i>${mine ? 'My documents' : 'Documents'}</h2><span class="hint">${r.rows.length} file(s)</span></div>${form}
+                    <div class="docs">${rows || '<div class="empty"><i class="bi bi-folder2"></i>No documents yet. Aadhaar, PAN, bank proof, certificates and letters go here.</div>'}</div>`;
+            }
+            function bindDocs(root, uid, mine) {
+                root.addEventListener('click', async e => {
+                    const v = e.target.closest('[data-doc-view]');
+                    if (v) {
+                        const w = window.open('', '_blank');
+                        try {
+                            const res = await authFetch(`/api/hrms/documents/${v.dataset.docView}/file`); if (!res.ok) throw new Error('Could not open the file');
+                            const url = URL.createObjectURL(await res.blob()); if (w) w.location.href = url; else location.href = url; setTimeout(() => URL.revokeObjectURL(url), 120000);
+                        } catch (err) { if (w) w.close(); toast(err.message, 'error'); }
+                        return;
+                    }
+                    try {
+                        const vf = e.target.closest('[data-doc-verify]');
+                        if (vf) { const r = await H.post(`/documents/${vf.dataset.docVerify}/verify`, { verified: vf.dataset.v === '1' }); root.innerHTML = docsHtml(r, mine); return toast('Saved', 'success'); }
+                        const dl = e.target.closest('[data-doc-del]');
+                        if (dl) { if (!confirm('Remove this document?')) return; const r = await H.post(`/documents/${dl.dataset.docDel}/delete`); root.innerHTML = docsHtml(r, mine); return toast('Removed', 'success'); }
+                        const up = e.target.closest('[data-doc-up]');
+                        if (!up) return;
+                        const type = root.querySelector('[data-doc-type]').value, file = root.querySelector('[data-doc-file]').files[0];
+                        if (!type) return toast('Pick the document type', 'error');
+                        if (!file) return toast('Choose the file', 'error');
+                        if (file.size > 4 * 1024 * 1024) return toast('File is too large (keep it under 4 MB)', 'error');
+                        up.disabled = true;
+                        try {
+                            const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('Could not read the file')); fr.readAsDataURL(file); });
+                            const r = await H.post('/documents', { user: uid, doc_type: type, title: root.querySelector('[data-doc-title]').value, file_name: file.name, data });
+                            root.innerHTML = docsHtml(r, mine); toast('Uploaded', 'success');
+                        } finally { up.disabled = false; }
+                    } catch (_) { /* toast shown by api */ }
+                });
+            }
+
+            /* continuous feedback */
+            async function mountFeedback(el, uid, mine) {
+                if (!el) return;
+                try { const r = await H.get(`/feedback?user=${uid}`); el.innerHTML = fbHtml(r, mine); bindFeedback(el, uid, mine); }
+                catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            function fbHtml(r, mine) {
+                const items = r.rows.map(f => {
+                    const k = FB[f.kind] || FB.one_on_one;
+                    return `<div class="fb"><span class="fb-ic ${k[1]}"><i class="bi ${k[0]}"></i></span><div>
+                    <div class="fb-h"><b>${esc(f.kind_label)}</b><span class="muted">from ${esc(f.from_name || f.from_user)}</span>${f.is_private ? '<span class="pill" title="Not shown to the employee"><i class="bi bi-lock"></i>Private</span>' : ''}<span class="w">${fmtTs(f.created_at)}</span></div>
+                    <div class="fb-b">${esc(f.body)}</div></div></div>`;
+                }).join('');
+                const give = !mine && r.can.give ? `<div class="fb-new"><select class="inp" data-fb-kind aria-label="Kind of feedback">${Object.entries(FB).filter(([k]) => k === 'praise' || r.can.coach).map(([k, v]) => `<option value="${k}">${v[2]}</option>`).join('')}</select>
+                    <textarea class="inp" data-fb-text maxlength="1500" aria-label="Feedback" placeholder="Be specific: what happened, and why it mattered"></textarea>
+                    ${r.can.coach ? '<label class="chk"><input type="checkbox" data-fb-priv> Private note: only the manager and HR see it (praise is always shared)</label>' : ''}
+                    <div class="foot" style="margin:0"><button class="btn pri" data-fb-send><i class="bi bi-send"></i> Send</button></div></div>` : '';
+                return `<div class="card-h"><h2><i class="bi bi-chat-dots"></i>${mine ? 'Feedback for me' : 'Feedback'}</h2><span class="hint">${r.rows.length} note(s)</span></div>${give}
+                    <div class="fbs">${items || `<div class="empty"><i class="bi bi-chat"></i>No feedback yet.${mine ? ' Praise and notes from your manager and colleagues show here.' : ''}</div>`}</div>`;
+            }
+            function bindFeedback(root, uid, mine) {
+                root.addEventListener('click', async e => {
+                    if (!e.target.closest('[data-fb-send]')) return;
+                    const kind = root.querySelector('[data-fb-kind]').value, text = root.querySelector('[data-fb-text]').value.trim();
+                    if (text.length < 3) return toast('Write the feedback', 'error');
+                    try {
+                        const r = await H.post('/feedback', { user: uid, kind, text, private: !!root.querySelector('[data-fb-priv]')?.checked });
+                        if (r.rows) root.innerHTML = fbHtml(r, mine); else root.querySelector('[data-fb-text]').value = '';
+                        toast('Feedback saved', 'success');
+                    } catch (_) { /* toast shown by api */ }
+                });
+            }
+
+            /* 9-box + bell curve */
+            async function viewTalent() {
+                const [t, p] = await Promise.all([H.get(`/team?period=${encodeURIComponent(S.period)}`), H.get(`/potential?period=${encodeURIComponent(S.period)}`)]);
+                const pot = Object.fromEntries(p.rows.map(x => [x.user_id, x]));
+                const cells = {}; const unrated = [];
+                t.rows.forEach(r => { const pf = band(r.final), pt = pot[r.user_id]?.potential; if (pf && pt) (cells[`${pt}-${pf}`] = cells[`${pt}-${pf}`] || []).push(r); else unrated.push(r); });
+                let grid = '<div class="ax v" style="grid-row:1 / span 3;grid-column:1">Potential (low → high)</div>';
+                [3, 2, 1].forEach((pt, i) => [1, 2, 3].forEach(pf => {
+                    const ppl = cells[`${pt}-${pf}`] || [];
+                    grid += `<div class="cell t${pt + pf}" style="grid-row:${i + 1};grid-column:${pf + 1}" title="${esc(NINE_TIP[pt][pf])}"><div class="nb-h"><span>${NINE[pt][pf]}</span><span class="muted">${ppl.length}</span></div>
+                        <div class="ppl">${ppl.map(r => `<button data-open="${r.user_id}" title="${esc(r.full_name)} · KRA ${pct(r.final)} · potential ${POT[pt]}">${esc(r.full_name)}</button>`).join('')}</div></div>`;
+                }));
+                grid += '<div class="ax" style="grid-row:4;grid-column:2">Results low (&lt;65%)</div><div class="ax" style="grid-row:4;grid-column:3">Medium (65-84%)</div><div class="ax" style="grid-row:4;grid-column:4">High (85%+)</div>';
+                const g = t.summary.grades || {}; const keys = Object.keys(BELL);
+                const total = keys.reduce((s, k) => s + (g[k] || 0), 0);
+                const rows = keys.map(k => ({ k, n: g[k] || 0, act: total ? ((g[k] || 0) / total) * 100 : 0, exp: BELL[k], gap: (g[k] || 0) - (BELL[k] / 100) * total }));
+                const top = Math.max(50, ...rows.map(x => x.act));
+                const notes = total ? rows.filter(x => Math.abs(x.gap) >= Math.max(1, total * 0.05)).map(x => `${x.gap > 0 ? 'More' : 'Fewer'} people in ${x.k} than expected (${x.n} vs about ${Math.round((x.exp / 100) * total)})`) : [];
+                $('view').innerHTML = `<div class="grid g-2" style="margin-bottom:14px">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-grid-3x3"></i>9-box · ${esc(t.period.label)}</h2><span class="hint">Results = KRA score · Potential = manager's rating</span></div>
+                        <div class="nine">${grid}</div>
+                        <div class="muted" style="font-size:12px;margin-top:8px">${unrated.length ? `${unrated.length} not placed yet (no KRA score or no potential rating). Rate potential below.` : 'Everyone is placed.'} Hover a box for the suggested action.</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-bar-chart"></i>Bell curve · ${esc(t.period.label)}</h2><span class="hint">${total} graded</span></div>
+                        ${total ? `<div class="bell">${rows.map(x => `<div class="bc"><div class="bars"><i class="act" style="height:${(x.act / top) * 100}%" title="Actual ${x.act.toFixed(0)}%"></i><i class="exp" style="height:${(x.exp / top) * 100}%" title="Expected ${x.exp}%"></i></div>
+                            <b>${x.k}</b><span>${x.n} · ${x.act.toFixed(0)}%</span><span>expected ${x.exp}%</span></div>`).join('')}</div>
+                            <div class="legend" style="margin-top:10px"><span><i class="sw" style="background:var(--k-pri)"></i>Actual</span><span><i class="sw" style="background:#cfdde7"></i>Expected (10 / 20 / 40 / 20 / 10)</span></div>
+                            <div style="margin-top:10px">${notes.length ? notes.map(n => `<div class="muted"><i class="bi bi-info-circle"></i> ${esc(n)}</div>`).join('') : '<div class="muted"><i class="bi bi-check2-circle"></i> Close to the expected shape.</div>'}</div>`
+                            : '<div class="empty"><i class="bi bi-bar-chart"></i>No KRA scores for this period yet</div>'}</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-stars"></i>Potential rating · ${esc(t.period.label)}</h2><span class="hint">Set by the reporting manager or HR. Saved as you pick.</span></div>
+                        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>KRA score</th><th>Potential</th><th>Box</th><th>Note</th></tr></thead><tbody>
+                        ${t.rows.map(r => {
+                            const pt = pot[r.user_id]?.potential, pf = band(r.final);
+                            return `<tr><td><div class="who">${av(r.full_name)}<div><div class="n"><button class="lnk" data-open="${r.user_id}">${esc(r.full_name)}</button></div><div class="s">${esc(r.designation || '')}</div></div></div></td>
+                            <td>${pct(r.final)} ${grade(r.grade)}</td>
+                            <td><select class="inp" style="width:auto" data-pot="${r.user_id}" aria-label="Potential of ${esc(r.full_name)}"><option value="">Not rated</option>${[3, 2, 1].map(v => `<option value="${v}" ${pt === v ? 'selected' : ''}>${POT[v]}</option>`).join('')}</select></td>
+                            <td>${pt && pf ? `<span class="pill t${pt + pf}">${NINE[pt][pf]}</span>` : '<span class="muted">-</span>'}</td>
+                            <td><input class="inp" data-pot-note="${r.user_id}" maxlength="500" value="${esc(pot[r.user_id]?.note || '')}" placeholder="Why (optional)" aria-label="Note for ${esc(r.full_name)}"></td></tr>`;
+                        }).join('') || '<tr><td colspan="5"><div class="empty">No one in your team</div></td></tr>'}
+                        </tbody></table></div></div>`;
+            }
+            async function savePotential(uid) {
+                const sel = $('view').querySelector(`[data-pot="${uid}"]`); if (!sel || !sel.value) return;
+                try { await H.post('/potential', { user: uid, period: S.period, potential: +sel.value, note: $('view').querySelector(`[data-pot-note="${uid}"]`).value }); toast('Potential saved', 'success'); viewTalent(); } catch (_) { }
+            }
+            $('view').addEventListener('change', e => {
+                if (S.tab !== 'talent') return;
+                const s = e.target.closest('[data-pot]') || e.target.closest('[data-pot-note]');
+                if (s) savePotential(+(s.dataset.pot || s.dataset.potNote));
+            });
+            $('view').addEventListener('click', e => { const pr = e.target.closest('[data-praise]'); if (pr) openPraise(+pr.dataset.praise, pr.dataset.name); });
 
             /* ---------------- modal ---------------- */
             function openModal(html, wide) { $('md').className = `md${wide ? ' wide' : ''}`; $('md').innerHTML = html; $('ovl').classList.add('on'); const f = $('md').querySelector('input,select,textarea'); if (f) f.focus(); }

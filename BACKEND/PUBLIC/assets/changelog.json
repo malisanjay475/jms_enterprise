@@ -16,7 +16,7 @@
     {
       "version": "1.253.0",
       "date": "2026-12-10",
-      "title": "New: People & KRA - goals, daily checklist, appraisal and employee records",
+      "title": "New: People & KRA - goals, appraisal, 9-box, org chart, documents and feedback",
       "modules": [
         {
           "app": "hr",
@@ -26,7 +26,11 @@
             { "type": "feat", "text": "KRA score = 70% goals + 30% daily checklist, with grade A+ / A / B / C / D and a 12-month history for every employee." },
             { "type": "feat", "text": "Appraisal in three steps: employee self review, manager review (rating, strengths, areas to improve), then HR final. HR can reopen a closed period." },
             { "type": "feat", "text": "Employee record with joining date, employment type, UAN, ESIC, PAN, bank and emergency contact. Only the last 4 digits of Aadhaar are stored, and employees see PAN and bank masked." },
-            { "type": "feat", "text": "JMS Chat app 3.13.0: new My HR screen with today's checklist, goals, appraisal, my record and, for managers, the team." }
+            { "type": "feat", "text": "Org chart: everyone sees who reports to whom, and can praise a colleague with one tap. The praise reaches them on JMS Chat." },
+            { "type": "feat", "text": "Feedback: anyone can give praise; the manager and HR can also give suggestions, concerns and one-on-one notes, which can be kept private." },
+            { "type": "feat", "text": "Employee documents: Aadhaar, PAN, bank proof, certificates and letters (PDF, JPG or PNG up to 4 MB). Only the employee and HR see them, and HR marks them verified." },
+            { "type": "feat", "text": "9-box and bell curve: the manager rates potential (High / Medium / Low) in the review; with the KRA score this places each person in the 9-box. The bell curve compares grades with the expected 10 / 20 / 40 / 20 / 10." },
+            { "type": "feat", "text": "JMS Chat app 3.13.0: new My HR screen with today's checklist, goals, appraisal, my record, feedback (give praise) and my documents (upload and open). Managers also see the team, give feedback and rate potential." }
           ]
         }
       ]
