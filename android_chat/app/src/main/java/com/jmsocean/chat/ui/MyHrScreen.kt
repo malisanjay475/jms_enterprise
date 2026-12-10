@@ -403,8 +403,8 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
     }
     val m = me
     val tabs = buildList {
-        add("today" to "Today"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record"); add("feedback" to "Feedback"); add("docs" to "Documents")
-        if (m != null && (m.me.team_count > 0 || m.me.is_hr)) add("team" to "Team")
+        add("today" to "Today"); add("attendance" to "Attendance"); add("leave" to "Leave"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record"); add("feedback" to "Feedback"); add("docs" to "Documents")
+        if (m != null && (m.me.team_count > 0 || m.me.is_hr)) { add("approvals" to "Approvals"); add("team" to "Team") }
     }
     Scaffold(topBar = { HrBar("🎯 My HR", onBack) { reload++ } }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -440,6 +440,9 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
                             "goals" -> GoalsAndAppraisal(null, period, "goals")
                             "appraisal" -> GoalsAndAppraisal(null, period, "appraisal")
                             "record" -> RecordTab(m)
+                            "attendance" -> HrAttendanceTab(null)
+                            "leave" -> HrLeaveTab()
+                            "approvals" -> HrApprovalsTab()
                             "feedback" -> HrFeedbackTab(null)
                             "docs" -> HrDocumentsTab()
                             "team" -> TeamList(period, onMember)
@@ -522,7 +525,7 @@ fun HrMemberScreen(userId: Int, name: String, onBack: () -> Unit) {
     val period = today().take(7)
     Scaffold(topBar = { HrBar(name, onBack) { reload++ } }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            val tabs = listOf("Goals", "Appraisal", "Checklist", "Feedback")
+            val tabs = listOf("Goals", "Appraisal", "Checklist", "Attendance", "Feedback")
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) } }
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
                 androidx.compose.runtime.key(reload) {
@@ -530,6 +533,7 @@ fun HrMemberScreen(userId: Int, name: String, onBack: () -> Unit) {
                         0 -> GoalsAndAppraisal(userId, period, "goals")
                         1 -> GoalsAndAppraisal(userId, period, "appraisal")
                         2 -> ChecklistCard(userId, null)
+                        3 -> HrAttendanceTab(userId)
                         else -> HrFeedbackTab(userId)
                     }
                 }
