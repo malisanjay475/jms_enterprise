@@ -6,7 +6,8 @@
  *   GET /api/packing/reports/:type?from=YYYY-MM-DD&to=YYYY-MM-DD&station=&party=
  *   GET /api/packing/reports/:type/export.xlsx?...same filters
  *
- * Types: daily, jobs, jobcards, hourly, wrong, boxes, handover, stock, dispatch, packers (step 10), losttime (step 11). Read-only over assembly_plans,
+ * Types: daily, jobs, jobcards, hourly, wrong, boxes, handover, stock, dispatch, packers (step 10), losttime (step 11),
+ * tableplan (every table day by day, the owner's planning sheet; packingTablePlanReport.js). Read-only over assembly_plans,
  * assembly_scans, packing_item_standards, or_jr_report and packing_lock_events.
  *
  * Rules agreed with the owner (19-Nov-2026):
@@ -96,9 +97,14 @@ async function dailyReport(pool, f, hasJr) {
         FROM assembly_scans sc JOIN assembly_plans p ON p.id = sc.plan_id
        WHERE ${SCAN_RANGE} AND ${PLAN_FILTER}
     ), ps AS (${planStdSql(hasJr, 'SELECT DISTINCT plan_id FROM s')}
-    ), m AS (
-      SELECT s.*, s.t::date AS d, s.t - LAG(s.t) OVER (PARTITION BY s.table_id, s.t::date ORDER BY s.t) AS gap
+    ), m0 AS (
+      SELECT s.*, s.t::date AS d, LAG(s.t) OVER (PARTITION BY s.table_id, s.t::date ORDER BY s.t) AS prev_t
         FROM s WHERE s.is_match
+    ), m AS (
+      /* a pause is the time between two good scans less any lunch (12:30-13:00) inside it */
+      SELECT m0.*, (m0.t - m0.prev_t) - GREATEST(INTERVAL '0',
+               LEAST(m0.t, m0.d + TIME '13:00') - GREATEST(m0.prev_t, m0.d + TIME '12:30')) AS gap
+        FROM m0
     ), day AS (
       SELECT d, table_id, COUNT(*)::int AS packed, COUNT(DISTINCT plan_id)::int AS jobs,
              to_char(MIN(t), 'HH24:MI') AS first_t, to_char(MAX(t), 'HH24:MI') AS last_t,
@@ -602,7 +608,7 @@ async function packersReport(pool, f, t) {
   return {
     columns: PACKER_COLUMNS,
     rows: inRange,
-    note: 'A station\'s good scans in each hour are shared among the packers on it in that hour, by their minutes there. Hours count 09:00-17:00 only. vs std = standard person-time earned (pieces x cycle seconds x standard persons) / time on station.' +
+    note: 'A station\'s good scans in each hour are shared among the packers on it in that hour, by their minutes there. Hours count 09:00-17:00 only, lunch 12:30-13:00 left out. vs std = standard person-time earned (pieces x cycle seconds x standard persons) / time on station.' +
       (noCrewPcs ? ` ${noCrewPcs.toLocaleString('en-IN')} pieces were packed while no packer was recorded on the station.` : ''),
     summary: [
       { label: 'Packers', value: new Set(inRange.map(x => x.worker_id)).size, type: 'int' },
@@ -668,7 +674,7 @@ async function lostTimeReport(pool, f, t) {
   return {
     columns: cols,
     rows,
-    note: `Days closed on the Packing Plan board. A stoppage is a gap of more than ${IDLE_MIN} minutes with no good scan, 09:00-17:00. A reopened day (status open) counts again once it is closed.`,
+    note: `Days closed on the Packing Plan board. A stoppage is a gap of more than ${IDLE_MIN} minutes with no good scan, 09:00-17:00 (lunch 12:30-13:00 not counted). A reopened day (status open) counts again once it is closed.`,
     summary: [
       { label: 'Days closed', value: closed.length, type: 'int' },
       { label: 'Plan', value: closed.reduce((a, x) => a + x.plan_qty, 0), type: 'int' },
@@ -698,7 +704,8 @@ const REPORTS = {
   stock: { title: 'Packed stock', run: (pool, f, t) => stockReport(pool, f, t) },
   dispatch: { title: 'Dispatch', run: (pool, f, t) => dispatchReport(pool, f, t) },
   packers: { title: 'Packers', run: (pool, f, t) => packersReport(pool, f, t) },
-  losttime: { title: 'Lost time', run: (pool, f, t) => lostTimeReport(pool, f, t) }
+  losttime: { title: 'Lost time', run: (pool, f, t) => lostTimeReport(pool, f, t) },
+  tableplan: { title: 'Table plan', run: (pool, f, t) => require('./packingTablePlanReport').tablePlanReport(pool, f, t) }
 };
 
 function minText(v) {
@@ -753,6 +760,12 @@ function registerPackingReportRoutes(app, pool) {
     try {
       if (!guard(req, res)) return;
       const { def, f, report } = await build(req);
+      if (req.params.type === 'tableplan') {
+        const { wb: twb, filename } = require('./packingTablePlanReport').tablePlanWorkbook(report, f);
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        return res.send(XLSX.write(twb, { type: 'buffer', bookType: 'xlsx' }));
+      }
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(toSheetRows(report), { header: report.columns.map(c => c.label) });
       ws['!cols'] = report.columns.map(c => ({ wch: Math.max(8, Math.min(40, c.label.length + 4, ['item', 'party'].includes(c.key) ? 34 : 18)) }));

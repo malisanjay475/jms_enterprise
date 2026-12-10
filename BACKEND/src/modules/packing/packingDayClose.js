@@ -11,9 +11,10 @@
  *    while it was meant to be packing: inside a plan's window (09:00-17:00 only), or to
  *    17:00 while a plan still had work left. A planned gap between two jobs is not a
  *    stoppage. The same 10 minutes the reports and the live screen use.
+ *  - lunch 12:30-13:00 is never part of a stoppage, and plan minutes skip it.
  */
 
-const { shiftMinutesBetween } = require('../orderTracker/packingProgress');
+const { shiftMinutesBetween, LUNCH_START_MIN, LUNCH_END_MIN } = require('../orderTracker/packingProgress');
 const { IDLE_MIN, istMs } = require('./packingLive');
 
 const IST_MS = 5.5 * 3600e3;
@@ -30,7 +31,10 @@ function dayBounds(day) {
   if (!DAY_RE.test(String(day || ''))) return null;
   const mid = Date.parse(`${day}T00:00:00+05:30`);
   if (!Number.isFinite(mid)) return null;
-  return { day, midMs: mid, startMs: mid + SHIFT_START_MIN * 60000, endMs: mid + SHIFT_END_MIN * 60000 };
+  return {
+    day, midMs: mid, startMs: mid + SHIFT_START_MIN * 60000, endMs: mid + SHIFT_END_MIN * 60000,
+    lunchFrom: mid + LUNCH_START_MIN * 60000, lunchTo: mid + LUNCH_END_MIN * 60000
+  };
 }
 
 /* Today's IST date. */
@@ -84,7 +88,12 @@ function busyWindows(plans, b, end) {
     if (num(p.left) > 0) e = Math.max(e, end);
     else if (p.last_ms) e = Math.min(e, Number(p.last_ms));
     const a = Math.max(w.s, b.startMs), z = Math.min(e, end);
-    if (z > a) list.push([a, z]);
+    if (!(z > a)) continue;
+    /* lunch is not busy time: cut it out */
+    if (b.lunchFrom && a < b.lunchTo && z > b.lunchFrom) {
+      if (b.lunchFrom > a) list.push([a, b.lunchFrom]);
+      if (z > b.lunchTo) list.push([b.lunchTo, z]);
+    } else list.push([a, z]);
   }
   list.sort((x, y) => x[0] - y[0]);
   const out = [];

@@ -7,6 +7,7 @@
  * Station status, in this order:
  *  - LOCKED      a wrong-barcode lock is open (supervisor PIN needed)
  *  - OFF_SHIFT   a job is running but it is outside the 09:00-17:00 shift
+ *  - LUNCH       a job is running and it is lunch (12:30-13:00): not counted as idle
  *  - IDLE        a job is running and there has been no good scan for more than
  *                IDLE_MIN working minutes (the same 10 minutes the reports use)
  *  - RUNNING     a job is running and scanning
@@ -18,7 +19,7 @@
  * what is left on its plans. Idle, locked and not-started stations add nothing.
  */
 
-const { shiftMinutesBetween } = require('../orderTracker/packingProgress');
+const { shiftMinutesBetween, LUNCH_START_MIN, LUNCH_END_MIN } = require('../orderTracker/packingProgress');
 const { UNIT_SQL } = require('./registerPackingHandoverRoutes');
 const { crewStdRate } = require('./packingCrew');
 
@@ -40,6 +41,12 @@ function istDay(nowMs) {
 function inShift(nowMs) {
   const m = ((nowMs + IST_MS) % DAY_MS) / 60000;
   return m >= SHIFT_START_MIN && m < SHIFT_END_MIN;
+}
+
+/* Lunch 12:30-13:00: not working time, not an idle station either. */
+function atLunch(nowMs) {
+  const m = ((nowMs + IST_MS) % DAY_MS) / 60000;
+  return m >= LUNCH_START_MIN && m < LUNCH_END_MIN;
 }
 
 /* Working minutes left until 17:00 IST today (0 after 17:00). */
@@ -75,6 +82,7 @@ function stationTile(row, plans, scan, lock, nowMs, crew = null) {
   let status = 'NO_PLAN';
   if (lock) status = 'LOCKED';
   else if (running.length && !inShift(nowMs)) status = 'OFF_SHIFT';
+  else if (running.length && atLunch(nowMs)) status = 'LUNCH';
   else if (running.length && idleMin > IDLE_MIN) status = 'IDLE';
   else if (running.length) status = 'RUNNING';
   else if (open.length) status = 'NOT_STARTED';

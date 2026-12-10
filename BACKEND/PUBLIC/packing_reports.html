@@ -41,6 +41,14 @@
         .chip.short { background: #fef3c7; color: #92400e; }
         .chip.done, .chip.packed { background: #dcfce7; color: #166534; }
         .chip.running, .chip.in-progress { background: #dbeafe; color: #1e40af; }
+        .chip.no-plan { background: #fee4e2; color: #912018; }
+        .chip.not-planned, .chip.planned { background: #f1f5f9; color: #475569; }
+        .chip.wip { background: #e0f2fe; color: #075985; }
+        .chip.on-target { background: #dcfce7; color: #166534; }
+        .chip.not-packed { background: #fef3c7; color: #92400e; }
+        .pr-table tr.grp td { background: #f1f5f9; font-weight: 700; color: #0f172a; font-size: .8rem; padding: 6px 10px; }
+        .pr-table tr.np td { color: #912018; }
+        .pr-table tr.empty td { color: #94a3b8; }
         .eff-lo { color: #b91c1c; font-weight: 600; }
         .eff-hi { color: #15803d; font-weight: 600; }
         .pr-empty { padding: 30px; text-align: center; color: #64748b; }
@@ -62,6 +70,7 @@
         </div>
 
         <div class="pr-tabs" role="tablist" id="tabs">
+            <button class="pr-tab" role="tab" data-type="tableplan">Table plan</button>
             <button class="pr-tab" role="tab" data-type="daily">Daily summary</button>
             <button class="pr-tab" role="tab" data-type="jobs">Jobs</button>
             <button class="pr-tab" role="tab" data-type="jobcards">Job cards</button>
@@ -150,15 +159,15 @@
                     return `<td><span class="chip ${esc(cls)}">${esc(v)}</span></td>`;
                 }
                 default: {
-                    const wide = ['item', 'party', 'note', 'reprint_reasons', 'void_reason', 'time_reasons', 'short_reasons'].includes(c.key);
+                    const wide = ['item', 'party', 'note', 'reprint_reasons', 'void_reason', 'time_reasons', 'short_reasons', 'remarks'].includes(c.key);
                     return `<td class="${wide ? 'wide' : ''}">${esc(v)}</td>`;
                 }
             }
         }
 
         function footer(d) {
-            if (!d.rows.length || !['daily', 'hourly', 'jobcards'].includes(d.type)) return '';
-            const sumKeys = { daily: ['planned', 'packed', 'work_min', 'idle_min', 'idle_n', 'wrong'], hourly: ['total'], jobcards: ['jr_qty', 'planned', 'packed', 'balance'] }[d.type];
+            if (!d.rows.length || !['daily', 'hourly', 'jobcards', 'tableplan'].includes(d.type)) return '';
+            const sumKeys = { daily: ['planned', 'packed', 'work_min', 'idle_min', 'idle_n', 'wrong'], hourly: ['total'], jobcards: ['jr_qty', 'planned', 'packed', 'balance'], tableplan: ['persons', 'packed', 'target'] }[d.type];
             const tds = d.columns.map((c, i) => {
                 if (i === 0) return '<td>Total</td>';
                 if (!sumKeys.includes(c.key)) return '<td></td>';
@@ -182,10 +191,22 @@
             }
             const numeric = new Set(['int', 'dec', 'min', 'pct']);
             const head = d.columns.map(c => `<th class="${numeric.has(c.type) ? 'n' : ''}">${esc(c.label)}</th>`).join('');
-            const body = d.rows.map(r => `<tr>${d.columns.map(c => cell(c, r[c.key], r)).join('')}</tr>`).join('');
+            let body;
+            if (d.type === 'tableplan') {
+                /* a header line for each day and packing area, like the owner's planning sheet */
+                let key = '';
+                body = d.rows.map(r => {
+                    const k = r.day + '|' + r.station;
+                    const head = k !== key ? `<tr class="grp"><td colspan="${d.columns.length}">${esc(fmtDate(r.day))} · ${esc(r.station)}</td></tr>` : '';
+                    key = k;
+                    const cls = r.kind === 'NO_PLAN' ? 'np' : r.kind === 'EMPTY' ? 'empty' : '';
+                    const show = r.kind === 'EMPTY' ? { ...r, item: 'Not planned' } : r;
+                    return head + `<tr class="${cls}">${d.columns.map(c => cell(c, show[c.key], show)).join('')}</tr>`;
+                }).join('');
+            } else body = d.rows.map(r => `<tr>${d.columns.map(c => cell(c, r[c.key], r)).join('')}</tr>`).join('');
             $('out').className = '';
             $('out').innerHTML = `<table class="pr-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${footer(d)}</table>`;
-            addStations(d.rows.map(r => r.station));
+            addStations(d.rows.map(r => r.station_name || r.station));
         }
 
         function params() {
@@ -283,7 +304,7 @@
             } catch (_) { /* stations list is optional */ }
             if (q.get('station')) { addStations([q.get('station')]); $('f_station').value = q.get('station'); }
 
-            selectTab(['daily', 'jobs', 'jobcards', 'hourly', 'wrong', 'boxes', 'handover', 'stock', 'dispatch', 'packers', 'losttime'].includes(q.get('type')) ? q.get('type') : 'daily');
+            selectTab(['daily', 'jobs', 'jobcards', 'hourly', 'wrong', 'boxes', 'handover', 'stock', 'dispatch', 'packers', 'losttime', 'tableplan'].includes(q.get('type')) ? q.get('type') : 'daily');
         });
     </script>
 </body>

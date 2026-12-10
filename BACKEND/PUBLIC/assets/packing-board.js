@@ -8,7 +8,7 @@
  *   PackBoard.tables(station)  active table codes of a station
  *   PackBoard.times(plan)      { start, end, off } inside the shift
  *   PackBoard.state(plan)      where the plan stands
- * Needs JPSMS (app.js), PackShift, PackCrew, PackDayClose and the form's openPlanModal/editPlan.
+ * Needs JPSMS (app.js), PackShift, PackCrew, PackDayClose, PackTableDay and the form's openPlanModal/editPlan.
  */
 (function (g) {
     const $ = (id) => document.getElementById(id);
@@ -32,7 +32,7 @@
     };
 
     const S = {
-        data: null, stations: [], tableRows: [], crew: null, dayState: {}, tick: 0, ax: null,
+        data: null, stations: [], tableRows: [], crew: null, dayState: {}, tick: 0, ax: null, tdays: [], tdReasons: [],
         span: store.get('span', 'day') === 'week' ? 'week' : 'day',
         view: store.get('view', 'stations'), assembly: store.get('assembly', ''), busyOnly: store.get('busy', '') === '1',
         lateOnly: false, q: '', sort: store.get('sort', 'due'), dragging: null, loadedAt: null, seq: 0
@@ -132,12 +132,14 @@
         S.loadedAt = new Date();
         if (!quiet || ++S.tick % 4 === 0 || !S.crew) {
             const single = !(board.days > 1);
-            const [ds, crew] = await Promise.all([
+            const [ds, crew, td] = await Promise.all([
                 single ? PackDayClose.dayStatus(board.date).catch(() => ({})) : {},
-                single && board.date === todayStr() ? api('/packing/crew').then(r => (r.data && r.data.stations) || {}).catch(() => ({})) : {}
+                single && board.date === todayStr() ? api('/packing/crew').then(r => (r.data && r.data.stations) || {}).catch(() => ({})) : {},
+                single ? PackTableDay.load(board.date) : { entries: [], reasons: [] }
             ]);
             if (seq !== S.seq) return;
             S.dayState = ds || {};
+            S.tdays = td.entries; S.tdReasons = td.reasons;
             S.crew = {};
             Object.entries(crew).forEach(([k, v]) => { S.crew[low(k)] = v.length; });
         }
@@ -278,8 +280,9 @@
         const span = oneDay() ? `${hhmm(t.start)}–${hhmm(t.end)}`
             : `${weekDay(t.start)} ${hhmm(t.start)}–${isoDay(t.start) === isoDay(t.end) ? '' : weekDay(t.end) + ' '}${hhmm(t.end)}`;
         const when = s.note || (s.cls === 'done' ? s.label.toLowerCase() : span);
+        const crew = Number(p.persons) > 0 ? ` · ${p.persons} ppl` : '';
         const line2 = opts.table
-            ? `${qty}${tb.length > 1 ? ` on ${tb.length} tables` : ''} · ${when}`
+            ? `${qty}${tb.length > 1 ? ` on ${tb.length} tables` : ''}${crew} · ${when}`
             : `${tb.length ? `${tb.length > 3 ? `${tb[0]}–${tb[tb.length - 1]} (${tb.length})` : tb.join(' ')} · ` : ''}${qty} · ${when}`;
         const label = `${name}, ${s.label}, packed ${qty}, ${PackShift.whenText(t.start)} to ${PackShift.whenText(t.end)}${tb.length ? `, table ${tb.join(', ')}` : ''}`;
         return `<button type="button" class="pk-job ${s.cls}${b.cutL ? ' cutl' : ''}${b.cutR ? ' cutr' : ''}${t.off ? ' off' : ''}${b.out ? ' out' : ''}" data-plan="${esc(p.id)}" aria-label="${esc(label)}"
@@ -335,6 +338,15 @@
         return { nTables, usedNow: hasToday() ? usedNow.size : 0, pct: Math.min(100, Math.round(mins * 100 / (S.ax.total * Math.max(1, nTables)))) };
     }
 
+    /* "2 no plan · 1 WIP" for a station on the day shown */
+    function tdCount(station) {
+        if (!oneDay()) return '';
+        const list = S.tdays.filter(e => low(e.station_name) === low(station));
+        if (!list.length) return '';
+        const np = list.filter(e => e.kind !== 'WIP').length, wip = list.length - np;
+        return `<span class="pk-tdn" title="Tables marked on this day">${[np ? `${np} no plan` : '', wip ? `${wip} WIP` : ''].filter(Boolean).join(' · ')}</span>`;
+    }
+
     function scannerIcon(cfg, what) {
         return cfg ? `<i class="bi bi-upc-scan pk-on" title="Scanner on ${esc(what)}" aria-label="Scanner set"></i>` : '';
     }
@@ -349,7 +361,7 @@
             <div class="pk-l1"><button type="button" class="pk-name" data-open="${esc(r.id)}" title="See the tables of ${esc(r.id)}">${esc(r.label)}</button>${scannerIcon(r.raw.scanner, r.id)}${crewHtml}<button type="button" class="pk-add" data-add="${esc(r.id)}" aria-label="Plan a job on ${esc(r.label)}" title="Plan a job"><i class="bi bi-plus-lg"></i></button></div>
             <div class="pk-l2">${r.raw.is_station
                 ? `<span class="pk-load" title="${load.pct}% of the ${oneDay() ? 'shift' : 'week'} planned"><i style="width:${load.pct}%"></i></span><span>${load.nTables ? `${load.usedNow ? `${load.usedNow}/${load.nTables} busy` : `${load.nTables} tables`}` : `${load.pct}% planned`}</span>`
-                : '<span>Old table</span>'}${r.raw.is_station ? dayCloseTag(r.id) : ''}</div></div>`;
+                : '<span>Old table</span>'}${tdCount(r.id)}${r.raw.is_station ? dayCloseTag(r.id) : ''}</div></div>`;
     }
 
     function tableLabel(r, t, bars) {
@@ -361,7 +373,11 @@
             : !open.length ? (bars.length ? 'Free now' : 'Free all day') : busyNow ? `Busy to ${PackShift.whenText(busyNow.t.end > now ? busyNow.t.end : now, dayDate(S.data.date))}`
             : today && lastEnd <= now ? `${open.length} job${open.length > 1 ? 's' : ''} not started`
             : `${open.length} job${open.length > 1 ? 's' : ''}, free ${PackShift.whenText(lastEnd, dayDate(S.data.date))}`;
-        return `<div class="pk-label tbl"><div class="pk-l1"><button type="button" class="pk-name" data-add="${esc(r.id)}" data-table="${esc(t.code)}" title="Plan a job on table ${esc(t.code)}">${esc(t.code)}</button>${scannerIcon(t.scanner_config, t.code)}<span class="pk-tnote${open.length ? '' : ' free'}">${esc(txt)}</span><button type="button" class="pk-add" data-add="${esc(r.id)}" data-table="${esc(t.code)}" aria-label="Plan a job on table ${esc(t.code)}" title="Plan a job"><i class="bi bi-plus-lg"></i></button></div>${t.label ? `<div class="pk-l2"><span>${esc(t.label)}</span></div>` : ''}</div>`;
+        const td = oneDay() ? PackTableDay.find(S.tdays, r.id, t.code) : null;
+        const tdBtn = !oneDay() || !r.raw.is_station ? ''
+            : td ? `<button type="button" class="pk-tdtag ${td.kind === 'WIP' ? 'wip' : 'np'}" data-td="${esc(r.id)}" data-table="${esc(t.code)}" title="${esc(td.kind === 'WIP' ? 'WIP stock packing' : 'No plan: ' + td.reason)}">${td.kind === 'WIP' ? `WIP · ${fmt(td.persons)}` : 'No plan'}</button>`
+            : (!bars.length ? `<button type="button" class="pk-tdtag add" data-td="${esc(r.id)}" data-table="${esc(t.code)}" title="Mark table ${esc(t.code)} as no plan (with reason) or WIP stock packing">No plan?</button>` : '');
+        return `<div class="pk-label tbl"><div class="pk-l1"><button type="button" class="pk-name" data-add="${esc(r.id)}" data-table="${esc(t.code)}" title="Plan a job on table ${esc(t.code)}">${esc(t.code)}</button>${scannerIcon(t.scanner_config, t.code)}<span class="pk-tnote${open.length ? '' : ' free'}">${esc(td && !bars.length ? (td.kind === 'WIP' ? 'WIP stock' : td.reason) : txt)}</span>${tdBtn}<button type="button" class="pk-add" data-add="${esc(r.id)}" data-table="${esc(t.code)}" aria-label="Plan a job on table ${esc(t.code)}" title="Plan a job"><i class="bi bi-plus-lg"></i></button></div>${t.label ? `<div class="pk-l2"><span>${esc(t.label)}</span></div>` : ''}</div>`;
     }
 
     function hoursRow(corner, nowPct) {
@@ -392,9 +408,13 @@
                 let body = '', nRows = 0;
                 [...master, ...extra].forEach(t => {
                     const lane = laneHtml(plans.filter(p => tablesOf(p).some(c => c.toUpperCase() === t.code.toUpperCase())), r.id + '|' + t.code, opts);
-                    if ((S.busyOnly || S.lateOnly) && !lane.bars.length) return;
+                    const td = oneDay() ? PackTableDay.find(S.tdays, r.id, t.code) : null;
+                    if ((S.busyOnly || S.lateOnly) && !lane.bars.length && !td) return;
                     nRows++;
-                    body += `<div class="pk-row">${tableLabel(r, t, lane.bars)}${lane.html}</div>`;
+                    const tdBlock = td ? `<button type="button" class="pk-td ${td.kind === 'WIP' ? 'wip' : 'np'}" data-td="${esc(r.id)}" data-table="${esc(t.code)}">
+                        <b>${td.kind === 'WIP' ? `<i class="bi bi-box-seam" aria-hidden="true"></i> WIP stock packing · ${fmt(td.persons)} persons` : `<i class="bi bi-slash-circle" aria-hidden="true"></i> No plan · ${esc(td.reason)}`}</b>
+                        <small>${esc([td.item_name, td.note].filter(Boolean).join(' · ') || (td.by ? 'by ' + td.by : ''))}</small></button>` : '';
+                    body += `<div class="pk-row">${tableLabel(r, t, lane.bars)}${tdBlock ? lane.html.replace('">', '">' + tdBlock) : lane.html}</div>`;
                 });
                 const loose = plans.filter(p => !tablesOf(p).length);
                 const looseLane = laneHtml(loose, r.id + '|', opts);
@@ -425,10 +445,15 @@
         }
 
         const now = new Date();
-        const showNow = hasToday() && PackShift.inShift(now);
+        const showNow = hasToday() && PackShift.inDay(now);
+        /* lunch 12:30-13:00 on each day shown: no work is planned in it */
+        const lunch = S.ax.days.map(d => {
+            const a = pctOf(new Date(+dayDate(d) + PackShift.LUNCH.from * 60000)), z = pctOf(new Date(+dayDate(d) + PackShift.LUNCH.to * 60000));
+            return `<div class="pk-lunch" style="left:${a}%;width:${z - a}%" title="Lunch ${esc(PackShift.LUNCH.label)}">${oneDay() ? '<span>Lunch</span>' : ''}</div>`;
+        }).join('');
         const keep = { x: box.scrollLeft, y: box.scrollTop };
         box.innerHTML = `<div class="pk-grid ${S.view}${oneDay() ? '' : ' week'}" style="--n:${S.ax.n}"><div class="pk-row head">${hoursRow(S.view === 'tables' ? 'Table' : 'Station', showNow && shown ? pctOf(now) : null)}</div>${html}
-            <div class="pk-over" aria-hidden="true">${showNow && shown ? `<div class="pk-now" style="left:${pctOf(now)}%"></div>` : ''}<div class="pk-ghost" hidden><span></span></div></div></div>`;
+            <div class="pk-over" aria-hidden="true">${shown ? lunch : ''}${showNow && shown ? `<div class="pk-now" style="left:${pctOf(now)}%"></div>` : ''}<div class="pk-ghost" hidden><span></span></div></div></div>`;
         box.scrollLeft = keep.x; box.scrollTop = keep.y;
         hideTip();
         if (focusKey) { const el = box.querySelector(`.pk-job[data-plan="${CSS.escape(focusKey)}"]`); if (el) el.focus({ preventScroll: true }); }
@@ -566,8 +591,13 @@
         PackDayClose.open({ day: (S.data && S.data.date) || $('viewDate').value || todayStr(), station, onChange: () => load() });
     }
     function openCrew(station) { PackCrew.open({ station, onChange: () => load() }); }
+    function openTableDay(station, table) {
+        const day = (S.data && S.data.date) || todayStr();
+        const r = rows().find(x => low(x.id) === low(station));
+        PackTableDay.open({ day, station, table, label: r ? r.label : station, entry: PackTableDay.find(S.tdays, station, table), reasons: S.tdReasons, onChange: () => load() });
+    }
 
-    const dialogOpen = () => $('planModal').style.display === 'flex' || document.querySelector('.pc-back, .dc-back');
+    const dialogOpen = () => $('planModal').style.display === 'flex' || document.querySelector('.pc-back, .dc-back, .ptd-back');
 
     function wire() {
         const board = $('pkBoard');
@@ -579,6 +609,11 @@
         $('pkRefresh').onclick = () => load();
         $('pkCrew').onclick = () => openCrew();
         $('pkClose').onclick = () => openDayClose();
+        $('pkReport').onclick = () => {
+            const d = (S.data && S.data.date) || $('viewDate').value || todayStr();
+            const to = S.data && S.data.days > 1 ? addDays(d, 6) : d;
+            window.open(`packing_reports.html?type=tableplan&from=${d}&to=${to}`, '_blank', 'noopener');
+        };
         $('pkNew').onclick = () => openPlanModal(S.assembly || undefined);
         $('pkBusy').onclick = () => { S.busyOnly = !S.busyOnly; store.set('busy', S.busyOnly ? '1' : ''); render(); };
         document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => setView(b.dataset.view); });
@@ -597,6 +632,7 @@
             let el;
             if ((el = hit('.pk-job'))) return edit(el.dataset.plan);
             if ((el = hit('[data-dc]'))) return openDayClose(el.dataset.dc);
+            if ((el = hit('[data-td]'))) return openTableDay(el.dataset.td, el.dataset.table);
             if ((el = hit('[data-crew]'))) return openCrew(el.dataset.crew);
             if ((el = hit('[data-add]'))) return openPlanModal(el.dataset.add, { table: el.dataset.table });
             if ((el = hit('[data-open]'))) { S.view = 'tables'; store.set('view', 'tables'); return setAssembly(el.dataset.open); }

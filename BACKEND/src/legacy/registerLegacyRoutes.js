@@ -5700,6 +5700,7 @@ async function initializeLegacyRuntime() {
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS ean_number TEXT;
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS client_name TEXT;
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS job_card_no TEXT;
+            ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS persons INTEGER;
 
             -- Scan log. NOTE: no serial FK to assembly_plans(id) — the serial id
             -- diverges across MAIN/LOCAL under sync, so scans link to plans by the
@@ -36059,6 +36060,9 @@ app.post('/api/assembly/plan', async (req, res) => {
   try {
     console.log('[Assembly Plan] Body:', req.body);
     const { id, table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, created_by, client_name, job_card_no } = req.body;
+    // Manpower on the plan (1-99), or null to keep the saved figure on edit / none on create.
+    const personsN = parseInt(req.body.persons, 10);
+    const persons = Number.isInteger(personsN) && personsN >= 1 && personsN <= 99 ? personsN : null;
 
     // Packing plans may not start more than 7 days back (typed years like 2014
     // or 1984 hid plans and confused the scanner). An edit that keeps the saved
@@ -36083,9 +36087,10 @@ table_id = $1, item_name = $2, plan_qty = $3, machine = $4,
   start_time = $5, duration_min = $6, delay_min = $7, end_time = $8,
   ean_number = $9, client_name = $10, job_card_no = $11,
   tables = COALESCE($13, tables),
+  persons = COALESCE($14, persons),
   updated_at = NOW()
             WHERE id = $12
-  `, [table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, req.body.ean_number, client_name, job_card_no, id, planTables(req.body.tables)]);
+  `, [table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, req.body.ean_number, client_name, job_card_no, id, planTables(req.body.tables), persons]);
     } else {
       // Create
       const planFactoryId = await resolveSaveFactory(q, { factoryId: getFactoryId(req), machine });
@@ -36094,9 +36099,9 @@ table_id = $1, item_name = $2, plan_qty = $3, machine = $4,
             INSERT INTO assembly_plans(
     table_id, item_name, plan_qty, machine,
     start_time, duration_min, delay_min, end_time, ean_number,
-    client_name, job_card_no, status, created_by, created_at, updated_at, tables, factory_id
-  ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PLANNED', $12, NOW(), NOW(), $13, $14)
-    `, [table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, req.body.ean_number, client_name, job_card_no, created_by, planTables(req.body.tables), planFactoryId]);
+    client_name, job_card_no, status, created_by, created_at, updated_at, tables, factory_id, persons
+  ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PLANNED', $12, NOW(), NOW(), $13, $14, $15)
+    `, [table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, req.body.ean_number, client_name, job_card_no, created_by, planTables(req.body.tables), planFactoryId, persons]);
     }
 
     res.json({ ok: true });

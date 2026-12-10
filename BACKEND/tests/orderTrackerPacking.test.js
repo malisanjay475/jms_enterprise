@@ -23,8 +23,10 @@ function rows({ packed = 0, units = [], since = '2026-11-01T00:00:00+05:30', sto
 const carton = (o) => ({ jc: 'JC/1', kind: 'CARTON', qty: 100, created_at: '2026-11-18T06:00:00Z', ...o });
 
 describe('order tracker: packing to dispatch', () => {
-  test('shift minutes count 09:00-17:00 IST only', () => {
-    expect(shiftMinutesBetween(IST('2026-11-19T15:00:00'), IST('2026-11-20T13:00:00'))).toBe(360);
+  test('shift minutes count 09:00-17:00 IST only, lunch 12:30-13:00 off', () => {
+    expect(shiftMinutesBetween(IST('2026-11-19T15:00:00'), IST('2026-11-20T13:00:00'))).toBe(330);
+    expect(shiftMinutesBetween(IST('2026-11-19T12:00:00'), IST('2026-11-19T13:30:00'))).toBe(60);
+    expect(shiftMinutesBetween(IST('2026-11-19T12:35:00'), IST('2026-11-19T12:55:00'))).toBe(0);
     expect(shiftMinutesBetween(IST('2026-11-19T18:00:00'), IST('2026-11-20T08:00:00'))).toBe(0);
   });
 
