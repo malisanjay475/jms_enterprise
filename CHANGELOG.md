@@ -18,6 +18,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.252.0 - IT Helpdesk (tickets, IT tasks, JMS Chat notifications, IT Head tracking)
+- New module `src/modules/itHelpdesk/` and page `PUBLIC/it_helpdesk.html` (menu "IT Helpdesk", no app permission needed). APIs on `/api/it/*` (website session) and `/api/chat/it/*` (JMS Chat app session), same handlers.
+- Tickets: IT-00001 on MAIN, IT-F<factory>-0001 on a LOCAL. Category, user-picked priority with SLA (Critical 2 h, High 4 h, Medium 1 day, Low 3 days), photo (small JPEG data URL, so it syncs with the row), status Open -> Assigned -> In Progress -> Waiting on User -> Resolved -> Closed (+ reopen within 7 days, cancel, auto-close 3 days after fix), rating, full history in `it_ticket_events`, internal notes hidden from the user.
+- IT team list `it_team` (managed on the page by the IT Head; superadmins always count as IT Head). IT Head gives tasks (kind 'task') with due time; dashboard per person (open, overdue, fixed, tasks done, SLA %, fix time, rating, reopened, actions), day-wise and 12-month tables, category / priority / factory, activity drill-down, Excel export.
+- Notifications from MAIN only (`itHelpdeskNotify.js`, advisory lock): JMS Chat message from "IT Helpdesk" in a direct chat (push via the normal chat path) + bell row (type 'IT'); overdue alert once per due time to the assignee and IT Heads. MAIN-only state tables `it_notify_done`, `it_overdue_done`; `IT_HELPDESK_WORKER=0` turns the worker off.
+- Sync: `it_team` (MAIN-only writer, id key, in LOCAL_NO_PUSH_TABLES), `it_tickets` / `it_ticket_events` (sync_id, both ways, factory_id); SYNC_SCHEMA_READY_VERSION bumped. Rollback: revert the PR; the new tables are standalone and can stay.
+- JMS Chat app 3.12.0: "🛠 IT Help" in the menu and the You tab: list (my tickets; IT queue / my work / tasks for IT), raise with photo, ticket detail with actions, history and comments.
+
 ### 1.245.2 - PDF Tools on LOCAL servers + OCR language data
 - **LOCAL auto-update skipped shipped libraries.** MAIN's file manifest (`collectManifest`) and the LOCAL agent both dropped every `*.min.js` / `*.min.css` / `*.gz` / `*.br` by name, as "derived". So the PDF Tools libraries in `assets/vendor/pdf-tools/` (`pdf-lib.min.js`, `pdf.min.js`, `pdf.worker.min.js`, `jszip.min.js`, `mammoth.browser.min.js`, `ocr/*.min.js`) never reached LOCAL servers, and `pdf_tools.html` stayed blank there (seen on 192.168.1.173, v1.239.0).
 - New `src/local-servers/derivedAssets.js`: such a file is derived only when its source is next to it (`app.min.js` beside `app.js`, `x.js.gz` beside `x.js`); `.map` and `.precompress-manifest.json` always are. The KAN-81 restart-loop guard still holds, because files LOCAL builds for itself are still never sent. A real-tree check: all 7 vendor `.min.js` files are now in the manifest, and no `.gz`/`.br` with its source next to it is.

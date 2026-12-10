@@ -189,6 +189,9 @@ const SYNC_ALL = [
     'order_hold_history',
     'order_holds',
     'job_active_requests',
+    'it_team',
+    'it_tickets',
+    'it_ticket_events',
     'billing_barcode_master',
     'billing_barcode_prints',
     'billing_barcode_settings',
@@ -294,7 +297,9 @@ const LOCAL_NO_PUSH_TABLES = ['users', 'roles', 'user_factories', 'erp_jr_status
     // Packers list (packing crew): set on MAIN only.
     'packing_workers',
     // Day close lost-time reasons: set on MAIN only.
-    'packing_loss_reasons'];
+    'packing_loss_reasons',
+    // IT Helpdesk team list: changed on MAIN only (the API refuses it on a LOCAL).
+    'it_team'];
 
 // Who may use which factory goes with users: MAIN decides. MAIN also ignores it from a LOCAL
 // on an older version, whose outbox re-sent old access on every cycle (so access removed on
@@ -492,6 +497,12 @@ const CONFLICT_KEYS = {
     // Job Active Request (src/modules/jobActiveRequest): made on MAIN or any LOCAL, carries
     // factory_id; status changes (approve / reject / cancel) travel back by updated_at.
     job_active_requests: 'sync_id',
+    // IT Helpdesk (src/modules/itHelpdesk): team list MAIN-only (id key); tickets raised on MAIN
+    // or any LOCAL (sync_id, factory_id; status changes travel back by updated_at); history is
+    // an append-only log (sync_id, linked by ticket_sync_id).
+    it_team: 'id',
+    it_tickets: 'sync_id',
+    it_ticket_events: 'sync_id',
     // Billing Barcode (src/modules/billingBarcode): no factory_id, every server gets all.
     // Master by its natural key (one row per Barcode No + PO No; removed rows stay with
     // active=FALSE), PRN template by its key, print history is an append-only log (sync_id).
@@ -658,7 +669,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -740,7 +751,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-01: billing_barcode_master (barcode_no, po_no) / _prints (sync_id) / _settings (key), both ways.
 // 2026-12-02: one_page_report_manual (factory_id, report_date), both ways.
 // 2026-12-09: packing_table_days (sync_id, both ways); assembly_plans.persons; packing_day_closes.remarks.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-09-packing-table-days-v27';
+// 2026-12-10: it_team (MAIN-only, id) + it_tickets / it_ticket_events (sync_id, both ways).
+const SYNC_SCHEMA_READY_VERSION = '2026-12-10-it-helpdesk-v28';
 
 // "Sync token" columns: app-schema UNIQUE columns that carry a per-row identity
 // token (a UUID) MAIN considers authoritative, but which a LOCAL row may have been

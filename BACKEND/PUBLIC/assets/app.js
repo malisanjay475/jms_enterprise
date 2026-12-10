@@ -1569,6 +1569,23 @@ function escHtml(value) {
             ]
         },
         {
+            // IT Helpdesk: everyone raises and follows their own IT tickets. Not in
+            // PATH_APP_MAP, so no app permission is needed. The IT items show for the IT
+            // team (it_helpdesk.html remembers the role in localStorage 'jms_it_role').
+            id: 'it_helpdesk',
+            label: 'IT Helpdesk',
+            icon: 'bi-headset',
+            href: 'it_helpdesk.html',
+            items: [
+                { id: 'it_mine', label: 'My Tickets', icon: 'bi-ticket-detailed', href: 'it_helpdesk.html#mine' },
+                { id: 'it_raise', label: 'Raise a Ticket', icon: 'bi-plus-circle', href: 'it_helpdesk.html#raise' },
+                { id: 'it_queue', label: 'IT Queue', icon: 'bi-inboxes', href: 'it_helpdesk.html#queue', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
+                { id: 'it_tasks', label: 'IT Tasks', icon: 'bi-list-check', href: 'it_helpdesk.html#tasks', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
+                { id: 'it_dash', label: 'IT Head Dashboard', icon: 'bi-speedometer2', href: 'it_helpdesk.html#dashboard', visibleIf: (user) => isSuperadminUser(user) || localStorage.getItem('jms_it_role') === 'head' },
+                { id: 'it_team', label: 'IT Team', icon: 'bi-people', href: 'it_helpdesk.html#team', visibleIf: (user) => isSuperadminUser(user) || localStorage.getItem('jms_it_role') === 'head' }
+            ]
+        },
+        {
             // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
             // sees it (no app permission needed). Runs in the browser on MAIN and LOCAL.
             id: 'pdf_tools',
