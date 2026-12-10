@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
@@ -130,6 +131,7 @@ fun YouTab(
     onTasks: () -> Unit,
     onAttendance: () -> Unit,
     onApprovals: () -> Unit,
+    onItHelp: () -> Unit = {},
     onFolders: () -> Unit,
     onDevices: () -> Unit,
     onSignOut: () -> Unit
@@ -150,6 +152,7 @@ fun YouTab(
             SettingRow(Icons.Default.CheckCircle, "My tasks", onTasks)
             SettingRow(Icons.Default.DateRange, "My attendance", onAttendance)
             SettingRow(Icons.Default.Info, "Approvals", onApprovals)
+            SettingRow(Icons.Default.Build, "IT Help (raise / track IT tickets)", onItHelp)
             SettingRow(Icons.Default.Folder, "Chat folders", onFolders)
             SettingRow(Icons.Default.Phone, "My devices", onDevices, last = true)
         }

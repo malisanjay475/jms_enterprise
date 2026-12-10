@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.251.0",
+  "latest": "1.252.0",
   "versions": [
+    {
+      "version": "1.252.0",
+      "date": "2026-12-10",
+      "title": "New: IT Helpdesk - raise IT problems and track them",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New IT Helpdesk menu: raise an IT ticket (PC, printer, internet, email, JMS access, CCTV...), pick the priority, add a photo, and follow it until it is fixed." },
+            { "type": "feat", "text": "Every update on your ticket comes to you in JMS Chat from \"IT Helpdesk\" and in the JMS bell. Confirm the fix and rate it, or reopen it if the problem is still there." },
+            { "type": "feat", "text": "JMS Chat app: new IT Help screen (menu or You tab) to raise and track IT tickets from your phone." },
+            { "type": "feat", "text": "IT team: one queue for every factory, take / assign / start / ask the user / resolve, internal notes, and tasks given by the IT Head." },
+            { "type": "feat", "text": "IT Head dashboard: what each IT person has open, overdue and fixed, day by day and month by month, SLA kept, fix time and rating, with Excel export." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.251.0",
       "date": "2026-12-10",

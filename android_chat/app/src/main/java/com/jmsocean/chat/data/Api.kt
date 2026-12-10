@@ -281,6 +281,20 @@ object Api {
     suspend fun saveQuiet(from: String, to: String): ChatSettings =
         json.decodeFromString(call("PUT", "/api/chat/settings", jsonBody("quiet_from" to from, "quiet_to" to to)))
 
+    // ---- IT Helpdesk ----
+    suspend fun itMe(): ItMeReply = get("/api/chat/it/me")
+    suspend fun itTickets(view: String, status: String): ItListReply = get("/api/chat/it/tickets?view=$view&status=$status")
+    suspend fun itTicket(ref: String): ItDetailReply = get("/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}")
+    suspend fun itRaise(title: String, description: String, category: String, priority: String, location: String, contact: String, photo: String?): TicketRef =
+        json.decodeFromString<TicketReply>(call("POST", "/api/chat/it/tickets", jsonBody("title" to title, "description" to description,
+            "category" to category, "priority" to priority, "location" to location, "contact" to contact, "photo" to photo))).ticket ?: TicketRef()
+    suspend fun itAction(ref: String, vararg kv: Pair<String, Any?>) {
+        call("POST", "/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}/action", jsonBody(*kv))
+    }
+    suspend fun itComment(ref: String, text: String, photo: String?, internal: Boolean) {
+        call("POST", "/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}/comment", jsonBody("text" to text, "photo" to photo, "internal" to internal))
+    }
+
     private fun jsonBody(vararg kv: Pair<String, Any?>) = buildJsonObject {
         kv.forEach { (k, v) ->
             when (v) {

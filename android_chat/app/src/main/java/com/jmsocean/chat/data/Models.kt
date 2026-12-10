@@ -473,3 +473,84 @@ data class AttendanceReply(
     val streak: Int = 0,
     val year: AttendanceYear = AttendanceYear()
 )
+
+// ---- IT Helpdesk (/api/chat/it/*, src/modules/itHelpdesk) ----
+@Serializable
+data class ItMe(val username: String = "", val is_it: Boolean = false, val is_head: Boolean = false, val superadmin: Boolean = false)
+
+@Serializable
+data class ItPriority(val code: String = "", val label: String = "", val sla_hours: Int = 0)
+
+@Serializable
+data class ItTeamMember(val username: String = "", val role: String = "member", val skills: String = "", val open: Int = 0, val overdue: Int = 0)
+
+@Serializable
+data class ItMeReply(
+    val me: ItMe = ItMe(),
+    val team: List<ItTeamMember> = emptyList(),
+    val categories: List<String> = emptyList(),
+    val priorities: List<ItPriority> = emptyList()
+)
+
+@Serializable
+data class ItTicket(
+    val sync_id: String = "",
+    val ticket_no: String = "",
+    val kind: String = "ticket",
+    val title: String = "",
+    val description: String = "",
+    val category: String = "",
+    val priority: String = "medium",
+    val priority_label: String = "",
+    val status: String = "open",
+    val status_label: String = "",
+    val raised_by: String = "",
+    val location: String = "",
+    val contact: String = "",
+    val assigned_to: String? = null,
+    val assigned_by: String? = null,
+    val due_at: String? = null,
+    val created_at: String? = null,
+    val resolved_at: String? = null,
+    val resolved_by: String? = null,
+    val resolution: String? = null,
+    val factory_name: String = "",
+    val overdue: Boolean = false,
+    val sla_met: Boolean? = null,
+    val rating: Int? = null,
+    val reopen_count: Int = 0,
+    val comments: Int = 0,
+    val has_photo: Boolean = false
+)
+
+@Serializable
+data class ItListReply(val rows: List<ItTicket> = emptyList(), val names: Map<String, String> = emptyMap())
+
+@Serializable
+data class ItEvent(
+    val sync_id: String = "",
+    val kind: String = "",
+    val from_value: String? = null,
+    val to_value: String? = null,
+    val note: String? = null,
+    val attachment: String? = null,
+    val internal: Boolean = false,
+    val by_user: String = "",
+    val created_at: String? = null
+)
+
+@Serializable
+data class ItCan(
+    val take: Boolean = false, val assign: Boolean = false, val start: Boolean = false, val wait: Boolean = false,
+    val resolve: Boolean = false, val close: Boolean = false, val reopen: Boolean = false, val cancel: Boolean = false,
+    val priority: Boolean = false, val category: Boolean = false, val rate: Boolean = false,
+    val comment: Boolean = false, val internal: Boolean = false
+)
+
+@Serializable
+data class ItDetailReply(
+    val ticket: ItTicket = ItTicket(),
+    val events: List<ItEvent> = emptyList(),
+    val names: Map<String, String> = emptyMap(),
+    val can: ItCan = ItCan()
+)

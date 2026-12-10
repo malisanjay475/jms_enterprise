@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Helpdesk - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        :root { --bg: #f5f7fb; --card: #fff; --line: #e2e8f0; --ink: #0f172a; --mute: #56637a; --acc: #2563eb; }
+        .itd { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 4px 10px 24px; color: var(--ink); font-size: 13px; }
+        .itd *, .ovl * { box-sizing: border-box; }
+        .itd [hidden], .ovl [hidden] { display: none !important; }
+        .itd button, .itd input, .itd select, .itd textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; }
+        .itd :focus-visible, .ovl :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+        .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+        .hd h1 { font-family: 'Outfit', sans-serif; font-size: 23px; font-weight: 800; margin: 0; }
+        .hd .sub { color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+        .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); }
+        .btn:hover { background: #f1f5f9; }
+        .btn:disabled { opacity: .55; cursor: default; }
+        .btn.pri { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .btn.pri:hover { background: #1e293b; }
+        .btn.ok { background: #15803d; color: #fff; border-color: #15803d; }
+        .btn.warn { background: #b45309; color: #fff; border-color: #b45309; }
+        .btn.danger { color: #b91c1c; }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+        .tabs button { border: 0; background: none; padding: 9px 13px; font-weight: 700; font-size: 13px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
+        .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+        .tabs button b { background: #e2e8f0; color: var(--ink); border-radius: 10px; padding: 0 7px; font-size: 11px; }
+        .tabs button b.red { background: #fee2e2; color: #b91c1c; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+        .inp { border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; font-size: 13px; background: #fff; color: var(--ink); }
+        .chips { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: #fff; flex-wrap: wrap; }
+        .chips button { border: 0; background: none; border-radius: 8px; padding: 5px 10px; font-weight: 600; font-size: 12.5px; color: #334155; cursor: pointer; }
+        .chips button.on { background: #0f172a; color: #fff; }
+        .list { display: flex; flex-direction: column; gap: 8px; }
+        .tk { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; border-left: 4px solid #cbd5e1; }
+        .tk:hover { box-shadow: 0 2px 10px rgba(15, 23, 42, .07); }
+        .tk.p-critical { border-left-color: #dc2626; } .tk.p-high { border-left-color: #ea580c; } .tk.p-medium { border-left-color: #2563eb; } .tk.p-low { border-left-color: #94a3b8; }
+        .tk .t1 { font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .tk .no { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--mute); font-weight: 600; }
+        .tk .t2 { color: var(--mute); font-size: 12px; display: flex; gap: 6px 12px; flex-wrap: wrap; }
+        .tk .rt { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+        .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 20px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+        .s-open { background: #dbeafe; color: #1d4ed8; } .s-assigned { background: #e0e7ff; color: #4338ca; } .s-in_progress { background: #fef3c7; color: #92400e; }
+        .s-waiting_user { background: #fce7f3; color: #9d174d; } .s-resolved { background: #dcfce7; color: #166534; } .s-closed { background: #e2e8f0; color: #334155; } .s-cancelled { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
+        .pr-critical { background: #fee2e2; color: #b91c1c; } .pr-high { background: #ffedd5; color: #c2410c; } .pr-medium { background: #dbeafe; color: #1d4ed8; } .pr-low { background: #f1f5f9; color: #475569; }
+        .od { background: #dc2626; color: #fff; } .task { background: #ede9fe; color: #6d28d9; }
+        .empty { text-align: center; color: var(--mute); padding: 40px 10px; background: #fff; border: 1px dashed var(--line); border-radius: 12px; }
+        /* overlays */
+        .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; z-index: 2000; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 14px; width: 100%; max-width: 620px; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); color: var(--ink); font-size: 13px; }
+        .md h3 { margin: 0 0 4px; font-family: 'Outfit', sans-serif; font-size: 19px; }
+        .md .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .md .row > * { flex: 1 1 200px; }
+        .fld { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+        .fld label { font-weight: 700; font-size: 12px; color: #334155; }
+        .fld .inp { width: 100%; }
+        textarea.inp { min-height: 80px; resize: vertical; }
+        .pris { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .pris button { border: 2px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 4px; cursor: pointer; font-weight: 700; font-size: 12.5px; }
+        .pris button small { display: block; font-weight: 500; color: var(--mute); font-size: 11px; }
+        .pris button.on.critical { border-color: #dc2626; background: #fef2f2; } .pris button.on.high { border-color: #ea580c; background: #fff7ed; }
+        .pris button.on.medium { border-color: #2563eb; background: #eff6ff; } .pris button.on.low { border-color: #64748b; background: #f8fafc; }
+        .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+        .cats button { border: 1px solid var(--line); background: #fff; border-radius: 20px; padding: 5px 11px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+        .cats button.on { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .photoPrev { max-width: 160px; max-height: 120px; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; display: none; }
+        /* detail */
+        .dt { max-width: 860px; }
+        .meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+        .meta div span { display: block; font-size: 11px; color: var(--mute); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+        .meta div b { font-weight: 600; }
+        .desc { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+        .acts { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+        .tl { border-left: 2px solid var(--line); margin: 12px 0 0 8px; padding-left: 16px; display: flex; flex-direction: column; gap: 10px; }
+        .ev { position: relative; }
+        .ev::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; border: 2px solid #fff; }
+        .ev.comment::before { background: #2563eb; } .ev.status::before, .ev.reopened::before { background: #f59e0b; } .ev.assigned::before { background: #6366f1; } .ev.rating::before { background: #eab308; }
+        .ev .who { font-size: 12px; color: var(--mute); }
+        .ev .who b { color: var(--ink); }
+        .ev .bub { background: #f1f5f9; border-radius: 10px; padding: 7px 10px; margin-top: 3px; white-space: pre-wrap; display: inline-block; max-width: 100%; }
+        .ev.internal .bub { background: #fef9c3; }
+        .ev img { max-width: 240px; max-height: 200px; border-radius: 8px; margin-top: 4px; cursor: zoom-in; border: 1px solid var(--line); }
+        .cbox { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+        .stars button { border: 0; background: none; font-size: 26px; cursor: pointer; color: #cbd5e1; padding: 0 2px; }
+        .stars button.on { color: #eab308; }
+        /* dashboard */
+        .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+        .kpi span { font-size: 11.5px; color: var(--mute); font-weight: 600; }
+        .kpi b { display: block; font-size: 22px; font-family: 'Outfit', sans-serif; font-variant-numeric: tabular-nums; }
+        .kpi.red b { color: #b91c1c; } .kpi.green b { color: #15803d; }
+        .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+        .card h4 { margin: 0 0 8px; font-size: 14px; font-family: 'Outfit', sans-serif; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .tw { overflow-x: auto; }
+        table.g { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+        table.g th, table.g td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: right; white-space: nowrap; }
+        table.g th { background: #f8fafc; font-weight: 700; color: #334155; position: sticky; top: 0; }
+        table.g th:first-child, table.g td:first-child { text-align: left; position: sticky; left: 0; background: #fff; }
+        table.g th:first-child { background: #f8fafc; }
+        table.g tr.tot td { font-weight: 700; background: #f8fafc; }
+        table.g td.z { color: #cbd5e1; }
+        table.g td.hot { background: #dcfce7; font-weight: 700; }
+        table.g td.bad { color: #b91c1c; font-weight: 700; }
+        table.g tr.click { cursor: pointer; } table.g tr.click:hover td { background: #f1f5f9; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+        .hbar { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12.5px; }
+        .hbar .l { width: 130px; flex: none; }
+        .hbar .b { flex: 1; background: #f1f5f9; border-radius: 6px; height: 16px; overflow: hidden; }
+        .hbar .b i { display: block; height: 100%; background: #2563eb; }
+        .hbar .n { width: 40px; text-align: right; font-weight: 700; }
+        .chartBox { position: relative; height: 240px; }
+        @media (max-width: 640px) { .tk { grid-template-columns: 1fr; } .tk .rt { align-items: flex-start; flex-direction: row; flex-wrap: wrap; } .pris { grid-template-columns: repeat(2, 1fr); } }
+        @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+</head>
+
+<body>
+    <div class="itd" id="itd">
+        <div class="hd">
+            <div>
+                <h1><i class="bi bi-headset"></i> IT Helpdesk</h1>
+                <div class="sub" id="sub">Raise an IT problem and follow it until it is fixed.</div>
+            </div>
+            <div class="tools">
+                <button class="btn" id="bRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                <button class="btn" id="bTask" hidden><i class="bi bi-list-check"></i> Give a Task</button>
+                <button class="btn pri" id="bRaise"><i class="bi bi-plus-lg"></i> Raise a Ticket</button>
+            </div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div id="view"></div>
+    </div>
+
+    <!-- raise ticket / task -->
+    <div class="ovl" id="raiseOvl" role="dialog" aria-modal="true">
+        <div class="md">
+            <h3 id="rTitle">Raise an IT Ticket</h3>
+            <div class="sub" style="color:var(--mute)" id="rSub">Tell IT what is wrong. You will get updates in JMS Chat.</div>
+            <div class="fld"><label for="fTitle">Problem in short *</label><input class="inp" id="fTitle" maxlength="160" placeholder="e.g. Printer in Planning office not printing"></div>
+            <div class="fld" id="wCat"><label>Category</label><div class="cats" id="fCats"></div></div>
+            <div class="fld"><label>Priority *</label><div class="pris" id="fPris"></div></div>
+            <div class="fld"><label for="fDesc">Details</label><textarea class="inp" id="fDesc" maxlength="4000" placeholder="What happens, since when, any error message…"></textarea></div>
+            <div class="row" id="wLoc">
+                <div class="fld"><label for="fLoc">Where (desk / machine / department)</label><input class="inp" id="fLoc" maxlength="120"></div>
+                <div class="fld"><label for="fContact">Phone / extension</label><input class="inp" id="fContact" maxlength="60"></div>
+            </div>
+            <div class="row" id="wTask" hidden>
+                <div class="fld"><label for="fAssignee">Give to (IT person) *</label><select class="inp" id="fAssignee"></select></div>
+                <div class="fld"><label for="fDue">Due by</label><input class="inp" type="datetime-local" id="fDue"></div>
+            </div>
+            <div class="fld" id="wBehalf" hidden><label for="fBehalf">Raised for (user, optional — when someone phones IT)</label><input class="inp" id="fBehalf" list="userList" placeholder="username"><datalist id="userList"></datalist></div>
+            <div class="fld" id="wPhoto"><label>Photo / screenshot (optional)</label>
+                <div><input type="file" id="fPhoto" accept="image/*" hidden><button class="btn sm" id="bPhoto" type="button"><i class="bi bi-camera"></i> Add photo</button> <button class="btn sm danger" id="bPhotoX" type="button" hidden>Remove</button></div>
+                <img class="photoPrev" id="fPhotoPrev" alt="Photo preview">
+            </div>
+            <div class="foot"><button class="btn" data-close="raiseOvl">Cancel</button><button class="btn pri" id="bSubmit"><i class="bi bi-send"></i> Submit</button></div>
+        </div>
+    </div>
+
+    <!-- ticket detail -->
+    <div class="ovl" id="dtOvl" role="dialog" aria-modal="true">
+        <div class="md dt" id="dtBody"></div>
+    </div>
+
+    <!-- small prompt (note / assign / priority / rating) -->
+    <div class="ovl" id="askOvl" role="dialog" aria-modal="true" style="z-index:2100">
+        <div class="md" style="max-width:460px" id="askBody"></div>
+    </div>
+
+    <!-- activity of one IT person -->
+    <div class="ovl" id="actOvl" role="dialog" aria-modal="true">
+        <div class="md" style="max-width:820px" id="actBody"></div>
+    </div>
+
+    <!-- photo viewer -->
+    <div class="ovl" id="imgOvl" style="z-index:2200;align-items:center" onclick="this.classList.remove('on')">
+        <img id="imgBig" alt="Photo" style="max-width:95vw;max-height:90vh;border-radius:10px">
+    </div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const api = (url, opt = {}) => JPSMS.api.request('/it' + url, { skipLoader: true, ...opt });
+            const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
+            const S = { me: null, meta: null, tab: 'mine', rows: [], names: {}, f: { status: 'active', priority: '', category: '', assignee: '', factory: '', q: '' },
+                counts: {}, team: [], dash: null, range: 'month', from: '', to: '', dfac: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '' };
+            const nm = u => u ? (S.names[u] && S.names[u] !== u ? `${S.names[u]}` : u) : '';
+            const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const dayIst = (d = new Date()) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+            function ago(d) {
+                if (!d) return '';
+                const m = Math.round((Date.now() - new Date(d).getTime()) / 60000);
+                if (m < 1) return 'just now';
+                if (m < 60) return `${m} min ago`;
+                const h = Math.round(m / 60);
+                if (h < 48) return `${h} h ago`;
+                return `${Math.round(h / 24)} days ago`;
+            }
+            function left(d) {
+                if (!d) return '';
+                const m = Math.round((new Date(d).getTime() - Date.now()) / 60000);
+                const a = Math.abs(m);
+                const t = a < 60 ? `${a} min` : a < 2880 ? `${Math.round(a / 60)} h` : `${Math.round(a / 1440)} days`;
+                return m < 0 ? `overdue ${t}` : `${t} left`;
+            }
+            const sBadge = r => `<span class="badge s-${esc(r.status)}">${esc(r.status_label || r.status)}</span>`;
+            const pBadge = p => `<span class="badge pr-${esc(p)}">${esc((S.meta?.priorities || []).find(x => x.code === p)?.label || p)}</span>`;
+            const open = s => ['open', 'assigned', 'in_progress', 'waiting_user'].includes(s);
+
+            /* ---------- tabs ---------- */
+            function tabsDef() {
+                const t = [{ k: 'mine', l: 'My Tickets', i: 'bi-ticket-detailed' }];
+                if (S.me?.is_it) t.push({ k: 'queue', l: 'IT Queue', i: 'bi-inboxes' }, { k: 'assigned', l: 'My Work', i: 'bi-person-workspace' }, { k: 'tasks', l: 'IT Tasks', i: 'bi-list-check' });
+                if (S.me?.is_head) t.push({ k: 'dashboard', l: 'Dashboard', i: 'bi-speedometer2' }, { k: 'team', l: 'IT Team', i: 'bi-people' });
+                return t;
+            }
+            function renderTabs() {
+                $('tabs').innerHTML = tabsDef().map(t => {
+                    const c = S.counts[t.k];
+                    const badge = c ? `<b class="${c.red ? 'red' : ''}">${c.n}</b>` : '';
+                    return `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l} ${badge}</button>`;
+                }).join('');
+            }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            function go(tab) {
+                if (!tabsDef().some(t => t.k === tab)) tab = 'mine';
+                S.tab = tab;
+                if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]t=[^&]*/, '') + '#' + tab);
+                if (['mine'].includes(tab)) S.f.assignee = '';
+                renderTabs();
+                load();
+            }
+
+            /* ---------- lists ---------- */
+            async function load() {
+                if (S.tab === 'dashboard') return loadDash();
+                if (S.tab === 'team') return loadTeam();
+                $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>';
+                bindFilters();
+                const qs = new URLSearchParams({ view: S.tab, status: S.f.status });
+                ['priority', 'category', 'assignee', 'factory', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
+                try {
+                    const r = await api('/tickets?' + qs.toString());
+                    S.rows = r.rows; Object.assign(S.names, r.names || {});
+                    renderList();
+                } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+                loadCounts();
+            }
+            async function loadCounts() {
+                const views = tabsDef().map(t => t.k).filter(k => !['dashboard', 'team'].includes(k));
+                await Promise.all(views.map(async v => {
+                    try {
+                        const r = await api(`/tickets?view=${v}&status=active&limit=1000`);
+                        S.counts[v] = r.rows.length ? { n: r.rows.length, red: r.rows.some(x => x.overdue) } : null;
+                    } catch (_) { }
+                }));
+                renderTabs();
+            }
+            function filterBar() {
+                const st = [['active', 'Active'], ['overdue', 'Overdue'], ...(S.tab === 'queue' ? [['unassigned', 'Unassigned']] : []), ['resolved', 'Resolved'], ['done', 'Done'], ['', 'All']];
+                const it = S.me?.is_it && S.tab !== 'mine';
+                return `<div class="bar">
+                    <div class="chips" id="fSt">${st.map(([k, l]) => `<button data-st="${k}" class="${S.f.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+                    <select class="inp" id="fPri"><option value="">All priorities</option>${(S.meta.priorities || []).map(p => `<option value="${p.code}" ${S.f.priority === p.code ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
+                    <select class="inp" id="fCat"><option value="">All categories</option>${(S.meta.categories || []).map(c => `<option ${S.f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+                    ${it && S.tab !== 'assigned' ? `<select class="inp" id="fAs"><option value="">Anyone</option><option value="-" ${S.f.assignee === '-' ? 'selected' : ''}>Not assigned</option>${S.team.map(t => `<option value="${esc(t.username)}" ${S.f.assignee === t.username ? 'selected' : ''}>${esc(nm(t.username))}</option>`).join('')}</select>` : ''}
+                    <input class="inp" id="fQ" placeholder="Search no, title, person…" value="${esc(S.f.q)}" style="flex:0 1 230px">
+                </div>`;
+            }
+            let qTimer = null;
+            function bindFilters() {
+                $('fSt').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { S.f.status = b.dataset.st; load(); } };
+                $('fPri').onchange = e => { S.f.priority = e.target.value; load(); };
+                $('fCat').onchange = e => { S.f.category = e.target.value; load(); };
+                if ($('fAs')) $('fAs').onchange = e => { S.f.assignee = e.target.value; load(); };
+                $('fQ').oninput = e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.f.q = e.target.value.trim(); load().then(() => { const q = $('fQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 400); };
+            }
+            function renderList() {
+                const L = $('list');
+                if (!S.rows.length) {
+                    L.innerHTML = `<div class="empty"><i class="bi bi-emoji-smile" style="font-size:26px"></i><br>${S.tab === 'mine' ? 'No tickets here. Raise one when something IT is not working.' : 'Nothing here.'}</div>`;
+                    return;
+                }
+                L.innerHTML = S.rows.map(r => `
+                    <div class="tk p-${esc(r.priority)}" data-open="${esc(r.ticket_no)}" tabindex="0">
+                        <div>
+                            <div class="t1"><span class="no">${esc(r.ticket_no)}</span>${r.kind === 'task' ? '<span class="badge task">Task</span>' : ''}${esc(r.title)}</div>
+                            <div class="t2">
+                                <span><i class="bi bi-tag"></i> ${esc(r.category)}</span>
+                                ${r.kind === 'ticket' ? `<span><i class="bi bi-person"></i> ${esc(nm(r.raised_by))}</span>` : `<span><i class="bi bi-person-check"></i> from ${esc(nm(r.assigned_by || r.raised_by))}</span>`}
+                                ${r.factory_name ? `<span><i class="bi bi-building"></i> ${esc(r.factory_name)}</span>` : ''}
+                                ${r.location ? `<span><i class="bi bi-geo-alt"></i> ${esc(r.location)}</span>` : ''}
+                                <span><i class="bi bi-clock"></i> ${ago(r.created_at)}</span>
+                                ${r.comments ? `<span><i class="bi bi-chat-dots"></i> ${r.comments}</span>` : ''}
+                                ${r.has_photo ? '<span><i class="bi bi-image"></i></span>' : ''}
+                            </div>
+                        </div>
+                        <div class="rt">
+                            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pBadge(r.priority)} ${sBadge(r)} ${r.overdue ? '<span class="badge od">Overdue</span>' : ''}</div>
+                            <div class="t2">${r.assigned_to ? `<span><i class="bi bi-person-gear"></i> ${esc(nm(r.assigned_to))}</span>` : '<span>Not assigned</span>'}
+                            ${open(r.status) && r.due_at ? `<span style="${r.overdue ? 'color:#b91c1c;font-weight:700' : ''}">${left(r.due_at)}</span>` : ''}
+                            ${r.rating ? `<span>${'★'.repeat(r.rating)}</span>` : ''}</div>
+                        </div>
+                    </div>`).join('');
+            }
+            $('view').addEventListener('click', e => { const t = e.target.closest('[data-open]'); if (t) openTicket(t.dataset.open); });
+            $('view').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.closest('[data-open]'); if (t) openTicket(t.dataset.open); } });
+
+            /* ---------- detail ---------- */
+            async function openTicket(no) {
+                S.open = no;
+                $('dtBody').innerHTML = '<div class="empty">Loading…</div>';
+                show('dtOvl');
+                try {
+                    const r = await api('/tickets/' + encodeURIComponent(no));
+                    Object.assign(S.names, r.names || {});
+                    renderDetail(r);
+                } catch (e) { $('dtBody').innerHTML = `<div class="empty">${esc(e.message)}</div><div class="foot"><button class="btn" data-close="dtOvl">Close</button></div>`; }
+            }
+            const EVL = {
+                created: e => e.to_value === 'task' ? 'gave this task' : 'raised the ticket',
+                assigned: e => `assigned it to <b>${esc(nm(e.to_value))}</b>${e.from_value ? ` (was ${esc(nm(e.from_value))})` : ''}`,
+                status: e => `changed status to <b>${esc((S.meta.statuses.find(s => s.code === e.to_value) || {}).label || e.to_value)}</b>`,
+                reopened: () => 'reopened it',
+                priority: e => `changed priority ${esc(e.from_value)} → <b>${esc(e.to_value)}</b>`,
+                category: e => `changed category to <b>${esc(e.to_value)}</b>`,
+                due: e => `changed due time to <b>${ist(e.to_value)}</b>`,
+                rating: e => `rated <b>${'★'.repeat(Number(e.to_value) || 0)}</b>`,
+                comment: e => e.internal ? 'added an internal note' : 'commented',
+                photo: () => 'added a photo'
+            };
+            function renderDetail(r) {
+                const t = r.ticket, c = r.can;
+                const btn = (k, label, cls = '', icon = '') => c[k] ? `<button class="btn sm ${cls}" data-act="${k}">${icon ? `<i class="bi ${icon}"></i> ` : ''}${label}</button>` : '';
+                $('dtBody').innerHTML = `
+                    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+                        <div><div class="no" style="font-family:ui-monospace,Consolas,monospace;color:var(--mute);font-weight:700">${esc(t.ticket_no)} ${t.kind === 'task' ? '<span class="badge task">Task</span>' : ''}</div>
+                        <h3>${esc(t.title)}</h3>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap">${pBadge(t.priority)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
+                        <button class="btn sm" data-close="dtOvl" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+                    </div>
+                    <div class="meta">
+                        <div><span>${t.kind === 'task' ? 'Given by' : 'Raised by'}</span><b>${esc(nm(t.kind === 'task' ? (t.assigned_by || t.raised_by) : t.raised_by))}</b></div>
+                        <div><span>With</span><b>${t.assigned_to ? esc(nm(t.assigned_to)) : 'Not assigned'}</b></div>
+                        <div><span>Category</span><b>${esc(t.category)}</b></div>
+                        ${t.factory_name ? `<div><span>Factory</span><b>${esc(t.factory_name)}</b></div>` : ''}
+                        ${t.location ? `<div><span>Where</span><b>${esc(t.location)}</b></div>` : ''}
+                        ${t.contact ? `<div><span>Phone</span><b>${esc(t.contact)}</b></div>` : ''}
+                        <div><span>Raised</span><b>${ist(t.created_at)}</b></div>
+                        <div><span>${open(t.status) ? 'Fix by' : 'Was due'}</span><b style="${t.overdue ? 'color:#b91c1c' : ''}">${ist(t.due_at)}${open(t.status) ? ` · ${left(t.due_at)}` : ''}</b></div>
+                        ${t.first_response_at ? `<div><span>First reply</span><b>${ist(t.first_response_at)}</b></div>` : ''}
+                        ${t.resolved_at ? `<div><span>Fixed</span><b>${ist(t.resolved_at)}${t.resolved_by ? ` by ${esc(nm(t.resolved_by))}` : ''}</b></div>` : ''}
+                        ${t.reopen_count ? `<div><span>Reopened</span><b>${t.reopen_count} time(s)</b></div>` : ''}
+                        ${t.rating ? `<div><span>Rating</span><b style="color:#eab308">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</b></div>` : ''}
+                    </div>
+                    ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
+                    ${t.resolution ? `<div class="desc" style="margin-top:8px;background:#f0fdf4;border-color:#bbf7d0"><b>Fix:</b> ${esc(t.resolution)}</div>` : ''}
+                    <div class="acts">
+                        ${btn('take', 'Take it', 'pri', 'bi-hand-index')}
+                        ${btn('start', 'Start work', 'warn', 'bi-play-fill')}
+                        ${btn('resolve', t.kind === 'task' ? 'Mark done' : 'Resolve', 'ok', 'bi-check2-circle')}
+                        ${btn('wait', 'Ask user', '', 'bi-question-circle')}
+                        ${btn('assign', 'Assign / hand over', '', 'bi-person-plus')}
+                        ${btn('priority', 'Priority', '', 'bi-lightning')}
+                        ${btn('category', 'Category', '', 'bi-tag')}
+                        ${btn('due', 'Due time', '', 'bi-calendar-event')}
+                        ${c.close && t.status === 'resolved' && t.raised_by && (t.raised_by || '').toLowerCase() === (S.me.username || '').toLowerCase() ? '<button class="btn sm ok" data-act="confirm"><i class="bi bi-hand-thumbs-up"></i> Yes, it is fixed</button>' : btn('close', 'Close', '', 'bi-lock')}
+                        ${btn('rate', 'Rate', '', 'bi-star')}
+                        ${btn('reopen', 'Reopen', 'danger', 'bi-arrow-counterclockwise')}
+                        ${btn('cancel', 'Cancel ticket', 'danger', 'bi-x-circle')}
+                    </div>
+                    <h4 style="margin:14px 0 0;font-size:14px">History</h4>
+                    <div class="tl">${r.events.map(e => `
+                        <div class="ev ${esc(e.kind)} ${e.internal ? 'internal' : ''}">
+                            <div class="who"><b>${esc(e.by_user === 'system' ? 'System' : nm(e.by_user))}</b> ${(EVL[e.kind] || (() => esc(e.kind)))(e)} · ${ist(e.created_at)}</div>
+                            ${e.note ? `<div class="bub">${e.internal ? '🔒 ' : ''}${esc(e.note)}</div>` : ''}
+                            ${e.attachment ? `<div><img src="${esc(e.attachment)}" alt="Photo" data-img="1"></div>` : ''}
+                        </div>`).join('')}</div>
+                    ${c.comment ? `<div class="cbox">
+                        <textarea class="inp" id="cText" style="width:100%;min-height:60px" maxlength="3000" placeholder="${t.status === 'waiting_user' && !S.me.is_it ? 'IT is waiting for your reply…' : 'Write a comment…'}"></textarea>
+                        <img class="photoPrev" id="cPrev" alt="Photo preview">
+                        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">
+                            <div style="display:flex;gap:8px;align-items:center"><input type="file" id="cPhoto" accept="image/*" hidden><button class="btn sm" id="cPhotoB"><i class="bi bi-camera"></i> Photo</button>
+                            ${c.internal ? '<label style="display:flex;gap:5px;align-items:center;font-size:12px"><input type="checkbox" id="cInt"> Internal note (user does not see)</label>' : ''}</div>
+                            <button class="btn pri sm" id="cSend"><i class="bi bi-send"></i> Send</button>
+                        </div></div>` : ''}`;
+                $('dtBody').querySelectorAll('[data-act]').forEach(b => b.onclick = () => doAction(t, b.dataset.act));
+                $('dtBody').querySelectorAll('[data-img]').forEach(i => i.onclick = () => { $('imgBig').src = i.src; show('imgOvl'); });
+                if (c.comment) {
+                    let cp = null;
+                    $('cPhotoB').onclick = () => $('cPhoto').click();
+                    $('cPhoto').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { cp = await shrink(f); $('cPrev').src = cp; $('cPrev').style.display = 'block'; } catch (err) { toast(err.message, 'error'); } };
+                    $('cSend').onclick = async () => {
+                        const text = $('cText').value.trim();
+                        if (!text && !cp) return toast('Write a comment first', 'warning');
+                        $('cSend').disabled = true;
+                        try { await post(`/tickets/${encodeURIComponent(t.ticket_no)}/comment`, { text, photo: cp, internal: $('cInt')?.checked }); openTicket(t.ticket_no); load(); }
+                        catch (e) { toast(e.message, 'error'); $('cSend').disabled = false; }
+                    };
+                }
+            }
+
+            async function act(t, body, okMsg) {
+                try {
+                    await post(`/tickets/${encodeURIComponent(t.ticket_no)}/action`, body);
+                    toast(okMsg || 'Saved', 'success');
+                    hide('askOvl');
+                    openTicket(t.ticket_no);
+                    load();
+                } catch (e) { toast(e.message, 'error'); }
+            }
+            function ask(html, onOk, okLabel = 'Save') {
+                $('askBody').innerHTML = html + `<div class="foot"><button class="btn" data-close="askOvl">Cancel</button><button class="btn pri" id="askOk">${okLabel}</button></div>`;
+                show('askOvl');
+                const first = $('askBody').querySelector('textarea, select, input');
+                if (first) first.focus();
+                $('askOk').onclick = onOk;
+            }
+            function starsHtml() {
+                return `<div class="stars" id="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" aria-label="${n} stars">★</button>`).join('')}</div>`;
+            }
+            function bindStars() {
+                let v = 0;
+                $('stars').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; v = +b.dataset.s; $('stars').querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.s <= v)); };
+                return () => v;
+            }
+            function doAction(t, k) {
+                const note = (label, req = true, ph = '') => `<div class="fld"><label for="aNote">${label}${req ? ' *' : ''}</label><textarea class="inp" id="aNote" maxlength="2000" placeholder="${esc(ph)}"></textarea></div>`;
+                const need = () => { const v = $('aNote').value.trim(); if (!v) { toast('Please write a note', 'warning'); return null; } return v; };
+                if (k === 'take') return act(t, { action: 'take' }, 'It is yours now');
+                if (k === 'start') return act(t, { action: 'start' }, 'Work started');
+                if (k === 'resolve') return ask(`<h3>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h3>${note('What was done')}`, () => { const v = need(); if (v) act(t, { action: 'resolve', note: v }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                if (k === 'wait') return ask(`<h3>Ask the user</h3>${note('What do you need from them', true, 'e.g. Please restart the PC and tell me if the error comes again')}`, () => { const v = need(); if (v) act(t, { action: 'wait', note: v }, 'Sent to the user'); }, 'Send');
+                if (k === 'assign') return ask(`<h3>Assign / hand over</h3><div class="fld"><label for="aTo">IT person *</label><select class="inp" id="aTo">${S.team.map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
+                    () => act(t, { action: 'assign', to: $('aTo').value, note: $('aNote').value.trim() }, 'Assigned'), 'Assign');
+                if (k === 'priority') return ask(`<h3>Change priority</h3><div class="fld"><select class="inp" id="aPri">${S.meta.priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${p.label} (fix in ${p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day(s)'})</option>`).join('')}</select></div>${note('Why', false)}`,
+                    () => act(t, { action: 'priority', priority: $('aPri').value, note: $('aNote').value.trim() }, 'Priority changed'));
+                if (k === 'category') return ask(`<h3>Change category</h3><div class="fld"><select class="inp" id="aCat">${S.meta.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
+                    () => act(t, { action: 'category', category: $('aCat').value }, 'Category changed'));
+                if (k === 'due') return ask(`<h3>Change due time</h3><div class="fld"><input class="inp" type="datetime-local" id="aDue" value="${localInput(t.due_at)}"></div>${note('Why', false)}`,
+                    () => { if (!$('aDue').value) return toast('Pick a time', 'warning'); act(t, { action: 'due', due_at: new Date($('aDue').value).toISOString(), note: $('aNote').value.trim() }, 'Due time changed'); });
+                if (k === 'confirm' || k === 'rate') {
+                    ask(`<h3>${k === 'confirm' ? 'Confirm the fix' : 'Rate the IT support'}</h3><div style="color:var(--mute)">How was the support?</div>${starsHtml()}<div class="fld"><label for="aFb">Feedback (optional)</label><input class="inp" id="aFb" maxlength="500"></div>`,
+                        () => { const v = getStar(); if (k === 'rate' && !v) return toast('Pick the stars', 'warning'); act(t, k === 'confirm' ? { action: 'close', rating: v || null, feedback: $('aFb').value.trim() } : { action: 'rate', rating: v, feedback: $('aFb').value.trim() }, 'Thank you!'); }, k === 'confirm' ? 'Close ticket' : 'Rate');
+                    const getStar = bindStars();
+                    return;
+                }
+                if (k === 'close') return ask(`<h3>Close ticket</h3>${note('Note', false)}`, () => act(t, { action: 'close', note: $('aNote').value.trim() }, 'Closed'), 'Close');
+                if (k === 'reopen') return ask(`<h3>Reopen</h3>${note('What is still wrong')}`, () => { const v = need(); if (v) act(t, { action: 'reopen', note: v }, 'Reopened'); }, 'Reopen');
+                if (k === 'cancel') return ask(`<h3>Cancel ticket</h3>${note('Why', false, 'e.g. Solved by itself')}`, () => act(t, { action: 'cancel', note: $('aNote').value.trim() }, 'Cancelled'), 'Cancel ticket');
+            }
+            function localInput(d) {
+                if (!d) return '';
+                const x = new Date(new Date(d).getTime() - new Date().getTimezoneOffset() * 60000);
+                return x.toISOString().slice(0, 16);
+            }
+
+            /* ---------- raise / task ---------- */
+            function openRaise(kind) {
+                S.raiseKind = kind; S.photo = null; S.pri = 'medium'; S.cat = kind === 'task' ? 'Other' : '';
+                const task = kind === 'task';
+                $('rTitle').textContent = task ? 'Give a Task to IT' : 'Raise an IT Ticket';
+                $('rSub').textContent = task ? 'The IT person gets it in JMS Chat and in their IT Helpdesk.' : 'Tell IT what is wrong. You will get every update in JMS Chat.';
+                $('fTitle').placeholder = task ? 'e.g. Install antivirus on all Planning PCs' : 'e.g. Printer in Planning office not printing';
+                ['fTitle', 'fDesc', 'fLoc', 'fContact', 'fBehalf', 'fDue'].forEach(id => { $(id).value = ''; });
+                $('wTask').hidden = !task; $('wLoc').hidden = task; $('wPhoto').hidden = task;
+                $('wBehalf').hidden = task || !S.me?.is_it;
+                $('fAssignee').innerHTML = S.team.map(m => `<option value="${esc(m.username)}">${esc(nm(m.username))}${m.open ? ` · ${m.open} open` : ''}</option>`).join('');
+                $('fPhotoPrev').style.display = 'none'; $('bPhotoX').hidden = true;
+                paintPick();
+                show('raiseOvl');
+                setTimeout(() => $('fTitle').focus(), 50);
+            }
+            function paintPick() {
+                $('fPris').innerHTML = S.meta.priorities.map(p => `<button type="button" data-p="${p.code}" class="${p.code} ${S.pri === p.code ? 'on' : ''}">${p.label}<small>${S.raiseKind === 'task' ? '' : 'fix in ' + (p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day' + (p.sla_hours > 24 ? 's' : ''))}</small></button>`).join('');
+                $('fCats').innerHTML = S.meta.categories.map(c => `<button type="button" data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('');
+            }
+            $('fPris').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { S.pri = b.dataset.p; paintPick(); } };
+            $('fCats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.cat = b.dataset.c; paintPick(); } };
+            $('bPhoto').onclick = () => $('fPhoto').click();
+            $('fPhoto').onchange = async e => {
+                const f = e.target.files[0]; if (!f) return;
+                try { S.photo = await shrink(f); $('fPhotoPrev').src = S.photo; $('fPhotoPrev').style.display = 'block'; $('bPhotoX').hidden = false; }
+                catch (err) { toast(err.message, 'error'); }
+                e.target.value = '';
+            };
+            $('bPhotoX').onclick = () => { S.photo = null; $('fPhotoPrev').style.display = 'none'; $('bPhotoX').hidden = true; };
+            let behalfTimer = null;
+            $('fBehalf').oninput = e => {
+                clearTimeout(behalfTimer);
+                const q = e.target.value.trim();
+                if (q.length < 2) return;
+                behalfTimer = setTimeout(async () => {
+                    try { const r = await api('/users?q=' + encodeURIComponent(q)); $('userList').innerHTML = r.users.map(u => `<option value="${esc(u.username)}">${esc((r.names || {})[u.username] || '')}</option>`).join(''); } catch (_) { }
+                }, 300);
+            };
+            $('bSubmit').onclick = async () => {
+                const title = $('fTitle').value.trim();
+                if (title.length < 3) return toast('Write the problem in short', 'warning');
+                if (S.raiseKind === 'ticket' && !S.cat) return toast('Pick a category', 'warning');
+                const body = { kind: S.raiseKind, title, description: $('fDesc').value.trim(), category: S.cat || 'Other', priority: S.pri };
+                if (S.raiseKind === 'task') {
+                    body.assigned_to = $('fAssignee').value;
+                    if ($('fDue').value) body.due_at = new Date($('fDue').value).toISOString();
+                } else {
+                    body.location = $('fLoc').value.trim(); body.contact = $('fContact').value.trim(); body.photo = S.photo;
+                    if ($('fBehalf').value.trim()) body.on_behalf_of = $('fBehalf').value.trim();
+                }
+                $('bSubmit').disabled = true;
+                try {
+                    const r = await post('/tickets', body);
+                    hide('raiseOvl');
+                    toast(`${S.raiseKind === 'task' ? 'Task' : 'Ticket'} ${r.ticket.ticket_no} created`, 'success');
+                    go(S.raiseKind === 'task' ? 'tasks' : (body.on_behalf_of ? 'queue' : 'mine'));
+                    openTicket(r.ticket.ticket_no);
+                } catch (e) { toast(e.message, 'error'); }
+                $('bSubmit').disabled = false;
+            };
+
+            /* resize a photo in the browser: JPEG, max 1280 px, under the server limit */
+            function shrink(file) {
+                return new Promise((resolve, reject) => {
+                    if (!/^image\//.test(file.type)) return reject(new Error('Pick an image file'));
+                    const img = new Image();
+                    const url = URL.createObjectURL(file);
+                    img.onload = () => {
+                        URL.revokeObjectURL(url);
+                        let max = 1280, q = 0.72, out = '';
+                        for (let i = 0; i < 6; i++) {
+                            const k = Math.min(1, max / Math.max(img.width, img.height));
+                            const c = document.createElement('canvas');
+                            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                            out = c.toDataURL('image/jpeg', q);
+                            if (out.length < 330000) return resolve(out);
+                            max = Math.round(max * 0.8); q = Math.max(0.5, q - 0.06);
+                        }
+                        reject(new Error('Photo is too large'));
+                    };
+                    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read this image')); };
+                    img.src = url;
+                });
+            }
+
+            /* ---------- dashboard ---------- */
+            function rangeOf(k) {
+                const t = dayIst();
+                const d = new Date(t + 'T00:00:00Z');
+                if (k === 'today') return [t, t];
+                if (k === 'yesterday') { d.setUTCDate(d.getUTCDate() - 1); const y = d.toISOString().slice(0, 10); return [y, y]; }
+                if (k === '7d') { d.setUTCDate(d.getUTCDate() - 6); return [d.toISOString().slice(0, 10), t]; }
+                if (k === 'last') { const s = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)); const e = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0)); return [s.toISOString().slice(0, 10), e.toISOString().slice(0, 10)]; }
+                return [t.slice(0, 8) + '01', t];
+            }
+            async function loadDash() {
+                if (S.range !== 'custom') [S.from, S.to] = rangeOf(S.range);
+                $('view').innerHTML = `<div class="bar">
+                    <div class="chips" id="dR">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom']].map(([k, l]) => `<button data-r="${k}" class="${S.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+                    <input type="date" class="inp" id="dFrom" value="${S.from}"> <span>to</span> <input type="date" class="inp" id="dTo" value="${S.to}">
+                    <select class="inp" id="dFac"><option value="">All factories</option></select>
+                    <button class="btn" id="dXls" style="margin-left:auto"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+                </div><div id="dash"><div class="empty">Loading…</div></div>`;
+                $('dR').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { S.range = b.dataset.r; loadDash(); } };
+                $('dFrom').onchange = $('dTo').onchange = () => { S.range = 'custom'; S.from = $('dFrom').value; S.to = $('dTo').value; loadDash(); };
+                $('dXls').onclick = exportXls;
+                try {
+                    const qs = new URLSearchParams({ from: S.from, to: S.to });
+                    if (S.dfac) qs.set('factory', S.dfac);
+                    const d = await api('/dashboard?' + qs);
+                    S.dash = d; Object.assign(S.names, d.names || {});
+                    $('dFac').innerHTML = '<option value="">All factories</option>' + d.factory_list.map(f => `<option value="${f.id}" ${String(S.dfac) === String(f.id) ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
+                    $('dFac').onchange = e => { S.dfac = e.target.value; loadDash(); };
+                    renderDash(d);
+                } catch (e) { $('dash').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            const z = v => (v == null || v === '' || Number(v) === 0) ? '<td class="z">0</td>' : `<td>${esc(v)}</td>`;
+            function renderDash(d) {
+                const T = d.totals;
+                const k = (l, v, cls = '', sfx = '') => `<div class="kpi ${cls}"><span>${l}</span><b>${v == null ? '-' : esc(v) + sfx}</b></div>`;
+                const days = d.daily.map(x => x.day);
+                const people = d.people;
+                const pd = new Map(d.per_day.map(r => [`${r.username.toLowerCase()}|${r.day}`, r.n]));
+                const months = [...new Set(d.monthly.map(r => r.month))];
+                const mm = new Map(d.monthly.filter(r => r.username).map(r => [`${r.username.toLowerCase()}|${r.month}`, r.n]));
+                const mt = new Map(); d.monthly.forEach(r => mt.set(r.month, (mt.get(r.month) || 0) + (r.n || 0)));
+                const dShort = s => { const x = new Date(s + 'T00:00:00Z'); return `${x.getUTCDate()}/${x.getUTCMonth() + 1}`; };
+                const mShort = s => new Date(s + '-01T00:00:00Z').toLocaleString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+                const maxCat = Math.max(1, ...d.categories.map(c => c.n));
+                const priLabel = p => (S.meta.priorities.find(x => x.code === p) || {}).label || p;
+                $('dash').innerHTML = `
+                    <div class="kpis">
+                        ${k('Tickets raised', T.created)}${k('Fixed (incl. tasks)', T.resolved, 'green')}${k('Open now', T.open_now)}
+                        ${k('Overdue now', T.overdue_now, T.overdue_now ? 'red' : '')}${k('Not assigned', T.unassigned_now, T.unassigned_now ? 'red' : '')}
+                        ${k('Waiting on user', T.waiting_now)}${k('SLA kept', T.sla_pct, '', '%')}${k('Avg fix time', T.avg_fix_h, '', ' h')}
+                        ${k('Avg first reply', T.avg_response_min, '', ' min')}${k('Avg rating', T.avg_rating, '', ' ★')}${k('Tasks given', T.tasks_given)}
+                    </div>
+                    <div class="card"><h4>IT team — who is doing what <span style="font-size:12px;color:var(--mute);font-weight:500">Click a person to see everything they did</span></h4><div class="tw"><table class="g">
+                        <tr><th>IT person</th><th>Open now</th><th>In progress</th><th>Waiting user</th><th>Overdue</th><th>Open tasks</th><th>Assigned (period)</th><th>Tickets fixed</th><th>Tasks done</th><th>SLA kept</th><th>Avg fix (h)</th><th>Rating</th><th>Reopened</th><th>Actions</th></tr>
+                        ${people.map(p => `<tr class="click" data-user="${esc(p.username)}"><td><b>${esc(nm(p.username))}</b>${p.role === 'head' ? ' <span class="badge task">Head</span>' : ''}</td>
+                            ${z(p.open_now)}${z(p.in_progress_now)}${z(p.waiting_now)}${p.overdue_now ? `<td class="bad">${p.overdue_now}</td>` : z(0)}${z(p.tasks_open)}${z(p.assigned_in_range)}
+                            ${p.resolved ? `<td class="hot">${p.resolved}</td>` : z(0)}${z(p.tasks_done)}
+                            <td>${p.done_all ? Math.round(100 * p.sla_met / p.done_all) + '%' : '-'}</td><td>${p.avg_fix_h ?? '-'}</td><td>${p.avg_rating ? p.avg_rating + ' ★ (' + p.ratings + ')' : '-'}</td>${z(p.reopened)}${z(p.actions)}</tr>`).join('') || '<tr><td colspan="14">No IT team yet — add people in the IT Team tab.</td></tr>'}
+                    </table></div></div>
+                    <div class="card"><h4>Day wise</h4><div class="chartBox"><canvas id="cDaily"></canvas></div></div>
+                    <div class="card"><h4>Day wise — fixed by each IT person</h4><div class="tw"><table class="g">
+                        <tr><th>IT person</th>${days.map(x => `<th>${dShort(x)}</th>`).join('')}<th>Total</th></tr>
+                        ${people.map(p => { let s = 0; const cells = days.map(x => { const n = pd.get(`${p.username.toLowerCase()}|${x}`) || 0; s += n; return n ? `<td class="hot">${n}</td>` : '<td class="z">·</td>'; }).join(''); return `<tr><td>${esc(nm(p.username))}</td>${cells}<td><b>${s}</b></td></tr>`; }).join('')}
+                        <tr class="tot"><td>Raised</td>${d.daily.map(x => `<td>${x.created || ''}</td>`).join('')}<td>${d.daily.reduce((a, x) => a + x.created, 0)}</td></tr>
+                        <tr class="tot"><td>Fixed</td>${d.daily.map(x => `<td>${x.resolved || ''}</td>`).join('')}<td>${d.daily.reduce((a, x) => a + x.resolved, 0)}</td></tr>
+                        <tr class="tot"><td>Fixed late</td>${d.daily.map(x => x.late ? `<td class="bad">${x.late}</td>` : '<td></td>').join('')}<td>${d.daily.reduce((a, x) => a + x.late, 0)}</td></tr>
+                    </table></div></div>
+                    <div class="card"><h4>Month wise — fixed by each IT person (last 12 months)</h4><div class="tw"><table class="g">
+                        <tr><th>IT person</th>${months.map(m => `<th>${mShort(m)}</th>`).join('')}</tr>
+                        ${people.map(p => `<tr><td>${esc(nm(p.username))}</td>${months.map(m => { const n = mm.get(`${p.username.toLowerCase()}|${m}`) || 0; return n ? `<td>${n}</td>` : '<td class="z">·</td>'; }).join('')}</tr>`).join('')}
+                        <tr class="tot"><td>All</td>${months.map(m => `<td>${mt.get(m) || ''}</td>`).join('')}</tr>
+                    </table></div></div>
+                    <div class="two">
+                        <div class="card"><h4>Tickets by category</h4>${d.categories.map(c => `<div class="hbar"><span class="l">${esc(c.k)}</span><span class="b"><i style="width:${Math.round(100 * c.n / maxCat)}%"></i></span><span class="n">${c.n}</span></div>`).join('') || '<div style="color:var(--mute)">No tickets in this period.</div>'}</div>
+                        <div class="card"><h4>By priority &amp; factory</h4><table class="g"><tr><th>Priority</th><th>Raised</th><th>Fixed</th><th>SLA kept</th></tr>
+                            ${['critical', 'high', 'medium', 'low'].map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p)}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
+                        </table><table class="g" style="margin-top:10px"><tr><th>Factory</th><th>Raised</th></tr>${d.factories.map(f => `<tr><td>${esc(f.name)}</td><td>${f.n}</td></tr>`).join('') || '<tr><td colspan="2">-</td></tr>'}</table></div>
+                    </div>`;
+                $('dash').querySelectorAll('[data-user]').forEach(r => r.onclick = () => openActivity(r.dataset.user));
+                drawChart(d);
+            }
+            let chart = null;
+            function drawChart(d) {
+                const go2 = () => {
+                    if (chart) chart.destroy();
+                    const el = $('cDaily'); if (!el) return;
+                    chart = new Chart(el, {
+                        type: 'bar',
+                        data: {
+                            labels: d.daily.map(x => { const t = new Date(x.day + 'T00:00:00Z'); return `${t.getUTCDate()}/${t.getUTCMonth() + 1}`; }),
+                            datasets: [
+                                { label: 'Raised', data: d.daily.map(x => x.created), backgroundColor: '#93c5fd', borderRadius: 4 },
+                                { label: 'Fixed', data: d.daily.map(x => x.resolved), backgroundColor: '#22c55e', borderRadius: 4 },
+                                { label: 'Fixed late', data: d.daily.map(x => x.late), backgroundColor: '#f87171', borderRadius: 4 }
+                            ]
+                        },
+                        options: { maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+                    });
+                };
+                if (window.Chart) return go2();
+                const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/chart.js'; s.onload = go2; document.head.appendChild(s);
+            }
+            async function openActivity(user) {
+                $('actBody').innerHTML = '<div class="empty">Loading…</div>'; show('actOvl');
+                try {
+                    const r = await api(`/activity?user=${encodeURIComponent(user)}&from=${S.from}&to=${S.to}`);
+                    const byDay = new Map();
+                    r.rows.forEach(e => { const k = dayIst(new Date(e.created_at)); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
+                    $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h3>${esc(nm(user))} — what was done</h3><button class="btn sm" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
+                        <div style="color:var(--mute)">${S.from} to ${S.to} · ${r.rows.length} action(s)</div>
+                        ${[...byDay.entries()].map(([dday, list]) => `<h4 style="margin:12px 0 4px">${new Date(dday + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })} · ${list.length}</h4>
+                            <table class="g">${list.map(e => `<tr class="click" data-open2="${esc(e.ticket_no)}"><td style="width:70px">${new Date(e.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</td>
+                            <td style="text-align:left"><b>${esc(e.ticket_no)}</b> ${esc(e.title)}</td><td style="text-align:left">${(EVL[e.kind] || (() => esc(e.kind)))({ ...e })}${e.note ? ` — ${esc(e.note.slice(0, 120))}` : ''}</td></tr>`).join('')}</table>`).join('') || '<div class="empty">Nothing in this period.</div>'}`;
+                    $('actBody').querySelectorAll('[data-open2]').forEach(x => x.onclick = () => { hide('actOvl'); openTicket(x.dataset.open2); });
+                } catch (e) { $('actBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            async function exportXls() {
+                const d = S.dash; if (!d) return;
+                if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+                const wb = XLSX.utils.book_new();
+                const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+                add('Team', d.people.map(p => ({ 'IT person': nm(p.username), Role: p.role || '', 'Open now': p.open_now, 'In progress': p.in_progress_now, 'Waiting user': p.waiting_now, Overdue: p.overdue_now, 'Open tasks': p.tasks_open, 'Assigned in period': p.assigned_in_range, 'Tickets fixed': p.resolved, 'Tasks done': p.tasks_done, 'SLA kept %': p.done_all ? Math.round(100 * p.sla_met / p.done_all) : '', 'Avg fix h': p.avg_fix_h, 'Avg rating': p.avg_rating, Reopened: p.reopened, Actions: p.actions })));
+                const pd = new Map(d.per_day.map(r => [`${r.username.toLowerCase()}|${r.day}`, r.n]));
+                add('Day wise', d.people.map(p => { const o = { 'IT person': nm(p.username) }; d.daily.forEach(x => { o[x.day] = pd.get(`${p.username.toLowerCase()}|${x.day}`) || 0; }); return o; })
+                    .concat([Object.assign({ 'IT person': 'Raised' }, ...d.daily.map(x => ({ [x.day]: x.created }))), Object.assign({ 'IT person': 'Fixed' }, ...d.daily.map(x => ({ [x.day]: x.resolved })))]));
+                const months = [...new Set(d.monthly.map(r => r.month))];
+                const mm = new Map(d.monthly.filter(r => r.username).map(r => [`${r.username.toLowerCase()}|${r.month}`, r.n]));
+                add('Month wise', d.people.map(p => { const o = { 'IT person': nm(p.username) }; months.forEach(m => { o[m] = mm.get(`${p.username.toLowerCase()}|${m}`) || 0; }); return o; }));
+                try {
+                    const r = await api(`/tickets?view=all&status=&from=${S.from}&to=${S.to}&limit=1000${S.dfac ? '&factory=' + S.dfac : ''}`);
+                    add('Tickets', r.rows.map(t => ({ No: t.ticket_no, Type: t.kind, Title: t.title, Category: t.category, Priority: t.priority_label, Status: t.status_label, Factory: t.factory_name, 'Raised by': t.raised_by, 'Assigned to': t.assigned_to || '', Raised: ist(t.created_at), Due: ist(t.due_at), Fixed: t.resolved_at ? ist(t.resolved_at) : '', 'SLA met': t.sla_met == null ? '' : (t.sla_met ? 'Yes' : 'No'), Rating: t.rating || '', Fix: t.resolution || '' })));
+                } catch (_) { }
+                XLSX.writeFile(wb, `IT_Helpdesk_${S.from}_to_${S.to}.xlsx`);
+            }
+
+            /* ---------- team ---------- */
+            async function loadTeam() {
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                try {
+                    const r = await api('/team');
+                    Object.assign(S.names, r.names || {}); S.team = r.team;
+                    $('view').innerHTML = `
+                        ${r.editable ? `<div class="card"><h4>Add a person to the IT team</h4><div class="bar" style="margin:0">
+                            <input class="inp" id="tUser" list="tUsers" placeholder="Search username…" style="flex:0 1 240px"><datalist id="tUsers"></datalist>
+                            <select class="inp" id="tRole"><option value="member">IT member</option><option value="head">IT Head</option></select>
+                            <input class="inp" id="tSkills" placeholder="Skills, e.g. Network, Printers, ERP" style="flex:1 1 220px">
+                            <button class="btn pri" id="tAdd"><i class="bi bi-person-plus"></i> Add</button></div></div>`
+                        : `<div class="card" style="color:var(--mute)">The IT team list is changed on the main server (MAIN). It reaches the factory servers by sync.</div>`}
+                        <div class="card"><h4>IT team (${r.team.length})</h4><table class="g">
+                            <tr><th>Person</th><th>Role</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
+                            ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td><td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
+                            ${r.editable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="6">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
+                        </table></div>`;
+                    if (r.editable) {
+                        let tt = null;
+                        $('tUser').oninput = e => { clearTimeout(tt); const q = e.target.value.trim(); if (q.length < 2) return; tt = setTimeout(async () => { try { const u = await api('/users?q=' + encodeURIComponent(q)); $('tUsers').innerHTML = u.users.map(x => `<option value="${esc(x.username)}">${esc((u.names || {})[x.username] || x.role_code || '')}</option>`).join(''); } catch (_) { } }, 300); };
+                        $('tAdd').onclick = async () => {
+                            const username = $('tUser').value.trim(); if (!username) return toast('Pick a user', 'warning');
+                            try { await post('/team', { username, role: $('tRole').value, skills: $('tSkills').value.trim() }); toast('Added to IT team', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
+                        };
+                        $('view').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { try { await post('/team', { username: b.dataset.role, role: b.dataset.to, skills: b.dataset.skills }); boot(true); } catch (e) { toast(e.message, 'error'); } });
+                        $('view').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+                            if (!confirm(`Remove ${b.dataset.rm} from the IT team? Their tickets stay as they are.`)) return;
+                            try { await post(`/team/${encodeURIComponent(b.dataset.rm)}/remove`); toast('Removed', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
+                        });
+                    }
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+
+            /* ---------- overlays ---------- */
+            function show(id) { $(id).classList.add('on'); }
+            function hide(id) { $(id).classList.remove('on'); if (id === 'dtOvl') S.open = null; }
+            document.addEventListener('click', e => {
+                const c = e.target.closest('[data-close]'); if (c) return hide(c.dataset.close);
+                if (e.target.classList && e.target.classList.contains('ovl') && e.target.id !== 'imgOvl') hide(e.target.id);
+            });
+            document.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                const on = ['imgOvl', 'askOvl', 'actOvl', 'raiseOvl', 'dtOvl'].find(id => $(id).classList.contains('on'));
+                if (on) hide(on);
+            });
+
+            /* ---------- start ---------- */
+            async function boot(keepTab) {
+                try {
+                    S.meta = await api('/me');
+                    S.me = S.meta.me;
+                    S.team = S.meta.team || [];
+                    try {
+                        if (S.me.is_head) localStorage.setItem('jms_it_role', 'head');
+                        else if (S.me.is_it) localStorage.setItem('jms_it_role', 'member');
+                        else localStorage.removeItem('jms_it_role');
+                    } catch (_) { }
+                    if (S.me.is_it && S.team.length) {
+                        try { const t = await api('/team'); S.team = t.team; Object.assign(S.names, t.names || {}); } catch (_) { }
+                    }
+                    $('bTask').hidden = !S.me.is_head;
+                    $('sub').textContent = S.me.is_head ? 'IT Head: tickets, tasks, your team and their tracking.' : S.me.is_it ? 'IT team: pick up tickets, fix them and keep users updated.' : 'Raise an IT problem and follow it until it is fixed. Updates come in JMS Chat.';
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                const h = (location.hash || '').slice(1);
+                if (h === 'raise') { go('mine'); openRaise('ticket'); }
+                else go(keepTab ? S.tab : (h || (S.me.is_it ? 'queue' : 'mine')));
+                const t = new URLSearchParams(location.search).get('t');
+                if (t && !keepTab) openTicket(t);
+            }
+            $('bRaise').onclick = () => openRaise('ticket');
+            $('bTask').onclick = () => openRaise('task');
+            $('bRefresh').onclick = () => load();
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'raise') openRaise('ticket'); else if (h && h !== S.tab) go(h); });
+            setInterval(() => { if (!document.hidden && !document.querySelector('.ovl.on') && S.tab !== 'dashboard' && S.tab !== 'team') load(); }, 60000);
+
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
+            /* the shell moves the page into .main-content (it has a transform): keep overlays on body */
+            ['raiseOvl', 'dtOvl', 'askOvl', 'actOvl', 'imgOvl'].forEach(id => document.body.appendChild($(id)));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>
