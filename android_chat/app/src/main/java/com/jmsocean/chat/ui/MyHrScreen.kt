@@ -403,7 +403,7 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
     }
     val m = me
     val tabs = buildList {
-        add("today" to "Today"); add("attendance" to "Attendance"); add("leave" to "Leave"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record"); add("feedback" to "Feedback"); add("docs" to "Documents")
+        add("today" to "Today"); add("attendance" to "Attendance"); add("leave" to "Leave"); add("pay" to "Payslips"); add("goals" to "Goals"); add("appraisal" to "Appraisal"); add("record" to "My record"); add("feedback" to "Feedback"); add("docs" to "Documents")
         if (m != null && (m.me.team_count > 0 || m.me.is_hr)) { add("approvals" to "Approvals"); add("team" to "Team") }
     }
     Scaffold(topBar = { HrBar("🎯 My HR", onBack) { reload++ } }) { pad ->
@@ -445,6 +445,7 @@ fun MyHrScreen(onBack: () -> Unit, onMember: (Int, String) -> Unit) {
                             "approvals" -> HrApprovalsTab()
                             "feedback" -> HrFeedbackTab(null)
                             "docs" -> HrDocumentsTab()
+                            "pay" -> HrPayslipsTab()
                             "team" -> TeamList(period, onMember)
                         }
                         Spacer(Modifier.height(24.dp))

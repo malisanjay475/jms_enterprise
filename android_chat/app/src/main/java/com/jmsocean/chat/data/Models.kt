@@ -951,3 +951,44 @@ data class HrHolidaysReply(val year: Int = 0, val rows: List<HrHoliday> = emptyL
 
 @Serializable
 data class HrOkReply(val ok: Boolean = false, val id: Int = 0, val days: Double = 0.0)
+
+/* ---------- HRMS phase 3: payslips ---------- */
+
+@Serializable
+data class HrPayslipRow(val month: String = "", val label: String = "", val status: String = "", val paid_on: String? = null,
+    val gross: Double = 0.0, val deductions: Double = 0.0, val net: Double = 0.0, val paid_days: Double = 0.0)
+
+@Serializable
+data class HrPayslipsReply(val rows: List<HrPayslipRow> = emptyList())
+
+@Serializable
+data class HrPayLine(val key: String = "", val label: String = "", val amount: Double = 0.0, val fixed: Double? = null)
+
+@Serializable
+data class HrPayslipEmployee(val employee_code: String? = null, val full_name: String? = null, val designation: String? = null, val department: String? = null,
+    val uan: String? = null, val esic_ip_no: String? = null, val bank: String? = null, val account: String? = null, val pan: String? = null)
+
+@Serializable
+data class HrPayYtd(val gross: Double = 0.0, val tds: Double = 0.0, val pf: Double = 0.0, val net: Double = 0.0)
+
+@Serializable
+data class HrPayslip(
+    val month: String = "", val label: String = "", val status: String = "", val paid_on: String? = null, val fy: String = "",
+    val employee: HrPayslipEmployee = HrPayslipEmployee(), val calendar_days: Int = 0, val pay_type: String = "monthly", val paid_units: Double = 0.0,
+    val paid_days: Double = 0.0, val lop_days: Double = 0.0, val ot_hours: Double = 0.0,
+    val earnings: List<HrPayLine> = emptyList(), val deductions: List<HrPayLine> = emptyList(), val employer: List<HrPayLine> = emptyList(),
+    val gross: Double = 0.0, val total_deductions: Double = 0.0, val net: Double = 0.0, val net_words: String = "", val ytd: HrPayYtd = HrPayYtd()
+)
+
+@Serializable
+data class HrSalaryComponent(val label: String = "", val amount: Double = 0.0)
+
+@Serializable
+data class HrMySalaryStructure(val effective_from: String = "", val pay_type: String = "monthly", val daily_rate: Double = 0.0, val fixed_gross: Double = 0.0,
+    val tax_regime: String = "new", val components: List<HrSalaryComponent> = emptyList())
+
+@Serializable
+data class HrMySalaryEstimate(val gross: Double = 0.0, val net: Double = 0.0, val ctc_year: Double = 0.0, val deductions: List<HrPayLine> = emptyList())
+
+@Serializable
+data class HrMySalaryReply(val structure: HrMySalaryStructure? = null, val estimate: HrMySalaryEstimate? = null)
