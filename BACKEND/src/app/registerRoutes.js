@@ -320,6 +320,9 @@ function registerRoutes(app, deps) {
   // Order Hold (Hold button on the Planning Excel View Timeline)
   const { registerOrderHoldRoutes } = require('../modules/orderHold/registerOrderHoldRoutes');
   registerOrderHoldRoutes(app, pool);
+  // IT Helpdesk (tickets + IT tasks behind PUBLIC/it_helpdesk.html and the JMS Chat app)
+  const { registerItHelpdeskRoutes } = require('../modules/itHelpdesk/registerItHelpdeskRoutes');
+  registerItHelpdeskRoutes(app, pool);
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

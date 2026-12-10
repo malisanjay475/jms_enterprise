@@ -141,6 +141,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             onTasks = { nav.navigate("tasks") },
                             onAttendance = { nav.navigate("attendance") },
                             onApprovals = { nav.navigate("approvals") },
+                            onItHelp = { nav.navigate("ithelp") },
                             onInfo = { nav.navigate("info/$it") }
                         )
                     }
@@ -172,6 +173,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     composable("attendance") { com.jmsocean.chat.ui.AttendanceScreen(onBack = { nav.popBackStack() }) }
                     composable("approvals") { com.jmsocean.chat.ui.ApprovalsScreen(onBack = { nav.popBackStack() }) }
+                    // IT Helpdesk: my tickets / IT queue, raise a ticket, one ticket
+                    composable("ithelp") {
+                        com.jmsocean.chat.ui.ItHelpScreen(onBack = { nav.popBackStack() }, onOpen = { no -> nav.navigate("ithelp/t/$no") },
+                            onRaise = { nav.navigate("ithelp/new") })
+                    }
+                    composable("ithelp/new") {
+                        com.jmsocean.chat.ui.ItRaiseScreen(onBack = { nav.popBackStack() },
+                            onDone = { no -> nav.navigate("ithelp/t/$no") { popUpTo("ithelp") } })
+                    }
+                    composable("ithelp/t/{no}") { entry ->
+                        val no = entry.arguments?.getString("no") ?: return@composable
+                        com.jmsocean.chat.ui.ItTicketScreen(no, onBack = { nav.popBackStack() })
+                    }
                     composable("tasks") {
                         com.jmsocean.chat.ui.TasksScreen(onBack = { nav.popBackStack() }, onOpen = { id -> nav.navigate("chat/$id") })
                     }
