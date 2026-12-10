@@ -232,6 +232,7 @@ const MODULES = [
       { href: 'hr_payroll.html', name: 'Payroll', disposition: 'keep' },
       { href: 'hr_exit.html', name: 'Exit & Settlement', disposition: 'keep' },
       { href: 'hr_recruit.html', name: 'Recruitment', disposition: 'keep' },
+      { href: 'hr_punch.html', name: 'Punch & Devices', disposition: 'keep' },
       { href: 'hr_interview_panel.html', name: 'Interview panel', disposition: 'keep' }
     ]
   },

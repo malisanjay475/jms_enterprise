@@ -992,3 +992,22 @@ data class HrMySalaryEstimate(val gross: Double = 0.0, val net: Double = 0.0, va
 
 @Serializable
 data class HrMySalaryReply(val structure: HrMySalaryStructure? = null, val estimate: HrMySalaryEstimate? = null)
+
+/* ---------- HRMS phase 5: phone punch ---------- */
+
+@Serializable
+data class HrPunchRow(val id: Int = 0, val time: String = "", val source: String = "", val meta_id: Int? = null,
+    val location: String? = null, val inside: Boolean? = null, val review: String? = null)
+
+@Serializable
+data class HrPunchSettings(val selfie_required: Boolean = true, val max_accuracy_m: Double = 100.0, val outside_rule: String = "refuse")
+
+@Serializable
+data class HrWorkLocation(val id: Int = 0, val name: String = "", val lat: Double = 0.0, val lng: Double = 0.0, val radius_m: Int = 150)
+
+@Serializable
+data class HrPunched(val time: String = "", val location: String? = null, val inside: Boolean = true, val note: String? = null)
+
+@Serializable
+data class HrPunchStatus(val allowed: Boolean = false, val reason: String? = null, val today: List<HrPunchRow> = emptyList(), val next: String = "in",
+    val settings: HrPunchSettings = HrPunchSettings(), val locations: List<HrWorkLocation> = emptyList(), val punched: HrPunched? = null)

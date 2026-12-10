@@ -18,6 +18,15 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.257.0 - HRMS phase 5: phone punch and biometric machines (staging only)
+- New `src/modules/hrms/punchCore.js` (pure rules, 17 unit tests in `tests/hrmsPunchCore.test.js`) and `hrmsPunch.js` (routes). Punches land in the phase 2 `hr_punches` table (sources `mobile` and `device`), so attendance, leave and payroll pick them up unchanged.
+- Phone punch from JMS Chat (`/api/chat/hr/punch`, also `/api/hrms/punch`): GPS fix must fall inside an HR work location circle (GPS error allowed up to a set limit), fake-location fixes and poor fixes are refused, selfie (JPEG/PNG/WebP, max 400 KB, stored private, seen only by the employee and HR), 2-minute gap. HR can choose "flag" instead of "refuse" for outside punches and accept / reject them.
+- Biometric machines: eSSL / ZKTeco cloud (ADMS) push on `/iclock/cdata` (only registered serials; unknown serials are listed for HR to add), and a JSON push on `/api/hrms/device/punches` with a per-device key (stored hashed, added to `PUBLIC_API` in `sessionPolicy.js` because it checks its own key). Machine PIN matches the employee code, or a PIN HR maps; unmatched punches wait and are added when the PIN is mapped. Re-sent punches are not doubled.
+- Factory LAN machines can push over plain HTTP to the LOCAL server: it keeps them in `hr_device_outbox` and relays them to MAIN every 30 s on `/api/sync/hrms/device-punches` (sync key).
+- New MAIN-only tables, **not synced**: `hr_punch_settings`, `hr_work_locations`, `hr_mobile_punch_users`, `hr_punch_meta`, `hr_devices`, `hr_device_seen`, `hr_punch_pins`, `hr_device_unmatched`; LOCAL only: `hr_device_outbox`.
+- Page `PUBLIC/hr_punch.html` (HR > Punch & Devices: phone punches with selfies, work locations, biometric machines, rules). JMS Chat 3.16.0: My HR > Punch tab.
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
 ### 1.256.0 - HRMS phase 4: Exit & settlement, gratuity, bonus, recruitment (staging only)
 - New `src/modules/hrms/exitCore.js` (pure rules, 19 unit tests in `tests/hrmsExitCore.test.js`), `hrmsExit.js` and `hrmsRecruit.js` (routes, website only, HR only).
 - New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_exit_settings`, `hr_separations` (open -> settled -> paid, or cancelled; one active exit per employee), `hr_bonus_runs`, `hr_bonus_lines`, `hr_openings`, `hr_candidates`, `hr_candidate_events`.

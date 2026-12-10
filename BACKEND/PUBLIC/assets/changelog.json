@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.256.0",
+  "latest": "1.257.0",
   "versions": [
+    {
+      "version": "1.257.0",
+      "date": "2026-12-10",
+      "title": "New: punch from the phone with selfie and location, and biometric machines",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "JMS Chat > My HR > Punch: punch in and out from the phone. It works only at a work location set by HR, takes a selfie, and refuses fake-location apps." },
+            { "type": "feat", "text": "HR > Punch & Devices: see every phone punch with the selfie and map, check punches made outside, and set who may punch from the phone." },
+            { "type": "feat", "text": "eSSL / ZKTeco biometric machines can send punches straight to JMS (through the factory server or the internet); other brands can send them with a device key." },
+            { "type": "feat", "text": "Machine user numbers match the employee code by themselves; any that do not can be matched once, and the waiting punches are added." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.256.0",
       "date": "2026-12-10",
