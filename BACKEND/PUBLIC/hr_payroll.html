@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+
+        :root {
+            --k-ink: #0d2a3c; --k-mute: #5d778a; --k-line: #dbe8ef; --k-soft: #f3f8fb; --k-card: #fff;
+            --k-pri: #024c81; --k-pri2: #01a8dd; --k-teal: #00929e; --k-gold: #faac24;
+            --k-ok: #0e9f6e; --k-okbg: #e3f8ef; --k-warn: #c27803; --k-warnbg: #fff4dc; --k-bad: #d92d20; --k-badbg: #fdecea;
+            --k-r: 16px; --k-sh: 0 1px 2px rgba(13, 42, 60, .05), 0 8px 24px rgba(13, 42, 60, .06);
+            /* attendance status colours */
+            --s-p: #0e9f6e; --s-pbg: #e3f8ef; --s-hd: #b45309; --s-hdbg: #fff1d6; --s-a: #c0261b; --s-abg: #fde8e6;
+            --s-mp: #c2410c; --s-mpbg: #ffedd5; --s-wo: #5d778a; --s-wobg: #eef3f7; --s-h: #7c3aed; --s-hbg: #f1eafe;
+            --s-l: #00798a; --s-lbg: #ddf3f5; --s-od: #0369a1; --s-odbg: #e0f2fe;
+        }
+        .kp { flex: 1 1 auto; min-width: 0; max-width: 1480px; padding: 4px 6px 40px; color: var(--k-ink); font-size: 13.5px; }
+        .kp *, .ovl * { box-sizing: border-box; }
+        .kp [hidden], .ovl [hidden] { display: none !important; }
+        .kp button, .kp input, .kp select, .kp textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; color: inherit; }
+        .kp :focus-visible, .ovl :focus-visible { outline: 2px solid var(--k-pri2); outline-offset: 2px; }
+        h1, h2 { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+
+        .hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 24px; color: #fff; margin-bottom: 14px;
+            background-color: #052f5c; background-image: linear-gradient(135deg, #072450 0%, #04396b 55%, #015f73 100%); box-shadow: var(--k-sh); }
+        .hero::after { content: ""; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; border: 36px solid rgba(250, 172, 36, .16); }
+        .hero-top { display: flex; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; align-items: flex-start; position: relative; z-index: 1; }
+        .hero h1 { margin: 0; font-size: 26px; font-weight: 800; color: #fff; }
+        .hero .sub { opacity: .82; margin-top: 4px; font-size: 13.5px; }
+        .hero .who { display: flex; gap: 12px; align-items: center; }
+        .period { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); padding: 6px; border-radius: 14px; }
+        .period input { background: rgba(255, 255, 255, .95); border: 0; border-radius: 9px; padding: 6px 9px; font-size: 13px; color: var(--k-ink); }
+        .today-chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; position: relative; z-index: 1; background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; font-weight: 600; }
+        .today-chip .sc { background: #fff; }
+
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+        .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
+        .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
+        .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .tabs button b { background: var(--k-badbg); color: var(--k-bad); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+        .grid { display: grid; gap: 14px; }
+        .g-cal { grid-template-columns: 1fr minmax(280px, 360px); }
+        .g-2 { grid-template-columns: 1fr 1fr; }
+        .g-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        @media (max-width: 1050px) { .g-cal, .g-2 { grid-template-columns: 1fr; } }
+        .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: var(--k-r); box-shadow: var(--k-sh); padding: 16px 18px; min-width: 0; }
+        .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .card-h h2 { margin: 0; font-size: 16.5px; font-weight: 750; display: flex; gap: 8px; align-items: center; }
+        .card-h h2 i { color: var(--k-pri2); }
+        .hint { color: var(--k-mute); font-size: 12px; }
+        .muted { color: var(--k-mute); }
+        .btn { border: 1px solid var(--k-line); background: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; font-size: 13px; transition: background .15s, transform .15s; }
+        .btn:hover { background: var(--k-soft); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--k-pri); border-color: var(--k-pri); color: #fff; }
+        .btn.pri:hover { background: #033b64; }
+        .btn.ok { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .btn.ghost { background: transparent; border-color: transparent; }
+        .btn.ghost:hover { background: var(--k-soft); }
+        .btn.danger { color: var(--k-bad); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .btn.light { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff; }
+        .btn.light:hover { background: rgba(255, 255, 255, .24); }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--k-soft); border: 1px solid var(--k-line); }
+        .seg button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-weight: 650; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: #fff; color: var(--k-ink); box-shadow: 0 1px 3px rgba(13, 42, 60, .12); }
+        .inp { border: 1px solid var(--k-line); border-radius: 10px; padding: 8px 11px; font-size: 13px; background: #fff; width: 100%; }
+        .inp:focus { border-color: var(--k-pri2); outline: 0; box-shadow: 0 0 0 3px rgba(1, 168, 221, .15); }
+        textarea.inp { min-height: 76px; resize: vertical; }
+        .fld { display: flex; flex-direction: column; gap: 5px; }
+        .fld label { font-weight: 650; font-size: 12px; color: #33536a; }
+        .help { font-size: 11.5px; color: var(--k-mute); }
+        .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+        .form .full { grid-column: 1 / -1; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--k-soft); color: #33536a; }
+        .pill.ok { background: var(--k-okbg); color: var(--k-ok); }
+        .pill.warn { background: var(--k-warnbg); color: var(--k-warn); }
+        .pill.bad { background: var(--k-badbg); color: var(--k-bad); }
+        .pill.info { background: #e0f2fe; color: #0369a1; }
+        .empty { text-align: center; color: var(--k-mute); padding: 30px 16px; border: 1.5px dashed var(--k-line); border-radius: 14px; background: var(--k-soft); }
+        .empty i { font-size: 26px; display: block; margin-bottom: 6px; color: #9bb8c9; }
+        .avatar { width: 36px; height: 36px; border-radius: 11px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: 0 0 auto; font-family: 'Outfit', sans-serif; }
+        .avatar.lg { width: 54px; height: 54px; border-radius: 16px; font-size: 19px; }
+        .hero .avatar { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); }
+        .skel { background: linear-gradient(90deg, #eef4f8 25%, #f7fafc 50%, #eef4f8 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 12px; height: 120px; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+        .kpi b { display: block; font-family: 'Outfit', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.1; }
+        .kpi span { color: var(--k-mute); font-size: 12px; font-weight: 650; }
+        .kpi .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; margin-bottom: 8px; }
+        .kpi { padding: 13px 15px; }
+        .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-weight: 800; color: var(--k-pri); margin: 18px 0 10px; display: flex; gap: 8px; align-items: center; }
+        .sect::after { content: ""; flex: 1; height: 1px; background: var(--k-line); }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .toolbar .inp { width: auto; min-width: 160px; }
+        .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .who .n { font-weight: 700; }
+        .who .s { color: var(--k-mute); font-size: 12px; }
+        .back { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+        /* tables + muster */
+        .tbl-wrap { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 750; padding: 9px 11px; background: var(--k-soft); border-bottom: 1px solid var(--k-line); white-space: nowrap; }
+        .tbl td { padding: 9px 11px; border-bottom: 1px solid #edf3f7; vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: #f7fbfd; }
+        .mus { max-height: 70vh; overflow: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.mt { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        .mt th, .mt td { padding: 5px 4px; border-bottom: 1px solid #edf3f7; text-align: center; white-space: nowrap; background: #fff; }
+        .mt thead th { position: sticky; top: 0; z-index: 2; background: var(--k-soft); font-size: 11px; color: var(--k-mute); font-weight: 750; }
+        .mt thead th.we { color: var(--k-bad); }
+        .mt th.nm, .mt td.nm { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 190px; max-width: 230px; padding: 6px 10px; border-right: 1px solid var(--k-line); }
+        .mt thead th.nm { z-index: 3; }
+        .mt td.nm .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+        .mt td.nm .s { color: var(--k-mute); font-size: 11px; }
+        .mt td .sc { min-width: 26px; height: 20px; font-size: 10.5px; padding: 0 3px; }
+        .mt td .sc.lt { box-shadow: inset 0 -2px 0 var(--k-gold); }
+        .mt td.sum { font-weight: 700; font-variant-numeric: tabular-nums; background: #fbfdfe; }
+        .mt th.sum { background: #eef5fa; }
+        .mt tbody tr { cursor: pointer; }
+        .mt tbody tr:hover td { background: #f7fbfd; }
+        .mt td.today, .mt th.today { background: #eaf4fb; }
+
+        /* modal */
+        .ovl { position: fixed; inset: 0; background: rgba(7, 36, 80, .45); display: none; z-index: 2300; align-items: flex-start; justify-content: center; padding: 34px 12px; overflow-y: auto; backdrop-filter: blur(2px); }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 18px; width: 100%; max-width: 640px; padding: 20px 22px; box-shadow: 0 30px 60px rgba(0, 0, 0, .25); color: var(--k-ink); font-size: 13.5px; animation: pop .22s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes pop { from { transform: translateY(10px); opacity: .5; } }
+        .md.wide { max-width: 900px; }
+        .md h2 { margin: 0 0 4px; font-size: 20px; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+        .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 16px; }
+        .kv > div > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 700; }
+        .kv > div > b { font-weight: 650; }
+        .punches { display: flex; gap: 6px; flex-wrap: wrap; }
+        .punches .pill { font-variant-numeric: tabular-nums; }
+        .wk { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+        .wk label { border: 1px solid var(--k-line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--k-mute); }
+        .wk input { display: none; }
+        .wk input:checked + span { color: #fff; }
+        .wk label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .drop { border: 1.5px dashed #b9d3e0; border-radius: 14px; padding: 18px; text-align: center; background: var(--k-soft); }
+        .drop.on { border-color: var(--k-pri2); background: #eaf7fd; }
+        code.k { background: var(--k-soft); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+        .noprof { max-width: 560px; margin: 30px auto; }
+
+        /* payroll */
+        .g-kpi.k5 { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+        .k5 .kpi b { font-size: 21px; }
+        .steps { display: flex; gap: 0; align-items: center; flex-wrap: wrap; }
+        .steps .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; color: var(--k-mute); padding: 4px 0; }
+        .steps .st i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--k-line); font-style: normal; font-size: 12px; background: #fff; }
+        .steps .st.done { color: var(--k-ok); } .steps .st.done i { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .steps .st.now { color: var(--k-ink); } .steps .st.now i { border-color: var(--k-pri); color: var(--k-pri); }
+        .steps .bar { width: 34px; height: 2px; background: var(--k-line); margin: 0 8px; }
+        .steps .bar.done { background: var(--k-ok); }
+        .runbar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tbl td.r, .tbl th.r { text-align: right; }
+        .tbl tfoot td { font-weight: 800; background: var(--k-soft); border-top: 1px solid var(--k-line); }
+        .warnrow td:first-child { box-shadow: inset 3px 0 0 var(--k-warn); }
+        .menu { position: relative; }
+        .menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--k-line); border-radius: 12px; box-shadow: var(--k-sh); padding: 6px; min-width: 230px; z-index: 20; display: none; }
+        .menu.on .pop { display: grid; }
+        .menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 9px; align-items: center; font-size: 13px; font-weight: 600; }
+        .menu .pop button:hover { background: var(--k-soft); }
+        .menu .pop small { display: block; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .stat { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .stat div { border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 11px; }
+        .stat span { display: block; font-size: 11px; color: var(--k-mute); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+        .stat b { font-family: 'Outfit', sans-serif; font-size: 17px; }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+        .pf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .chk { display: inline-flex; gap: 7px; align-items: center; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+        .chk input { width: 16px; height: 16px; accent-color: var(--k-pri); }
+        .slab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+
+        /* payslip */
+        .slip { border: 1px solid var(--k-line); border-radius: 16px; overflow: hidden; background: #fff; }
+        .slip .sh { background: var(--k-ink); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .slip .sh h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 18px; }
+        .slip .sh .m { opacity: .8; font-size: 12.5px; }
+        .slip .sb { padding: 14px 18px; display: grid; gap: 14px; }
+        .slip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 640px) { .slip .cols { grid-template-columns: 1fr; } }
+        .slip table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .slip th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); padding: 6px 0; border-bottom: 1px solid var(--k-line); }
+        .slip td { padding: 6px 0; border-bottom: 1px solid #f0f5f8; }
+        .slip td.r, .slip th.r { text-align: right; font-variant-numeric: tabular-nums; }
+        .slip tr.tot td { font-weight: 800; border-bottom: 0; border-top: 1px solid var(--k-line); }
+        .slip .net { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--k-okbg); border-radius: 12px; padding: 12px 14px; }
+        .slip .net b { font-family: 'Outfit', sans-serif; font-size: 26px; color: var(--k-ok); }
+        .slip .words { font-size: 12px; color: #33536a; font-weight: 600; }
+        .slip .er { font-size: 12px; color: var(--k-mute); }
+        #printArea { display: none; }
+        @media print {
+            body.printing > *:not(#printArea) { display: none !important; }
+            body.printing #printArea { display: block; padding: 0; }
+            body.printing .slip { border-color: #999; }
+            body.printing .slip .sh { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body.printing .slip .net { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="kp" id="kp">
+        <section class="hero" aria-label="Summary">
+            <div class="hero-top">
+                <div class="who">
+                    <div class="avatar lg" id="heroAv"><i class="bi bi-wallet2"></i></div>
+                    <div>
+                        <h1>Payroll</h1>
+                        <div class="sub" id="heroSub">Salary, PF, ESIC, PT, LWF, TDS and payslips.</div>
+                    </div>
+                </div>
+                <div class="period" role="group" aria-label="Month">
+                    <button class="btn sm light" id="bPrev" title="Previous month" aria-label="Previous month"><i class="bi bi-chevron-left"></i></button>
+                    <input type="month" id="pMonth" aria-label="Month">
+                    <button class="btn sm light" id="bNext" title="Next month" aria-label="Next month"><i class="bi bi-chevron-right"></i></button>
+                    <button class="btn sm light" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                </div>
+            </div>
+        </section>
+        <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+        <main id="view"><div class="grid g-2"><div class="skel"></div><div class="skel"></div></div></main>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+    <div id="printArea"></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const req = (url, opt = {}) => JPSMS.api.request(url, { skipLoader: true, ...opt });
+            const H = { get: u => req('/hrms' + u), post: (u, b) => req('/hrms' + u, { method: 'POST', body: JSON.stringify(b || {}) }) };
+            const pad = n => String(n).padStart(2, '0');
+            const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const fmtDay = d => { if (!d) return '-'; const s = String(d).slice(0, 10); return `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`; };
+            const fmtTs = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const monthLabel = m => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+            const rs = v => '₹' + Math.round(Number(v) || 0).toLocaleString('en-IN');
+            const nm = v => { const n = Number(v) || 0; return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); };
+            const hue = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+            const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            const av = name => `<span class="avatar" style="background:hsl(${hue(name)} 55% 42%)">${esc(initials(name))}</span>`;
+            const val = id => ($(id) && $(id).value || '').trim();
+            const chk = id => !!($(id) && $(id).checked);
+            const RUNST = { draft: ['Draft', 'warn'], locked: ['Locked', 'info'], paid: ['Paid', 'ok'] };
+
+            const S = { me: null, tab: 'run', month: prevMonth(istDay().slice(0, 7)), setup: null, emps: null };
+            function prevMonth(m) { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 2, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; }
+
+            /* ---------------- month picker ---------------- */
+            $('pMonth').value = S.month;
+            const shiftMonth = n => { const [y, m] = S.month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); S.month = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; $('pMonth').value = S.month; refresh(); };
+            $('bPrev').onclick = () => shiftMonth(-1);
+            $('bNext').onclick = () => shiftMonth(1);
+            $('pMonth').onchange = () => { if ($('pMonth').value) { S.month = $('pMonth').value; refresh(); } };
+            $('bRefresh').onclick = () => { S.setup = null; S.emps = null; refresh(); };
+
+            /* ---------------- tabs ---------------- */
+            function tabsDef() {
+                const t = [];
+                if (S.me && S.me.is_hr) t.push({ k: 'run', l: 'Run payroll', i: 'bi-play-circle' }, { k: 'salaries', l: 'Salaries', i: 'bi-cash-stack' },
+                    { k: 'adj', l: 'Adjustments', i: 'bi-plus-slash-minus' }, { k: 'adv', l: 'Advances', i: 'bi-piggy-bank' }, { k: 'setup', l: 'Setup', i: 'bi-sliders' });
+                t.push({ k: 'mine', l: 'My payslips', i: 'bi-receipt' });
+                return t;
+            }
+            function renderTabs() { $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}</button>`).join(''); }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.me && h && h !== S.tab) go(h); });
+            function go(tab) {
+                const defs = tabsDef();
+                if (!defs.some(t => t.k === tab)) tab = defs[0].k;
+                S.tab = tab;
+                if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
+                renderTabs();
+                refresh();
+            }
+            async function refresh() {
+                try {
+                    if (S.tab === 'run') await viewRun();
+                    else if (S.tab === 'salaries') await viewSalaries();
+                    else if (S.tab === 'adj') await viewAdj();
+                    else if (S.tab === 'adv') await viewAdv();
+                    else if (S.tab === 'setup') await viewSetup();
+                    else await viewMine();
+                } catch (e) { $('view').innerHTML = `<div class="empty"><i class="bi bi-exclamation-octagon"></i>${esc(e.message)}</div>`; }
+            }
+
+            /* ---------------- modal ---------------- */
+            function modal(html, wide) {
+                $('md').className = 'md' + (wide ? ' wide' : '');
+                $('md').innerHTML = html;
+                $('ovl').classList.add('on');
+                const f = $('md').querySelector('input, select, textarea, button.pri');
+                if (f) setTimeout(() => f.focus(), 30);
+            }
+            const closeModal = () => $('ovl').classList.remove('on');
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) closeModal(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+            document.addEventListener('click', e => { document.querySelectorAll('.menu.on').forEach(m => { if (!m.contains(e.target)) m.classList.remove('on'); }); });
+            async function busy(btn, fn) {
+                if (btn) btn.disabled = true;
+                try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { if (btn) btn.disabled = false; }
+            }
+            async function employees() {
+                if (!S.emps) S.emps = (await H.get('/payroll/structures')).rows;
+                return S.emps;
+            }
+            const empOptions = (rows, sel) => `<option value="">Pick an employee</option>` + rows.map(r => `<option value="${r.user_id}" ${sel === r.user_id ? 'selected' : ''}>${esc(r.full_name)} · ${esc(r.employee_code)}</option>`).join('');
+
+            /* ---------------- run payroll ---------------- */
+            async function viewRun() {
+                const d = await H.get(`/payroll/run?month=${S.month}`);
+                const run = d.run;
+                const cur = istDay().slice(0, 7);
+                const st = run ? run.status : 'none';
+                const step = (n, label, done, now) => `<span class="st ${done ? 'done' : now ? 'now' : ''}"><i>${done ? '<span class="bi bi-check-lg"></span>' : n}</i>${label}</span>`;
+                const steps = `<div class="steps">${step(1, 'Process', !!run, !run)}<span class="bar ${run ? 'done' : ''}"></span>${step(2, 'Check & lock', st === 'locked' || st === 'paid', st === 'draft')}
+                    <span class="bar ${st === 'locked' || st === 'paid' ? 'done' : ''}"></span>${step(3, 'Pay', st === 'paid', st === 'locked')}</div>`;
+                const acts = [];
+                if (S.month > cur) acts.push(`<span class="hint">This month has not started yet.</span>`);
+                else if (!run || st === 'draft') {
+                    acts.push(`<button class="btn ${run ? '' : 'pri'}" id="bProc"><i class="bi bi-cpu"></i>${run ? 'Process again' : 'Process payroll'}</button>`);
+                    if (run) acts.push(`<button class="btn pri" id="bLock" ${S.month >= cur ? 'disabled title="Lock after the month is over"' : ''}><i class="bi bi-lock"></i>Lock &amp; release payslips</button>`);
+                } else if (st === 'locked') {
+                    acts.push(`<button class="btn ok" id="bPaid"><i class="bi bi-bank"></i>Mark paid</button>`);
+                    if (d.can_unlock) acts.push(`<button class="btn ghost danger" id="bUnlock"><i class="bi bi-unlock"></i>Unlock</button>`);
+                }
+                if (run) acts.push(`<div class="menu" id="expMenu"><button class="btn" id="bExp"><i class="bi bi-download"></i>Files<i class="bi bi-chevron-down"></i></button><div class="pop">
+                    <button data-x="register"><i class="bi bi-table"></i><span>Salary register<small>Every payslip, Excel (CSV)</small></span></button>
+                    <button data-x="bank"><i class="bi bi-bank"></i><span>Bank transfer<small>Account, IFSC, net pay</small></span></button>
+                    <button data-x="ecr"><i class="bi bi-file-earmark-text"></i><span>PF ECR file<small>Upload on the EPFO portal</small></span></button>
+                    <button data-x="esic"><i class="bi bi-heart-pulse"></i><span>ESIC contribution<small>IP number, days, wages</small></span></button>
+                    <button data-x="pt"><i class="bi bi-receipt"></i><span>PT &amp; LWF<small>Professional tax and welfare fund</small></span></button></div></div>`);
+                const k = (ic, bg, fg, v, l) => `<div class="card kpi"><div class="ic" style="background:${bg};color:${fg}"><i class="bi ${ic}"></i></div><b class="money">${v}</b><span>${l}</span></div>`;
+                const lines = d.lines || [];
+                const warnN = lines.filter(l => (l.warnings || []).length).length;
+                const skipped = run ? run.skipped || [] : [];
+                const sum = key => lines.reduce((t, l) => t + (Number(l[key]) || 0), 0);
+                $('view').innerHTML = `
+                    <div class="card" style="margin-bottom:14px"><div class="runbar">
+                        <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0;font-size:19px">${monthLabel(S.month)}</h2>
+                            ${run ? `<span class="pill ${RUNST[st][1]}">${RUNST[st][0]}</span>` : '<span class="pill">Not processed</span>'}</div>
+                            <div class="hint" style="margin-top:4px">${run ? `Processed ${fmtTs(run.processed_at)} by ${esc(run.processed_by)}${run.locked_at ? ` · locked ${fmtTs(run.locked_at)} by ${esc(run.locked_by)}` : ''}${run.paid_on ? ` · paid on ${fmtDay(run.paid_on)}` : ''}`
+                                : 'Paid days come from Attendance &amp; Leave: absences, leave without pay and the late cut reduce pay.'}</div></div>
+                        ${steps}</div>
+                        <div class="acts" style="margin-top:14px">${acts.join('')}</div></div>
+                    ${run ? `<div class="grid g-kpi k5" style="margin-bottom:14px">
+                        ${k('bi-people', '#eef5fa', 'var(--k-pri)', run.employees, 'Employees paid')}
+                        ${k('bi-graph-up-arrow', 'var(--k-okbg)', 'var(--k-ok)', rs(run.gross), 'Gross pay')}
+                        ${k('bi-dash-circle', 'var(--k-badbg)', 'var(--k-bad)', rs(run.deductions), 'Deductions')}
+                        ${k('bi-wallet2', '#e0f2fe', '#0369a1', rs(run.net), 'Net pay to bank / cash')}
+                        ${k('bi-building', 'var(--k-warnbg)', 'var(--k-warn)', rs(run.employer), 'Employer PF, ESIC, LWF')}</div>
+                    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2><i class="bi bi-shield-check"></i>To deposit</h2><span class="hint">PF by the 15th, ESIC by the 15th, PT by the 15th of next month</span></div>
+                        <div class="stat">
+                            <div><span>PF (EPF + EPS + employee)</span><b class="money">${rs(d.statutory.pf_ee + d.statutory.eps + d.statutory.epf_er)}</b></div>
+                            <div><span>EDLI + admin</span><b class="money">${rs(d.statutory.edli + d.statutory.pf_admin)}</b></div>
+                            <div><span>ESIC (both shares)</span><b class="money">${rs(d.statutory.esic_ee + d.statutory.esic_er)}</b></div>
+                            <div><span>Professional tax</span><b class="money">${rs(d.statutory.pt)}</b></div>
+                            <div><span>LWF (both shares)</span><b class="money">${rs(d.statutory.lwf_ee + d.statutory.lwf_er)}</b></div>
+                            <div><span>TDS</span><b class="money">${rs(d.statutory.tds)}</b></div></div></div>` : ''}
+                    ${skipped.length ? `<div class="card" style="margin-bottom:14px;border-color:#f3d9a6"><div class="card-h"><h2><i class="bi bi-person-exclamation" style="color:var(--k-warn)"></i>Not paid this month (${skipped.length})</h2>
+                        <button class="btn sm" data-tab-go="salaries">Set salaries</button></div>
+                        <div class="hint">${skipped.map(x => `${esc(x.full_name)} (${esc(x.employee_code)}): ${esc(x.reason)}`).join(' · ')}</div></div>` : ''}
+                    ${run ? `<div class="card"><div class="card-h"><h2><i class="bi bi-table"></i>Salary register</h2>
+                        <div class="toolbar" style="margin:0">${warnN ? `<span class="pill warn"><i class="bi bi-exclamation-triangle"></i>${warnN} to check</span>` : ''}<input class="inp" id="rq" placeholder="Search name or code" aria-label="Search"></div></div>
+                        <div class="tbl-wrap"><table class="tbl" id="regT"><thead><tr><th>Employee</th><th class="r">Paid days</th><th class="r">OT h</th><th class="r">Gross</th><th class="r">PF</th><th class="r">ESIC</th><th class="r">PT</th><th class="r">TDS</th><th class="r">Other</th><th class="r">Net pay</th></tr></thead>
+                        <tbody>${lines.map(l => {
+                            const other = l.total_deductions - l.pf_ee - l.vpf - l.esic_ee - l.pt - l.tds;
+                            return `<tr class="click ${(l.warnings || []).length ? 'warnrow' : ''}" data-u="${l.user_id}" data-q="${esc((l.full_name + ' ' + l.employee_code).toLowerCase())}">
+                                <td><div class="who">${av(l.full_name)}<div><div class="n">${esc(l.full_name)}</div><div class="s">${esc(l.employee_code)} · ${esc(l.department || '')}</div></div></div></td>
+                                <td class="r">${nm(l.paid_days)}${l.lop_days ? `<div class="hint">LOP ${nm(l.lop_days)}</div>` : ''}</td><td class="r">${l.ot_hours ? nm(l.ot_hours) : '-'}</td>
+                                <td class="r money">${rs(l.gross)}</td><td class="r money">${rs(l.pf_ee + l.vpf)}</td><td class="r money">${l.esic_ee ? rs(l.esic_ee) : '-'}</td>
+                                <td class="r money">${l.pt ? rs(l.pt) : '-'}</td><td class="r money">${l.tds ? rs(l.tds) : '-'}</td><td class="r money">${other > 0 ? rs(other) : '-'}</td>
+                                <td class="r money"><b>${rs(l.net)}</b></td></tr>`;
+                        }).join('')}</tbody>
+                        <tfoot><tr><td>${lines.length} employees</td><td></td><td></td><td class="r money">${rs(sum('gross'))}</td><td class="r money">${rs(sum('pf_ee') + sum('vpf'))}</td><td class="r money">${rs(sum('esic_ee'))}</td>
+                            <td class="r money">${rs(sum('pt'))}</td><td class="r money">${rs(sum('tds'))}</td><td></td><td class="r money">${rs(sum('net'))}</td></tr></tfoot></table></div>
+                        <div class="hint" style="margin-top:8px">Click a row for the payslip. Rows with an orange edge need a look (e.g. advance cut short, below minimum wage).</div></div>`
+                        : `<div class="empty"><i class="bi bi-calculator"></i>Payroll for ${monthLabel(S.month)} is not processed yet.<br>Set salaries first, then press <b>Process payroll</b>. You can process as often as you like until you lock.</div>`}`;
+                const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+                on('bProc', e => busy(e.currentTarget, async () => { await H.post('/payroll/process', { month: S.month }); toast('Payroll processed', 'success'); viewRun(); }));
+                on('bLock', () => confirmBox('Lock and release payslips?', `Employees get their ${monthLabel(S.month)} payslip in JMS Chat and advances are recovered. After this, changes need an admin to unlock.`, 'Lock', async () => {
+                    await H.post('/payroll/lock', { month: S.month }); toast('Locked. Payslips sent.', 'success'); viewRun();
+                }));
+                on('bUnlock', () => confirmBox('Unlock this month?', 'Payslips are hidden from employees again and advance recoveries are undone. Process and lock again after the fix.', 'Unlock', async () => {
+                    await H.post('/payroll/unlock', { month: S.month, reason: 'Unlocked from payroll page' }); toast('Unlocked', 'success'); viewRun();
+                }, true));
+                on('bPaid', () => {
+                    modal(`<h2>Mark ${monthLabel(S.month)} paid</h2><div class="hint" style="margin-bottom:12px">After this the month cannot be unlocked. Fix anything later as arrears or a deduction next month.</div>
+                        <div class="fld"><label for="pdD">Paid on</label><input class="inp" type="date" id="pdD" value="${istDay()}"></div>
+                        <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ok" id="bPd">Mark paid</button></div>`);
+                    $('bPd').onclick = e => busy(e.currentTarget, async () => { await H.post('/payroll/paid', { month: S.month, paid_on: val('pdD') }); closeModal(); toast('Marked paid', 'success'); viewRun(); });
+                });
+                on('bExp', e => { e.stopPropagation(); $('expMenu').classList.toggle('on'); });
+                if ($('expMenu')) $('expMenu').querySelectorAll('[data-x]').forEach(b => b.onclick = () => download(b.dataset.x));
+                if ($('rq')) $('rq').oninput = () => { const q = val('rq').toLowerCase(); $('regT').querySelectorAll('tbody tr').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
+                $('view').querySelectorAll('tr[data-u]').forEach(tr => tr.onclick = () => openSlip(S.month, +tr.dataset.u));
+                $('view').querySelectorAll('[data-tab-go]').forEach(b => b.onclick = () => go(b.dataset.tabGo));
+            }
+            function confirmBox(title, text, okLabel, fn, danger) {
+                modal(`<h2>${esc(title)}</h2><div class="hint" style="font-size:13px">${esc(text)}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn ${danger ? 'danger' : 'pri'}" id="bCf">${esc(okLabel)}</button></div>`);
+                $('bCf').onclick = e => busy(e.currentTarget, async () => { await fn(); closeModal(); });
+            }
+            async function download(kind) {
+                $('expMenu').classList.remove('on');
+                const headers = {}; const token = localStorage.getItem('token'); if (token) headers.Authorization = 'Bearer ' + token;
+                const res = await fetch(`/api/hrms/payroll/export?month=${S.month}&kind=${kind}`, { headers });
+                if (!res.ok) { let m = 'Could not download'; try { m = (await res.json()).error || m; } catch (e) { /* not json */ } return toast(m, 'error'); }
+                const name = ((res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || `payroll_${kind}_${S.month}.csv`;
+                const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+            }
+
+            /* ---------------- payslip ---------------- */
+            function slipHtml(p) {
+                const rows = (list, total, label) => `<table><thead><tr><th>${label}</th><th class="r">Amount</th></tr></thead><tbody>
+                    ${list.map(x => `<tr><td>${esc(x.label)}${x.fixed ? `<div class="hint">of ${rs(x.fixed)}</div>` : ''}</td><td class="r">${rs(x.amount)}</td></tr>`).join('') || '<tr><td colspan="2" class="hint">None</td></tr>'}
+                    <tr class="tot"><td>Total</td><td class="r">${rs(total)}</td></tr></tbody></table>`;
+                const e = p.employee;
+                const a = p.attendance;
+                const kv = (l, v) => v ? `<div><span>${l}</span><b>${esc(v)}</b></div>` : '';
+                return `<div class="slip"><div class="sh"><div><h3>Payslip · ${esc(p.label)}</h3><div class="m">Joyo Plastics · ${p.status === 'draft' ? 'DRAFT, not released' : p.paid_on ? `paid on ${fmtDay(p.paid_on)}` : 'released'}</div></div>
+                    <div style="text-align:right"><div style="font-weight:800">${esc(e.full_name)}</div><div class="m">${esc(e.employee_code)}${e.designation ? ' · ' + esc(e.designation) : ''}</div></div></div>
+                    <div class="sb">
+                        <div class="kv">${kv('Department', e.department)}${kv('Joined', e.date_of_joining ? fmtDay(e.date_of_joining) : '')}${kv('UAN', e.uan)}${kv('ESIC IP', e.esic_ip_no)}${kv('PAN', e.pan)}${kv('Bank', [e.bank, e.account].filter(Boolean).join(' '))}
+                            <div><span>Paid days</span><b>${nm(p.paid_days)} of ${p.calendar_days}</b></div>${p.pay_type === 'daily' ? `<div><span>Days paid (daily wage)</span><b>${nm(p.paid_units)}</b></div>` : ''}${p.lop_days ? `<div><span>Loss of pay</span><b>${nm(p.lop_days)} days</b></div>` : ''}${p.ot_hours ? `<div><span>Overtime</span><b>${nm(p.ot_hours)} h</b></div>` : ''}</div>
+                        ${a ? `<div class="hint">Attendance: present ${nm(a.present)} · absent ${nm(a.absent)} · paid leave ${nm(a.paid_leave)} · unpaid leave ${nm(a.unpaid_leave)} · weekly off ${a.weekly_off} · holidays ${a.holidays}${a.late_cut ? ` · late cut ${nm(a.late_cut)}` : ''}</div>` : ''}
+                        <div class="cols">${rows(p.earnings, p.gross, 'Earnings')}${rows(p.deductions, p.total_deductions, 'Deductions')}</div>
+                        <div class="net"><div><div class="hint" style="font-weight:700">NET PAY</div><div class="words">${esc(p.net_words)}</div></div><b>${rs(p.net)}</b></div>
+                        <div class="er">Employer also pays: ${p.employer.map(x => `${esc(x.label)} ${rs(x.amount)}`).join(' · ') || 'nothing extra'}. Year to date (FY ${esc(p.fy)}): gross ${rs(p.ytd.gross)} · PF ${rs(p.ytd.pf)} · TDS ${rs(p.ytd.tds)}.</div>
+                        ${(p.warnings || []).length ? `<div class="pill warn" style="white-space:normal">${p.warnings.map(esc).join(' · ')}</div>` : ''}
+                        <div class="hint">Computer-generated payslip from JMS. No signature needed.</div></div></div>`;
+            }
+            async function openSlip(month, user) {
+                const p = await H.get(`/payroll/payslip?month=${month}${user ? `&user=${user}` : ''}`);
+                modal(`${slipHtml(p)}<div class="foot"><button class="btn" data-close>Close</button><button class="btn pri" id="bPrint"><i class="bi bi-printer"></i>Print / save PDF</button></div>`, true);
+                $('bPrint').onclick = () => printSlip(p);
+            }
+            function printSlip(p) {
+                $('printArea').innerHTML = slipHtml(p);
+                document.body.classList.add('printing');
+                const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+                window.addEventListener('afterprint', done);
+                window.print();
+                setTimeout(done, 1500);
+            }
+
+            /* ---------------- my payslips ---------------- */
+            async function viewMine() {
+                const [list, sal] = await Promise.all([H.get('/payroll/payslips'), H.get('/payroll/my-salary').catch(() => ({}))]);
+                const s = sal.structure;
+                const est = sal.estimate;
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-receipt"></i>My payslips</h2></div>
+                        ${list.rows.length ? `<div class="rqs">${list.rows.map(r => `<button class="rq" data-m="${r.month}" style="cursor:pointer;text-align:left;font:inherit">
+                            <div class="top"><span class="t">${esc(r.label)}</span><span class="pill ${r.status === 'paid' ? 'ok' : 'info'}">${r.status === 'paid' ? `Paid ${r.paid_on ? fmtDay(r.paid_on) : ''}` : 'Released'}</span></div>
+                            <div class="m">Gross ${rs(r.gross)} · deductions ${rs(r.deductions)} · <b style="color:var(--k-ok)">net ${rs(r.net)}</b> · ${nm(r.paid_days)} paid days</div></button>`).join('')}</div>`
+                            : `<div class="empty"><i class="bi bi-receipt"></i>No payslips yet. They show here (and in JMS Chat, My HR) once HR locks the month.</div>`}</div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-cash-coin"></i>My salary</h2>${s ? `<span class="hint">from ${fmtDay(s.effective_from)}</span>` : ''}</div>
+                        ${s ? `<div class="stat" style="margin-bottom:12px"><div><span>Monthly gross</span><b class="money">${rs(s.fixed_gross)}</b></div><div><span>Take-home (full month)</span><b class="money">${rs(est.net)}</b></div>
+                            <div><span>Cost to company / year</span><b class="money">${rs(est.ctc_year)}</b></div><div><span>Tax regime</span><b>${s.tax_regime === 'old' ? 'Old' : 'New'}</b></div></div>
+                            <table class="tbl"><tbody>${s.pay_type === 'daily' ? `<tr><td>Daily wage</td><td class="r money">${rs(s.daily_rate)}</td></tr>` : s.components.map(c => `<tr><td>${esc(c.label)}</td><td class="r money">${rs(c.amount)}</td></tr>`).join('')}
+                            ${est.deductions.map(x => `<tr><td class="muted">less ${esc(x.label)}</td><td class="r money muted">−${rs(x.amount)}</td></tr>`).join('')}</tbody></table>
+                            <div class="hint" style="margin-top:8px">Estimate for a full month with no loss of pay. The real payslip uses your attendance.</div>`
+                            : `<div class="empty"><i class="bi bi-cash-coin"></i>HR has not set your salary in JMS yet.</div>`}</div></div>`;
+                $('view').querySelectorAll('[data-m]').forEach(b => b.onclick = () => busy(null, () => openSlip(b.dataset.m)));
+            }
+
+            /* ---------------- salaries ---------------- */
+            async function viewSalaries() {
+                S.emps = null;
+                const rows = await employees();
+                const missing = rows.filter(r => !r.structure).length;
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-cash-stack"></i>Salaries</h2>
+                    <div class="toolbar" style="margin:0">${missing ? `<span class="pill warn">${missing} without salary</span>` : '<span class="pill ok">Everyone has a salary</span>'}<input class="inp" id="sq" placeholder="Search" aria-label="Search"></div></div>
+                    <div class="tbl-wrap"><table class="tbl" id="salT"><thead><tr><th>Employee</th><th>Type</th><th class="r">Monthly gross</th><th class="r">Take-home</th><th class="r">CTC / year</th><th>From</th><th></th></tr></thead>
+                    <tbody>${rows.map(r => {
+                        const s = r.structure;
+                        return `<tr class="click" data-u="${r.user_id}" data-q="${esc((r.full_name + ' ' + r.employee_code + ' ' + (r.department || '')).toLowerCase())}">
+                            <td><div class="who">${av(r.full_name)}<div><div class="n">${esc(r.full_name)}</div><div class="s">${esc(r.employee_code)} · ${esc(r.department || '')}</div></div></div></td>
+                            <td>${s ? (s.pay_type === 'daily' ? `<span class="pill">Daily ${rs(s.daily_rate)}</span>` : '<span class="pill info">Monthly</span>') : '<span class="pill warn">Not set</span>'}</td>
+                            <td class="r money">${s ? rs(s.fixed_gross) : '-'}</td><td class="r money">${r.estimate ? rs(r.estimate.net) : '-'}</td><td class="r money">${r.estimate ? rs(r.estimate.ctc_year) : '-'}</td>
+                            <td>${s ? fmtDay(s.effective_from) : '-'}${r.upcoming ? `<div class="hint">new from ${fmtDay(r.upcoming.effective_from)}</div>` : ''}</td>
+                            <td><button class="btn sm">${s ? 'Revise' : 'Set salary'}</button></td></tr>`;
+                    }).join('')}</tbody></table></div>
+                    <div class="hint" style="margin-top:8px">Salary is private: only the employee and HR see it. Managers do not. A revision keeps the old salary for earlier months.</div></div>`;
+                $('sq').oninput = () => { const q = val('sq').toLowerCase(); $('salT').querySelectorAll('tbody tr').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
+                $('view').querySelectorAll('tr[data-u]').forEach(tr => tr.onclick = () => busy(null, () => editSalary(+tr.dataset.u)));
+            }
+            async function editSalary(userId) {
+                const h = await H.get(`/payroll/structure?user=${userId}`);
+                const cur = h.rows[0] || { pay_type: 'monthly', pf_applicable: true, esic_applicable: true, pt_applicable: true, lwf_applicable: true, ot_eligible: true, tax_regime: 'new', payment_mode: 'bank' };
+                const e = h.employee || {};
+                const st = h.statutory || {};
+                const nextFirst = (() => { const [y, m] = istDay().slice(0, 7).split('-').map(Number); return `${y}-${pad(m)}-01`; })();
+                const cb = (id, on, label) => `<label class="chk"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${label}</label>`;
+                const comp = (k, l) => `<div class="fld"><label for="c_${k}">${l}</label><input class="inp money" type="number" min="0" step="1" id="c_${k}" value="${cur[k] || ''}" placeholder="0"></div>`;
+                modal(`<h2>${h.rows.length ? 'Revise salary' : 'Set salary'}: ${esc(e.full_name || '')}</h2>
+                    <div class="hint" style="margin-bottom:12px">${esc(e.employee_code || '')}${e.designation ? ' · ' + esc(e.designation) : ''} · UAN ${esc(st.uan || 'not set')} · ESIC ${esc(st.esic_ip_no || 'not set')} · bank ${esc(st.account || 'not set')}
+                        ${!st.uan || !st.account ? ' <span class="pill warn">Fill UAN / bank on People &amp; KRA</span>' : ''}</div>
+                    <div class="form">
+                        <div class="fld"><label for="sFrom">Starts from</label><input class="inp" type="date" id="sFrom" value="${e.date_of_joining && e.date_of_joining > nextFirst ? e.date_of_joining : nextFirst}"></div>
+                        <div class="fld"><label>Pay type</label><div class="seg" id="sType"><button data-v="monthly" class="${cur.pay_type !== 'daily' ? 'on' : ''}">Monthly</button><button data-v="daily" class="${cur.pay_type === 'daily' ? 'on' : ''}">Daily wage</button></div></div>
+                        <div class="fld" id="fDaily" ${cur.pay_type === 'daily' ? '' : 'hidden'}><label for="sDaily">Daily rate (₹)</label><input class="inp" type="number" min="0" id="sDaily" value="${cur.daily_rate || ''}"></div>
+                        <div class="fld" id="fGross" ${cur.pay_type === 'daily' ? 'hidden' : ''}><label for="sGross">Split a monthly gross</label><div class="pf-row"><input class="inp" type="number" min="0" id="sGross" placeholder="e.g. 20000" style="flex:1"><button class="btn sm" id="bSplit">Split</button></div><div class="help">Basic 50%, HRA 20%, rest special</div></div>
+                    </div>
+                    <div id="fComp" ${cur.pay_type === 'daily' ? 'hidden' : ''}><div class="sect">Monthly components</div>
+                        <div class="form">${comp('basic', 'Basic')}${comp('da', 'Dearness allowance')}${comp('hra', 'HRA')}${comp('conveyance', 'Conveyance')}${comp('special', 'Special allowance')}${comp('other', 'Other allowance')}</div>
+                        <div class="hint" style="margin-top:8px">Monthly gross: <b id="sTot">₹0</b></div></div>
+                    <div class="sect">Statutory and tax</div>
+                    <div class="pf-row" style="gap:16px">${cb('sPf', cur.pf_applicable !== false, 'PF')}${cb('sPfFull', cur.pf_on_full_wage, 'PF on full wage (above 15,000)')}${cb('sEsic', cur.esic_applicable !== false, 'ESIC (if gross ≤ 21,000)')}
+                        ${cb('sPt', cur.pt_applicable !== false, 'Professional tax')}${cb('sLwf', cur.lwf_applicable !== false, 'LWF')}${cb('sOt', cur.ot_eligible !== false, 'Overtime paid')}</div>
+                    <div class="form" style="margin-top:12px">
+                        <div class="fld"><label for="sVpf">Voluntary PF %</label><input class="inp" type="number" min="0" max="88" id="sVpf" value="${cur.vpf_pct || 0}"></div>
+                        <div class="fld"><label for="sReg">Tax regime</label><select class="inp" id="sReg"><option value="new">New (default)</option><option value="old" ${cur.tax_regime === 'old' ? 'selected' : ''}>Old</option></select></div>
+                        <div class="fld"><label for="sDed">Declared 80C etc. (old regime, ₹/year)</label><input class="inp" type="number" min="0" id="sDed" value="${cur.declared_deductions || 0}"></div>
+                        <div class="fld"><label for="sTds">Fixed TDS per month (optional)</label><input class="inp" type="number" min="0" id="sTds" value="${cur.tds_override ?? ''}" placeholder="Auto"></div>
+                        <div class="fld"><label for="sMode">Paid by</label><select class="inp" id="sMode">${['bank', 'cash', 'cheque'].map(m => `<option value="${m}" ${cur.payment_mode === m ? 'selected' : ''}>${m[0].toUpperCase() + m.slice(1)}</option>`).join('')}</select></div>
+                        <div class="fld full"><label for="sNote">Note</label><input class="inp" id="sNote" maxlength="300" placeholder="e.g. Annual increment 8%"></div></div>
+                    ${h.rows.length ? `<div class="sect">History</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>From</th><th>Type</th><th class="r">Gross</th><th>By</th></tr></thead><tbody>
+                        ${h.rows.map(r => `<tr><td>${fmtDay(r.effective_from)}</td><td>${r.pay_type === 'daily' ? `Daily ${rs(r.daily_rate)}` : 'Monthly'}</td><td class="r money">${rs(r.fixed_gross)}</td><td>${esc(r.created_by || '')}<div class="hint">${esc(r.note || '')}</div></td></tr>`).join('')}</tbody></table></div>` : ''}
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSal">Save salary</button></div>`, true);
+                let type = cur.pay_type === 'daily' ? 'daily' : 'monthly';
+                const keys = ['basic', 'da', 'hra', 'conveyance', 'special', 'other'];
+                const tot = () => { $('sTot').textContent = rs(keys.reduce((t, k) => t + (Number(val('c_' + k)) || 0), 0)); };
+                keys.forEach(k => $('c_' + k).oninput = tot); tot();
+                $('sType').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; type = b.dataset.v; $('sType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+                    $('fDaily').hidden = type !== 'daily'; $('fGross').hidden = type === 'daily'; $('fComp').hidden = type === 'daily'; };
+                $('bSplit').onclick = () => { const g = Math.round(Number(val('sGross')) || 0); if (!g) return; const b = Math.round(g * .5), hr = Math.round(g * .2);
+                    const v = { basic: b, da: 0, hra: hr, conveyance: 0, special: g - b - hr, other: 0 }; keys.forEach(k => { $('c_' + k).value = v[k] || ''; }); tot(); };
+                $('bSal').onclick = e => busy(e.currentTarget, async () => {
+                    const body = { user_id: userId, effective_from: val('sFrom'), pay_type: type, daily_rate: val('sDaily'), pf_applicable: chk('sPf'), pf_on_full_wage: chk('sPfFull'),
+                        esic_applicable: chk('sEsic'), pt_applicable: chk('sPt'), lwf_applicable: chk('sLwf'), ot_eligible: chk('sOt'), vpf_pct: val('sVpf'), tax_regime: val('sReg'),
+                        declared_deductions: val('sDed'), tds_override: val('sTds'), payment_mode: val('sMode'), note: val('sNote') };
+                    keys.forEach(k => { body[k] = val('c_' + k); });
+                    await H.post('/payroll/structure', body);
+                    toast('Salary saved', 'success'); closeModal(); viewSalaries();
+                });
+            }
+
+            /* ---------------- adjustments ---------------- */
+            async function viewAdj() {
+                const [rows, d, run] = await Promise.all([employees(), H.get(`/payroll/adjustments?month=${S.month}`), H.get(`/payroll/run?month=${S.month}`)]);
+                const locked = run.run && run.run.status !== 'draft';
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-plus-slash-minus"></i>Add for ${monthLabel(S.month)}</h2></div>
+                        ${locked ? `<div class="empty"><i class="bi bi-lock"></i>${monthLabel(S.month)} is locked. Add it to next month instead.</div>` : `
+                        <div class="form">
+                            <div class="fld full"><label for="aU">Employee</label><select class="inp" id="aU">${empOptions(rows.filter(r => r.structure))}</select></div>
+                            <div class="fld"><label>Type</label><div class="seg" id="aK"><button data-v="earning" class="on">Earning</button><button data-v="deduction">Deduction</button></div></div>
+                            <div class="fld"><label for="aL">For</label><input class="inp" id="aL" list="aLl" maxlength="60" placeholder="Incentive"><datalist id="aLl">
+                                ${['Incentive', 'Arrears', 'Attendance bonus', 'Night allowance', 'Bonus', 'Canteen', 'Uniform', 'Fine', 'Other deduction'].map(x => `<option value="${x}">`).join('')}</datalist></div>
+                            <div class="fld"><label for="aA">Amount (₹)</label><input class="inp" type="number" min="1" id="aA"></div>
+                            <div class="fld full" id="aFlags"><label class="chk"><input type="checkbox" id="aEsic" checked>Counts for ESIC</label> <label class="chk"><input type="checkbox" id="aPf">Counts for PF (arrears of basic)</label></div>
+                            <div class="fld full"><label for="aN">Note</label><input class="inp" id="aN" maxlength="300"></div></div>
+                        <div class="foot"><button class="btn pri" id="bAdj"><i class="bi bi-plus-lg"></i>Add</button></div>
+                        <div class="hint">Process the payroll again after adding, so it shows on the payslip.</div>`}</div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-list-ul"></i>This month</h2><span class="hint">${d.rows.length} entries</span></div>
+                        ${d.rows.length ? `<div class="rqs">${d.rows.map(r => `<div class="rq"><div class="top"><span class="t">${esc(r.full_name || '')} · ${esc(r.label)}</span>
+                            <span class="pill ${r.kind === 'earning' ? 'ok' : 'bad'} money">${r.kind === 'earning' ? '+' : '−'}${rs(r.amount)}</span></div>
+                            <div class="m">${esc(r.employee_code || '')} · by ${esc(r.created_by || '')}${r.note ? ' · ' + esc(r.note) : ''}</div>
+                            ${locked ? '' : `<div class="act"><button class="btn sm ghost danger" data-del="${r.id}"><i class="bi bi-trash"></i>Remove</button></div>`}</div>`).join('')}</div>`
+                            : '<div class="empty"><i class="bi bi-inbox"></i>No incentives or deductions this month.</div>'}</div></div>`;
+                let kind = 'earning';
+                if ($('aK')) $('aK').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; kind = b.dataset.v; $('aK').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('aFlags').hidden = kind !== 'earning'; };
+                if ($('bAdj')) $('bAdj').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/payroll/adjustments', { month: S.month, user_id: val('aU'), kind, label: val('aL'), amount: val('aA'), esic: chk('aEsic'), pf: chk('aPf'), note: val('aN') });
+                    toast('Added', 'success'); viewAdj();
+                });
+                $('view').querySelectorAll('[data-del]').forEach(b => b.onclick = () => busy(b, async () => { await H.post(`/payroll/adjustments/${b.dataset.del}/delete`); viewAdj(); }));
+            }
+
+            /* ---------------- advances ---------------- */
+            async function viewAdv() {
+                const [rows, d] = await Promise.all([employees(), H.get('/payroll/advances')]);
+                const active = d.rows.filter(r => r.status === 'active');
+                const out = active.reduce((t, r) => t + r.balance, 0);
+                $('view').innerHTML = `<div class="grid g-2">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-piggy-bank"></i>Give an advance or loan</h2></div>
+                        <div class="form">
+                            <div class="fld full"><label for="vU">Employee</label><select class="inp" id="vU">${empOptions(rows.filter(r => r.structure))}</select></div>
+                            <div class="fld"><label for="vK">Kind</label><select class="inp" id="vK"><option value="advance">Salary advance</option><option value="loan">Loan</option></select></div>
+                            <div class="fld"><label for="vA">Amount (₹)</label><input class="inp" type="number" min="1" id="vA"></div>
+                            <div class="fld"><label for="vE">Recover per month (₹)</label><input class="inp" type="number" min="1" id="vE"><div class="help" id="vEh"></div></div>
+                            <div class="fld"><label for="vS">First recovery month</label><input class="inp" type="month" id="vS" value="${S.month}"></div>
+                            <div class="fld full"><label for="vN">Note</label><input class="inp" id="vN" maxlength="300" placeholder="e.g. Medical, approved by GM"></div></div>
+                        <div class="foot"><button class="btn pri" id="bAdv"><i class="bi bi-plus-lg"></i>Save</button></div>
+                        <div class="hint">The employee is told on JMS Chat. Recovery is cut short in a month when pay is too low, and the rest carries on.</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-list-ul"></i>Advances</h2><span class="pill warn money">Outstanding ${rs(out)}</span></div>
+                        ${d.rows.length ? `<div class="rqs">${d.rows.map(r => {
+                            const pct = r.amount ? Math.round(((r.amount - r.balance) / r.amount) * 100) : 0;
+                            return `<div class="rq"><div class="top"><span class="t">${esc(r.full_name || '')} · ${r.kind === 'loan' ? 'Loan' : 'Advance'} ${rs(r.amount)}</span>
+                                <span class="pill ${r.status === 'active' ? 'warn' : 'ok'}">${r.status === 'active' ? `${rs(r.balance)} left` : 'Closed'}</span></div>
+                                <div class="m">${rs(r.emi)} a month from ${monthLabel(r.start_month)} · recovered ${pct}%${r.recoveries.length ? ` (${r.recoveries.map(x => monthLabel(x.month)).join(', ')})` : ''}${r.note ? ' · ' + esc(r.note) : ''}</div>
+                                <div style="height:6px;background:var(--k-soft);border-radius:4px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--k-ok)"></div></div>
+                                ${r.status === 'active' ? `<div class="act"><button class="btn sm ghost" data-close-adv="${r.id}">Close (paid back in cash)</button></div>` : ''}</div>`;
+                        }).join('')}</div>` : '<div class="empty"><i class="bi bi-piggy-bank"></i>No advances.</div>'}</div></div>`;
+                const emiHint = () => { const a = +val('vA'), e = +val('vE'); $('vEh').textContent = a && e ? `${Math.ceil(a / e)} months` : ''; };
+                $('vA').oninput = emiHint; $('vE').oninput = emiHint;
+                $('bAdv').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post('/payroll/advances', { user_id: val('vU'), kind: val('vK'), amount: val('vA'), emi: val('vE'), start_month: val('vS'), note: val('vN') });
+                    toast('Saved', 'success'); viewAdv();
+                });
+                $('view').querySelectorAll('[data-close-adv]').forEach(b => b.onclick = () => confirmBox('Close this advance?', 'No more recovery from salary. Use this when the rest was paid back in cash.', 'Close', async () => {
+                    await H.post(`/payroll/advances/${b.dataset.closeAdv}/close`); viewAdv();
+                }));
+            }
+
+            /* ---------------- setup ---------------- */
+            async function viewSetup() {
+                const d = S.setup || (S.setup = await H.get('/payroll/setup'));
+                const s = d.settings;
+                const n = (id, label, v, help, step = 'any') => `<div class="fld"><label for="${id}">${label}</label><input class="inp" type="number" step="${step}" id="${id}" value="${v ?? ''}">${help ? `<div class="help">${help}</div>` : ''}</div>`;
+                const MON = MONTHS.map((m, i) => `<label class="chk"><input type="checkbox" data-lm="${i + 1}" ${(s.lwf.months || []).includes(i + 1) ? 'checked' : ''}>${m}</label>`).join(' ');
+                $('view').innerHTML = `<div class="split">
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-geo-alt"></i>State rules</h2></div>
+                        <div class="form"><div class="fld"><label for="gSt">State</label><select class="inp" id="gSt">${Object.entries(d.presets).map(([k, p]) => `<option value="${k}" ${s.state === k ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="OTHER" ${s.state === 'OTHER' ? 'selected' : ''}>Other (set by hand)</option></select></div>
+                            <div class="fld"><label>&nbsp;</label><button class="btn" id="bPreset"><i class="bi bi-magic"></i>Load this state's PT &amp; LWF</button></div></div>
+                        <div class="sect">Professional tax slabs (monthly gross)</div>
+                        <div id="ptS">${(s.pt_slabs || []).map(x => slabRow(x)).join('')}</div>
+                        <div class="pf-row"><button class="btn sm" id="bSlab"><i class="bi bi-plus"></i>Slab</button>${n('gFeb', 'Extra in February', s.pt_feb_extra, 'Maharashtra: 100')}</div>
+                        <div class="sect">Labour welfare fund</div>
+                        <div class="form">${n('gLe', 'Employee (₹)', s.lwf.employee)}${n('gLr', 'Employer (₹)', s.lwf.employer)}</div>
+                        <div class="pf-row" style="margin-top:8px" id="lwfM">${MON}</div>
+                        <div class="sect">Minimum wages (monthly, Basic + DA)</div>
+                        <div class="form">${['unskilled', 'semi-skilled', 'skilled', 'highly skilled'].map(k => n('mw_' + k.replace(/\W/g, ''), k[0].toUpperCase() + k.slice(1), (s.min_wage || {})[k])).join('')}</div>
+                        <div class="help">Matched to the employee's skill on People &amp; KRA. A payslip below it is flagged. Check the latest Gujarat notification (zone and skill) before filling.</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-shield-check"></i>PF, ESIC and overtime</h2></div>
+                        <div class="sect">Provident fund</div>
+                        <div class="form">${n('gPfC', 'Wage ceiling', s.pf_ceiling)}${n('gPfE', 'Employee %', s.pf_ee_pct)}${n('gPfR', 'Employer %', s.pf_er_pct)}${n('gEps', 'EPS %', s.eps_pct)}${n('gEdli', 'EDLI %', s.edli_pct)}${n('gAdm', 'Admin %', s.pf_admin_pct)}
+                            <div class="fld full"><label for="gPfW">PF wage</label><select class="inp" id="gPfW"><option value="basic_da">Basic + DA</option><option value="all_but_hra" ${s.pf_wage_mode === 'all_but_hra' ? 'selected' : ''}>All allowances except HRA (safer after the 2019 Supreme Court ruling)</option></select></div></div>
+                        <div class="sect">ESIC</div>
+                        <div class="form">${n('gEsC', 'Gross ceiling', s.esic_ceiling)}${n('gEsE', 'Employee %', s.esic_ee_pct)}${n('gEsR', 'Employer %', s.esic_er_pct)}${n('gEsX', 'No employee share up to ₹/day', s.esic_ee_exempt_daily)}</div>
+                        <div class="sect">Overtime (Factories Act s.59)</div>
+                        <div class="form">${n('gOtM', 'Rate multiplier', s.ot_multiplier, '2 = double')}${n('gOtD', 'Divide month by days', s.ot_divisor_days)}${n('gOtH', 'Hours per day', s.ot_hours_per_day)}
+                            <div class="fld"><label for="gOtB">Rate on</label><select class="inp" id="gOtB"><option value="basic_da">Basic + DA</option><option value="gross" ${s.ot_rate_basis === 'gross' ? 'selected' : ''}>Full gross</option></select></div></div>
+                        <div class="foot"><button class="btn pri" id="bSet"><i class="bi bi-check2"></i>Save rules</button></div>
+                        <div class="hint">Changes apply the next time a month is processed. Locked months keep their numbers.</div></div></div>`;
+                $('bSlab').onclick = () => $('ptS').insertAdjacentHTML('beforeend', slabRow({ from: '', amount: '' }));
+                $('ptS').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) b.closest('.slab').remove(); };
+                $('bPreset').onclick = e => busy(e.currentTarget, async () => { const r = await H.post('/payroll/settings', { state: val('gSt'), apply_preset: true }); S.setup.settings = r.settings; toast('Loaded', 'success'); viewSetup(); });
+                $('bSet').onclick = e => busy(e.currentTarget, async () => {
+                    const slabs = [...$('ptS').querySelectorAll('.slab')].map(r => ({ from: r.querySelector('[data-f]').value, amount: r.querySelector('[data-a]').value })).filter(x => x.from !== '');
+                    const mw = {}; ['unskilled', 'semi-skilled', 'skilled', 'highly skilled'].forEach(k => { mw[k] = val('mw_' + k.replace(/\W/g, '')); });
+                    const r = await H.post('/payroll/settings', { state: val('gSt'), pt_slabs: slabs, pt_feb_extra: val('gFeb'),
+                        lwf: { employee: val('gLe'), employer: val('gLr'), months: [...document.querySelectorAll('[data-lm]')].filter(x => x.checked).map(x => +x.dataset.lm) },
+                        pf_ceiling: val('gPfC'), pf_ee_pct: val('gPfE'), pf_er_pct: val('gPfR'), eps_pct: val('gEps'), edli_pct: val('gEdli'), pf_admin_pct: val('gAdm'), pf_wage_mode: val('gPfW'),
+                        esic_ceiling: val('gEsC'), esic_ee_pct: val('gEsE'), esic_er_pct: val('gEsR'), esic_ee_exempt_daily: val('gEsX'),
+                        ot_multiplier: val('gOtM'), ot_divisor_days: val('gOtD'), ot_hours_per_day: val('gOtH'), ot_rate_basis: val('gOtB'), min_wage: mw });
+                    S.setup.settings = r.settings; toast('Rules saved', 'success');
+                });
+            }
+            const slabRow = x => `<div class="slab"><input class="inp" type="number" min="0" data-f value="${x.from}" placeholder="From ₹" aria-label="Gross from"><input class="inp" type="number" min="0" data-a value="${x.amount}" placeholder="PT ₹" aria-label="PT amount">
+                <button class="btn sm ghost danger" data-rm aria-label="Remove slab"><i class="bi bi-x-lg"></i></button></div>`;
+
+            /* ---------------- boot ---------------- */
+            async function boot() {
+                try {
+                    const r = await H.get('/me');
+                    S.me = r.me;
+                    const name = r.me.name || r.me.username;
+                    if (r.me.has_profile) $('heroAv').textContent = initials(name);
+                    $('heroSub').textContent = r.me.is_hr ? `${name} · HR: process, lock and pay salaries` : `${name} · your payslips and salary`;
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                go(location.hash.slice(1) || (S.me.is_hr ? 'run' : 'mine'));
+            }
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell('hr_payroll');
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

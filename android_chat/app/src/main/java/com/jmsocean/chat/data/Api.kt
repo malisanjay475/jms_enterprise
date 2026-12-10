@@ -355,6 +355,10 @@ object Api {
     suspend fun hrCancelLeave(id: Int): HrOkReply = json.decodeFromString(call("POST", "/api/chat/hr/leave/requests/$id/cancel", jsonBody()))
     suspend fun hrApprovalsCount(): HrApprovalsCount = get("/api/chat/hr/approvals/count")
     suspend fun hrHolidays(year: Int): HrHolidaysReply = get("/api/chat/hr/holidays?year=$year")
+    /* payslips (HRMS phase 3) */
+    suspend fun hrPayslips(): HrPayslipsReply = get("/api/chat/hr/payroll/payslips")
+    suspend fun hrPayslip(month: String): HrPayslip = get("/api/chat/hr/payroll/payslip?month=${q(month)}")
+    suspend fun hrMySalary(): HrMySalaryReply = get("/api/chat/hr/payroll/my-salary")
     suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
     suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
         json.decodeFromString(call("POST", "/api/chat/hr/potential", jsonBody("user" to user, "period" to period, "potential" to potential)))

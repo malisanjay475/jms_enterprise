@@ -11,8 +11,48 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.254.0",
+  "latest": "1.255.0",
   "versions": [
+    {
+      "version": "1.255.0",
+      "date": "2026-12-10",
+      "title": "New: Payroll - salaries, PF, ESIC, PT, LWF, TDS and payslips",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Payroll: set each employee's salary (monthly or daily wage) with Basic, DA, HRA and allowances; a revision keeps the old salary for earlier months."
+            },
+            {
+              "type": "feat",
+              "text": "Paid days come straight from Attendance & Leave, so absences, leave without pay and the late cut reduce pay; overtime is paid at double rate."
+            },
+            {
+              "type": "feat",
+              "text": "PF, ESIC, Gujarat professional tax, labour welfare fund (June and December) and income tax (new or old regime) worked out for every payslip."
+            },
+            {
+              "type": "feat",
+              "text": "Incentives, arrears and deductions per month; salary advances and loans recovered in monthly instalments."
+            },
+            {
+              "type": "feat",
+              "text": "Process, check, lock and mark paid. Locking releases payslips to employees on JMS Chat. Files: salary register, bank transfer, PF ECR, ESIC and PT."
+            },
+            {
+              "type": "feat",
+              "text": "Printable payslip with net pay in words. Salary is private: only the employee and HR see it."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.15.0: My HR gets a Payslips tab with my salary."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.254.0",
       "date": "2026-12-10",

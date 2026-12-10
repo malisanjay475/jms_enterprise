@@ -89,8 +89,7 @@ function escHtml(value) {
         'fpa.html': 'quality',
         'qc_setup_report.html': 'quality',
         'hr.html': 'hr',
-        'hr_performance.html': 'hr', 'hr_attendance.html': 'hr',
-        'hr_attendance.html': 'hr',
+        'hr_performance.html': 'hr', 'hr_attendance.html': 'hr', 'hr_payroll.html': 'hr',
         'hr_interview_panel.html': 'hr',
         'shifting_reports.html': 'shifting_module',
         'shifting_logs.html': 'shifting_module',
@@ -1523,6 +1522,7 @@ function escHtml(value) {
             items: [
                 { id: 'hr_kra', label: 'KRA Performance', icon: 'bi-clipboard-data', href: 'hr_performance.html' },
                 { id: 'hr_attendance', label: 'Attendance & Leave', icon: 'bi-calendar2-check', href: 'hr_attendance.html' },
+                { id: 'hr_payroll', label: 'Payroll', icon: 'bi-wallet2', href: 'hr_payroll.html' },
                 {
                     id: 'hr_interview_panel',
                     label: 'Interview Panel',

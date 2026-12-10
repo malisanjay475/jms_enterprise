@@ -18,6 +18,15 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.255.0 - HRMS phase 3: Payroll (staging only)
+- New `src/modules/hrms/payrollCore.js` (pure rules, 31 unit tests in `tests/hrmsPayrollCore.test.js`) and `hrmsPayroll.js` (routes). Employee routes on `/api/hrms/*` and `/api/chat/hr/*` (my payslips, one payslip, my salary); everything else is website-only and HR only. Salary is never shown to reporting managers. Unlock is admin / superadmin only and never after "paid".
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_payroll_settings`, `hr_salary_structures` (effective-dated history), `hr_payroll_adjustments`, `hr_advances`, `hr_advance_recoveries`, `hr_payroll_runs` (draft -> locked -> paid), `hr_payroll_lines` (statutory columns + full payslip JSON frozen at lock).
+- `registerHrmsAttendanceRoutes` now returns `{ ready, buildFor, employees }`, so payroll takes paid days from the attendance builder (absent, LWP and late cut reduce pay; joiners / leavers pro-rata on the full month).
+- Rules: earnings pro-rata on calendar days (daily-rated: weekly offs not worked are unpaid, holidays paid); OT = 2 x (Basic + DA) / 26 / 8 per hour; PF 12% on Basic + DA (or all-but-HRA) capped at 15,000, EPS 8.33% max 1,250 and none from age 58, EDLI / admin 0.5%; ESIC 0.75% / 3.25% when fixed gross <= 21,000, rounded up, no employee share at <= 176 a day; PT by state slab (Gujarat default: 200 from 12,000; Maharashtra preset incl. February extra); LWF Gujarat 6 + 12 in June and December; TDS FY 2025-26 new / old regime with 87A rebate and marginal relief, 4% cess, spread over the remaining months (surcharge not handled); advance EMI never takes net below zero. Minimum wage per skill is optional and only warns.
+- Page `PUBLIC/hr_payroll.html` (menu HR > Payroll): Run payroll (process, lock, unlock, paid, statutory totals, register, payslip print), Salaries, Adjustments, Advances, Setup, My payslips. Exports: register CSV, bank CSV, PF ECR 2.0 text, ESIC CSV, PT / LWF CSV.
+- JMS Chat app 3.15.0: My HR > Payslips (list, payslip detail, my salary).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
 ### 1.254.0 - HRMS phase 2: Attendance & Leave (staging only)
 - New `src/modules/hrms/attendanceCore.js` (pure rules, unit-tested in `tests/hrmsAttendanceCore.test.js`) and `hrmsAttendance.js` (routes on `/api/hrms/*` and `/api/chat/hr/*`; setup, punch import, overrides, holidays, leave types / adjust / year opening / comp-off and the muster CSV are website-only, HR only).
 - New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_shifts`, `hr_attendance_assign`, `hr_attendance_policy`, `hr_holidays`, `hr_punches` (unique user + time, so a re-import skips duplicates), `hr_attendance_overrides`, `hr_regularizations`, `hr_leave_types`, `hr_leave_requests`, `hr_leave_ledger` (unique ref, so year opening and comp-off credits can be re-run).
