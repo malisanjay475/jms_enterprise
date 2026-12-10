@@ -56,7 +56,7 @@
         .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; z-index: 2000; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
         .ovl.on { display: flex; }
         .md { background: #fff; border-radius: 14px; width: 100%; max-width: 620px; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); color: var(--ink); font-size: 13px; }
-        .md h3 { margin: 0 0 4px; font-family: 'Outfit', sans-serif; font-size: 19px; }
+        .md h2 { margin: 0 0 4px; font-family: 'Outfit', sans-serif; font-size: 19px; }
         .md .row { display: flex; gap: 10px; flex-wrap: wrap; }
         .md .row > * { flex: 1 1 200px; }
         .fld { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
@@ -99,7 +99,7 @@
         .kpi b { display: block; font-size: 22px; font-family: 'Outfit', sans-serif; font-variant-numeric: tabular-nums; }
         .kpi.red b { color: #b91c1c; } .kpi.green b { color: #15803d; }
         .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-        .card h4 { margin: 0 0 8px; font-size: 14px; font-family: 'Outfit', sans-serif; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .card h3 { margin: 0 0 8px; font-size: 14px; font-family: 'Outfit', sans-serif; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
         .tw { overflow-x: auto; }
         table.g { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
         table.g th, table.g td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: right; white-space: nowrap; }
@@ -144,7 +144,7 @@
     <!-- raise ticket / task -->
     <div class="ovl" id="raiseOvl" role="dialog" aria-modal="true">
         <div class="md">
-            <h3 id="rTitle">Raise an IT Ticket</h3>
+            <h2 id="rTitle">Raise an IT Ticket</h2>
             <div class="sub" style="color:var(--mute)" id="rSub">Tell IT what is wrong. You will get updates in JMS Chat.</div>
             <div class="fld"><label for="fTitle">Problem in short *</label><input class="inp" id="fTitle" maxlength="160" placeholder="e.g. Printer in Planning office not printing"></div>
             <div class="fld" id="wCat"><label>Category</label><div class="cats" id="fCats"></div></div>
@@ -348,7 +348,7 @@
                 $('dtBody').innerHTML = `
                     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
                         <div><div class="no" style="font-family:ui-monospace,Consolas,monospace;color:var(--mute);font-weight:700">${esc(t.ticket_no)} ${t.kind === 'task' ? '<span class="badge task">Task</span>' : ''}</div>
-                        <h3>${esc(t.title)}</h3>
+                        <h2>${esc(t.title)}</h2>
                         <div style="display:flex;gap:5px;flex-wrap:wrap">${pBadge(t.priority)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
                         <button class="btn sm" data-close="dtOvl" aria-label="Close"><i class="bi bi-x-lg"></i></button>
                     </div>
@@ -382,7 +382,7 @@
                         ${btn('reopen', 'Reopen', 'danger', 'bi-arrow-counterclockwise')}
                         ${btn('cancel', 'Cancel ticket', 'danger', 'bi-x-circle')}
                     </div>
-                    <h4 style="margin:14px 0 0;font-size:14px">History</h4>
+                    <h3 style="margin:14px 0 0;font-size:14px">History</h3>
                     <div class="tl">${r.events.map(e => `
                         <div class="ev ${esc(e.kind)} ${e.internal ? 'internal' : ''}">
                             <div class="who"><b>${esc(e.by_user === 'system' ? 'System' : nm(e.by_user))}</b> ${(EVL[e.kind] || (() => esc(e.kind)))(e)} · ${ist(e.created_at)}</div>
@@ -442,25 +442,25 @@
                 const need = () => { const v = $('aNote').value.trim(); if (!v) { toast('Please write a note', 'warning'); return null; } return v; };
                 if (k === 'take') return act(t, { action: 'take' }, 'It is yours now');
                 if (k === 'start') return act(t, { action: 'start' }, 'Work started');
-                if (k === 'resolve') return ask(`<h3>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h3>${note('What was done')}`, () => { const v = need(); if (v) act(t, { action: 'resolve', note: v }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
-                if (k === 'wait') return ask(`<h3>Ask the user</h3>${note('What do you need from them', true, 'e.g. Please restart the PC and tell me if the error comes again')}`, () => { const v = need(); if (v) act(t, { action: 'wait', note: v }, 'Sent to the user'); }, 'Send');
-                if (k === 'assign') return ask(`<h3>Assign / hand over</h3><div class="fld"><label for="aTo">IT person *</label><select class="inp" id="aTo">${S.team.map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
+                if (k === 'resolve') return ask(`<h2>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h2>${note('What was done')}`, () => { const v = need(); if (v) act(t, { action: 'resolve', note: v }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                if (k === 'wait') return ask(`<h2>Ask the user</h2>${note('What do you need from them', true, 'e.g. Please restart the PC and tell me if the error comes again')}`, () => { const v = need(); if (v) act(t, { action: 'wait', note: v }, 'Sent to the user'); }, 'Send');
+                if (k === 'assign') return ask(`<h2>Assign / hand over</h2><div class="fld"><label for="aTo">IT person *</label><select class="inp" id="aTo">${S.team.map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
                     () => act(t, { action: 'assign', to: $('aTo').value, note: $('aNote').value.trim() }, 'Assigned'), 'Assign');
-                if (k === 'priority') return ask(`<h3>Change priority</h3><div class="fld"><select class="inp" id="aPri">${S.meta.priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${p.label} (fix in ${p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day(s)'})</option>`).join('')}</select></div>${note('Why', false)}`,
+                if (k === 'priority') return ask(`<h2>Change priority</h2><div class="fld"><select class="inp" id="aPri">${S.meta.priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${p.label} (fix in ${p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day(s)'})</option>`).join('')}</select></div>${note('Why', false)}`,
                     () => act(t, { action: 'priority', priority: $('aPri').value, note: $('aNote').value.trim() }, 'Priority changed'));
-                if (k === 'category') return ask(`<h3>Change category</h3><div class="fld"><select class="inp" id="aCat">${S.meta.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
+                if (k === 'category') return ask(`<h2>Change category</h2><div class="fld"><select class="inp" id="aCat">${S.meta.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
                     () => act(t, { action: 'category', category: $('aCat').value }, 'Category changed'));
-                if (k === 'due') return ask(`<h3>Change due time</h3><div class="fld"><input class="inp" type="datetime-local" id="aDue" value="${localInput(t.due_at)}"></div>${note('Why', false)}`,
+                if (k === 'due') return ask(`<h2>Change due time</h2><div class="fld"><input class="inp" type="datetime-local" id="aDue" value="${localInput(t.due_at)}"></div>${note('Why', false)}`,
                     () => { if (!$('aDue').value) return toast('Pick a time', 'warning'); act(t, { action: 'due', due_at: new Date($('aDue').value).toISOString(), note: $('aNote').value.trim() }, 'Due time changed'); });
                 if (k === 'confirm' || k === 'rate') {
-                    ask(`<h3>${k === 'confirm' ? 'Confirm the fix' : 'Rate the IT support'}</h3><div style="color:var(--mute)">How was the support?</div>${starsHtml()}<div class="fld"><label for="aFb">Feedback (optional)</label><input class="inp" id="aFb" maxlength="500"></div>`,
+                    ask(`<h2>${k === 'confirm' ? 'Confirm the fix' : 'Rate the IT support'}</h2><div style="color:var(--mute)">How was the support?</div>${starsHtml()}<div class="fld"><label for="aFb">Feedback (optional)</label><input class="inp" id="aFb" maxlength="500"></div>`,
                         () => { const v = getStar(); if (k === 'rate' && !v) return toast('Pick the stars', 'warning'); act(t, k === 'confirm' ? { action: 'close', rating: v || null, feedback: $('aFb').value.trim() } : { action: 'rate', rating: v, feedback: $('aFb').value.trim() }, 'Thank you!'); }, k === 'confirm' ? 'Close ticket' : 'Rate');
                     const getStar = bindStars();
                     return;
                 }
-                if (k === 'close') return ask(`<h3>Close ticket</h3>${note('Note', false)}`, () => act(t, { action: 'close', note: $('aNote').value.trim() }, 'Closed'), 'Close');
-                if (k === 'reopen') return ask(`<h3>Reopen</h3>${note('What is still wrong')}`, () => { const v = need(); if (v) act(t, { action: 'reopen', note: v }, 'Reopened'); }, 'Reopen');
-                if (k === 'cancel') return ask(`<h3>Cancel ticket</h3>${note('Why', false, 'e.g. Solved by itself')}`, () => act(t, { action: 'cancel', note: $('aNote').value.trim() }, 'Cancelled'), 'Cancel ticket');
+                if (k === 'close') return ask(`<h2>Close ticket</h2>${note('Note', false)}`, () => act(t, { action: 'close', note: $('aNote').value.trim() }, 'Closed'), 'Close');
+                if (k === 'reopen') return ask(`<h2>Reopen</h2>${note('What is still wrong')}`, () => { const v = need(); if (v) act(t, { action: 'reopen', note: v }, 'Reopened'); }, 'Reopen');
+                if (k === 'cancel') return ask(`<h2>Cancel ticket</h2>${note('Why', false, 'e.g. Solved by itself')}`, () => act(t, { action: 'cancel', note: $('aNote').value.trim() }, 'Cancelled'), 'Cancel ticket');
             }
             function localInput(d) {
                 if (!d) return '';
@@ -607,29 +607,29 @@
                         ${k('Waiting on user', T.waiting_now)}${k('SLA kept', T.sla_pct, '', '%')}${k('Avg fix time', T.avg_fix_h, '', ' h')}
                         ${k('Avg first reply', T.avg_response_min, '', ' min')}${k('Avg rating', T.avg_rating, '', ' ★')}${k('Tasks given', T.tasks_given)}
                     </div>
-                    <div class="card"><h4>IT team — who is doing what <span style="font-size:12px;color:var(--mute);font-weight:500">Click a person to see everything they did</span></h4><div class="tw"><table class="g">
+                    <div class="card"><h3>IT team — who is doing what <span style="font-size:12px;color:var(--mute);font-weight:500">Click a person to see everything they did</span></h3><div class="tw"><table class="g">
                         <tr><th>IT person</th><th>Open now</th><th>In progress</th><th>Waiting user</th><th>Overdue</th><th>Open tasks</th><th>Assigned (period)</th><th>Tickets fixed</th><th>Tasks done</th><th>SLA kept</th><th>Avg fix (h)</th><th>Rating</th><th>Reopened</th><th>Actions</th></tr>
                         ${people.map(p => `<tr class="click" data-user="${esc(p.username)}"><td><b>${esc(nm(p.username))}</b>${p.role === 'head' ? ' <span class="badge task">Head</span>' : ''}</td>
                             ${z(p.open_now)}${z(p.in_progress_now)}${z(p.waiting_now)}${p.overdue_now ? `<td class="bad">${p.overdue_now}</td>` : z(0)}${z(p.tasks_open)}${z(p.assigned_in_range)}
                             ${p.resolved ? `<td class="hot">${p.resolved}</td>` : z(0)}${z(p.tasks_done)}
                             <td>${p.done_all ? Math.round(100 * p.sla_met / p.done_all) + '%' : '-'}</td><td>${p.avg_fix_h ?? '-'}</td><td>${p.avg_rating ? p.avg_rating + ' ★ (' + p.ratings + ')' : '-'}</td>${z(p.reopened)}${z(p.actions)}</tr>`).join('') || '<tr><td colspan="14">No IT team yet — add people in the IT Team tab.</td></tr>'}
                     </table></div></div>
-                    <div class="card"><h4>Day wise</h4><div class="chartBox"><canvas id="cDaily"></canvas></div></div>
-                    <div class="card"><h4>Day wise — fixed by each IT person</h4><div class="tw"><table class="g">
+                    <div class="card"><h3>Day wise</h3><div class="chartBox"><canvas id="cDaily"></canvas></div></div>
+                    <div class="card"><h3>Day wise — fixed by each IT person</h3><div class="tw"><table class="g">
                         <tr><th>IT person</th>${days.map(x => `<th>${dShort(x)}</th>`).join('')}<th>Total</th></tr>
                         ${people.map(p => { let s = 0; const cells = days.map(x => { const n = pd.get(`${p.username.toLowerCase()}|${x}`) || 0; s += n; return n ? `<td class="hot">${n}</td>` : '<td class="z">·</td>'; }).join(''); return `<tr><td>${esc(nm(p.username))}</td>${cells}<td><b>${s}</b></td></tr>`; }).join('')}
                         <tr class="tot"><td>Raised</td>${d.daily.map(x => `<td>${x.created || ''}</td>`).join('')}<td>${d.daily.reduce((a, x) => a + x.created, 0)}</td></tr>
                         <tr class="tot"><td>Fixed</td>${d.daily.map(x => `<td>${x.resolved || ''}</td>`).join('')}<td>${d.daily.reduce((a, x) => a + x.resolved, 0)}</td></tr>
                         <tr class="tot"><td>Fixed late</td>${d.daily.map(x => x.late ? `<td class="bad">${x.late}</td>` : '<td></td>').join('')}<td>${d.daily.reduce((a, x) => a + x.late, 0)}</td></tr>
                     </table></div></div>
-                    <div class="card"><h4>Month wise — fixed by each IT person (last 12 months)</h4><div class="tw"><table class="g">
+                    <div class="card"><h3>Month wise — fixed by each IT person (last 12 months)</h3><div class="tw"><table class="g">
                         <tr><th>IT person</th>${months.map(m => `<th>${mShort(m)}</th>`).join('')}</tr>
                         ${people.map(p => `<tr><td>${esc(nm(p.username))}</td>${months.map(m => { const n = mm.get(`${p.username.toLowerCase()}|${m}`) || 0; return n ? `<td>${n}</td>` : '<td class="z">·</td>'; }).join('')}</tr>`).join('')}
                         <tr class="tot"><td>All</td>${months.map(m => `<td>${mt.get(m) || ''}</td>`).join('')}</tr>
                     </table></div></div>
                     <div class="two">
-                        <div class="card"><h4>Tickets by category</h4>${d.categories.map(c => `<div class="hbar"><span class="l">${esc(c.k)}</span><span class="b"><i style="width:${Math.round(100 * c.n / maxCat)}%"></i></span><span class="n">${c.n}</span></div>`).join('') || '<div style="color:var(--mute)">No tickets in this period.</div>'}</div>
-                        <div class="card"><h4>By priority &amp; factory</h4><table class="g"><tr><th>Priority</th><th>Raised</th><th>Fixed</th><th>SLA kept</th></tr>
+                        <div class="card"><h3>Tickets by category</h3>${d.categories.map(c => `<div class="hbar"><span class="l">${esc(c.k)}</span><span class="b"><i style="width:${Math.round(100 * c.n / maxCat)}%"></i></span><span class="n">${c.n}</span></div>`).join('') || '<div style="color:var(--mute)">No tickets in this period.</div>'}</div>
+                        <div class="card"><h3>By priority &amp; factory</h3><table class="g"><tr><th>Priority</th><th>Raised</th><th>Fixed</th><th>SLA kept</th></tr>
                             ${['critical', 'high', 'medium', 'low'].map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p)}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
                         </table><table class="g" style="margin-top:10px"><tr><th>Factory</th><th>Raised</th></tr>${d.factories.map(f => `<tr><td>${esc(f.name)}</td><td>${f.n}</td></tr>`).join('') || '<tr><td colspan="2">-</td></tr>'}</table></div>
                     </div>`;
@@ -663,9 +663,9 @@
                     const r = await api(`/activity?user=${encodeURIComponent(user)}&from=${S.from}&to=${S.to}`);
                     const byDay = new Map();
                     r.rows.forEach(e => { const k = dayIst(new Date(e.created_at)); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
-                    $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h3>${esc(nm(user))} — what was done</h3><button class="btn sm" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
+                    $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h2>${esc(nm(user))} — what was done</h2><button class="btn sm" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
                         <div style="color:var(--mute)">${S.from} to ${S.to} · ${r.rows.length} action(s)</div>
-                        ${[...byDay.entries()].map(([dday, list]) => `<h4 style="margin:12px 0 4px">${new Date(dday + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })} · ${list.length}</h4>
+                        ${[...byDay.entries()].map(([dday, list]) => `<h3 style="margin:12px 0 4px">${new Date(dday + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })} · ${list.length}</h3>
                             <table class="g">${list.map(e => `<tr class="click" data-open2="${esc(e.ticket_no)}"><td style="width:70px">${new Date(e.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</td>
                             <td style="text-align:left"><b>${esc(e.ticket_no)}</b> ${esc(e.title)}</td><td style="text-align:left">${(EVL[e.kind] || (() => esc(e.kind)))({ ...e })}${e.note ? ` — ${esc(e.note.slice(0, 120))}` : ''}</td></tr>`).join('')}</table>`).join('') || '<div class="empty">Nothing in this period.</div>'}`;
                     $('actBody').querySelectorAll('[data-open2]').forEach(x => x.onclick = () => { hide('actOvl'); openTicket(x.dataset.open2); });
@@ -697,13 +697,13 @@
                     const r = await api('/team');
                     Object.assign(S.names, r.names || {}); S.team = r.team;
                     $('view').innerHTML = `
-                        ${r.editable ? `<div class="card"><h4>Add a person to the IT team</h4><div class="bar" style="margin:0">
+                        ${r.editable ? `<div class="card"><h3>Add a person to the IT team</h3><div class="bar" style="margin:0">
                             <input class="inp" id="tUser" list="tUsers" placeholder="Search username…" style="flex:0 1 240px"><datalist id="tUsers"></datalist>
                             <select class="inp" id="tRole"><option value="member">IT member</option><option value="head">IT Head</option></select>
                             <input class="inp" id="tSkills" placeholder="Skills, e.g. Network, Printers, ERP" style="flex:1 1 220px">
                             <button class="btn pri" id="tAdd"><i class="bi bi-person-plus"></i> Add</button></div></div>`
                         : `<div class="card" style="color:var(--mute)">The IT team list is changed on the main server (MAIN). It reaches the factory servers by sync.</div>`}
-                        <div class="card"><h4>IT team (${r.team.length})</h4><table class="g">
+                        <div class="card"><h3>IT team (${r.team.length})</h3><table class="g">
                             <tr><th>Person</th><th>Role</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
                             ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td><td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
                             ${r.editable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="6">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
