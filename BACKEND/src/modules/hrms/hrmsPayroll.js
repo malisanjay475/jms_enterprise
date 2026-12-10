@@ -674,7 +674,7 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
       employee: { user_id: userId, employee_code: l.employee_code, full_name: l.full_name, department: l.department, designation: l.designation,
         uan: det.uan || null, esic_ip_no: det.esic_ip_no || null, bank: d ? d.bank_name : null, account: d ? mask(d.bank_account) : null, pan: d ? mask(d.pan) : null,
         date_of_joining: d ? dayStr(d.date_of_joining) : null },
-      calendar_days: slip.calendar_days, paid_days: line.paid_days, lop_days: line.lop_days, ot_hours: line.ot_hours,
+      calendar_days: slip.calendar_days, pay_type: slip.pay_type || 'monthly', paid_units: slip.paid_units, paid_days: line.paid_days, lop_days: line.lop_days, ot_hours: line.ot_hours,
       earnings: slip.earnings || [], deductions: slip.deductions || [], employer: slip.employer || [],
       gross: line.gross, total_deductions: line.total_deductions, net: line.net, net_words: pc.inWords(line.net),
       attendance: det.attendance ? { present: det.attendance.present, absent: det.attendance.absent, paid_leave: det.attendance.paid_leave, unpaid_leave: det.attendance.unpaid_leave,
