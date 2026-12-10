@@ -331,7 +331,10 @@ function registerRoutes(app, deps) {
   registerHrmsExtrasRoutes(app, pool, { notify: hrms.notify });
   // HRMS phase 2: attendance (punches, shifts, holidays, corrections) and leave
   const { registerHrmsAttendanceRoutes } = require('../modules/hrms/hrmsAttendance');
-  registerHrmsAttendanceRoutes(app, pool, { notify: hrms.notify });
+  const hrmsAttendance = registerHrmsAttendanceRoutes(app, pool, { notify: hrms.notify });
+  // HRMS phase 3: payroll (salary, PF / ESIC / PT / LWF / TDS, payslips)
+  const { registerHrmsPayrollRoutes } = require('../modules/hrms/hrmsPayroll');
+  registerHrmsPayrollRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 
