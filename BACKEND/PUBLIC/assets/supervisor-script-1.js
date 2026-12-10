@@ -1508,18 +1508,18 @@
           const data = res.data || {};
 
           // NEW: Populate Standards (fetched from Mould Master via backend)
+          // A field the server has no STD for keeps the value the job card already
+          // filled from /api/queue, instead of going blank.
           if (data.std) {
             const s = data.std;
-            el('std-article').value = s.article_std || '';
-            el('std-runner').value = s.runner_std || '';
-            el('std-cavity').value = s.cavity_std || '';
-            el('std-cycle').value = s.cycle_std || '';
-            el('std-pcshr').value = s.pcshr_std || '';
-            el('std-man').value = s.man_std || '';
-            el('std-sfgqty').value = s.sfgqty_std || '';
-          } else {
-            // Reset if empty, or keep blank
-            ['std-article', 'std-runner', 'std-cavity', 'std-cycle', 'std-pcshr', 'std-man'].forEach(i => el(i).value = '');
+            const setStd = (id, v) => { if (v != null && String(v).trim() !== '') el(id).value = v; };
+            setStd('std-article', s.article_std);
+            setStd('std-runner', s.runner_std);
+            setStd('std-cavity', s.cavity_std);
+            setStd('std-cycle', s.cycle_std);
+            setStd('std-pcshr', s.pcshr_std);
+            setStd('std-man', s.man_std);
+            setStd('std-sfgqty', s.sfgqty_std);
           }
 
           if (!data.done) {
@@ -2578,7 +2578,9 @@
             const _svCt    = Number(job.CycleTime || job.cycleTime || all['Cycle Time'] || 120);
             const _svCav   = Number(job.Cavity || job.cavity || all['Cavity'] || 1);
             const _svQty   = Number(job.PlanQty || job.planQty || all['Plan Qty'] || 0);
-            const _svBal   = Number(job.BalQty || job.balQty || all['Bal Qty'] || _svQty);
+            // BalQty 0 means the plan is made: keep it, don't fall back to the plan qty.
+            const _svBalRaw = job.BalQty ?? job.balQty ?? all['Bal Qty'];
+            const _svBal   = (_svBalRaw == null || _svBalRaw === '') ? _svQty : Number(_svBalRaw);
             const _svPcsHr = (_svCt > 0) ? (3600 / _svCt) * _svCav : 30;
             const _svStartTs = job.StartDateTime ? new Date(job.StartDateTime).getTime() : null;
             const _svEndTs   = _svStartTs ? (_svStartTs + (_svQty * 3600000) / _svPcsHr) : null;
@@ -2785,7 +2787,9 @@
       const _jq = _num(_v('PlanQty', 'planQty', 'Plan Qty', 'Planned Qty', 'PLANQTY'));
       const _jbRaw = _v('BalQty', 'balQty', 'Bal Qty');
       const _jb = _jbRaw === '' ? _jq : Math.max(0, _num(_jbRaw));
-      const _done = Math.max(0, _jq - _jb);
+      // ProducedQty = made on this plan across all its machines (same as the DPR popup).
+      const _madeRaw = _v('ProducedQty', 'producedQty');
+      const _done = _madeRaw === '' ? Math.max(0, _jq - _jb) : Math.max(0, _num(_madeRaw));
       const _pct = _jq > 0 ? Math.min(100, Math.round((_done / _jq) * 100)) : 0;
       const _qty = x => { const n = _num(x); return x === '' ? '' : (n ? fmtN(n) : safe(x)); };
       const _cav = _num(_v('Cavity', 'cavity', 'STD Cavity'));

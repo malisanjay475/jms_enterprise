@@ -8018,6 +8018,14 @@ app.get('/api/std-actual/status', async (req, res) => {
     // showing CAVITY STD 1 instead of 2 (KAN-141). Now: join the summary on
     // or_jr_no AND mould_name (exact), resolve moulds by EXACT mould_number,
     // preferring the summary's specific mould_no over plan_board.mould_code.
+    //
+    // Plan ids are numbered per factory (Unit 1 and Unit 2 both have PLN-2627-9033),
+    // and MAIN holds every factory's plan_board and moulds. Looking the plan up by
+    // plan_id alone picked another factory's plan, so Unit 2's supervisor saw Unit 1's
+    // mould STD (0.6 kg / 45 s / 80 pcs/hr instead of 0.04 kg / 25 s / 144). Now the
+    // plan prefers this machine (machine names are unique per factory) and must be in
+    // this factory, and the mould prefers the plan's own factory -- the same rule as
+    // DPR Compliance.
     let std = {};
     if (planId) {
       try {
@@ -8031,15 +8039,19 @@ app.get('/api/std-actual/status', async (req, res) => {
             SELECT mm.* FROM moulds mm
             WHERE UPPER(TRIM(mm.mould_number)) = UPPER(TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')))
               AND TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')) <> ''
-            ORDER BY mm.updated_at DESC NULLS LAST, mm.id DESC
+            ORDER BY (mm.factory_id IS NOT DISTINCT FROM pb.factory_id) DESC,
+                     mm.updated_at DESC NULLS LAST, mm.id DESC
             LIMIT 1
           ) m ON TRUE
           WHERE pb.plan_id = $1
-          ORDER BY (mps.mould_no IS NOT NULL) DESC,
+            AND ($3::int IS NULL OR pb.factory_id = $3 OR pb.factory_id IS NULL)
+          ORDER BY (TRIM(COALESCE(pb.machine, '')) = $2::text) DESC,
+                   (pb.factory_id IS NOT DISTINCT FROM $3::int) DESC,
+                   (mps.mould_no IS NOT NULL) DESC,
                    (m.no_of_cav IS NOT NULL) DESC NULLS LAST,
                    m.updated_at DESC NULLS LAST, m.id DESC
           LIMIT 1
-        `, [planId]);
+        `, [planId, String(machine || '').trim(), factoryId]);
         const r0 = planRows.length ? planRows[0] : null;
         if (r0) {
           std = {
@@ -30645,6 +30657,11 @@ WITH RankedPlans AS (
     pb.mould_name as "Mould",
     pb.plan_qty,
     pb.plan_qty as "PlanQty",
+    -- Made so far on this plan, on every machine it ran on -- the same count as the
+    -- DPR job detail popup (same order + plan id, soft-deleted rows left out).
+    -- Without it the supervisor card always showed 0 made.
+    COALESCE(made.good, 0) as "ProducedQty",
+    GREATEST(0, COALESCE(pb.plan_qty, 0) - COALESCE(made.good, 0)) as "BalQty",
     COALESCE(pb.colour_details, '[]'::jsonb) as colour_details,
     COALESCE(pb.colour_details, '[]'::jsonb) as "ColourDetails",
     pb.status,
@@ -30717,13 +30734,23 @@ WITH RankedPlans AS (
     -- which can hold a coarser base code (e.g. "1595-TOP") and would otherwise
     -- resolve to a different mould's standards. This matches the code shown on
     -- the card (COALESCE(mps.mould_no, m.mould_number)).
+    -- The same mould code can exist in several factories with different STD
+    -- (MAIN holds all of them): prefer the plan's own factory, as DPR Compliance does.
     SELECT mm.*
     FROM moulds mm
     WHERE UPPER(TRIM(mm.mould_number)) = UPPER(TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')))
       AND TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')) <> ''
-    ORDER BY mm.updated_at DESC NULLS LAST, mm.id DESC
+    ORDER BY (mm.factory_id IS NOT DISTINCT FROM pb.factory_id) DESC,
+             mm.updated_at DESC NULLS LAST, mm.id DESC
     LIMIT 1
   ) m ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT SUM(COALESCE(dh.good_qty, 0)) AS good
+    FROM dpr_hourly dh
+    WHERE TRIM(dh.order_no) = TRIM(pb.order_no)
+      AND CAST(dh.plan_id AS TEXT) IN (pb.plan_id, CAST(pb.id AS TEXT))
+      AND COALESCE(dh.is_deleted, false) = false
+  ) made ON TRUE
   LEFT JOIN or_jr_report r ON r.or_jr_no = pb.order_no
   ${whereClause}
 )
