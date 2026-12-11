@@ -18,6 +18,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.261.0 - Visitor management phase 2: JMS Chat app (3.18.0)
+- `android_chat`: new `ui/VisitorsScreen.kt` with `VisitorsScreen` (My visitors / Approvals with count / Today register with search for security, approvers and visitor admins), `VisitScreen` (details, photo, approve / reject / cancel / check-in / check-out, call, visitor's link by WhatsApp or share) and `VisitBookScreen` (book a visit; host search, date and time pickers).
+- Reached from the chat list menu and the You tab; "Visitor Desk" chat messages get an Open visit link (`LocalOpenVisit` provided in `MainActivity`).
+- Uses the phase 1 API on `/api/chat/visitors/*` (bookings from the app are stored with source `app`). No server or database change.
+- Rollback: revert the PR; the website and the phase 1 API are unaffected.
+
 ### 1.260.0 - Visitor management phase 1: gate QR form, approvals, gate screen
 - New `src/modules/visitors/` (`visitorCore.js` rules, `visitorNotify.js` worker, `registerVisitorRoutes.js`); 16 unit tests in `tests/visitors.test.js`. MAIN server only: on LOCAL every visitor route answers 400.
 - Public (no login, rate-limited per IP and per mobile): `/api/visit/gate/:code`, `/api/visit/hosts`, `/api/visit/lookup`, `/api/visit/submit`, `/api/visit/status/:token`; added to `PUBLIC_API` in `sessionPolicy.js`. Hosts are returned as an encrypted key, never the username.

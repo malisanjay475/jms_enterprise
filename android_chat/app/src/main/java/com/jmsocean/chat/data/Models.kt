@@ -556,6 +556,114 @@ data class ItDetailReply(
     val can: ItCan = ItCan()
 )
 
+// ---- Visitors (/api/chat/visitors/*, src/modules/visitors) ----
+@Serializable
+data class VmMe(
+    val username: String = "", val superadmin: Boolean = false,
+    val is_admin: Boolean = false, val is_security: Boolean = false, val is_booker: Boolean = false, val is_approver: Boolean = false,
+    val admin_factories: List<Int> = emptyList(), val security_factories: List<Int> = emptyList(), val book_factories: List<Int> = emptyList()
+)
+
+@Serializable
+data class VmFactory(val id: Int = 0, val name: String = "")
+
+@Serializable
+data class VmMeReply(
+    val me: VmMe = VmMe(),
+    val factories: List<VmFactory> = emptyList(),
+    val default_factory: Int? = null,
+    /** factory id (as text) -> departments that have approvers */
+    val departments: Map<String, List<String>> = emptyMap(),
+    val purposes: List<String> = emptyList(),
+    val today: String = ""
+)
+
+@Serializable
+data class VmCan(
+    val approve: Boolean = false, val reject: Boolean = false, val note_required: Boolean = false, val cancel: Boolean = false,
+    val checkin: Boolean = false, val checkout: Boolean = false, val share: Boolean = false
+)
+
+@Serializable
+data class VmVisit(
+    val id: Int = 0,
+    val visit_no: String = "",
+    val factory_id: Int = 0,
+    val kind: String = "walkin",
+    val source: String = "",
+    val status: String = "",
+    val status_label: String = "",
+    val visitor_name: String = "",
+    val mobile: String = "",
+    val company: String = "",
+    val coming_from: String = "",
+    val purpose: String = "",
+    val host_username: String? = null,
+    val host_name: String = "",
+    val department: String = "",
+    val people_count: Int = 1,
+    val vehicle_no: String = "",
+    val items: String = "",
+    val id_type: String? = null,
+    val id_last4: String? = null,
+    val has_photo: Boolean = false,
+    val details_done: Boolean = false,
+    val at_gate: Boolean = false,
+    val visit_date: String = "",
+    val time_from: String? = null,
+    val time_to: String? = null,
+    val note: String? = null,
+    val created_by: String = "",
+    val decided_by: String? = null,
+    val decided_at: String? = null,
+    val decided_note: String? = null,
+    val checkin_at: String? = null,
+    val checkin_by: String? = null,
+    val checkout_at: String? = null,
+    val checkout_by: String? = null,
+    val escalated_at: String? = null,
+    val blocked: Boolean = false,
+    val created_at: String? = null,
+    val factory_name: String = "",
+    val gate_name: String = "",
+    val overstay: Boolean = false,
+    val can: VmCan = VmCan(),
+    /** /visit.html?p=… when this person may share the visitor's link */
+    val pass_path: String? = null
+)
+
+@Serializable
+data class VmListReply(val rows: List<VmVisit> = emptyList(), val names: Map<String, String> = emptyMap())
+
+@Serializable
+data class VmEvent(
+    val kind: String = "", val from_value: String? = null, val to_value: String? = null,
+    val note: String? = null, val by_user: String = "", val created_at: String? = null
+)
+
+@Serializable
+data class VmDetailReply(
+    val visit: VmVisit = VmVisit(),
+    val events: List<VmEvent> = emptyList(),
+    val past_visits: Int = 0,
+    val names: Map<String, String> = emptyMap()
+)
+
+@Serializable
+data class VmPhotoReply(val photo: String? = null)
+
+@Serializable
+data class VmUser(val username: String = "", val role_code: String? = null)
+
+@Serializable
+data class VmUsersReply(val users: List<VmUser> = emptyList(), val names: Map<String, String> = emptyMap())
+
+@Serializable
+data class VmBooked(val id: Int = 0, val visit_no: String = "", val status: String = "", val pass_path: String? = null)
+
+@Serializable
+data class VmBookReply(val visit: VmBooked = VmBooked())
+
 // ---- My HR (/api/chat/hr/*, src/modules/hrms/registerHrmsRoutes.js) ----
 
 @Serializable

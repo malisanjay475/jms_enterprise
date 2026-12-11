@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.260.0",
+  "latest": "1.261.0",
   "versions": [
+    {
+      "version": "1.261.0",
+      "date": "2026-12-11",
+      "title": "New: Visitors in the JMS Chat app",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "JMS Chat app 3.18.0: new Visitors screen (menu or You tab) with My visitors, Approvals and, for security and approvers, Today." },
+            { "type": "feat", "text": "Approve or reject a visitor waiting at the gate straight from your phone; security can check visitors in and out from the Today list." },
+            { "type": "feat", "text": "Bookers can book a visit from the app and send the visitor's link on WhatsApp." },
+            { "type": "feat", "text": "Visitor Desk messages in chat have an Open visit link." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.260.0",
       "date": "2026-12-11",

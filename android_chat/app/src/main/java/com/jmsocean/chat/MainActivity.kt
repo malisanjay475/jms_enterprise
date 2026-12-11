@@ -113,6 +113,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
                 com.jmsocean.chat.call.CallReturnBar()
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()) {
+                // "Open visit" under Visitor Desk chat messages
+                androidx.compose.runtime.CompositionLocalProvider(com.jmsocean.chat.ui.LocalOpenVisit provides { no: String -> nav.navigate("visitors/v/$no") }) {
                 NavHost(
                     nav, startDestination = if (Session.signedIn) "list" else "login",
                     enterTransition = { androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) },
@@ -142,6 +144,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             onAttendance = { nav.navigate("attendance") },
                             onApprovals = { nav.navigate("approvals") },
                             onItHelp = { nav.navigate("ithelp") },
+                            onVisitors = { nav.navigate("visitors") },
                             onMyHr = { nav.navigate("myhr") },
                             onInfo = { nav.navigate("info/$it") }
                         )
@@ -187,6 +190,19 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         val no = entry.arguments?.getString("no") ?: return@composable
                         com.jmsocean.chat.ui.ItTicketScreen(no, onBack = { nav.popBackStack() })
                     }
+                    // Visitors: my visitors / approvals / today, book a visit, one visit
+                    composable("visitors") {
+                        com.jmsocean.chat.ui.VisitorsScreen(onBack = { nav.popBackStack() }, onOpen = { no -> nav.navigate("visitors/v/$no") },
+                            onBook = { nav.navigate("visitors/new") })
+                    }
+                    composable("visitors/new") {
+                        com.jmsocean.chat.ui.VisitBookScreen(onBack = { nav.popBackStack() },
+                            onDone = { no -> nav.navigate("visitors/v/$no") { popUpTo("visitors") } })
+                    }
+                    composable("visitors/v/{no}") { entry ->
+                        val no = entry.arguments?.getString("no") ?: return@composable
+                        com.jmsocean.chat.ui.VisitScreen(no, onBack = { nav.popBackStack() })
+                    }
                     // My HR: KRA checklist, goals, appraisal, my record; managers also see their team
                     composable("myhr") {
                         com.jmsocean.chat.ui.MyHrScreen(onBack = { nav.popBackStack() },
@@ -210,6 +226,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     }
                     composable("names") { com.jmsocean.chat.ui.NameRequestsScreen(onBack = { nav.popBackStack() }) }
                 }
+                } // CompositionLocalProvider
                 } // Box
                 } // Column (call bar + screens)
 

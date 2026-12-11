@@ -1,0 +1,563 @@
+package com.jmsocean.chat.ui
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jmsocean.chat.data.Api
+import com.jmsocean.chat.data.Session
+import com.jmsocean.chat.data.VmDetailReply
+import com.jmsocean.chat.data.VmEvent
+import com.jmsocean.chat.data.VmMeReply
+import com.jmsocean.chat.data.VmUser
+import com.jmsocean.chat.data.VmVisit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// Visitors in JMS Chat: book a visit, approve visitors waiting at the gate, see today's visitors.
+// Same rules as the website's visitors.html; the server checks every action (MAIN server only).
+
+private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH)
+private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
+private fun t12(iso: String?): String = runCatching { TIME.format(Instant.parse(iso).atZone(IST)) }.getOrDefault("")
+private fun stamp(iso: String?): String = runCatching { STAMP.format(Instant.parse(iso).atZone(IST)) }.getOrDefault("")
+private fun istToday(): LocalDate = LocalDate.now(IST)
+private fun dayLabel(d: String): String = runCatching {
+    val day = LocalDate.parse(d)
+    when (day) { istToday() -> "Today"; istToday().plusDays(1) -> "Tomorrow"; istToday().minusDays(1) -> "Yesterday"; else -> DAY.format(day) }
+}.getOrDefault(d)
+private fun whenText(v: VmVisit): String =
+    dayLabel(v.visit_date) + (v.time_from?.takeIf { it.isNotBlank() }?.let { " $it" + (v.time_to?.takeIf { t -> t.isNotBlank() }?.let { t -> "–$t" } ?: "") } ?: "")
+
+private fun statusColor(s: String) = when (s) {
+    "booked", "pending" -> Color(0xFFB45309)
+    "approved" -> Color(0xFF15803D)
+    "inside" -> Color(0xFF1D4ED8)
+    "left" -> Color(0xFF475569)
+    "rejected", "cancelled" -> Color(0xFFB91C1C)
+    else -> Color(0xFF64748B)
+}
+
+private val EV_LABEL = mapOf(
+    "booked" to "Booked", "auto_approved" to "Booked and approved", "submitted" to "Sent from the gate",
+    "details" to "Visitor filled the form", "escalated" to "Sent to department approvers", "approved" to "Approved",
+    "rejected" to "Rejected", "cancelled" to "Cancelled", "checked_in" to "Checked in", "checked_out" to "Checked out", "status" to "Status"
+)
+
+/** Opens one visit from anywhere (a "Visitor Desk" chat message); MainActivity provides it. */
+val LocalOpenVisit = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+private val VISIT_REF = Regex("""Visitor Desk · (VIS-\d+)""")
+/** The visit number at the end of a "Visitor Desk" chat message, if any. */
+fun visitRefIn(body: String): String? = VISIT_REF.find(body)?.groupValues?.get(1)
+
+/** "Open visit" under a Visitor Desk message. */
+@Composable
+fun VisitLink(ref: String) {
+    val open = LocalOpenVisit.current
+    Text("🪪 Open visit $ref", color = Color(0xFF027EB5), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        modifier = Modifier.padding(top = 6.dp).clickable { open(ref) }.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun Pill(text: String, color: Color) {
+    Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.background(color.copy(alpha = 0.12f), RoundedCornerShape(20.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+private fun photoBitmap(data: String?): ImageBitmap? = runCatching {
+    val bytes = Base64.decode(data!!.substringAfter("base64,"), Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.getOrNull()
+
+private fun shareUrl(v: VmVisit): String? = v.pass_path?.let { Api.base + it }
+private fun shareText(v: VmVisit, url: String) =
+    "Your visit to ${v.factory_name} on ${runCatching { DAY.format(LocalDate.parse(v.visit_date)) }.getOrDefault(v.visit_date)}" +
+        (v.time_from?.takeIf { it.isNotBlank() }?.let { " at $it" } ?: "") +
+        " is booked. Open this link to fill your details and get your gate pass: $url"
+
+/** Approve / reject / cancel / check-in / check-out with an optional (or required) note. */
+@Composable
+private fun ActionDialog(v: VmVisit, action: String, onDone: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val needNote = action == "approve" && v.can.note_required
+    val title = when (action) {
+        "approve" -> "Approve ${v.visitor_name}?"; "reject" -> "Reject ${v.visitor_name}?"; "cancel" -> "Cancel this visit?"
+        "checkin" -> "Check in ${v.visitor_name}?"; else -> "Check out ${v.visitor_name}?"
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (needNote) Text("You are not the host or an approver of ${v.department}. Write how the host confirmed.", fontSize = 13.sp)
+                OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(when { needNote -> "How it was confirmed *"; action == "reject" -> "Reason (the host is told)"; else -> "Note (optional)" }) })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = go@{
+                if (needNote && note.isBlank()) { Toast.makeText(ctx, "Write how the host confirmed", Toast.LENGTH_SHORT).show(); return@go }
+                busy = true
+                scope.launch {
+                    runCatching { Api.vmAction(v.visit_no, action, note.trim()) }
+                        .onSuccess {
+                            Toast.makeText(ctx, when (action) { "approve" -> "Approved"; "reject" -> "Rejected"; "cancel" -> "Cancelled"; "checkin" -> "Checked in"; else -> "Checked out" }, Toast.LENGTH_SHORT).show()
+                            onDone()
+                        }
+                        .onFailure { busy = false; Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+                }
+            }) { Text(when (action) { "approve" -> "Approve"; "reject" -> "Reject"; "cancel" -> "Cancel visit"; "checkin" -> "Check in"; else -> "Check out" },
+                color = if (action == "reject" || action == "cancel") Color(0xFFB91C1C) else Color(0xFF15803D)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Back") } }
+    )
+}
+
+/** List: my visitors, approvals waiting for me, and (security / approvers) today's register. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> Unit) {
+    val ctx = LocalContext.current
+    var meta by remember { mutableStateOf<VmMeReply?>(null) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var tab by remember { mutableStateOf(0) }
+    var rows by remember { mutableStateOf<List<VmVisit>?>(null) }
+    var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var waiting by remember { mutableStateOf(0) }
+    var reload by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var acting by remember { mutableStateOf<Pair<VmVisit, String>?>(null) }
+    LaunchedEffect(Unit) { runCatching { Api.vmMe() }.onSuccess { meta = it }.onFailure { failed = it.message } }
+    val me = meta?.me
+    val tabs = buildList {
+        add("mine" to "My visitors")
+        add("approvals" to "Approvals" + if (waiting > 0) " ($waiting)" else "")
+        if (me != null && (me.is_security || me.is_approver || me.is_admin)) add("register" to "Today")
+    }
+    val view = tabs.getOrElse(tab) { tabs[0] }.first
+    LaunchedEffect(view, reload, meta, query) {
+        if (meta == null) return@LaunchedEffect
+        if (view == "register" && query.isNotEmpty()) delay(350)
+        if (rows == null || view != "register" || query.isEmpty()) rows = null
+        val today = istToday().toString()
+        runCatching { Api.vmVisits(view, from = if (view == "register") today else "", to = if (view == "register") today else "", q = if (view == "register") query.trim() else "") }
+            .onSuccess { rows = it.rows; names = names + it.names; if (view == "approvals") waiting = it.rows.size }
+            .onFailure { rows = emptyList(); Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(meta, reload) {
+        if (meta != null) runCatching { Api.vmVisits("approvals") }.onSuccess { waiting = it.rows.size }
+    }
+    fun nm(u: String?) = u?.let { names[it] ?: it } ?: ""
+    val canBook = me?.book_factories?.isNotEmpty() == true
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text("🪪 Visitors", fontWeight = FontWeight.SemiBold) },
+                actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, "Refresh") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White, actionIconContentColor = Color.White)
+            )
+        },
+        floatingActionButton = {
+            if (canBook) FloatingActionButton(onClick = onBook, containerColor = Color(0xFF00A884), contentColor = Color.White) { Icon(Icons.Default.Add, "Book a visit") }
+        }
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (failed != null) { Text(failed ?: "", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error); return@Column }
+            ScrollableTabRow(selectedTabIndex = tab.coerceAtMost(tabs.size - 1), edgePadding = 8.dp) {
+                tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i; rows = null }, text = { Text(t.second) }) }
+            }
+            if (view == "register") OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
+                placeholder = { Text("Search name, mobile, company, VIS…") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+            val list = rows
+            when {
+                meta == null || list == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green)
+                list.isEmpty() -> Text(
+                    when (view) {
+                        "mine" -> if (canBook) "No visitors in the last 30 days. Tap + to book a visit." else "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
+                        "approvals" -> "Nobody is waiting for your approval. ✅"
+                        else -> "No visitors today yet."
+                    }, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
+                    items(list, key = { it.id }) { v ->
+                        Column(Modifier.fillMaxWidth().clickable { onOpen(v.visit_no) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(v.visitor_name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                    Text(listOf(v.visit_no, v.company.ifBlank { null }, if (v.kind == "walkin") "Walk-in" else null).filterNotNull().joinToString(" · "),
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(listOf(v.purpose, v.department, "Meeting ${v.host_name.ifBlank { nm(v.host_username) }}").filter { it.isNotBlank() }.joinToString(" · "),
+                                        fontSize = 13.sp, maxLines = 1)
+                                    Text(whenText(v) + (v.checkin_at?.let { " · in ${t12(it)}" } ?: "") + (v.checkout_at?.let { " · out ${t12(it)}" } ?: "") +
+                                        (if (v.people_count > 1) " · ${v.people_count} people" else ""),
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Pill(v.status_label.ifBlank { v.status }, statusColor(v.status))
+                                    if (v.overstay) Pill("Overstay", Color(0xFFDC2626))
+                                    if (v.blocked) Pill("Blocklist", Color(0xFFDC2626))
+                                }
+                            }
+                            val c = v.can
+                            if (c.approve || c.checkin || c.checkout) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (c.approve) Button(onClick = { acting = v to "approve" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Approve") }
+                                if (c.reject) OutlinedButton(onClick = { acting = v to "reject" }) { Text("Reject", color = Color(0xFFB91C1C)) }
+                                if (c.checkin) Button(onClick = { acting = v to "checkin" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Check in") }
+                                if (c.checkout) OutlinedButton(onClick = { acting = v to "checkout" }) { Text("Check out") }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+    acting?.let { (v, a) -> ActionDialog(v, a, onDone = { acting = null; reload++ }, onClose = { acting = null }) }
+}
+
+/** One visit: who, when, photo, what you may do, the visitor's link, and the history. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun VisitScreen(ref: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var d by remember { mutableStateOf<VmDetailReply?>(null) }
+    var photo by remember { mutableStateOf<ImageBitmap?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var acting by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(reload) {
+        runCatching { Api.vmVisit(ref) }.onSuccess { r ->
+            d = r
+            if (r.visit.has_photo && photo == null) runCatching { Api.vmPhoto(ref) }.onSuccess { p ->
+                photo = withContext(Dispatchers.Default) { photoBitmap(p) }
+            }
+        }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+    }
+    Scaffold(topBar = {
+        TopAppBar(
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            title = { Text(d?.visit?.visit_no ?: ref, fontWeight = FontWeight.SemiBold) },
+            actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, "Refresh") } },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White,
+                navigationIconContentColor = Color.White, actionIconContentColor = Color.White)
+        )
+    }) body@{ pad ->
+        val r = d
+        if (r == null) { LinearProgressIndicator(Modifier.padding(pad).fillMaxWidth(), color = Green); return@body }
+        val v = r.visit
+        val c = v.can
+        fun nm(u: String?) = u?.let { if (it == "visitor") "visitor" else if (it == "system") "System" else r.names[it] ?: it } ?: ""
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val p = photo
+                    if (p != null) Image(p, "Visitor photo", Modifier.size(72.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                    else Avatar(v.visitor_name.ifBlank { "?" }, 72.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(v.visitor_name, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Text(if (v.kind == "booked") "Booked by ${nm(v.created_by)}" else "Walk-in (${if (v.at_gate) "at the gate" else "poster link"})",
+                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            Pill(v.status_label.ifBlank { v.status }, statusColor(v.status))
+                            if (v.overstay) Pill("Overstay", Color(0xFFDC2626))
+                            if (v.blocked) Pill("Mobile on blocklist", Color(0xFFDC2626))
+                        }
+                    }
+                }
+                if (r.past_visits > 0) Text("${r.past_visits} earlier visit${if (r.past_visits > 1) "s" else ""}", fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                val info = listOf(
+                    "Mobile" to v.mobile, "Company" to v.company, "Coming from" to v.coming_from, "Purpose" to v.purpose,
+                    "Department" to v.department, "Host" to v.host_name.ifBlank { nm(v.host_username) }, "When" to whenText(v),
+                    "Factory" to (v.factory_name + if (v.gate_name.isNotBlank()) " · ${v.gate_name}" else ""),
+                    "People" to (if (v.people_count > 1) v.people_count.toString() else ""), "Vehicle" to v.vehicle_no, "Items" to v.items,
+                    "ID" to (v.id_type?.let { "$it ••${v.id_last4 ?: ""}" } ?: ""),
+                    "Decided" to (v.decided_at?.let { "${stamp(it)} by ${nm(v.decided_by)}" + (v.decided_note?.takeIf { n -> n.isNotBlank() }?.let { n -> " · $n" } ?: "") } ?: ""),
+                    "Checked in" to (v.checkin_at?.let { "${t12(it)} by ${nm(v.checkin_by)}" } ?: ""),
+                    "Checked out" to (v.checkout_at?.let { t12(it) } ?: ""),
+                    "Note" to (v.note ?: "")
+                ).filter { it.second.isNotBlank() }
+                Column(Modifier.padding(top = 10.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    info.forEach { (k, x) ->
+                        Row { Text("$k: ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(x, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                    if (c.approve) Button(onClick = { acting = "approve" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Approve") }
+                    if (c.reject) OutlinedButton(onClick = { acting = "reject" }) { Text("Reject", color = Color(0xFFB91C1C)) }
+                    if (c.checkin) Button(onClick = { acting = "checkin" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Check in") }
+                    if (c.checkout) OutlinedButton(onClick = { acting = "checkout" }) { Text("Check out") }
+                    if (v.mobile.isNotBlank()) OutlinedButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${v.mobile}"))) }
+                    }) { Text("📞 Call") }
+                    if (c.cancel) TextButton(onClick = { acting = "cancel" }) { Text("Cancel visit", color = Color(0xFFB91C1C)) }
+                }
+                val url = if (c.share) shareUrl(v) else null
+                if (url != null) {
+                    Column(Modifier.padding(top = 12.dp).fillMaxWidth().background(Color(0x1A0EA5E9), RoundedCornerShape(10.dp)).padding(10.dp)) {
+                        Text("Visitor's link", fontWeight = FontWeight.SemiBold)
+                        Text("Send it to the visitor: they add their photo before coming, and the pass opens on the day.", fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val text = shareText(v, url)
+                                val wa = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/91${v.mobile.takeLast(10)}?text=${Uri.encode(text)}"))
+                                runCatching { ctx.startActivity(wa) }.onFailure { Toast.makeText(ctx, "WhatsApp is not installed", Toast.LENGTH_SHORT).show() }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A884))) { Text("WhatsApp") }
+                            OutlinedButton(onClick = {
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText(v, url))
+                                ctx.startActivity(Intent.createChooser(send, "Send the visitor's link"))
+                            }) { Text("Share…") }
+                        }
+                    }
+                }
+                Text("History", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+            }
+            items(r.events) { e: VmEvent ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text((EV_LABEL[e.kind] ?: e.kind) + (if (e.kind == "status" && !e.to_value.isNullOrBlank()) " → ${e.to_value}" else ""),
+                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text("${nm(e.by_user)} · ${stamp(e.created_at)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    e.note?.takeIf { it.isNotBlank() }?.let { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
+                }
+            }
+        }
+        acting?.let { a -> ActionDialog(v, a, onDone = { acting = null; reload++ }, onClose = { acting = null }) }
+    }
+}
+
+/** Book a visit (bookers, approvers of a department, visitor admins). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun VisitBookScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var meta by remember { mutableStateOf<VmMeReply?>(null) }
+    var factory by remember { mutableStateOf<Int?>(null) }
+    var dept by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var mobile by remember { mutableStateOf("") }
+    var company by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf("") }
+    var purpose by remember { mutableStateOf("Meeting") }
+    var host by remember { mutableStateOf<String?>(null) }      // null = me
+    var hostQuery by remember { mutableStateOf("") }
+    var hostHits by remember { mutableStateOf<List<VmUser>>(emptyList()) }
+    var hostNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var day by remember { mutableStateOf(istToday()) }
+    var tFrom by remember { mutableStateOf("") }
+    var tTo by remember { mutableStateOf("") }
+    var people by remember { mutableStateOf("1") }
+    var vehicle by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { Api.vmMe() }.onSuccess { m ->
+            meta = m
+            factory = m.default_factory?.takeIf { it in m.me.book_factories } ?: m.me.book_factories.firstOrNull()
+        }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(hostQuery) {
+        val q = hostQuery.trim()
+        if (q.length < 2) { hostHits = emptyList(); return@LaunchedEffect }
+        delay(300)
+        runCatching { Api.vmUsers(q) }.onSuccess { hostHits = it.users.take(8); hostNames = hostNames + it.names }
+    }
+    fun pickTime(cur: String, set: (String) -> Unit) {
+        val h = cur.substringBefore(':').toIntOrNull() ?: 10
+        val m = cur.substringAfter(':', "").toIntOrNull() ?: 0
+        TimePickerDialog(ctx, { _, hh, mm -> set("%02d:%02d".format(hh, mm)) }, h, m, false).show()
+    }
+    Scaffold(topBar = {
+        TopAppBar(
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            title = { Text("Book a visit", fontWeight = FontWeight.SemiBold) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White, navigationIconContentColor = Color.White)
+        )
+    }) { pad ->
+        val m = meta
+        if (m == null) { LinearProgressIndicator(Modifier.padding(pad).fillMaxWidth(), color = Green); return@Scaffold }
+        val facs = m.factories.filter { it.id in m.me.book_factories }
+        if (facs.isEmpty()) {
+            Text("You cannot book visits yet. Ask a visitor admin to add you as a booker (JMS → Visitors → Settings).", Modifier.padding(pad).padding(24.dp))
+            return@Scaffold
+        }
+        val depts = factory?.let { m.departments[it.toString()] } ?: emptyList()
+        Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (facs.size > 1) {
+                Text("Factory *", fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    facs.forEach { f -> FilterChip(selected = factory == f.id, onClick = { factory = f.id; dept = "" }, label = { Text(f.name) }) }
+                }
+            }
+            Text("Department *", fontWeight = FontWeight.SemiBold)
+            if (depts.isEmpty()) Text("No departments are set up for this factory yet. A visitor admin adds them on the website under Visitors → Settings.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                depts.forEach { x -> FilterChip(selected = dept == x, onClick = { dept = x }, label = { Text(x) }) }
+            }
+            OutlinedTextField(value = name, onValueChange = { name = it.take(80) }, label = { Text("Visitor name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = mobile, onValueChange = { mobile = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, label = { Text("Visitor mobile *") },
+                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = company, onValueChange = { company = it.take(100) }, label = { Text("Company") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = from, onValueChange = { from = it.take(100) }, label = { Text("Coming from (city)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Purpose", fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                m.purposes.forEach { p -> FilterChip(selected = purpose == p, onClick = { purpose = p }, label = { Text(p) }) }
+            }
+            Text("Who they meet", fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(host?.let { hostNames[it] ?: it } ?: "Me (${Session.username ?: ""})", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                if (host != null) TextButton(onClick = { host = null }) { Text("Me") }
+            }
+            OutlinedTextField(value = hostQuery, onValueChange = { hostQuery = it.take(60) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Someone else? Search staff") })
+            if (hostHits.isNotEmpty()) Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))) {
+                hostHits.forEach { u ->
+                    Text(hostNames[u.username]?.takeIf { it != u.username }?.let { "$it (${u.username})" } ?: u.username,
+                        Modifier.fillMaxWidth().clickable { host = u.username; hostQuery = ""; hostHits = emptyList() }.padding(12.dp))
+                }
+            }
+            Text("Date and time", fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val today = istToday()
+                FilterChip(selected = day == today, onClick = { day = today }, label = { Text("Today") })
+                FilterChip(selected = day == today.plusDays(1), onClick = { day = today.plusDays(1) }, label = { Text("Tomorrow") })
+                FilterChip(selected = day > today.plusDays(1), onClick = {
+                    DatePickerDialog(ctx, { _, y, mo, dd -> day = LocalDate.of(y, mo + 1, dd) }, day.year, day.monthValue - 1, day.dayOfMonth).apply {
+                        datePicker.minDate = System.currentTimeMillis() - 1000
+                        datePicker.maxDate = System.currentTimeMillis() + 90L * 86400000
+                    }.show()
+                }, label = { Text(if (day > today.plusDays(1)) DAY.format(day) else "Pick date…") })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { pickTime(tFrom) { tFrom = it } }) { Text(if (tFrom.isBlank()) "From time" else "From $tFrom") }
+                OutlinedButton(onClick = { pickTime(tTo.ifBlank { tFrom }) { tTo = it } }) { Text(if (tTo.isBlank()) "To time" else "To $tTo") }
+                if (tFrom.isNotBlank() || tTo.isNotBlank()) TextButton(onClick = { tFrom = ""; tTo = "" }) { Text("Clear") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = people, onValueChange = { people = it.filter(Char::isDigit).take(2) }, label = { Text("People") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = vehicle, onValueChange = { vehicle = it.take(20).uppercase() }, label = { Text("Vehicle no.") }, singleLine = true, modifier = Modifier.weight(2f))
+            }
+            OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("Note for approver / security") }, modifier = Modifier.fillMaxWidth().height(100.dp))
+            Button(
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00A884)),
+                onClick = go@{
+                    val digits = mobile.filter(Char::isDigit)
+                    val err = when {
+                        dept.isBlank() -> "Choose the department"
+                        name.trim().length < 2 -> "Enter the visitor's name"
+                        digits.length < 10 -> "Enter the visitor's 10-digit mobile"
+                        tFrom.isNotBlank() && tTo.isNotBlank() && tTo <= tFrom -> "The end time must be after the start time"
+                        else -> null
+                    }
+                    if (err != null) { Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show(); return@go }
+                    busy = true
+                    scope.launch {
+                        runCatching {
+                            Api.vmBook("factory_id" to factory, "department" to dept, "visitor_name" to name.trim(), "mobile" to mobile.trim(),
+                                "company" to company.trim(), "coming_from" to from.trim(), "purpose" to purpose, "host_username" to host,
+                                "visit_date" to day.toString(), "time_from" to tFrom.ifBlank { null }, "time_to" to tTo.ifBlank { null },
+                                "people_count" to (people.toIntOrNull() ?: 1), "vehicle_no" to vehicle.trim(), "note" to note.trim())
+                        }.onSuccess {
+                            Toast.makeText(ctx, if (it.status == "approved") "✅ ${it.visit_no} booked and approved" else "📅 ${it.visit_no} booked, waiting approval", Toast.LENGTH_LONG).show()
+                            onDone(it.visit_no)
+                        }.onFailure { busy = false; Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }
+            ) { Text(if (busy) "Booking…" else "Book visit") }
+            Text("If you approve visitors for this department, the visit is approved at once. Otherwise the department approver is asked in JMS Chat.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.height(24.dp))
+        }
+    }
+}
