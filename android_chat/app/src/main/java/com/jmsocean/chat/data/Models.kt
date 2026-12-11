@@ -623,6 +623,8 @@ data class VmVisit(
     val checkout_by: String? = null,
     val escalated_at: String? = null,
     val blocked: Boolean = false,
+    /** why this mobile is on the visitor blocklist (only when blocked) */
+    val block_reason: String? = null,
     val created_at: String? = null,
     val factory_name: String = "",
     val gate_name: String = "",

@@ -11,8 +11,36 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.262.0",
+  "latest": "1.263.0",
   "versions": [
+    {
+      "version": "1.263.0",
+      "date": "2026-12-11",
+      "title": "Visitors: badge, reports and blocklist warnings",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Visitors > Reports (visitor admins): visits, who came, average and median wait for approval, time inside, overstays, by day, department, host, hour and company, with Excel export."
+            },
+            {
+              "type": "feat",
+              "text": "Printed visitor badge with photo, host, valid-till time and a QR of the visit number: Badge button on the gate screen and in visit details; a factory setting prints it at every check-in."
+            },
+            {
+              "type": "feat",
+              "text": "Blocklisted mobiles: the reason is shown everywhere, approving needs a written reason, bookings for them are no longer approved at once, and the guard confirms before check-in."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.18.1 shows the blocklist reason and asks why when approving such a visitor."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.262.0",
       "date": "2026-12-11",

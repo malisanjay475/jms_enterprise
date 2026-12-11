@@ -79,6 +79,15 @@
         @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
         .share { display: flex; gap: 6px; align-items: center; background: #f0f6ff; border: 1px solid #cfe0ff; border-radius: 10px; padding: 8px 10px; margin: 8px 0; flex-wrap: wrap; }
         .share code { flex: 1 1 200px; overflow-wrap: anywhere; font-size: 12px; }
+        .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .tile { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+        .tile b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .tile span { color: var(--mute); font-size: 12px; font-weight: 600; }
+        .tile small { display: block; color: var(--mute); font-size: 11px; margin-top: 2px; }
+        table.g td.n, table.g th.n { text-align: right; font-variant-numeric: tabular-nums; }
+        .hb { display: grid; grid-template-columns: 52px 1fr 36px; gap: 6px; align-items: center; font-size: 12px; margin: 3px 0; }
+        .hb i { display: block; height: 12px; background: #2563eb; border-radius: 3px; min-width: 2px; }
+        .warn { background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin-top: 8px; }
         @media (max-width: 640px) { .vr { grid-template-columns: 1fr; } .vr .rt { justify-content: flex-start; } .dtop { flex-direction: column; } }
     </style>
 </head>
@@ -106,6 +115,7 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/assets/visitor-badge.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -113,7 +123,7 @@
             const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
             const api = (url, opt = {}) => JPSMS.api.request('/visitors' + url, { skipLoader: true, ...opt });
             const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
-            const S = { meta: null, tab: 'mine', rows: [], names: {}, factory: null, f: { from: '', to: '', status: '', q: '' }, approvals: 0, set: null };
+            const S = { meta: null, tab: 'mine', rows: [], names: {}, factory: null, f: { from: '', to: '', status: '', q: '' }, approvals: 0, set: null, rep: { factory: null, from: '', to: '' }, report: null };
             const nm = u => u ? (S.names[u] || u) : '';
             const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-';
             const t12 = d => d ? new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
@@ -125,7 +135,7 @@
             function tabsDef() {
                 const m = S.meta.me, t = [{ k: 'mine', l: 'My visitors', i: 'bi-person-lines-fill' }, { k: 'approvals', l: 'Approvals', i: 'bi-check2-square' }];
                 if (m.is_security || m.is_approver) t.push({ k: 'register', l: 'Register', i: 'bi-journal-text' });
-                if (m.admin_factories.length) t.push({ k: 'settings', l: 'Settings', i: 'bi-gear' });
+                if (m.admin_factories.length) t.push({ k: 'reports', l: 'Reports', i: 'bi-bar-chart-line' }, { k: 'settings', l: 'Settings', i: 'bi-gear' });
                 return t;
             }
             function renderTabs() {
@@ -159,6 +169,7 @@
             }
             async function load(keepFocus) {
                 if (S.tab === 'settings') return loadSettings();
+                if (S.tab === 'reports') return loadReports();
                 if (!keepFocus) { $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>'; bindFilters(); }
                 const qs = new URLSearchParams({ view: S.tab });
                 if (S.factory) qs.set('factory', S.factory);
@@ -226,7 +237,11 @@
             async function act(id, a) {
                 const r = S.rows.find(x => x.id === id) || (S.open && S.open.id === id ? S.open : { can: {} });
                 const body = { action: a };
-                if (a === 'approve') { const n = await ask('Approve visit', r.can.note_required ? 'How did the host confirm? *' : 'Note (optional)', !!r.can.note_required); if (n === null) return; body.note = n; }
+                if (a === 'approve') {
+                    const n = await ask(r.blocked ? 'Approve a blocklisted visitor' : 'Approve visit',
+                        r.blocked ? `This mobile is on the blocklist${r.block_reason ? ' (' + r.block_reason + ')' : ''}. Why do you allow this visitor? *` : r.can.note_required ? 'How did the host confirm? *' : 'Note (optional)', !!r.can.note_required);
+                    if (n === null) return; body.note = n;
+                }
                 if (a === 'reject') { const n = await ask('Reject visit', 'Reason (the visitor sees it on their phone)', false); if (n === null) return; body.note = n; }
                 if (a === 'cancel') { const n = await ask('Cancel this visit?', 'Reason (optional)', false); if (n === null) return; body.note = n; }
                 try {
@@ -247,7 +262,7 @@
                     modal(`<div class="dtop"><img id="dPh" alt="" hidden><div style="flex:1">
                         <h2>${esc(v.visitor_name)} <span class="badge s-${esc(v.status)}">${esc(v.status_label)}</span></h2>
                         <div style="color:var(--mute)">${esc(v.visit_no)} · ${v.kind === 'booked' ? 'Booked by ' + esc(nm(v.created_by)) : 'Walk-in (' + (v.at_gate ? 'at the gate' : 'poster link') + ')'} · ${esc(v.factory_name)}${v.gate_name ? ' · ' + esc(v.gate_name) : ''}</div>
-                        ${v.blocked ? '<div class="badge b-red" style="margin-top:6px">This mobile is on the blocklist</div>' : ''}
+                        ${v.blocked ? `<div class="warn"><i class="bi bi-exclamation-octagon-fill"></i> This mobile is on the visitor blocklist${v.block_reason ? ': ' + esc(v.block_reason) : ''}</div>` : ''}
                         ${r.past_visits ? `<div style="margin-top:4px;color:var(--mute)">${r.past_visits} earlier visit(s)</div>` : ''}</div></div>
                         <div class="meta">${cell('Mobile', v.mobile)}${cell('Company', v.company)}${cell('Coming from', v.coming_from)}${cell('Purpose', v.purpose)}
                         ${cell('Department', v.department)}${cell('Host', v.host_name || nm(v.host_username))}${cell('Date', dayLbl(v.visit_date) + (v.time_from ? ' ' + v.time_from + (v.time_to ? '–' + v.time_to : '') : ''))}
@@ -256,12 +271,15 @@
                         ${v.note ? `<div style="white-space:pre-wrap;color:var(--mute)">Note: ${esc(v.note)}</div>` : ''}
                         ${v.can.share && v.pass_path ? shareHtml(v) : ''}
                         <div class="acts">${v.can.approve ? `<button class="btn ok" data-a2="approve">Approve</button><button class="btn danger" data-a2="reject">Reject</button>` : ''}
+                            ${['approved', 'inside'].includes(v.status) && (S.meta.me.security_factories.includes(v.factory_id) || S.meta.me.admin_factories.includes(v.factory_id)) ? '<button class="btn" id="dBadge"><i class="bi bi-printer"></i> Print badge</button>' : ''}
                             ${v.can.cancel ? '<button class="btn danger" data-a2="cancel">Cancel visit</button>' : ''}</div>
                         <div class="tl">${r.events.map(e => `<div class="ev"><b>${esc(evLabel[e.kind] || e.kind)}</b>${e.kind === 'status' && e.to_value ? ' → ' + esc(e.to_value) : ''} <span class="who">· ${esc(e.by_user === 'visitor' ? 'visitor' : nm(e.by_user))} · ${esc(ist(e.created_at))}</span>${e.note ? `<div>${esc(e.note)}</div>` : ''}</div>`).join('')}</div>
                         <div class="foot"><button class="btn" data-close>Close</button></div>`, true);
                     $('md').querySelectorAll('[data-a2]').forEach(b => { b.onclick = () => act(v.id, b.dataset.a2); });
                     bindShare(v);
-                    if (v.has_photo) api('/visits/' + v.id + '/photo').then(p => { if (p.photo && $('dPh')) { $('dPh').src = p.photo; $('dPh').hidden = false; } }).catch(() => { });
+                    let photo = null;
+                    if ($('dBadge')) $('dBadge').onclick = () => window.VisitorBadge && VisitorBadge.print(v, { photo, host: v.host_name || nm(v.host_username), factory: v.factory_name });
+                    if (v.has_photo) api('/visits/' + v.id + '/photo').then(p => { if (p.photo && $('dPh')) { photo = p.photo; $('dPh').src = p.photo; $('dPh').hidden = false; } }).catch(() => { });
                 } catch (_) { }
             }
             function shareHtml(v) {
@@ -324,6 +342,7 @@
                             visit_date: $('bDay').value, time_from: $('bT1').value, time_to: $('bT2').value, people_count: $('bPpl').value, vehicle_no: $('bVeh').value, note: $('bNote').value
                         });
                         toast(r.visit.status === 'approved' ? `${r.visit.visit_no} booked and approved` : `${r.visit.visit_no} booked, sent for approval`, 'success');
+                        if (r.warning) toast(r.warning, 'error');
                         go('mine');
                         openVisit(r.visit.id);
                     } catch (_) { } finally { if ($('bSave')) $('bSave').disabled = false; }
@@ -356,6 +375,7 @@
                         <label class="chk"><input type="checkbox" id="oPhoto" ${s.photo_required ? 'checked' : ''}> Visitor photo required</label>
                         <label class="chk"><input type="checkbox" id="oId" ${s.id_required ? 'checked' : ''}> ID proof (type + last 4 digits) required</label>
                         <label class="chk"><input type="checkbox" id="oSec" ${s.security_can_approve ? 'checked' : ''}> Security may approve when the host cannot be reached (note required)</label>
+                        <label class="chk"><input type="checkbox" id="oBadge" ${s.print_badge ? 'checked' : ''}> Print a visitor badge at check-in (gate screen)</label>
                         <div class="fld"><label for="oEsc">Minutes before a walk-in also goes to the department approvers</label><input class="inp" type="number" id="oEsc" min="2" max="240" value="${s.escalate_min}" style="max-width:120px"></div>
                         <div class="fld"><label for="oRules">Gate rules (one per line, the visitor accepts them)</label><textarea class="inp" id="oRules" rows="5">${esc(s.rules)}</textarea></div>
                         <div class="foot" style="margin-top:8px"><button class="btn pri" id="oSave">Save</button></div></div>
@@ -374,7 +394,7 @@
                 userSearch('');
                 const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
                 $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
-                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, escalate_min: $('oEsc').value, rules: $('oRules').value }));
+                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, escalate_min: $('oEsc').value, rules: $('oRules').value }));
                 $('aAdd').onclick = () => run(post('/approvers', { factory_id: f, department: $('aDept').value, username: $('aUser').value, level: $('aLvl').value }));
                 $('blAdd').onclick = () => run(post('/blocklist', { mobile: $('blMob').value, reason: $('blWhy').value }));
                 $('sBody').querySelectorAll('[data-addp]').forEach(b => { b.onclick = () => run(post('/people', { factory_id: f, kind: b.dataset.addp, username: $('p_' + b.dataset.addp).value })); });
@@ -384,6 +404,79 @@
                 $('sBody').querySelectorAll('[data-gate]').forEach(b => { b.onclick = () => run(post(`/gates/${b.dataset.gate}`, { active: b.dataset.on === '1' })); });
                 $('sBody').querySelectorAll('[data-newcode]').forEach(b => { b.onclick = () => { if (confirm('Make a new QR code for this gate? Printed posters of this gate stop working.')) run(post(`/gates/${b.dataset.newcode}`, { new_code: true })); }; });
                 $('sBody').querySelectorAll('[data-poster]').forEach(b => { b.onclick = () => printPoster(r.gates.find(g => g.id === +b.dataset.poster)); });
+            }
+
+            /* ---------- reports ---------- */
+            const mins = m => m == null ? '-' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+            const dLbl = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+            function repRange(k) {
+                const t = S.meta.today, d = new Date(t + 'T00:00:00Z'), iso = x => x.toISOString().slice(0, 10);
+                if (k === 'today') return [t, t];
+                if (k === '7') { const a = new Date(d); a.setUTCDate(a.getUTCDate() - 6); return [iso(a), t]; }
+                if (k === 'month') return [t.slice(0, 8) + '01', t];
+                const a = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), b = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0));
+                return [iso(a), iso(b)];
+            }
+            async function loadReports() {
+                const facs = S.meta.factories.filter(f => S.meta.me.admin_factories.includes(f.id));
+                const R = S.rep;
+                if (!R.factory || !facs.some(f => f.id === R.factory)) R.factory = (facs.find(f => f.id === S.meta.default_factory) || facs[0]).id;
+                if (!R.from) [R.from, R.to] = repRange('month');
+                $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="rFac">${facs.map(f => `<option value="${f.id}" ${f.id === R.factory ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc(facs[0].name)}</b>`}
+                    <input class="inp" type="date" id="rFrom" value="${esc(R.from)}" aria-label="From"> <input class="inp" type="date" id="rTo" value="${esc(R.to)}" aria-label="To">
+                    ${[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month']].map(([k, l]) => `<button class="btn sm" data-rr="${k}">${l}</button>`).join('')}
+                    <button class="btn" id="rXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="rBody"><div class="empty">Loading…</div></div>`;
+                const reload = () => loadReports();
+                if ($('rFac')) $('rFac').onchange = () => { R.factory = +$('rFac').value; reload(); };
+                $('rFrom').onchange = () => { R.from = $('rFrom').value; reload(); };
+                $('rTo').onchange = () => { R.to = $('rTo').value; reload(); };
+                $('view').querySelectorAll('[data-rr]').forEach(b => { b.onclick = () => { [R.from, R.to] = repRange(b.dataset.rr); reload(); }; });
+                $('rXls').onclick = exportReport;
+                try {
+                    S.report = await api(`/reports?factory=${R.factory}&from=${R.from}&to=${R.to}`);
+                    renderReport(S.report);
+                } catch (e) { $('rBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            function renderReport(r) {
+                const t = r.totals;
+                if (!t.visits) { $('rBody').innerHTML = '<div class="empty">No visits in this period.</div>'; return; }
+                const tile = (v, l, s) => `<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`;
+                const sumCols = '<th class="n">Visits</th><th class="n">Came</th><th class="n">People</th><th class="n">Walk-in</th><th class="n">Booked</th><th class="n">Rejected</th><th class="n">No-show</th><th class="n">Avg wait</th><th class="n">Avg inside</th>';
+                const sumTds = x => `<td class="n">${x.visits}</td><td class="n">${x.came}</td><td class="n">${x.people}</td><td class="n">${x.walkins}</td><td class="n">${x.booked}</td><td class="n">${x.rejected}</td><td class="n">${x.no_show}</td><td class="n">${mins(x.avg_wait_min)}</td><td class="n">${mins(x.avg_inside_min)}</td>`;
+                const maxH = Math.max(1, ...r.by_hour.map(h => h.arrivals));
+                const hh = h => { const am = h < 12 ? 'am' : 'pm', x = h % 12 || 12; return `${x} ${am}`; };
+                $('rBody').innerHTML = `<div class="tiles">
+                        ${tile(t.visits, 'Visits', `${t.walkins} walk-in · ${t.booked} booked`)}
+                        ${tile(t.came, 'Came in', `${t.people} people`)}
+                        ${tile(mins(t.avg_wait_min), 'Avg wait for approval', t.median_wait_min != null ? `median ${mins(t.median_wait_min)} · ${t.waited_over_15} waited over 15 min` : 'walk-ins only')}
+                        ${tile(mins(t.avg_inside_min), 'Avg time inside')}
+                        ${tile(t.rejected, 'Rejected', `${t.cancelled} cancelled`)}
+                        ${tile(t.no_show, 'Did not come / expired')}
+                        ${tile(t.escalated, 'Sent to department', 'host did not answer in time')}
+                        ${tile(t.overstays, 'Overstays')}</div>
+                    <div class="card"><h3>By day</h3><div class="tw"><table class="g"><tr><th>Day</th>${sumCols}</tr>${r.by_day.map(x => `<tr><td style="white-space:nowrap">${esc(dLbl(x.day))}</td>${sumTds(x)}</tr>`).join('')}</table></div></div>
+                    <div class="card"><h3>By department</h3><div class="hint">Avg wait = minutes a walk-in waited at the gate for the decision.</div><div class="tw"><table class="g"><tr><th>Department</th>${sumCols}<th class="n">Sent on</th></tr>${r.by_department.map(x => `<tr><td><b>${esc(x.department)}</b></td>${sumTds(x)}<td class="n">${x.escalated}</td></tr>`).join('')}</table></div></div>
+                    <div class="two"><div class="card"><h3>Arrivals by hour</h3>${r.by_hour.length ? r.by_hour.map(h => `<div class="hb"><span>${hh(h.hour)}</span><i style="width:${Math.round(h.arrivals / maxH * 100)}%"></i><b>${h.arrivals}</b></div>`).join('') : '<div class="hint">Nobody checked in.</div>'}</div>
+                    <div class="card"><h3>Frequent companies</h3><div class="tw"><table class="g"><tr><th>Company</th><th class="n">Visits</th><th class="n">Came</th></tr>${r.companies.map(c => `<tr><td>${esc(c.company)}</td><td class="n">${c.visits}</td><td class="n">${c.came}</td></tr>`).join('') || '<tr><td colspan="3">No company names given.</td></tr>'}</table></div></div></div>
+                    <div class="card"><h3>By host (top 25)</h3><div class="tw"><table class="g"><tr><th>Host</th>${sumCols}</tr>${r.by_host.map(x => `<tr><td>${esc(x.host)}</td>${sumTds(x)}</tr>`).join('')}</table></div></div>
+                    <div class="card"><h3>Overstays</h3><div class="hint">Stayed past their booked end time, or past the day when no end time was given.</div><div class="tw"><table class="g"><tr><th>Visit</th><th>Visitor</th><th>Department / host</th><th>Day</th><th>In</th><th>Out</th><th class="n">Over by</th></tr>
+                        ${r.overstays.map(o => `<tr><td style="white-space:nowrap"><a href="#" data-ov="${esc(o.visit_no)}">${esc(o.visit_no)}</a></td><td>${esc(o.visitor_name)}${o.company ? `<div class="hint" style="margin:0">${esc(o.company)}</div>` : ''}</td><td>${esc(o.department)} · ${esc(o.host)}</td><td>${esc(dLbl(o.visit_date))}${o.time_to ? ' till ' + esc(o.time_to) : ''}</td><td>${esc(t12(o.checkin_at))}</td><td>${o.still_inside ? '<span class="badge b-red">Still inside</span>' : esc(ist(o.checkout_at))}</td><td class="n">${mins(o.over_min)}</td></tr>`).join('') || '<tr><td colspan="7">No overstays. ✅</td></tr>'}</table></div></div>`;
+                $('rBody').querySelectorAll('[data-ov]').forEach(a => { a.onclick = e => { e.preventDefault(); openVisit(a.dataset.ov); }; });
+            }
+            async function exportReport() {
+                const r = S.report; if (!r) return;
+                if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+                const row = x => ({ Visits: x.visits, Came: x.came, People: x.people, 'Walk-in': x.walkins, Booked: x.booked, Rejected: x.rejected, 'No-show': x.no_show, Cancelled: x.cancelled, 'Sent to department': x.escalated, 'Avg wait (min)': x.avg_wait_min, 'Avg inside (min)': x.avg_inside_min });
+                const wb = XLSX.utils.book_new();
+                const add = (name, data) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.length ? data : [{ '': 'No data' }]), name);
+                add('Summary', [{ Factory: r.factory.name, From: r.from, To: r.to, ...row(r.totals), 'Median wait (min)': r.totals.median_wait_min, 'Waited over 15 min': r.totals.waited_over_15, Overstays: r.totals.overstays }]);
+                add('By day', r.by_day.map(x => ({ Day: x.day, ...row(x) })));
+                add('By department', r.by_department.map(x => ({ Department: x.department, ...row(x) })));
+                add('By host', r.by_host.map(x => ({ Host: x.host, Username: x.username, ...row(x) })));
+                add('Arrivals by hour', r.by_hour.map(h => ({ Hour: `${String(h.hour).padStart(2, '0')}:00`, Arrivals: h.arrivals })));
+                add('Overstays', r.overstays.map(o => ({ 'Visit no': o.visit_no, Visitor: o.visitor_name, Company: o.company, Department: o.department, Host: o.host, Day: o.visit_date, 'Booked till': o.time_to, 'Check-in': ist(o.checkin_at), 'Check-out': o.still_inside ? 'Still inside' : ist(o.checkout_at), 'Over by (min)': o.over_min })));
+                add('Companies', r.companies.map(c => ({ Company: c.company, Visits: c.visits, Came: c.came })));
+                XLSX.writeFile(wb, `visitor_report_${r.from}_${r.to}.xlsx`);
             }
 
             function printPoster(g) {
@@ -428,7 +521,7 @@
             }
             $('bRefresh').onclick = () => load();
             window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'book') openBook(); else if (h && h !== S.tab) go(h); });
-            setInterval(() => { if (!document.hidden && !$('ovl').classList.contains('on') && S.tab !== 'settings') load(true); }, 30000);
+            setInterval(() => { if (!document.hidden && !$('ovl').classList.contains('on') && S.tab !== 'settings' && S.tab !== 'reports') load(true); }, 30000);
 
             if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
             document.body.appendChild($('ovl'));
