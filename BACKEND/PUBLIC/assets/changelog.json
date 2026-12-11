@@ -30,6 +30,14 @@
       ]
     },
     {
+      "version": "1.260.1",
+      "date": "2026-12-11",
+      "title": "Fix: Scanner Devices page loads its data",
+      "modules": [
+        { "app": "packing", "changes": [ { "type": "fix", "text": "Scanner Devices page showed 'API route not found' and no scanners; it now loads the list, the table picker and Assign." } ] }
+      ]
+    },
+    {
       "version": "1.261.0",
       "date": "2026-12-11",
       "title": "New: Visitor management at the gate",

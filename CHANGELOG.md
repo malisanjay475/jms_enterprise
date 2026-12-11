@@ -11,6 +11,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.260.1] - 2026-12-11
+
+### Fixed
+- Scanner Devices page called `/api/api/...` (the API helper already adds `/api`), so it showed "API route not found".
+
 ## [1.260.0] - 2026-12-11
 
 ### Added
