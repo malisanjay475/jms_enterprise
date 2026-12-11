@@ -11,6 +11,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.260.0] - 2026-12-11
+
+### Added
+- Packing > Scanner Devices (`scanner_devices.html`): live list of ESP32 table scanners (device ID/MAC, table, assembly station, factory, signal, firmware, last scan, saved scans, restarts) with an offline banner and alert sound; Assign sets a scanner's table (MAIN only, like packing masters).
+- `src/modules/packing/assemblyDevices.js`: presence by MAC, `POST /api/assembly/device-config` (device key) so boards learn their table from JMS, `POST /api/assembly/devices/assign`, `assembly_devices` + `assembly_device_alerts` tables.
+- LOCAL servers push scanner status to MAIN every 30 s (`POST /api/sync/assembly-devices`, SYNC_API_KEY); MAIN returns the table assignments. A factory that stops pushing shows its scanners offline.
+- Offline alert: a scanner silent for 5 min sends a JMS bell + JMS Chat message (sender "JMS Scanners") to that factory's packing users and admins, or to `ASSEMBLY_DEVICE_ALERT_USERS`; a "back online" message follows.
+
 ## [1.243.0] - 2026-12-07
 
 ### Added
@@ -18,13 +26,13 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
-### 1.261.0 - Visitor management phase 2: JMS Chat app (3.18.0)
+### 1.262.0 - Visitor management phase 2: JMS Chat app (3.18.0)
 - `android_chat`: new `ui/VisitorsScreen.kt` with `VisitorsScreen` (My visitors / Approvals with count / Today register with search for security, approvers and visitor admins), `VisitScreen` (details, photo, approve / reject / cancel / check-in / check-out, call, visitor's link by WhatsApp or share) and `VisitBookScreen` (book a visit; host search, date and time pickers).
 - Reached from the chat list menu and the You tab; "Visitor Desk" chat messages get an Open visit link (`LocalOpenVisit` provided in `MainActivity`).
 - Uses the phase 1 API on `/api/chat/visitors/*` (bookings from the app are stored with source `app`). No server or database change.
 - Rollback: revert the PR; the website and the phase 1 API are unaffected.
 
-### 1.260.0 - Visitor management phase 1: gate QR form, approvals, gate screen
+### 1.261.0 - Visitor management phase 1: gate QR form, approvals, gate screen
 - New `src/modules/visitors/` (`visitorCore.js` rules, `visitorNotify.js` worker, `registerVisitorRoutes.js`); 16 unit tests in `tests/visitors.test.js`. MAIN server only: on LOCAL every visitor route answers 400.
 - Public (no login, rate-limited per IP and per mobile): `/api/visit/gate/:code`, `/api/visit/hosts`, `/api/visit/lookup`, `/api/visit/submit`, `/api/visit/status/:token`; added to `PUBLIC_API` in `sessionPolicy.js`. Hosts are returned as an encrypted key, never the username.
 - Staff: `/api/visitors/*` (session guard in `routeGuards.js`) and the same handlers on `/api/chat/visitors/*` for JMS Chat.
