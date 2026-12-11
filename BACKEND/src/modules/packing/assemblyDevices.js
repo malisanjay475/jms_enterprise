@@ -62,7 +62,6 @@ module.exports = function registerAssemblyDevices({
     }
     return schema;
   }
-  ensureSchema().catch((e) => console.warn('[Scanners] schema ensure failed:', e.message));
 
   function deviceKeyOk(req, res) {
     const deviceKey = process.env.ASSEMBLY_DEVICE_KEY;
