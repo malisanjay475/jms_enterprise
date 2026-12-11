@@ -31,6 +31,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.263.0 - Visitor management phase 3: badge, reports, blocklist (app 3.18.1)
+- New `BACKEND/PUBLIC/assets/visitor-badge.js`: 100x70 mm print badge (photo, host, department, valid till, people, vehicle, QR of the visit number).
+- `visitor_gate.html`: Badge button for approved / inside visits, auto-print on check-in when `vm_settings.print_badge` is on, red blocklist strip with reason, confirm before checking in a blocklisted visitor.
+- `visitors.html`: Reports tab for visitor admins (tiles, by day / department / host / hour, frequent companies, overstays, multi-sheet Excel), Print badge in visit details, "Print a visitor badge at check-in" setting, blocklist reason and required reason on approve, booking warning toast.
+- `visitorCore.js`: `overstayMinutes` and `buildReport`; approving a blocklisted visit always needs a note. Schema adds `vm_settings.print_badge`.
+- `registerVisitorRoutes.js`: `GET /api/visitors/reports` (admins, max 366 days), `block_reason` on visits, bookings for blocklisted mobiles wait for approval and return a warning.
+- `android_chat` 3.18.1: `block_reason` shown in visit details and the approve dialog.
+
 ### 1.262.0 - Visitor management phase 2: JMS Chat app (3.18.0)
 - `android_chat`: new `ui/VisitorsScreen.kt` with `VisitorsScreen` (My visitors / Approvals with count / Today register with search for security, approvers and visitor admins), `VisitScreen` (details, photo, approve / reject / cancel / check-in / check-out, call, visitor's link by WhatsApp or share) and `VisitBookScreen` (book a visit; host search, date and time pickers).
 - Reached from the chat list menu and the You tab; "Visitor Desk" chat messages get an Open visit link (`LocalOpenVisit` provided in `MainActivity`).

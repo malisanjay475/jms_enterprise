@@ -157,3 +157,62 @@ describe('notifications', () => {
     expect(m[0].to).toEqual([]);
   });
 });
+
+describe('phase 3: blocklist and reports', () => {
+  const actor = (o = {}) => core.makeActor({ username: 'meena', role: 'operator', factory_id: 1, people: [], approverOf: [{ factory_id: 1, department: 'Purchase', level: 'main' }], ...o });
+
+  test('a blocklisted visitor needs a note even from the department approver', () => {
+    const a = actor();
+    expect(core.allowed(a, visit({ blocked: false }), {}).note_required).toBe(false);
+    const c = core.allowed(a, visit({ blocked: true }), {});
+    expect(c.approve).toBe(true);
+    expect(c.note_required).toBe(true);
+  });
+
+  test('overstay minutes: past the booked end time, past the day, still inside', () => {
+    const v = { visit_date: '2026-12-10', time_to: '12:00', checkin_at: '2026-12-10T05:00:00Z' };
+    expect(core.overstayMinutes({ ...v, checkout_at: '2026-12-10T06:00:00Z' })).toBeNull();      // left 11:30 IST
+    expect(core.overstayMinutes({ ...v, checkout_at: '2026-12-10T07:00:00Z' })).toBe(30);        // left 12:30 IST
+    expect(core.overstayMinutes({ ...v, time_to: '', checkout_at: '2026-12-10T12:00:00Z' })).toBeNull(); // same day
+    expect(core.overstayMinutes({ ...v, time_to: '', checkout_at: '2026-12-10T19:00:00Z' })).toBe(31);  // 00:30 IST next day
+    expect(core.overstayMinutes({ ...v, checkout_at: null }, new Date('2026-12-10T07:30:00Z').getTime())).toBe(60);
+    expect(core.overstayMinutes({ visit_date: '2026-12-10', time_to: '12:00', checkin_at: null })).toBeNull();
+  });
+
+  test('report totals, waits, groups and overstays', () => {
+    const rows = [
+      { visit_no: 'VIS-1', kind: 'walkin', status: 'left', department: 'Purchase', host_username: 'ravi', host_name: 'Ravi', company: 'ABC',
+        people_count: 2, visit_date: '2026-12-10', time_to: '', created_at: '2026-12-10T04:00:00Z', decided_at: '2026-12-10T04:10:00Z',
+        checkin_at: '2026-12-10T04:12:00Z', checkout_at: '2026-12-10T05:12:00Z', escalated_at: null },
+      { visit_no: 'VIS-2', kind: 'walkin', status: 'rejected', department: 'Purchase', host_username: 'ravi', host_name: 'Ravi', company: 'abc ',
+        people_count: 1, visit_date: '2026-12-10', time_to: '', created_at: '2026-12-10T06:00:00Z', decided_at: '2026-12-10T06:30:00Z',
+        checkin_at: null, checkout_at: null, escalated_at: '2026-12-10T06:10:00Z' },
+      { visit_no: 'VIS-3', kind: 'booked', status: 'left', department: 'Stores', host_username: 'meena', host_name: 'Meena', company: '',
+        people_count: 1, visit_date: '2026-12-11', time_to: '11:00', created_at: '2026-12-09T04:00:00Z', decided_at: '2026-12-09T04:05:00Z',
+        checkin_at: '2026-12-11T04:00:00Z', checkout_at: '2026-12-11T06:00:00Z', escalated_at: null },
+      { visit_no: 'VIS-4', kind: 'booked', status: 'no_show', department: 'Stores', host_username: 'meena', host_name: 'Meena', company: '',
+        people_count: 1, visit_date: '2026-12-11', time_to: '', created_at: '2026-12-09T04:00:00Z', decided_at: null,
+        checkin_at: null, checkout_at: null, escalated_at: null }
+    ];
+    const r = core.buildReport(rows, new Date('2026-12-11T10:00:00Z').getTime());
+    expect(r.totals).toMatchObject({ visits: 4, walkins: 2, booked: 2, came: 2, people: 3, rejected: 1, no_show: 1, escalated: 1 });
+    expect(r.totals.avg_wait_min).toBe(20);        // walk-ins only: 10 and 30
+    expect(r.totals.median_wait_min).toBe(20);
+    expect(r.totals.waited_over_15).toBe(1);
+    expect(r.totals.avg_inside_min).toBe(90);      // 60 and 120
+    expect(r.by_day.map((d) => [d.day, d.visits])).toEqual([['2026-12-10', 2], ['2026-12-11', 2]]);
+    expect(r.by_department[0]).toMatchObject({ department: 'Purchase', visits: 2, rejected: 1, escalated: 1 });
+    expect(r.by_host.map((h) => h.host)).toEqual(['Ravi', 'Meena']);
+    expect(r.overstays).toHaveLength(1);           // VIS-3 left 11:30 IST, booked till 11:00
+    expect(r.overstays[0]).toMatchObject({ visit_no: 'VIS-3', over_min: 30, still_inside: false });
+    expect(r.by_hour).toEqual([{ hour: 9, arrivals: 2 }]); // 09:42 and 09:30 IST
+    expect(r.companies).toEqual([{ company: 'ABC', visits: 2, came: 1 }]);
+  });
+
+  test('empty report', () => {
+    const r = core.buildReport([]);
+    expect(r.totals.visits).toBe(0);
+    expect(r.totals.avg_wait_min).toBeNull();
+    expect(r.overstays).toEqual([]);
+  });
+});
