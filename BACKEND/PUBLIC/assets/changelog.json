@@ -11,10 +11,10 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.260.0",
+  "latest": "1.261.0",
   "versions": [
     {
-      "version": "1.260.0",
+      "version": "1.261.0",
       "date": "2026-12-11",
       "title": "New: Visitor management at the gate",
       "modules": [
@@ -26,6 +26,22 @@
             { "type": "feat", "text": "Bookers can book visits in advance; bookings by a department approver are approved at once, and the visitor gets a link (Copy or WhatsApp) to add details before coming." },
             { "type": "feat", "text": "Gate screen for security: who is waiting, approved, inside and gone today, with pass scan, check-in and check-out." },
             { "type": "feat", "text": "Visitors > Register with Excel download; Settings for gates and posters, department approvers, bookers, security and blocked visitors." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.260.0",
+      "date": "2026-12-11",
+      "title": "Packing: Scanner Devices page and offline alerts",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "New page Packing > Scanner Devices: every ESP32 table scanner with its device ID, table, assembly station, factory, Wi-Fi signal, firmware, last scan and live online/offline status (refreshes every 10 seconds, alert sound when one drops)." },
+            { "type": "feat", "text": "Assign which table a scanner serves from the Scanner Devices page; the scanner picks it up within a minute, so one firmware fits every table." },
+            { "type": "feat", "text": "When a scanner is offline for 5 minutes the packing team gets a JMS notification and a JMS Chat message, and another when it is back online. Factory servers send their scanners' status to jmsocean.cloud every 30 seconds." },
+            { "type": "feat", "text": "Scanning Dashboard Scanners row shows scanners without a table, saved (offline) scans, and links to Scanner Devices." }
           ]
         }
       ]
