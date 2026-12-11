@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visitors - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        :root { --line: #e2e8f0; --ink: #0f172a; --mute: #56637a; --acc: #2563eb; }
+        .vm { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 4px 10px 24px; color: var(--ink); font-size: 13px; }
+        .vm *, .ovl * { box-sizing: border-box; }
+        .vm [hidden], .ovl [hidden] { display: none !important; }
+        .vm button, .vm input, .vm select, .vm textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; }
+        .vm :focus-visible, .ovl :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+        .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+        .hd h1 { font-family: 'Outfit', sans-serif; font-size: 23px; font-weight: 800; margin: 0; }
+        .hd .sub { color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+        .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); text-decoration: none; }
+        .btn:hover { background: #f1f5f9; }
+        .btn:disabled { opacity: .55; cursor: default; }
+        .btn.pri { background: #0f172a; color: #fff; border-color: #0f172a; }
+        .btn.ok { background: #15803d; color: #fff; border-color: #15803d; }
+        .btn.danger { color: #b91c1c; }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+        .tabs button { border: 0; background: none; padding: 9px 13px; font-weight: 700; font-size: 13px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
+        .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+        .tabs button b { background: #fee2e2; color: #b91c1c; border-radius: 10px; padding: 0 7px; font-size: 11px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+        .inp { border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; font-size: 13px; background: #fff; color: var(--ink); }
+        .list { display: flex; flex-direction: column; gap: 8px; }
+        .vr { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; border-left: 4px solid #cbd5e1; cursor: pointer; }
+        .vr:hover { box-shadow: 0 2px 10px rgba(15, 23, 42, .07); }
+        .vr.booked, .vr.pending { border-left-color: #d98a00; } .vr.approved { border-left-color: #15803d; } .vr.inside { border-left-color: #0d7a4a; } .vr.rejected { border-left-color: #dc2626; }
+        .vr .t1 { font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .vr .no { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--mute); font-weight: 600; }
+        .vr .t2 { color: var(--mute); font-size: 12px; display: flex; gap: 4px 12px; flex-wrap: wrap; }
+        .vr .rt { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+        .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 20px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+        .s-booked, .s-pending { background: #fff1d6; color: #8a5300; } .s-approved { background: #dcfce7; color: #166534; } .s-inside { background: #d1fae5; color: #065f46; }
+        .s-left, .s-expired, .s-no_show, .s-cancelled { background: #e2e8f0; color: #334155; } .s-rejected { background: #fee2e2; color: #991b1b; }
+        .b-red { background: #dc2626; color: #fff; } .b-grey { background: #f1f5f9; color: #475569; }
+        .empty { text-align: center; color: var(--mute); padding: 40px 10px; background: #fff; border: 1px dashed var(--line); border-radius: 12px; }
+        .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; z-index: 2000; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 14px; width: 100%; max-width: 640px; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); color: var(--ink); font-size: 13px; }
+        .md h2 { margin: 0 0 4px; font-family: 'Outfit', sans-serif; font-size: 19px; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .row > * { flex: 1 1 180px; }
+        .fld { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+        .fld label { font-weight: 700; font-size: 12px; color: #334155; }
+        .fld .inp { width: 100%; }
+        textarea.inp { min-height: 70px; resize: vertical; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+        .meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+        .meta div span { display: block; font-size: 11px; color: var(--mute); font-weight: 600; }
+        .meta div b { font-weight: 600; overflow-wrap: anywhere; }
+        .dtop { display: flex; gap: 14px; align-items: flex-start; }
+        .dtop img { width: 110px; height: 110px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); flex: none; }
+        .acts { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+        .tl { border-left: 2px solid var(--line); margin: 12px 0 0 8px; padding-left: 16px; display: flex; flex-direction: column; gap: 8px; }
+        .ev { position: relative; font-size: 12.5px; }
+        .ev::before { content: ''; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; border: 2px solid #fff; }
+        .ev .who { color: var(--mute); }
+        .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+        .card h3 { margin: 0 0 8px; font-size: 14px; font-family: 'Outfit', sans-serif; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .card .hint { color: var(--mute); font-size: 12px; margin: -4px 0 8px; }
+        .tw { overflow-x: auto; }
+        table.g { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+        table.g th, table.g td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+        table.g th { background: #f8fafc; font-weight: 700; color: #334155; white-space: nowrap; }
+        .chk { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-weight: 600; }
+        .chk input { width: 18px; height: 18px; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+        .share { display: flex; gap: 6px; align-items: center; background: #f0f6ff; border: 1px solid #cfe0ff; border-radius: 10px; padding: 8px 10px; margin: 8px 0; flex-wrap: wrap; }
+        .share code { flex: 1 1 200px; overflow-wrap: anywhere; font-size: 12px; }
+        @media (max-width: 640px) { .vr { grid-template-columns: 1fr; } .vr .rt { justify-content: flex-start; } .dtop { flex-direction: column; } }
+    </style>
+</head>
+
+<body>
+    <div class="vm" id="vm">
+        <div class="hd">
+            <div>
+                <h1><i class="bi bi-person-badge"></i> Visitors</h1>
+                <div class="sub" id="sub">Book visitors, approve them and see who is coming.</div>
+            </div>
+            <div class="tools">
+                <button class="btn" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                <a class="btn" id="bGate" href="/visitor_gate.html" hidden><i class="bi bi-shield-check"></i> Gate screen</a>
+                <button class="btn pri" id="bBook" hidden><i class="bi bi-calendar-plus"></i> Book a visit</button>
+            </div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div id="view"></div>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+    <datalist id="userList"></datalist>
+    <div id="qrTmp" hidden></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const api = (url, opt = {}) => JPSMS.api.request('/visitors' + url, { skipLoader: true, ...opt });
+            const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
+            const S = { meta: null, tab: 'mine', rows: [], names: {}, factory: null, f: { from: '', to: '', status: '', q: '' }, approvals: 0, set: null };
+            const nm = u => u ? (S.names[u] || u) : '';
+            const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-';
+            const t12 = d => d ? new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+            const dayLbl = d => { if (!d) return ''; if (d === S.meta.today) return 'Today'; const x = new Date(d + 'T00:00:00'); return x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
+            const facName = id => ((S.meta.factories || []).find(f => f.id === id) || {}).name || '';
+            const passUrl = p => location.origin + p;
+
+            /* ---------- tabs ---------- */
+            function tabsDef() {
+                const m = S.meta.me, t = [{ k: 'mine', l: 'My visitors', i: 'bi-person-lines-fill' }, { k: 'approvals', l: 'Approvals', i: 'bi-check2-square' }];
+                if (m.is_security || m.is_approver) t.push({ k: 'register', l: 'Register', i: 'bi-journal-text' });
+                if (m.admin_factories.length) t.push({ k: 'settings', l: 'Settings', i: 'bi-gear' });
+                return t;
+            }
+            function renderTabs() {
+                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l}${t.k === 'approvals' && S.approvals ? ` <b>${S.approvals}</b>` : ''}</button>`).join('');
+            }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            function go(tab) {
+                if (!tabsDef().some(t => t.k === tab)) tab = 'mine';
+                S.tab = tab;
+                if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
+                renderTabs();
+                load();
+            }
+
+            /* ---------- lists ---------- */
+            function filterBar() {
+                const facs = S.meta.factories;
+                const fac = facs.length > 1 ? `<select class="inp" id="fFac"><option value="">All factories</option>${facs.map(f => `<option value="${f.id}" ${S.factory == f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : '';
+                if (S.tab === 'approvals') return `<div class="bar">${fac}</div>`;
+                return `<div class="bar">${fac}
+                    <input class="inp" type="date" id="fFrom" value="${esc(S.f.from)}" aria-label="From"> <input class="inp" type="date" id="fTo" value="${esc(S.f.to)}" aria-label="To">
+                    <select class="inp" id="fSt"><option value="">All statuses</option>${S.meta.statuses.map(s => `<option value="${s.code}" ${S.f.status === s.code ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
+                    <input class="inp" id="fQ" placeholder="Search name, mobile, company, VIS…" value="${esc(S.f.q)}" style="flex:1 1 200px">
+                    ${S.tab === 'register' ? '<button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button>' : ''}</div>`;
+            }
+            function bindFilters() {
+                const on = (id, k, ev = 'change') => { const el = $(id); if (el) el.addEventListener(ev, () => { if (k === 'factory') S.factory = el.value || null; else S.f[k] = el.value; load(); }); };
+                on('fFac', 'factory'); on('fFrom', 'from'); on('fTo', 'to'); on('fSt', 'status');
+                let qt; const q = $('fQ'); if (q) q.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { S.f.q = q.value; load(true); }, 350); });
+                if ($('bXls')) $('bXls').onclick = exportXls;
+            }
+            async function load(keepFocus) {
+                if (S.tab === 'settings') return loadSettings();
+                if (!keepFocus) { $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>'; bindFilters(); }
+                const qs = new URLSearchParams({ view: S.tab });
+                if (S.factory) qs.set('factory', S.factory);
+                if (S.tab !== 'approvals') ['from', 'to', 'status', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
+                try {
+                    const r = await api('/visits?' + qs.toString());
+                    S.rows = r.rows; Object.assign(S.names, r.names || {});
+                    if (S.tab === 'approvals') { S.approvals = r.rows.length; renderTabs(); }
+                    renderList();
+                } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+            function renderList() {
+                const rows = S.rows;
+                if (!rows.length) {
+                    $('list').innerHTML = `<div class="empty">${{ mine: 'No visitors for you in this period. Book one with “Book a visit”.', approvals: 'Nothing waiting for your approval.', register: 'No visits in this period.' }[S.tab] || 'Nothing here.'}</div>`;
+                    return;
+                }
+                $('list').innerHTML = rows.map(r => `<div class="vr ${esc(r.status)}" data-id="${r.id}" tabindex="0">
+                    <div><div class="t1">${esc(r.visitor_name)} <span class="no">${esc(r.visit_no)}</span>
+                        ${r.blocked ? '<span class="badge b-red">Blocklist</span>' : ''}${r.overstay ? '<span class="badge b-red">Overstay</span>' : ''}</div>
+                        <div class="t2"><span>${esc(r.company || 'No company')}</span><span><i class="bi bi-telephone"></i> ${esc(r.mobile)}</span>
+                        <span>${esc(r.purpose)} · ${esc(r.department)}</span><span>Host: ${esc(r.host_name || nm(r.host_username) || '-')}</span>
+                        ${S.meta.factories.length > 1 ? `<span>${esc(r.factory_name)}</span>` : ''}</div></div>
+                    <div class="rt"><span class="badge b-grey">${esc(dayLbl(r.visit_date))}${r.time_from ? ' ' + esc(r.time_from) : ''}</span>
+                        <span class="badge s-${esc(r.status)}">${esc(r.status_label)}</span>
+                        ${r.can.approve ? `<button class="btn sm ok" data-a="approve" data-id="${r.id}">Approve</button><button class="btn sm danger" data-a="reject" data-id="${r.id}">Reject</button>` : ''}
+                        ${r.can.share && r.pass_path ? `<button class="btn sm" data-share="${r.id}"><i class="bi bi-share"></i> Pass link</button>` : ''}</div></div>`).join('');
+            }
+            $('view').addEventListener('click', e => {
+                const a = e.target.closest('[data-a]'); if (a) { e.stopPropagation(); return act(+a.dataset.id, a.dataset.a); }
+                const s = e.target.closest('[data-share]'); if (s) { e.stopPropagation(); const r = S.rows.find(x => x.id === +s.dataset.share); return shareBox(r); }
+                const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id);
+            });
+            $('view').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id); } });
+
+            async function exportXls() {
+                if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+                const data = S.rows.map(r => ({
+                    'Visit no': r.visit_no, Factory: r.factory_name, Date: r.visit_date, Status: r.status_label, Type: r.kind === 'booked' ? 'Booked' : 'Walk-in',
+                    Visitor: r.visitor_name, Mobile: r.mobile, Company: r.company, 'Coming from': r.coming_from, Purpose: r.purpose, Department: r.department,
+                    Host: r.host_name || r.host_username || '', People: r.people_count, Vehicle: r.vehicle_no, Items: r.items, 'ID': r.id_type ? `${r.id_type} ••${r.id_last4}` : '',
+                    'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Booked by': r.created_by
+                }));
+                const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Visitors');
+                XLSX.writeFile(wb, `visitors_${S.f.from || S.meta.today}_${S.f.to || S.f.from || S.meta.today}.xlsx`);
+            }
+
+            /* ---------- modal helpers ---------- */
+            function modal(html, wide) { $('md').style.maxWidth = wide ? '820px' : ''; $('md').innerHTML = html; $('ovl').classList.add('on'); }
+            function close() { $('ovl').classList.remove('on'); }
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) close(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+            function ask(title, hint, required) {
+                return new Promise(resolve => {
+                    const prev = $('md').innerHTML, wasOn = $('ovl').classList.contains('on');
+                    modal(`<h2>${esc(title)}</h2><div class="fld"><textarea class="inp" id="askT" placeholder="${esc(hint)}"></textarea></div>
+                        <div class="foot"><button class="btn" id="askNo">Cancel</button><button class="btn pri" id="askOk">OK</button></div>`);
+                    $('askT').focus();
+                    const done = v => { if (wasOn) { $('md').innerHTML = prev; } else close(); resolve(v); };
+                    $('askNo').onclick = () => done(null);
+                    $('askOk').onclick = () => { const v = $('askT').value.trim(); if (required && !v) return $('askT').focus(); done(v); };
+                });
+            }
+            async function act(id, a) {
+                const r = S.rows.find(x => x.id === id) || (S.open && S.open.id === id ? S.open : { can: {} });
+                const body = { action: a };
+                if (a === 'approve') { const n = await ask('Approve visit', r.can.note_required ? 'How did the host confirm? *' : 'Note (optional)', !!r.can.note_required); if (n === null) return; body.note = n; }
+                if (a === 'reject') { const n = await ask('Reject visit', 'Reason (the visitor sees it on their phone)', false); if (n === null) return; body.note = n; }
+                if (a === 'cancel') { const n = await ask('Cancel this visit?', 'Reason (optional)', false); if (n === null) return; body.note = n; }
+                try {
+                    await post('/visits/' + id + '/action', body);
+                    toast({ approve: 'Approved', reject: 'Rejected', cancel: 'Cancelled' }[a] || 'Done', 'success');
+                    if ($('ovl').classList.contains('on') && S.open) openVisit(id); else close();
+                    load();
+                } catch (_) { }
+            }
+
+            /* ---------- visit detail ---------- */
+            async function openVisit(ref) {
+                try {
+                    const r = await api('/visits/' + encodeURIComponent(ref));
+                    const v = r.visit; S.open = v; Object.assign(S.names, r.names || {});
+                    const evLabel = { booked: 'Booked', auto_approved: 'Booked and approved', submitted: 'Sent from the gate', details: 'Visitor filled the form', escalated: 'Sent to department approvers', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', checked_in: 'Checked in', checked_out: 'Checked out', status: 'Status' };
+                    const cell = (l, x) => x ? `<div><span>${l}</span><b>${esc(x)}</b></div>` : '';
+                    modal(`<div class="dtop"><img id="dPh" alt="" hidden><div style="flex:1">
+                        <h2>${esc(v.visitor_name)} <span class="badge s-${esc(v.status)}">${esc(v.status_label)}</span></h2>
+                        <div style="color:var(--mute)">${esc(v.visit_no)} · ${v.kind === 'booked' ? 'Booked by ' + esc(nm(v.created_by)) : 'Walk-in (' + (v.at_gate ? 'at the gate' : 'poster link') + ')'} · ${esc(v.factory_name)}${v.gate_name ? ' · ' + esc(v.gate_name) : ''}</div>
+                        ${v.blocked ? '<div class="badge b-red" style="margin-top:6px">This mobile is on the blocklist</div>' : ''}
+                        ${r.past_visits ? `<div style="margin-top:4px;color:var(--mute)">${r.past_visits} earlier visit(s)</div>` : ''}</div></div>
+                        <div class="meta">${cell('Mobile', v.mobile)}${cell('Company', v.company)}${cell('Coming from', v.coming_from)}${cell('Purpose', v.purpose)}
+                        ${cell('Department', v.department)}${cell('Host', v.host_name || nm(v.host_username))}${cell('Date', dayLbl(v.visit_date) + (v.time_from ? ' ' + v.time_from + (v.time_to ? '–' + v.time_to : '') : ''))}
+                        ${cell('People', v.people_count > 1 ? String(v.people_count) : '')}${cell('Vehicle', v.vehicle_no)}${cell('Items', v.items)}${cell('ID', v.id_type ? v.id_type + ' ••' + v.id_last4 : '')}
+                        ${cell('Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by) : '')}${cell('Checked out', v.checkout_at ? t12(v.checkout_at) : '')}</div>
+                        ${v.note ? `<div style="white-space:pre-wrap;color:var(--mute)">Note: ${esc(v.note)}</div>` : ''}
+                        ${v.can.share && v.pass_path ? shareHtml(v) : ''}
+                        <div class="acts">${v.can.approve ? `<button class="btn ok" data-a2="approve">Approve</button><button class="btn danger" data-a2="reject">Reject</button>` : ''}
+                            ${v.can.cancel ? '<button class="btn danger" data-a2="cancel">Cancel visit</button>' : ''}</div>
+                        <div class="tl">${r.events.map(e => `<div class="ev"><b>${esc(evLabel[e.kind] || e.kind)}</b>${e.kind === 'status' && e.to_value ? ' → ' + esc(e.to_value) : ''} <span class="who">· ${esc(e.by_user === 'visitor' ? 'visitor' : nm(e.by_user))} · ${esc(ist(e.created_at))}</span>${e.note ? `<div>${esc(e.note)}</div>` : ''}</div>`).join('')}</div>
+                        <div class="foot"><button class="btn" data-close>Close</button></div>`, true);
+                    $('md').querySelectorAll('[data-a2]').forEach(b => { b.onclick = () => act(v.id, b.dataset.a2); });
+                    bindShare(v);
+                    if (v.has_photo) api('/visits/' + v.id + '/photo').then(p => { if (p.photo && $('dPh')) { $('dPh').src = p.photo; $('dPh').hidden = false; } }).catch(() => { });
+                } catch (_) { }
+            }
+            function shareHtml(v) {
+                return `<div class="share"><i class="bi bi-link-45deg"></i><code id="shUrl">${esc(passUrl(v.pass_path))}</code>
+                    <button class="btn sm" id="shCopy">Copy</button><a class="btn sm" id="shWa" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> WhatsApp</a></div>
+                    <div style="color:var(--mute);font-size:12px">Send this link to the visitor: they add their photo before coming, and the pass opens on the day.</div>`;
+            }
+            function bindShare(v) {
+                if (!$('shUrl')) return;
+                const url = passUrl(v.pass_path);
+                const day = new Date(v.visit_date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+                const text = `Your visit to ${v.factory_name} on ${day}${v.time_from ? ' at ' + v.time_from : ''} is booked. Open this link to fill your details and get your gate pass: ${url}`;
+                $('shCopy').onclick = () => navigator.clipboard.writeText(url).then(() => toast('Link copied', 'success')).catch(() => { });
+                $('shWa').href = `https://wa.me/91${encodeURIComponent(v.mobile)}?text=${encodeURIComponent(text)}`;
+            }
+            function shareBox(v) { modal(`<h2>Pass link · ${esc(v.visitor_name)}</h2>${shareHtml(v)}<div class="foot"><button class="btn" data-close>Close</button></div>`); bindShare(v); }
+
+            /* ---------- book ---------- */
+            async function userSearch(q) {
+                try {
+                    const r = await api('/users?q=' + encodeURIComponent(q || ''));
+                    Object.assign(S.names, r.names || {});
+                    $('userList').innerHTML = r.users.map(u => `<option value="${esc(u.username)}">${esc(r.names[u.username] || '')}</option>`).join('');
+                } catch (_) { }
+            }
+            function openBook() {
+                const m = S.meta, facs = m.factories.filter(f => m.me.book_factories.includes(f.id));
+                if (!facs.length) return toast('You are not a booker. Ask a visitor admin to add you.', 'error');
+                const f0 = facs.find(f => f.id === m.default_factory) || facs[0];
+                modal(`<h2>Book a visit</h2><div style="color:var(--mute)">${m.me.is_approver || m.me.is_admin ? 'Visits you book for your own department are approved at once.' : 'The department approver gets it in JMS Chat.'}</div>
+                    <div class="row">${facs.length > 1 ? `<div class="fld"><label for="bFac">Factory</label><select class="inp" id="bFac">${facs.map(f => `<option value="${f.id}" ${f.id === f0.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>` : ''}
+                        <div class="fld"><label for="bDept">Department *</label><select class="inp" id="bDept"></select></div></div>
+                    <div class="row"><div class="fld"><label for="bName">Visitor name *</label><input class="inp" id="bName" maxlength="80"></div>
+                        <div class="fld"><label for="bMob">Visitor mobile *</label><input class="inp" id="bMob" inputmode="numeric" maxlength="14"></div></div>
+                    <div class="row"><div class="fld"><label for="bCo">Company</label><input class="inp" id="bCo" maxlength="100"></div>
+                        <div class="fld"><label for="bFrom">Coming from</label><input class="inp" id="bFrom" maxlength="100"></div></div>
+                    <div class="row"><div class="fld"><label for="bPur">Purpose</label><select class="inp" id="bPur">${m.purposes.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
+                        <div class="fld"><label for="bHost">Host (who they meet)</label><input class="inp" id="bHost" list="userList" value="${esc(m.me.username)}"></div></div>
+                    <div class="row"><div class="fld"><label for="bDay">Date *</label><input class="inp" type="date" id="bDay" min="${m.today}" value="${m.today}"></div>
+                        <div class="fld"><label for="bT1">From</label><input class="inp" type="time" id="bT1"></div>
+                        <div class="fld"><label for="bT2">To</label><input class="inp" type="time" id="bT2"></div></div>
+                    <div class="row"><div class="fld"><label for="bPpl">People</label><input class="inp" type="number" id="bPpl" min="1" max="50" value="1"></div>
+                        <div class="fld"><label for="bVeh">Vehicle no.</label><input class="inp" id="bVeh" maxlength="20"></div></div>
+                    <div class="fld"><label for="bNote">Note for approver / security</label><textarea class="inp" id="bNote" maxlength="500"></textarea></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bSave"><i class="bi bi-calendar-check"></i> Book</button></div>`);
+                const fillDept = () => {
+                    const fid = $('bFac') ? +$('bFac').value : f0.id, d = m.departments[fid] || [];
+                    $('bDept').innerHTML = d.length ? '<option value="">Choose</option>' + d.map(x => `<option>${esc(x)}</option>`).join('') : '<option value="">No departments set up yet</option>';
+                };
+                fillDept(); if ($('bFac')) $('bFac').onchange = fillDept;
+                let ht; $('bHost').addEventListener('input', () => { clearTimeout(ht); ht = setTimeout(() => userSearch($('bHost').value), 300); });
+                userSearch('');
+                $('bName').focus();
+                $('bSave').onclick = async () => {
+                    $('bSave').disabled = true;
+                    try {
+                        const r = await post('/visits', {
+                            factory_id: $('bFac') ? +$('bFac').value : f0.id, department: $('bDept').value, visitor_name: $('bName').value, mobile: $('bMob').value,
+                            company: $('bCo').value, coming_from: $('bFrom').value, purpose: $('bPur').value, host_username: $('bHost').value.trim(),
+                            visit_date: $('bDay').value, time_from: $('bT1').value, time_to: $('bT2').value, people_count: $('bPpl').value, vehicle_no: $('bVeh').value, note: $('bNote').value
+                        });
+                        toast(r.visit.status === 'approved' ? `${r.visit.visit_no} booked and approved` : `${r.visit.visit_no} booked, sent for approval`, 'success');
+                        go('mine');
+                        openVisit(r.visit.id);
+                    } catch (_) { } finally { if ($('bSave')) $('bSave').disabled = false; }
+                };
+            }
+            $('bBook').onclick = openBook;
+
+            /* ---------- settings ---------- */
+            async function loadSettings() {
+                const facs = S.meta.factories.filter(f => S.meta.me.admin_factories.includes(f.id));
+                if (!S.set || !facs.some(f => f.id === S.set)) S.set = (facs.find(f => f.id === S.meta.default_factory) || facs[0]).id;
+                $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="sFac">${facs.map(f => `<option value="${f.id}" ${f.id === S.set ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc(facs[0].name)}</b>`}</div><div id="sBody"><div class="empty">Loading…</div></div>`;
+                if ($('sFac')) $('sFac').onchange = () => { S.set = +$('sFac').value; loadSettings(); };
+                let r;
+                try { r = await api('/settings?factory=' + S.set); } catch (e) { $('sBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                Object.assign(S.names, r.names || {});
+                const s = r.settings, f = S.set;
+                const kindL = { booker: 'Bookers', security: 'Security (gate)', admin: 'Visitor admins' };
+                const kindH = { booker: 'Can book visits from the web and the JMS Chat app.', security: 'Use the gate screen: check visitors in and out.', admin: 'Change these settings; approve any visit of this factory.' };
+                const depts = {};
+                r.approvers.forEach(a => { (depts[a.department] = depts[a.department] || []).push(a); });
+                $('sBody').innerHTML = `
+                    <div class="two">
+                    <div class="card"><h3>Gates and QR posters</h3><div class="hint">Print the poster for each gate. The gate screen also shows a QR that changes every day.</div>
+                        <div class="tw"><table class="g"><tr><th>Gate</th><th>Status</th><th></th></tr>${r.gates.map(g => `<tr><td><b>${esc(g.name)}</b></td><td>${g.active ? 'Active' : 'Off'}</td>
+                        <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${g.active ? `<button class="btn sm" data-poster="${g.id}"><i class="bi bi-printer"></i> Poster</button> ` : ''}<button class="btn sm" data-gate="${g.id}" data-on="${g.active ? 0 : 1}">${g.active ? 'Turn off' : 'Turn on'}</button>
+                        <button class="btn sm" data-newcode="${g.id}" title="Old posters stop working">New QR</button></div></td></tr>`).join('') || '<tr><td colspan="3">No gate yet.</td></tr>'}</table></div>
+                        <div class="row" style="margin-top:8px"><input class="inp" id="gName" placeholder="Gate name, e.g. Main Gate"><button class="btn pri" id="gAdd" style="flex:0 0 auto">Add gate</button></div></div>
+                    <div class="card"><h3>Rules and options</h3>
+                        <label class="chk"><input type="checkbox" id="oPhoto" ${s.photo_required ? 'checked' : ''}> Visitor photo required</label>
+                        <label class="chk"><input type="checkbox" id="oId" ${s.id_required ? 'checked' : ''}> ID proof (type + last 4 digits) required</label>
+                        <label class="chk"><input type="checkbox" id="oSec" ${s.security_can_approve ? 'checked' : ''}> Security may approve when the host cannot be reached (note required)</label>
+                        <div class="fld"><label for="oEsc">Minutes before a walk-in also goes to the department approvers</label><input class="inp" type="number" id="oEsc" min="2" max="240" value="${s.escalate_min}" style="max-width:120px"></div>
+                        <div class="fld"><label for="oRules">Gate rules (one per line, the visitor accepts them)</label><textarea class="inp" id="oRules" rows="5">${esc(s.rules)}</textarea></div>
+                        <div class="foot" style="margin-top:8px"><button class="btn pri" id="oSave">Save</button></div></div>
+                    </div>
+                    <div class="card"><h3>Department approvers</h3><div class="hint">Visitors choose from these departments. Main approvers get every request; backups get walk-ins nobody answered in time. With no approver, visitor admins decide.</div>
+                        <div class="tw"><table class="g"><tr><th>Department</th><th>Approvers</th></tr>${Object.keys(depts).map(d => `<tr><td><b>${esc(d)}</b></td><td>${depts[d].map(a => `<span class="badge b-grey" style="margin:2px">${esc(nm(a.username))}${a.level === 'backup' ? ' (backup)' : ''} <button class="btn sm" style="padding:0 4px;border:0;background:none" data-rmapp="${a.id}" aria-label="Remove">✕</button></span>`).join('')}</td></tr>`).join('') || '<tr><td colspan="2">No departments yet.</td></tr>'}</table></div>
+                        <div class="row" style="margin-top:8px"><input class="inp" id="aDept" placeholder="Department" list="deptList"><datalist id="deptList">${Object.keys(depts).map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+                            <input class="inp" id="aUser" placeholder="Username" list="userList"><select class="inp" id="aLvl" style="flex:0 0 120px"><option value="main">Main</option><option value="backup">Backup</option></select>
+                            <button class="btn pri" id="aAdd" style="flex:0 0 auto">Add</button></div></div>
+                    <div class="two">${['booker', 'security', 'admin'].map(k => `<div class="card"><h3>${kindL[k]}</h3><div class="hint">${kindH[k]}</div>
+                        <div>${r.people.filter(p => p.kind === k).map(p => `<span class="badge b-grey" style="margin:2px">${esc(nm(p.username))}${p.factory_id == null ? ' (all factories)' : ''} <button class="btn sm" style="padding:0 4px;border:0;background:none" data-rmp="${p.id}" aria-label="Remove">✕</button></span>`).join('') || '<span style="color:var(--mute)">Nobody yet.</span>'}</div>
+                        <div class="row" style="margin-top:8px"><input class="inp" id="p_${k}" placeholder="Username" list="userList"><button class="btn pri" data-addp="${k}" style="flex:0 0 auto">Add</button></div></div>`).join('')}
+                    <div class="card"><h3>Blocklist</h3><div class="hint">The guard and approvers see a red warning for these mobile numbers (all factories).</div>
+                        <div class="tw"><table class="g"><tr><th>Mobile</th><th>Reason</th><th></th></tr>${r.blocklist.map(b => `<tr><td>${esc(b.mobile)}</td><td>${esc(b.reason)}</td><td><button class="btn sm danger" data-rmb="${b.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="3">Empty.</td></tr>'}</table></div>
+                        <div class="row" style="margin-top:8px"><input class="inp" id="blMob" placeholder="Mobile" inputmode="numeric"><input class="inp" id="blWhy" placeholder="Reason"><button class="btn pri" id="blAdd" style="flex:0 0 auto">Add</button></div></div></div>`;
+                userSearch('');
+                const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
+                $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
+                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, escalate_min: $('oEsc').value, rules: $('oRules').value }));
+                $('aAdd').onclick = () => run(post('/approvers', { factory_id: f, department: $('aDept').value, username: $('aUser').value, level: $('aLvl').value }));
+                $('blAdd').onclick = () => run(post('/blocklist', { mobile: $('blMob').value, reason: $('blWhy').value }));
+                $('sBody').querySelectorAll('[data-addp]').forEach(b => { b.onclick = () => run(post('/people', { factory_id: f, kind: b.dataset.addp, username: $('p_' + b.dataset.addp).value })); });
+                $('sBody').querySelectorAll('[data-rmp]').forEach(b => { b.onclick = () => run(post(`/people/${b.dataset.rmp}/remove`)); });
+                $('sBody').querySelectorAll('[data-rmapp]').forEach(b => { b.onclick = () => run(post(`/approvers/${b.dataset.rmapp}/remove`)); });
+                $('sBody').querySelectorAll('[data-rmb]').forEach(b => { b.onclick = () => run(post(`/blocklist/${b.dataset.rmb}/remove`)); });
+                $('sBody').querySelectorAll('[data-gate]').forEach(b => { b.onclick = () => run(post(`/gates/${b.dataset.gate}`, { active: b.dataset.on === '1' })); });
+                $('sBody').querySelectorAll('[data-newcode]').forEach(b => { b.onclick = () => { if (confirm('Make a new QR code for this gate? Printed posters of this gate stop working.')) run(post(`/gates/${b.dataset.newcode}`, { new_code: true })); }; });
+                $('sBody').querySelectorAll('[data-poster]').forEach(b => { b.onclick = () => printPoster(r.gates.find(g => g.id === +b.dataset.poster)); });
+            }
+
+            function printPoster(g) {
+                const url = location.origin + g.poster_path;
+                $('qrTmp').innerHTML = '';
+                new QRCode($('qrTmp'), { text: url, width: 720, height: 720, correctLevel: QRCode.CorrectLevel.M });
+                const c = $('qrTmp').querySelector('canvas');
+                const img = c ? c.toDataURL('image/png') : ($('qrTmp').querySelector('img') || {}).src;
+                const w = window.open('', '_blank');
+                if (!w) return toast('Allow pop-ups to print the poster', 'error');
+                const fac = esc(facName(S.set));
+                w.document.write(`<!DOCTYPE html><html><head><title>Visitor QR · ${esc(g.name)}</title><style>
+                    body{margin:0;font-family:system-ui,Segoe UI,sans-serif;text-align:center;color:#0f172a}
+                    .p{padding:40px 30px}h1{font-size:44px;margin:0 0 6px}h2{font-size:26px;margin:0 0 24px;font-weight:600;color:#334155}
+                    img{width:420px;height:420px}.s{font-size:24px;margin-top:20px}.s b{display:block;font-size:32px}ol{display:inline-block;text-align:left;font-size:20px;margin-top:18px}
+                    @page{size:A4;margin:12mm}</style></head><body><div class="p"><h1>${fac}</h1><h2>${esc(g.name)}</h2>
+                    <div class="s"><b>Visitors: scan to register</b>Scan this code with your phone camera</div><img src="${img}" alt="QR">
+                    <ol><li>Enter your mobile number</li><li>Fill your details and take a photo</li><li>Show the pass to the security guard</li></ol></div>
+                    <script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
+                w.document.close();
+            }
+
+            /* ---------- boot ---------- */
+            async function boot() {
+                try {
+                    S.meta = await api('/me');
+                    const m = S.meta.me;
+                    $('bBook').hidden = !m.book_factories.length;
+                    $('bGate').hidden = !m.security_factories.length;
+                    $('sub').textContent = m.is_admin ? 'Visitor admin: bookings, approvals, register and gate settings.' : m.is_security ? 'Security: today\'s visitors are on the gate screen.' : m.is_booker ? 'Book visitors, follow their approval and share their pass.' : 'Visitors who come to meet you, and your approvals.';
+                    try {
+                        const roles = [m.admin_factories.length && 'admin', m.security_factories.length && 'security', m.book_factories.length && 'booker', m.is_approver && 'approver'].filter(Boolean).join(',');
+                        if (roles) localStorage.setItem('jms_vm_role', roles); else localStorage.removeItem('jms_vm_role');
+                    } catch (_) { }
+                    const tf = S.meta.today; S.f.from = S.f.from || tf; S.f.to = S.f.to || tf;
+                    try { const a = await api('/visits?view=approvals'); S.approvals = a.rows.length; } catch (_) { }
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                const h = (location.hash || '').slice(1);
+                if (h === 'book') { go('mine'); openBook(); } else go(h || (S.approvals ? 'approvals' : 'mine'));
+                const v = new URLSearchParams(location.search).get('v');
+                if (v) openVisit(v);
+            }
+            $('bRefresh').onclick = () => load();
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'book') openBook(); else if (h && h !== S.tab) go(h); });
+            setInterval(() => { if (!document.hidden && !$('ovl').classList.contains('on') && S.tab !== 'settings') load(true); }, 30000);
+
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

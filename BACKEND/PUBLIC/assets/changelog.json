@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.259.0",
+  "latest": "1.260.0",
   "versions": [
+    {
+      "version": "1.260.0",
+      "date": "2026-12-11",
+      "title": "New: Visitor management at the gate",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "Visitors scan the QR at the gate, fill a short form on their phone and wait for approval; the person they meet gets a JMS Chat message and approves from Visitors > Approvals." },
+            { "type": "feat", "text": "If the person does not answer in 10 minutes, the department approvers are told too." },
+            { "type": "feat", "text": "Bookers can book visits in advance; bookings by a department approver are approved at once, and the visitor gets a link (Copy or WhatsApp) to add details before coming." },
+            { "type": "feat", "text": "Gate screen for security: who is waiting, approved, inside and gone today, with pass scan, check-in and check-out." },
+            { "type": "feat", "text": "Visitors > Register with Excel download; Settings for gates and posters, department approvers, bookers, security and blocked visitors." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.259.0",
       "date": "2026-12-11",

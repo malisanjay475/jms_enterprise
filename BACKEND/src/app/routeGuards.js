@@ -42,6 +42,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/ai(\/|$)/, need: 'session' },
   // Chat: who you are decides which chats you can read.
   { method: '*', path: /^\/api\/chat(\/|$)/, need: 'session' },
+  // Visitor management staff side (the public visitor form is /api/visit, no session).
+  { method: '*', path: /^\/api\/visitors(\/|$)/, need: 'session' },
   // Points the Modbus collector at factory-LAN IPs.
   { method: 'PUT', path: /^\/api\/machine-data\/config\/[^/]+\/?$/, need: 'admin' },
   // DPR data changes. These handlers took the actor's role from the request body
