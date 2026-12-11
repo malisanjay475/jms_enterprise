@@ -235,3 +235,5 @@ body.db-tv .sc-acts .btn { background: #122a3a; border-color: #2c516b; color: #f
 .dev-pill.off i { background: #dc2626; }
 .dev-pill small { font-weight: 600; color: var(--mute); }
 .dev-pill.off small { color: #b91c1c; }
+a.dev-pill { text-decoration: none; }
+a.dev-pill:hover { border-color: var(--primary); }
