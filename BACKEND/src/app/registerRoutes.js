@@ -323,6 +323,32 @@ function registerRoutes(app, deps) {
   // IT Helpdesk (tickets + IT tasks behind PUBLIC/it_helpdesk.html and the JMS Chat app)
   const { registerItHelpdeskRoutes } = require('../modules/itHelpdesk/registerItHelpdeskRoutes');
   registerItHelpdeskRoutes(app, pool);
+  // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
+  const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
+  const hrms = registerHrmsRoutes(app, pool);
+  // HRMS extras: org chart, employee documents, continuous feedback, potential (9-box)
+  const { registerHrmsExtrasRoutes } = require('../modules/hrms/hrmsExtras');
+  registerHrmsExtrasRoutes(app, pool, { notify: hrms.notify });
+  // HRMS phase 2: attendance (punches, shifts, holidays, corrections) and leave
+  const { registerHrmsAttendanceRoutes } = require('../modules/hrms/hrmsAttendance');
+  const hrmsAttendance = registerHrmsAttendanceRoutes(app, pool, { notify: hrms.notify });
+  // HRMS phase 3: payroll (salary, PF / ESIC / PT / LWF / TDS, payslips)
+  const { registerHrmsPayrollRoutes } = require('../modules/hrms/hrmsPayroll');
+  const hrmsPayroll = registerHrmsPayrollRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance });
+  // HRMS phase 4: exit / full & final, gratuity, bonus, and recruitment (MAIN only, not synced).
+  const { registerHrmsExitRoutes } = require('../modules/hrms/hrmsExit');
+  const hrmsExit = registerHrmsExitRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance, payroll: hrmsPayroll });
+  const { registerHrmsRecruitRoutes } = require('../modules/hrms/hrmsRecruit');
+  registerHrmsRecruitRoutes(app, pool);
+  // HRMS phase 5: phone punch (GPS + selfie) and biometric devices (eSSL / ZKTeco ADMS on /iclock, JSON push).
+  const { registerHrmsPunchRoutes } = require('../modules/hrms/hrmsPunch');
+  const hrmsPunch = registerHrmsPunchRoutes(app, pool, { attendance: hrmsAttendance });
+  // HRMS phase 6: contract labour (contractors, workers, gate pass, muster, wages, contractor bill, CLRA registers).
+  const { registerHrmsContractRoutes } = require('../modules/hrms/hrmsContract');
+  registerHrmsContractRoutes(app, pool, { payroll: hrmsPayroll, punch: hrmsPunch });
+
+  const { registerHrmsExpenseRoutes } = require('../modules/hrms/hrmsExpense');
+  registerHrmsExpenseRoutes(app, pool, { notify: hrms.notify, payroll: hrmsPayroll, exit: hrmsExit });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 
@@ -367,6 +393,10 @@ function registerRoutes(app, deps) {
   // Product map: the job spine and role workspaces. Read-only, no database.
   const { registerPlatformRoutes } = require('../modules/platform/registerPlatformRoutes');
   registerPlatformRoutes(app);
+
+  // Temporary Superadmin-only demo page: /order-sales-chart (sample data, no database).
+  const { registerOrderSalesDemoRoutes } = require('../modules/orderSalesDemo/registerOrderSalesDemoRoutes');
+  registerOrderSalesDemoRoutes(app, pool);
 
   return registerLegacyRoutes({ app, pool, config, services });
 }

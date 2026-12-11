@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JMS OCEAN - Scanner Devices</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        [hidden] { display: none !important; }
+        .sd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .sd-head .sd-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .sd-sub { color: #64748b; font-size: .84rem; font-weight: 500; }
+        .sd-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+        .sd-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 16px; }
+        .sd-kpi span { display: block; font-size: .76rem; font-weight: 700; color: #475569; }
+        .sd-kpi b { font-size: 1.7rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+        .sd-kpi.on b { color: #15803d; } .sd-kpi.off b { color: #b91c1c; } .sd-kpi.new b { color: #b45309; }
+        .sd-alert { display: flex; gap: 10px; align-items: flex-start; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-weight: 600; font-size: .9rem; }
+        .sd-alert i { font-size: 1.2rem; }
+        .sd-alert ul { margin: 4px 0 0; padding-left: 18px; font-weight: 500; }
+        .sd-bar { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .sd-bar label { font-size: .78rem; font-weight: 700; color: #475569; margin-right: 6px; }
+        .sd-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+        .sd-chip { border: 1px solid #c8dae4; background: #fff; border-radius: 999px; min-height: 32px; padding: 0 12px; font-size: .84rem; font-weight: 600; cursor: pointer; }
+        .sd-chip[aria-pressed="true"] { background: var(--primary, #0b5c8a); border-color: var(--primary, #0b5c8a); color: #fff; }
+        .sd-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; overflow-x: auto; }
+        .sd-table { width: 100%; border-collapse: collapse; font-size: .87rem; min-width: 980px; }
+        .sd-table th { text-align: left; font-size: .74rem; color: #475569; padding: 10px 10px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; white-space: nowrap; }
+        .sd-table td { padding: 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+        .sd-table tr:last-child td { border-bottom: 0; }
+        .sd-table small { display: block; color: #64748b; font-size: .76rem; margin-top: 2px; }
+        .sd-table .n { font-variant-numeric: tabular-nums; }
+        .sd-st { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; white-space: nowrap; }
+        .sd-st i { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; }
+        .sd-st.on { color: #15803d; } .sd-st.on i { background: #16a34a; }
+        .sd-st.off { color: #b91c1c; } .sd-st.off i { background: #dc2626; }
+        .sd-st.wait { color: #92400e; } .sd-st.wait i { background: #f59e0b; }
+        tr.is-off td { background: #fff7f7; }
+        .sd-id { font-family: ui-monospace, monospace; font-weight: 700; }
+        .sd-tag { display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #fef3c7; color: #92400e; }
+        .sd-sig { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; margin-right: 6px; vertical-align: -2px; }
+        .sd-sig b { width: 4px; background: #cbd5e1; border-radius: 1px; }
+        .sd-sig b:nth-child(1) { height: 4px; } .sd-sig b:nth-child(2) { height: 7px; } .sd-sig b:nth-child(3) { height: 10px; } .sd-sig b:nth-child(4) { height: 14px; }
+        .sd-sig.s1 b:nth-child(-n+1), .sd-sig.s2 b:nth-child(-n+2), .sd-sig.s3 b:nth-child(-n+3), .sd-sig.s4 b:nth-child(-n+4) { background: #16a34a; }
+        .sd-sig.s1 b:nth-child(-n+1) { background: #dc2626; } .sd-sig.s2 b:nth-child(-n+2) { background: #f59e0b; }
+        .sd-q { color: #b45309; font-weight: 700; }
+        .sd-empty { padding: 30px; text-align: center; color: #64748b; }
+        .sd-note { color: #64748b; font-size: .8rem; margin-top: 10px; }
+        dialog.sd-dlg { border: 0; border-radius: 16px; padding: 20px 22px; width: min(460px, calc(100vw - 24px)); box-shadow: 0 24px 60px rgba(8, 38, 58, .3); }
+        dialog.sd-dlg::backdrop { background: rgb(15 23 42 / .45); }
+        .sd-dlg h2 { font-size: 1.05rem; margin: 0 0 4px; }
+        .sd-dlg .f { margin-top: 12px; }
+        .sd-dlg .f label { display: block; font-size: .78rem; font-weight: 700; color: #475569; margin-bottom: 4px; }
+        .sd-dlg .f select, .sd-dlg .f input { width: 100%; }
+        .sd-dlg .act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .sd-err { color: #b91c1c; font-size: .85rem; margin-top: 8px; }
+        @media (max-width: 900px) { .sd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    </style>
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="header sd-head">
+            <div>
+                <div class="page-title">Scanner Devices</div>
+                <div class="sd-sub" id="sdSub">ESP32 table scanners: live status</div>
+            </div>
+            <div class="sd-actions">
+                <button type="button" class="btn btn-outline" id="sdSound"></button>
+                <button type="button" class="btn btn-outline" id="sdRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+            </div>
+        </div>
+
+        <div class="sd-kpis">
+            <div class="sd-kpi"><span>Scanners</span><b id="kAll">0</b></div>
+            <div class="sd-kpi on"><span>Online</span><b id="kOn">0</b></div>
+            <div class="sd-kpi off"><span>Offline</span><b id="kOff">0</b></div>
+            <div class="sd-kpi new"><span>Not assigned</span><b id="kNew">0</b></div>
+            <div class="sd-kpi"><span>Scans saved offline</span><b id="kQ">0</b></div>
+        </div>
+
+        <div class="sd-alert" id="sdAlert" role="alert" hidden></div>
+
+        <div class="sd-bar">
+            <div id="sdFacWrap" hidden><label>Factory</label><span class="sd-chips" id="sdFac" role="group" aria-label="Factory"></span></div>
+            <div><label>Status</label><span class="sd-chips" id="sdStatus" role="group" aria-label="Status"></span></div>
+        </div>
+
+        <div class="sd-wrap">
+            <table class="sd-table">
+                <thead>
+                    <tr>
+                        <th>Status</th>
+                        <th>Device ID</th>
+                        <th>Table</th>
+                        <th>Assembly</th>
+                        <th>Factory</th>
+                        <th>Wi-Fi</th>
+                        <th>Firmware</th>
+                        <th>Last scan</th>
+                        <th>Running for</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="sdRows"><tr><td colspan="10" class="sd-empty">Loading…</td></tr></tbody>
+            </table>
+        </div>
+        <div class="sd-note" id="sdNote"></div>
+    </div>
+
+    <dialog class="sd-dlg" id="sdDlg" aria-labelledby="sdDlgT">
+        <form method="dialog" id="sdForm">
+            <h2 id="sdDlgT">Assign scanner</h2>
+            <div class="sd-sub" id="sdDlgId"></div>
+            <div class="f"><label for="sdTable">Table</label><select id="sdTable" class="form-select"></select></div>
+            <div class="f"><label for="sdName">Name (optional)</label><input id="sdName" class="form-control" maxlength="60" placeholder="e.g. B9 scanner"></div>
+            <div class="sd-err" id="sdErr" hidden></div>
+            <div class="act">
+                <button type="button" class="btn btn-outline" id="sdCancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="sdSave">Save</button>
+            </div>
+            <div class="sd-note">The scanner picks up its table within about a minute (or at its next restart).</div>
+        </form>
+    </dialog>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        const $ = (id) => document.getElementById(id);
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const api = (url, opts = {}) => JPSMS.api.request(url, { skipLoader: true, ...opts });
+        const S = { data: null, fac: '', status: 'all', sound: true, wasOff: null, tables: null, editing: null };
+        try { S.sound = localStorage.getItem('sd_sound') !== '0'; } catch (e) { /* private mode */ }
+
+        const ago = (s) => s == null ? '—' : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${(s / 3600).toFixed(1)} h ago` : `${Math.round(s / 86400)} d ago`;
+        const dur = (s) => s == null ? '—' : s < 3600 ? `${Math.round(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} d`;
+        const sigLevel = (r) => r == null ? 0 : r >= -60 ? 4 : r >= -67 ? 3 : r >= -75 ? 2 : 1;
+        const sigText = ['', 'weak', 'fair', 'good', 'strong'];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            JPSMS.auth.requireAuth();
+            JPSMS.renderShell('packing');
+            $('sdRefresh').onclick = () => load();
+            $('sdSound').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sd_sound', S.sound ? '1' : '0'); } catch (e) { /* */ } paintSound(); };
+            $('sdCancel').onclick = () => $('sdDlg').close();
+            $('sdForm').addEventListener('submit', save);
+            paintSound();
+            load();
+            setInterval(load, 10000);
+        });
+
+        function paintSound() {
+            $('sdSound').innerHTML = S.sound ? '<i class="bi bi-volume-up"></i> Alert sound on' : '<i class="bi bi-volume-mute"></i> Alert sound off';
+        }
+
+        async function load() {
+            try {
+                S.data = await api('/api/assembly/devices');
+                paint();
+            } catch (e) {
+                $('sdRows').innerHTML = `<tr><td colspan="10" class="sd-empty">Could not load scanners: ${esc(e.message)}</td></tr>`;
+            }
+        }
+
+        function filtered() {
+            const d = (S.data && S.data.devices) || [];
+            return d.filter(x => (!S.fac || String(x.factory_id) === S.fac)
+                && (S.status === 'all' || (S.status === 'on' && x.online) || (S.status === 'off' && !x.online) || (S.status === 'new' && !x.assigned)));
+        }
+
+        function paint() {
+            const D = S.data, all = D.devices || [];
+            const scoped = all.filter(x => !S.fac || String(x.factory_id) === S.fac);
+            $('sdSub').textContent = `ESP32 table scanners · ${D.server === 'MAIN' ? 'all factories' : 'this factory'} · offline after ${D.offline_after_s}s, alert after ${Math.round(D.alert_after_s / 60)} min`;
+            $('kAll').textContent = scoped.length;
+            $('kOn').textContent = scoped.filter(x => x.online).length;
+            $('kOff').textContent = scoped.filter(x => !x.online).length;
+            $('kNew').textContent = scoped.filter(x => !x.assigned).length;
+            $('kQ').textContent = scoped.reduce((a, x) => a + (Number(x.queue) || 0), 0);
+
+            // Factory chips (MAIN only, when more than one factory has scanners)
+            const facs = [...new Map(all.filter(x => x.factory_id).map(x => [String(x.factory_id), x.factory_name])).entries()];
+            $('sdFacWrap').hidden = facs.length < 2;
+            $('sdFac').innerHTML = [['', 'All'], ...facs].map(([id, n]) => `<button type="button" class="sd-chip" aria-pressed="${S.fac === id}" data-fac="${esc(id)}">${esc(n)}</button>`).join('');
+            $('sdFac').querySelectorAll('button').forEach(b => b.onclick = () => { S.fac = b.dataset.fac; paint(); });
+            $('sdStatus').innerHTML = [['all', 'All'], ['on', 'Online'], ['off', 'Offline'], ['new', 'Not assigned']]
+                .map(([k, n]) => `<button type="button" class="sd-chip" aria-pressed="${S.status === k}" data-st="${k}">${n}</button>`).join('');
+            $('sdStatus').querySelectorAll('button').forEach(b => b.onclick = () => { S.status = b.dataset.st; paint(); });
+
+            // Offline alert banner + sound when a scanner newly drops
+            const down = scoped.filter(x => x.alert);
+            $('sdAlert').hidden = !down.length;
+            $('sdAlert').innerHTML = down.length ? `<i class="bi bi-exclamation-octagon"></i><div>${down.length} scanner${down.length > 1 ? 's' : ''} offline for more than ${Math.round(D.alert_after_s / 60)} minutes<ul>${down.map(x => `<li>${esc(place(x))}: ${esc(x.offline_reason || 'no heartbeat')}, last seen ${ago(x.seen_ago_s)}</li>`).join('')}</ul></div>` : '';
+            const offNow = new Set(scoped.filter(x => !x.online && x.seen_ago_s != null).map(x => x.mac || x.table_id));
+            if (S.wasOff && S.sound && [...offNow].some(k => !S.wasOff.has(k))) beep();
+            S.wasOff = offNow;
+
+            const rows = filtered();
+            $('sdRows').innerHTML = rows.length ? rows.map(row).join('') : `<tr><td colspan="10" class="sd-empty">${all.length ? 'No scanner matches this filter.' : 'No scanner has reported yet. A powered ESP32 scanner shows up here within 30 seconds.'}</td></tr>`;
+            $('sdRows').querySelectorAll('[data-assign]').forEach(b => b.onclick = () => openAssign(b.dataset.assign));
+            $('sdNote').textContent = D.can_assign ? 'Tip: hover a status for the reason; Assign sets which table a scanner serves.'
+                : 'This is the factory server: table assignment is done on jmsocean.cloud (Packing → Scanner Devices).';
+        }
+
+        const place = (x) => `${x.code ? 'Table ' + x.code : 'Scanner ' + (x.mac || '?')}${x.station ? ' · ' + x.station : ''}`;
+
+        function row(x) {
+            const st = x.online ? ['on', 'Online'] : x.seen_ago_s == null ? ['wait', 'Not reporting'] : ['off', 'Offline'];
+            const tip = x.online ? `Last heartbeat ${ago(x.seen_ago_s)}` : `${x.offline_reason || ''}${x.seen_ago_s != null ? ' · last seen ' + ago(x.seen_ago_s) : ''}`;
+            const lvl = sigLevel(x.rssi);
+            const reset = x.reset_reason && x.reset_reason !== 'power on' ? `<small>last restart: ${esc(x.reset_reason)}</small>` : '';
+            return `<tr class="${x.online ? '' : 'is-off'}">
+                <td><span class="sd-st ${st[0]}" title="${esc(tip)}"><i aria-hidden="true"></i>${st[1]}</span><small>${x.online ? 'seen ' + ago(x.seen_ago_s) : x.seen_ago_s != null ? ago(x.seen_ago_s) : ''}</small></td>
+                <td><span class="sd-id">${esc(x.mac || '—')}</span>${x.name ? `<small>${esc(x.name)}</small>` : ''}${x.ip ? `<small>IP ${esc(x.ip)}</small>` : ''}</td>
+                <td>${x.code ? `<b>${esc(x.code)}</b>` : '—'} ${x.assigned ? '' : x.code ? '<small>from firmware, not assigned</small>' : '<span class="sd-tag">Not assigned</span>'}</td>
+                <td>${esc(x.station || '—')}</td>
+                <td>${esc(x.factory_name || '—')}</td>
+                <td>${x.rssi != null ? `<span class="sd-sig s${lvl}" aria-hidden="true"><b></b><b></b><b></b><b></b></span><span class="n">${x.rssi} dBm</span> <small>${sigText[lvl]}${x.wifi ? ' · ' + esc(x.wifi) : ''}</small>` : '—'}</td>
+                <td class="n">${x.fw != null ? 'v' + esc(x.fw) : '—'}${reset}</td>
+                <td>${ago(x.last_scan_ago_s)}<small>${x.scans ? x.scans + ' scans' : ''}${Number(x.queue) ? ` · <span class="sd-q">${x.queue} saved, not sent</span>` : ''}</small></td>
+                <td class="n">${x.online ? dur(x.uptime_s) : '—'}${x.resets ? `<small>${x.resets} restarts</small>` : ''}</td>
+                <td>${S.data.can_assign && x.mac ? `<button type="button" class="btn btn-outline btn-sm" data-assign="${esc(x.mac)}"><i class="bi bi-pencil"></i> Assign</button>` : ''}</td>
+            </tr>`;
+        }
+
+        function beep() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                [0, 0.35].forEach(t => {
+                    const o = ctx.createOscillator(), g = ctx.createGain();
+                    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+                    g.gain.setValueAtTime(0.25, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.3);
+                    o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.3);
+                });
+            } catch (e) { /* no audio */ }
+        }
+
+        async function openAssign(mac) {
+            const x = (S.data.devices || []).find(d => d.mac === mac);
+            if (!x) return;
+            S.editing = x;
+            $('sdDlgId').textContent = `Device ${mac}${x.factory_name ? ' · ' + x.factory_name : ''}`;
+            $('sdName').value = x.name || '';
+            $('sdErr').hidden = true;
+            $('sdTable').innerHTML = '<option>Loading tables…</option>';
+            $('sdDlg').showModal();
+            try {
+                const q = x.factory_id ? `?factory_id=${encodeURIComponent(x.factory_id)}` : '';
+                const r = await api('/api/packing/tables' + q);
+                const list = (r.data || []).filter(t => t.is_active !== false);
+                const groups = {};
+                list.forEach(t => { (groups[t.station_name] = groups[t.station_name] || []).push(t); });
+                $('sdTable').innerHTML = '<option value="">— Not assigned —</option>' + Object.keys(groups).sort().map(st =>
+                    `<optgroup label="${esc(st)}">${groups[st].map(t => `<option value="${esc(t.line_id)}" ${t.line_id === x.table_id ? 'selected' : ''}>Table ${esc(t.code)}${t.label ? ' · ' + esc(t.label) : ''}</option>`).join('')}</optgroup>`).join('');
+            } catch (e) {
+                $('sdTable').innerHTML = '';
+                $('sdErr').textContent = 'Could not load tables: ' + e.message; $('sdErr').hidden = false;
+            }
+        }
+
+        async function save(ev) {
+            ev.preventDefault();
+            const x = S.editing;
+            if (!x) return;
+            $('sdSave').disabled = true;
+            try {
+                await api('/api/assembly/devices/assign', {
+                    method: 'POST',
+                    body: JSON.stringify({ mac: x.mac, factory_id: x.factory_id, table_id: $('sdTable').value, name: $('sdName').value })
+                });
+                $('sdDlg').close();
+                load();
+            } catch (e) {
+                $('sdErr').textContent = e.message; $('sdErr').hidden = false;
+            } finally { $('sdSave').disabled = false; }
+        }
+    </script>
+</body>
+
+</html>

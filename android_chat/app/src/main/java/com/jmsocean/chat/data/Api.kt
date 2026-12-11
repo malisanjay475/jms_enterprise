@@ -295,6 +295,139 @@ object Api {
         call("POST", "/api/chat/it/tickets/${java.net.URLEncoder.encode(ref, "UTF-8")}/comment", jsonBody("text" to text, "photo" to photo, "internal" to internal))
     }
 
+    // ---- My HR (KRA goals, daily checklist, appraisal) ----
+    private fun q(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+    suspend fun hrMe(): HrMeReply = get("/api/chat/hr/me")
+    suspend fun hrChecklist(user: Int?, date: String): HrChecklistReply =
+        get("/api/chat/hr/checklist?date=${q(date)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrSaveChecklist(user: Int?, date: String, entries: List<Triple<Int, String, String>>): HrChecklistReply {
+        val body = buildJsonObject {
+            if (user != null) put("user", user)
+            put("date", date)
+            putJsonArray("entries") {
+                entries.forEach { (id, status, remarks) ->
+                    add(buildJsonObject { put("assignment_item_id", id); put("status", status); put("remarks", remarks) })
+                }
+            }
+        }
+        return post("/api/chat/hr/checklist", body)
+    }
+    suspend fun hrGoals(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/goals?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrAppraisal(user: Int?, period: String): HrPeriodReply =
+        get("/api/chat/hr/appraisal?period=${q(period)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrGoalActual(id: Int, actual: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/actual", jsonBody("actual_value" to actual, "comment" to comment)))
+    suspend fun hrGoalReview(id: Int, score: Double?, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/goals/$id/review", jsonBody("manager_score" to score, "comment" to comment)))
+    suspend fun hrSelfReview(period: String, rating: Int, comment: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/self", jsonBody("period" to period, "self_rating" to rating, "self_comment" to comment)))
+    suspend fun hrManagerReview(user: Int, period: String, rating: Int, comment: String, strengths: String, improve: String): HrPeriodReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/appraisal/manager", jsonBody("user" to user, "period" to period, "manager_rating" to rating,
+            "manager_comment" to comment, "strengths" to strengths, "improvements" to improve)))
+    suspend fun hrTeam(period: String): HrTeamReply = get("/api/chat/hr/team?period=${q(period)}")
+    suspend fun hrOrg(): HrOrgReply = get("/api/chat/hr/org")
+    suspend fun hrFeedback(user: Int?): HrFeedbackReply = get("/api/chat/hr/feedback${user?.let { "?user=$it" } ?: ""}")
+    suspend fun hrGiveFeedback(user: Int, kind: String, text: String, private: Boolean): HrFeedbackReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/feedback", jsonBody("user" to user, "kind" to kind, "text" to text, "private" to private)))
+    suspend fun hrDocuments(): HrDocsReply = get("/api/chat/hr/documents")
+    suspend fun hrUploadDocument(type: String, title: String, fileName: String, dataUrl: String): HrDocsReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/documents", jsonBody("doc_type" to type, "title" to title, "file_name" to fileName, "data" to dataUrl)))
+    suspend fun hrDeleteDocument(id: Int): HrDocsReply = json.decodeFromString(call("POST", "/api/chat/hr/documents/$id/delete", jsonBody()))
+    /* attendance + leave (HRMS phase 2) */
+    suspend fun hrAttendance(user: Int?, month: String): HrAttMonth =
+        get("/api/chat/hr/attendance/month?month=${q(month)}${user?.let { "&user=$it" } ?: ""}")
+    suspend fun hrRegularize(day: String, kind: String, inTime: String?, outTime: String?, odHalf: Boolean, reason: String): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/attendance/regularize",
+            jsonBody("day" to day, "kind" to kind, "in_time" to inTime, "out_time" to outTime, "od_half" to odHalf, "reason" to reason)))
+    suspend fun hrRegularizations(scope: String): HrRegularizationsReply = get("/api/chat/hr/regularizations?scope=${q(scope)}")
+    suspend fun hrDecideRegularization(id: Int, approve: Boolean, note: String?): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/regularizations/$id/decide", jsonBody("approve" to approve, "note" to note)))
+    suspend fun hrCancelRegularization(id: Int): HrOkReply = json.decodeFromString(call("POST", "/api/chat/hr/regularizations/$id/cancel", jsonBody()))
+    suspend fun hrLeaveBalances(year: Int): HrLeaveBalancesReply = get("/api/chat/hr/leave/balances?year=$year")
+    suspend fun hrLeaveRequests(scope: String, year: Int? = null): HrLeaveRequestsReply =
+        get("/api/chat/hr/leave/requests?scope=${q(scope)}${year?.let { "&year=$it" } ?: ""}")
+    suspend fun hrApplyLeave(code: String, from: String, to: String, half: String, reason: String): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/leave/apply",
+            jsonBody("leave_code" to code, "from_day" to from, "to_day" to to, "half" to half, "reason" to reason)))
+    suspend fun hrDecideLeave(id: Int, approve: Boolean, note: String?): HrOkReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/leave/requests/$id/decide", jsonBody("approve" to approve, "note" to note)))
+    suspend fun hrCancelLeave(id: Int): HrOkReply = json.decodeFromString(call("POST", "/api/chat/hr/leave/requests/$id/cancel", jsonBody()))
+    suspend fun hrApprovalsCount(): HrApprovalsCount = get("/api/chat/hr/approvals/count")
+    suspend fun hrHolidays(year: Int): HrHolidaysReply = get("/api/chat/hr/holidays?year=$year")
+    /* payslips (HRMS phase 3) */
+    suspend fun hrPayslips(): HrPayslipsReply = get("/api/chat/hr/payroll/payslips")
+    suspend fun hrPayslip(month: String): HrPayslip = get("/api/chat/hr/payroll/payslip?month=${q(month)}")
+    suspend fun hrPunchStatus(): HrPunchStatus = get("/api/chat/hr/punch/status")
+    suspend fun hrPunch(lat: Double, lng: Double, accuracy: Double, mocked: Boolean, selfie: String?): HrPunchStatus =
+        json.decodeFromString(call("POST", "/api/chat/hr/punch", jsonBody("lat" to lat, "lng" to lng, "accuracy" to accuracy, "mocked" to mocked,
+            "selfie" to selfie, "app_version" to BuildConfig.VERSION_NAME)))
+    suspend fun hrMySalary(): HrMySalaryReply = get("/api/chat/hr/payroll/my-salary")
+
+    // ---- expense claims and company assets (phase 7) ----
+    suspend fun hrExpMy(): HrExpMy = get("/api/chat/hr/expenses/my")
+    suspend fun hrExpApprovals(): HrExpApprovals = get("/api/chat/hr/expenses/approvals")
+    suspend fun hrExpClaim(id: Int): HrExpDetail = get("/api/chat/hr/expenses/claim/$id")
+    suspend fun hrExpSave(id: Int?, title: String, lines: List<ExpDraftLine>): HrExpSaveReply = post("/api/chat/hr/expenses/claim", buildJsonObject {
+        if (id != null) put("id", id)
+        put("title", title)
+        putJsonArray("lines") {
+            lines.forEach { l ->
+                add(buildJsonObject {
+                    put("date", l.date); put("category", l.category); put("description", l.description)
+                    put("from_place", l.from); put("to_place", l.to)
+                    l.amount.toDoubleOrNull()?.let { put("amount", it) }
+                    l.km.toDoubleOrNull()?.let { put("km", it) }
+                    put("vehicle", l.vehicle)
+                    l.fileId?.let { put("file_id", it) }
+                })
+            }
+        }
+    })
+    suspend fun hrExpSubmit(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/submit", jsonBody()))
+    suspend fun hrExpWithdraw(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/withdraw", jsonBody()))
+    suspend fun hrExpDelete(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/delete", jsonBody()))
+    suspend fun hrExpDecide(id: Int, approve: Boolean, cuts: Map<Int, Double>, note: String, payVia: String?): HrExpStatus =
+        post("/api/chat/hr/expenses/claim/$id/decide", buildJsonObject {
+            put("action", if (approve) "approve" else "reject")
+            put("note", note)
+            payVia?.let { put("pay_via", it) }
+            put("cuts", buildJsonObject { cuts.forEach { (k, v) -> put(k.toString(), v) } })
+        })
+    suspend fun hrExpReceipt(dataUrl: String): HrReceiptReply = json.decodeFromString(call("POST", "/api/chat/hr/expenses/receipt", jsonBody("data" to dataUrl)))
+    suspend fun hrAssetsMy(): HrAssetsMy = get("/api/chat/hr/assets/my")
+    suspend fun hrAssetAck(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/assets/issues/$id/ack", jsonBody()))
+
+    /** Downloads a bill into cacheDir/hrdocs (emptied first) so a viewer app can open it. */
+    suspend fun hrExpBillFile(ctx: android.content.Context, fileId: Int, mime: String?): File = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(base + "/api/chat/hr/expenses/receipt/$fileId").build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiError("Could not open the bill (${resp.code})", resp.code)
+            val dir = File(ctx.cacheDir, "hrdocs").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val ext = when (mime) { "application/pdf" -> "pdf"; "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+            val f = File(dir, "bill-$fileId.$ext")
+            f.outputStream().use { out -> resp.body?.byteStream()?.copyTo(out) ?: throw ApiError("Empty file", resp.code) }
+            f
+        }
+    }
+    suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
+    suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
+        json.decodeFromString(call("POST", "/api/chat/hr/potential", jsonBody("user" to user, "period" to period, "potential" to potential)))
+
+    /** Downloads one of my HR documents into cacheDir/hrdocs (emptied first) so a viewer app can open it. */
+    suspend fun hrDocumentFile(ctx: android.content.Context, d: HrDoc): File = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(base + "/api/chat/hr/documents/${d.id}/file").build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiError("Could not open the file (${resp.code})", resp.code)
+            val dir = File(ctx.cacheDir, "hrdocs").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val f = File(dir, d.file_name.ifBlank { "document" })
+            f.outputStream().use { out -> resp.body?.byteStream()?.copyTo(out) ?: throw ApiError("Empty file", resp.code) }
+            f
+        }
+    }
+
     private fun jsonBody(vararg kv: Pair<String, Any?>) = buildJsonObject {
         kv.forEach { (k, v) ->
             when (v) {

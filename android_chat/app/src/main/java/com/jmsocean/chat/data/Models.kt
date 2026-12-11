@@ -1,5 +1,6 @@
 package com.jmsocean.chat.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // Shapes of the /api/chat/* answers (src/modules/chat/registerChatRoutes.js). Unknown
@@ -553,4 +554,536 @@ data class ItDetailReply(
     val events: List<ItEvent> = emptyList(),
     val names: Map<String, String> = emptyMap(),
     val can: ItCan = ItCan()
+)
+
+// ---- My HR (/api/chat/hr/*, src/modules/hrms/registerHrmsRoutes.js) ----
+
+@Serializable
+data class HrMe(
+    val username: String = "",
+    val user_id: Int = 0,
+    val is_hr: Boolean = false,
+    val team_count: Int = 0,
+    val has_profile: Boolean = false,
+    val name: String? = null,
+    val code: String? = null,
+    val department: String? = null,
+    val designation: String? = null,
+    val manager_name: String? = null,
+    val factory_name: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val service: String? = null
+)
+
+/** PAN, bank account and Aadhaar come masked from the server. */
+@Serializable
+data class HrDetails(
+    val date_of_joining: String? = null,
+    val employment_type: String? = null,
+    val worker_skill: String? = null,
+    val shift_name: String? = null,
+    val uan: String? = null,
+    val esic_ip_no: String? = null,
+    val pan: String? = null,
+    val aadhaar_last4: String? = null,
+    val bank_name: String? = null,
+    val bank_account: String? = null,
+    val bank_ifsc: String? = null
+)
+
+@Serializable
+data class HrCheckItem(
+    val assignment_item_id: Int = 0,
+    val template_name: String? = null,
+    val category: String? = null,
+    val key_area: String? = null,
+    val responsibility: String? = null,
+    val measurement: String? = null,
+    val target_value: String? = null,
+    val marks: Double = 0.0,
+    val status: String? = null,
+    val remarks: String = "",
+    val score: Double = 0.0
+)
+
+@Serializable
+data class HrChecklist(
+    val date: String = "",
+    val items: List<HrCheckItem> = emptyList(),
+    val score: Double = 0.0,
+    val possible: Double = 0.0,
+    val marked: Int = 0,
+    val total: Int = 0,
+    val percent: Double? = null
+)
+
+@Serializable
+data class HrGoal(
+    val id: Int = 0,
+    val period_key: String = "",
+    val period_label: String? = null,
+    val title: String = "",
+    val description: String? = null,
+    val measure: String? = null,
+    val unit: String? = null,
+    val direction: String = "higher",
+    val target_value: Double? = null,
+    val weightage: Double = 0.0,
+    val actual_value: Double? = null,
+    val self_comment: String? = null,
+    val manager_score: Double? = null,
+    val manager_comment: String? = null,
+    val achievement: Double? = null
+)
+
+@Serializable
+data class HrGoalsInfo(val count: Int = 0, val entered: Int = 0, val total_weight: Double = 0.0, val percent: Double? = null)
+
+@Serializable
+data class HrScore(
+    val goals: HrGoalsInfo = HrGoalsInfo(),
+    val goals_pct: Double? = null,
+    val daily_pct: Double? = null,
+    val days_updated: Int = 0,
+    @SerialName("final") val total: Double? = null,
+    val grade: String = "-",
+    val grade_label: String = "",
+    val frozen: Boolean = false
+)
+
+@Serializable
+data class HrPeriod(val key: String = "", val type: String = "month", val label: String = "")
+
+@Serializable
+data class HrAppraisal(
+    val status: String = "open",
+    val status_label: String = "",
+    val self_rating: Int? = null,
+    val self_comment: String? = null,
+    val manager_user: String? = null,
+    val manager_rating: Int? = null,
+    val manager_comment: String? = null,
+    val strengths: String? = null,
+    val improvements: String? = null,
+    val hr_comment: String? = null
+)
+
+@Serializable
+data class HrSummary(
+    val period: HrPeriod = HrPeriod(),
+    val goals: List<HrGoal> = emptyList(),
+    val score: HrScore = HrScore(),
+    val appraisal: HrAppraisal = HrAppraisal()
+)
+
+@Serializable
+data class HrHistoryRow(
+    val period: String = "",
+    val label: String = "",
+    val daily_pct: Double? = null,
+    val goals_pct: Double? = null,
+    @SerialName("final") val total: Double? = null,
+    val grade: String = "-",
+    val appraisal: String = "open"
+)
+
+@Serializable
+data class HrMeReply(
+    val me: HrMe = HrMe(),
+    val details: HrDetails? = null,
+    val today: HrChecklist? = null,
+    val month: HrSummary? = null,
+    val goals: List<HrGoal> = emptyList(),
+    val history: List<HrHistoryRow> = emptyList()
+)
+
+@Serializable
+data class HrBrief(val user_id: Int = 0, val name: String = "", val code: String? = null, val department: String? = null, val designation: String? = null)
+
+@Serializable
+data class HrCan(
+    val edit_sheet: Boolean = false,
+    val enter_actual: Boolean = false,
+    val review: Boolean = false,
+    val self: Boolean = false,
+    val manager: Boolean = false
+)
+
+/** Answer of /goals and /appraisal: the same summary plus what this user may do. */
+@Serializable
+data class HrPeriodReply(
+    val employee: HrBrief? = null,
+    val period: HrPeriod = HrPeriod(),
+    val goals: List<HrGoal> = emptyList(),
+    val score: HrScore = HrScore(),
+    val appraisal: HrAppraisal = HrAppraisal(),
+    val can: HrCan = HrCan()
+)
+
+@Serializable
+data class HrChecklistReply(val checklist: HrChecklist = HrChecklist())
+
+@Serializable
+data class HrTeamRow(
+    val user_id: Int = 0,
+    val employee_code: String = "",
+    val full_name: String = "",
+    val department: String? = null,
+    val designation: String? = null,
+    val daily_pct: Double? = null,
+    val goals_pct: Double? = null,
+    @SerialName("final") val total: Double? = null,
+    val grade: String = "-",
+    val goal_count: Int = 0,
+    val goals_entered: Int = 0,
+    val appraisal: String = "open",
+    val appraisal_label: String = "",
+    val today_updated: Boolean = false
+)
+
+@Serializable
+data class HrTeamSummary(val employees: Int = 0, val average: Double? = null, val no_goals: Int = 0, val updated_today: Int = 0)
+
+@Serializable
+data class HrTeamReply(val period: HrPeriod = HrPeriod(), val rows: List<HrTeamRow> = emptyList(), val summary: HrTeamSummary = HrTeamSummary())
+
+// ---- My HR extras: org chart, feedback, documents, potential (src/modules/hrms/hrmsExtras.js) ----
+
+@Serializable
+data class HrOrgRow(
+    val user_id: Int = 0,
+    val name: String = "",
+    val designation: String? = null,
+    val department: String? = null,
+    val manager_user_id: Int? = null,
+    val username: String = "",
+    val factory_name: String? = null,
+    val reports: Int = 0
+)
+
+@Serializable
+data class HrOrgReply(val rows: List<HrOrgRow> = emptyList())
+
+@Serializable
+data class HrFeedback(
+    val id: Int = 0,
+    val from_user: String = "",
+    val from_name: String? = null,
+    val kind: String = "praise",
+    val kind_label: String = "",
+    val body: String = "",
+    val is_private: Boolean = false,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrFeedbackCan(val give: Boolean = false, val coach: Boolean = false)
+
+/** A colleague's praise comes back as just { sent: true } (they may not read the list). */
+@Serializable
+data class HrFeedbackReply(val rows: List<HrFeedback>? = null, val can: HrFeedbackCan = HrFeedbackCan(), val sent: Boolean = false)
+
+@Serializable
+data class HrDoc(
+    val id: Int = 0,
+    val doc_type: String = "",
+    val doc_label: String = "",
+    val title: String? = null,
+    val file_name: String = "",
+    val mime: String = "",
+    val size_bytes: Long = 0,
+    val uploaded_by: String? = null,
+    val verified_by: String? = null,
+    val verified_at: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrDocType(val code: String = "", val label: String = "")
+
+@Serializable
+data class HrDocCan(val upload: Boolean = false, val verify: Boolean = false)
+
+@Serializable
+data class HrDocsReply(val rows: List<HrDoc> = emptyList(), val types: List<HrDocType> = emptyList(), val can: HrDocCan = HrDocCan())
+
+@Serializable
+data class HrPotential(val user_id: Int = 0, val potential: Int = 0, val note: String? = null)
+
+@Serializable
+data class HrPotentialReply(val rows: List<HrPotential> = emptyList())
+
+/* ---------- HRMS phase 2: attendance and leave ---------- */
+
+@Serializable
+data class HrAttDay(
+    val day: String = "",
+    val status: String = "",
+    val label: String = "",
+    val code: String = "",
+    val present: Double = 0.0,
+    val absent: Double = 0.0,
+    val leave: Double = 0.0,
+    val leave_code: String? = null,
+    @SerialName("in") val inTime: String? = null,
+    @SerialName("out") val outTime: String? = null,
+    val worked_minutes: Int = 0,
+    val late_minutes: Int = 0,
+    val early_minutes: Int = 0,
+    val ot_minutes: Int = 0,
+    val shift: String? = null,
+    val holiday: String? = null,
+    val override: HrAttOverride? = null
+)
+
+@Serializable
+data class HrAttOverride(val status: String? = null, val in_time: String? = null, val out_time: String? = null, val reason: String? = null, val source: String? = null)
+
+@Serializable
+data class HrAttSummary(
+    val present: Double = 0.0,
+    val absent: Double = 0.0,
+    val half_days: Int = 0,
+    val paid_leave: Double = 0.0,
+    val unpaid_leave: Double = 0.0,
+    val weekly_off: Int = 0,
+    val holidays: Int = 0,
+    val missed_punch: Int = 0,
+    val late_marks: Int = 0,
+    val late_cut: Double = 0.0,
+    val ot_minutes: Int = 0,
+    val worked_minutes: Int = 0,
+    val comp_off_earned: Double = 0.0,
+    val calendar_days: Int = 0,
+    val payable_days: Double = 0.0,
+    val attendance_pct: Double? = null
+)
+
+@Serializable
+data class HrAttEmployee(val user_id: Int = 0, val employee_code: String = "", val full_name: String = "", val department: String? = null, val designation: String? = null)
+
+@Serializable
+data class HrAttCan(val lead: Boolean = false, val hr: Boolean = false, val self: Boolean = false)
+
+@Serializable
+data class HrRegularization(
+    val id: Int = 0,
+    val day: String = "",
+    val kind: String = "",
+    val in_time: String? = null,
+    val out_time: String? = null,
+    val od_half: Boolean = false,
+    val reason: String = "",
+    val status: String = "",
+    val decided_by: String? = null,
+    val decision_note: String? = null,
+    val full_name: String? = null,
+    val employee_code: String? = null,
+    val department: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrAttMonth(
+    val month: String = "",
+    val today: String = "",
+    val employee: HrAttEmployee = HrAttEmployee(),
+    val can: HrAttCan = HrAttCan(),
+    val shift: String = "AUTO",
+    val weekly_off: List<Int> = emptyList(),
+    val days: List<HrAttDay> = emptyList(),
+    val summary: HrAttSummary = HrAttSummary(),
+    val regularizations: List<HrRegularization> = emptyList()
+)
+
+@Serializable
+data class HrLeaveBalance(
+    val code: String = "",
+    val name: String = "",
+    val paid: Boolean = true,
+    val balance_check: Boolean = true,
+    val allow_half: Boolean = true,
+    val credited: Double = 0.0,
+    val adjusted: Double = 0.0,
+    val taken: Double = 0.0,
+    val balance: Double = 0.0,
+    val pending: Double = 0.0,
+    val available: Double? = null
+)
+
+@Serializable
+data class HrLeaveBalancesReply(val year: Int = 0, val balances: List<HrLeaveBalance> = emptyList())
+
+@Serializable
+data class HrLeaveRequest(
+    val id: Int = 0,
+    val leave_code: String = "",
+    val leave_name: String? = null,
+    val from_day: String = "",
+    val to_day: String = "",
+    val half: String = "none",
+    val days: Double = 0.0,
+    val reason: String = "",
+    val status: String = "",
+    val decided_by: String? = null,
+    val decision_note: String? = null,
+    val full_name: String? = null,
+    val employee_code: String? = null,
+    val department: String? = null,
+    val created_at: String? = null
+)
+
+@Serializable
+data class HrLeaveRequestsReply(val rows: List<HrLeaveRequest> = emptyList())
+
+@Serializable
+data class HrRegularizationsReply(val rows: List<HrRegularization> = emptyList())
+
+@Serializable
+data class HrApprovalsCount(val leave: Int = 0, val corrections: Int = 0)
+
+@Serializable
+data class HrHoliday(val id: Int = 0, val day: String = "", val name: String = "", val kind: String = "")
+
+@Serializable
+data class HrHolidaysReply(val year: Int = 0, val rows: List<HrHoliday> = emptyList())
+
+@Serializable
+data class HrOkReply(val ok: Boolean = false, val id: Int = 0, val days: Double = 0.0)
+
+/* ---------- HRMS phase 3: payslips ---------- */
+
+@Serializable
+data class HrPayslipRow(val month: String = "", val label: String = "", val status: String = "", val paid_on: String? = null,
+    val gross: Double = 0.0, val deductions: Double = 0.0, val net: Double = 0.0, val paid_days: Double = 0.0)
+
+@Serializable
+data class HrPayslipsReply(val rows: List<HrPayslipRow> = emptyList())
+
+@Serializable
+data class HrPayLine(val key: String = "", val label: String = "", val amount: Double = 0.0, val fixed: Double? = null)
+
+@Serializable
+data class HrPayslipEmployee(val employee_code: String? = null, val full_name: String? = null, val designation: String? = null, val department: String? = null,
+    val uan: String? = null, val esic_ip_no: String? = null, val bank: String? = null, val account: String? = null, val pan: String? = null)
+
+@Serializable
+data class HrPayYtd(val gross: Double = 0.0, val tds: Double = 0.0, val pf: Double = 0.0, val net: Double = 0.0)
+
+@Serializable
+data class HrPayslip(
+    val month: String = "", val label: String = "", val status: String = "", val paid_on: String? = null, val fy: String = "",
+    val employee: HrPayslipEmployee = HrPayslipEmployee(), val calendar_days: Int = 0, val pay_type: String = "monthly", val paid_units: Double = 0.0,
+    val paid_days: Double = 0.0, val lop_days: Double = 0.0, val ot_hours: Double = 0.0,
+    val earnings: List<HrPayLine> = emptyList(), val deductions: List<HrPayLine> = emptyList(), val employer: List<HrPayLine> = emptyList(),
+    val gross: Double = 0.0, val total_deductions: Double = 0.0, val net: Double = 0.0, val net_words: String = "", val ytd: HrPayYtd = HrPayYtd(),
+    val reimbursements: List<HrPayLine> = emptyList()
+)
+
+@Serializable
+data class HrSalaryComponent(val label: String = "", val amount: Double = 0.0)
+
+@Serializable
+data class HrMySalaryStructure(val effective_from: String = "", val pay_type: String = "monthly", val daily_rate: Double = 0.0, val fixed_gross: Double = 0.0,
+    val tax_regime: String = "new", val components: List<HrSalaryComponent> = emptyList())
+
+@Serializable
+data class HrMySalaryEstimate(val gross: Double = 0.0, val net: Double = 0.0, val ctc_year: Double = 0.0, val deductions: List<HrPayLine> = emptyList())
+
+@Serializable
+data class HrMySalaryReply(val structure: HrMySalaryStructure? = null, val estimate: HrMySalaryEstimate? = null)
+
+/* ---------- HRMS phase 5: phone punch ---------- */
+
+@Serializable
+data class HrPunchRow(val id: Int = 0, val time: String = "", val source: String = "", val meta_id: Int? = null,
+    val location: String? = null, val inside: Boolean? = null, val review: String? = null)
+
+@Serializable
+data class HrPunchSettings(val selfie_required: Boolean = true, val max_accuracy_m: Double = 100.0, val outside_rule: String = "refuse")
+
+@Serializable
+data class HrWorkLocation(val id: Int = 0, val name: String = "", val lat: Double = 0.0, val lng: Double = 0.0, val radius_m: Int = 150)
+
+@Serializable
+data class HrPunched(val time: String = "", val location: String? = null, val inside: Boolean = true, val note: String? = null)
+
+@Serializable
+data class HrPunchStatus(val allowed: Boolean = false, val reason: String? = null, val today: List<HrPunchRow> = emptyList(), val next: String = "in",
+    val settings: HrPunchSettings = HrPunchSettings(), val locations: List<HrWorkLocation> = emptyList(), val punched: HrPunched? = null)
+
+/* ---------- HRMS phase 7: expense claims and company assets ---------- */
+@Serializable
+data class HrExpPolicy(val category: String = "", val label: String = "", val limit: Double = 0.0, val bill_above: Double? = null, val km: Boolean = false)
+
+@Serializable
+data class HrKmRate(val two_wheeler: Double = 0.0, val four_wheeler: Double = 0.0)
+
+@Serializable
+data class HrExpEmp(val name: String = "", val employee_code: String? = null, val department: String? = null)
+
+@Serializable
+data class HrExpClaim(
+    val id: Int = 0, val claim_no: String = "", val title: String? = null, val status: String = "", val status_label: String = "",
+    val total: Double = 0.0, val approved_total: Double? = null, val warnings: List<String> = emptyList(), val submitted_at: String? = null,
+    val pay_via: String? = null, val pay_month: String? = null, val paid_on: String? = null, val paid_ref: String? = null,
+    val rejected_by: String? = null, val reject_reason: String? = null, val lines_count: Int? = null, val employee: HrExpEmp? = null
+)
+
+@Serializable
+data class HrExpTotals(val pending: Double = 0.0, val to_be_paid: Double = 0.0, val paid: Double = 0.0)
+
+@Serializable
+data class HrExpMy(
+    val claims: List<HrExpClaim> = emptyList(), val to_approve: Int = 0, val is_hr: Boolean = false, val totals: HrExpTotals = HrExpTotals(),
+    val categories: List<HrExpPolicy> = emptyList(), val km_rate: HrKmRate = HrKmRate(), val max_age_days: Int = 60, val max_claim: Double = 0.0
+)
+
+@Serializable
+data class HrExpLine(
+    val id: Int = 0, val line_no: Int = 0, val date: String = "", val category: String = "", val category_label: String = "", val description: String? = null,
+    val from_place: String? = null, val to_place: String? = null, val km: Double? = null, val vehicle: String? = null,
+    val amount: Double = 0.0, val approved: Double? = null, val file_id: Int? = null, val file_type: String? = null
+)
+
+@Serializable
+data class HrExpHistory(val actor: String? = null, val action: String = "", val note: String? = null, val at: String? = null)
+
+@Serializable
+data class HrExpEmployee(val user_id: Int = 0, val name: String = "", val employee_code: String? = null, val department: String? = null,
+    val designation: String? = null, val grade_band: String? = null)
+
+@Serializable
+data class HrExpDetail(
+    val claim: HrExpClaim = HrExpClaim(), val lines: List<HrExpLine> = emptyList(), val history: List<HrExpHistory> = emptyList(),
+    val employee: HrExpEmployee = HrExpEmployee(), val can_act: String? = null, val mine: Boolean = false, val policy: List<HrExpPolicy> = emptyList()
+)
+
+@Serializable
+data class HrExpSaveReply(val ok: Boolean = false, val id: Int = 0, val total: Double = 0.0, val errors: List<String> = emptyList(), val warnings: List<String> = emptyList())
+
+@Serializable
+data class HrExpApprovals(val claims: List<HrExpClaim> = emptyList(), val is_hr: Boolean = false)
+
+@Serializable
+data class HrExpStatus(val ok: Boolean = false, val status: String? = null)
+
+@Serializable
+data class HrReceiptReply(val ok: Boolean = false, val file_id: Int = 0, val type: String = "")
+
+@Serializable
+data class HrAssetIssue(
+    val id: Int = 0, val asset_code: String = "", val name: String = "", val category_label: String = "", val serial_no: String? = null, val qty: Int = 1,
+    val returnable: Boolean = true, val issued_on: String? = null, val due_back: String? = null, val ack_at: String? = null, val returned_on: String? = null,
+    val return_condition: String? = null, val recovery: Double? = null, val note: String? = null
+)
+
+@Serializable
+data class HrAssetsMy(val issues: List<HrAssetIssue> = emptyList())
+
+/** One expense line being written in the app (not yet saved). */
+data class ExpDraftLine(
+    val date: String, val category: String, val description: String = "", val amount: String = "", val km: String = "", val vehicle: String = "two_wheeler",
+    val from: String = "", val to: String = "", val fileId: Int? = null, val fileType: String? = null
 )

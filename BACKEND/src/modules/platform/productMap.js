@@ -151,6 +151,7 @@ const MODULES = [
       { href: 'scanning.html', name: 'Production scanning', disposition: 'keep' },
       { href: 'scanning_list.html', name: 'Scanning list', disposition: 'keep' },
       { href: 'scanning_dashboard.html', name: 'Scanning dashboard', disposition: 'keep' },
+      { href: 'scanner_devices.html', name: 'Scanner devices', disposition: 'keep' },
       { href: 'label-scan.html', name: 'Label scan', disposition: 'keep' },
       { href: 'barcode_printer.html', name: 'Barcode printer', disposition: 'keep' }
     ]
@@ -228,6 +229,13 @@ const MODULES = [
       { href: 'hr.html', name: 'HR', disposition: 'keep' },
       { href: 'hr_new.html', name: 'HR (parallel page)', disposition: 'merge' },
       { href: 'hr_performance.html', name: 'Performance', disposition: 'keep' },
+      { href: 'hr_attendance.html', name: 'Attendance & leave', disposition: 'keep' },
+      { href: 'hr_payroll.html', name: 'Payroll', disposition: 'keep' },
+      { href: 'hr_exit.html', name: 'Exit & Settlement', disposition: 'keep' },
+      { href: 'hr_recruit.html', name: 'Recruitment', disposition: 'keep' },
+      { href: 'hr_punch.html', name: 'Punch & Devices', disposition: 'keep' },
+      { href: 'hr_contract.html', name: 'Contract Labour', disposition: 'keep' },
+      { href: 'hr_expenses.html', name: 'Expenses & Assets', disposition: 'keep' },
       { href: 'hr_interview_panel.html', name: 'Interview panel', disposition: 'keep' }
     ]
   },

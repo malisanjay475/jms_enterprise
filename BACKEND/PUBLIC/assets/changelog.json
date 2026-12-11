@@ -11,8 +11,215 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.252.1",
+  "latest": "1.260.0",
   "versions": [
+    {
+      "version": "1.260.0",
+      "date": "2026-12-11",
+      "title": "Packing: Scanner Devices page and offline alerts",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "New page Packing > Scanner Devices: every ESP32 table scanner with its device ID, table, assembly station, factory, Wi-Fi signal, firmware, last scan and live online/offline status (refreshes every 10 seconds, alert sound when one drops)." },
+            { "type": "feat", "text": "Assign which table a scanner serves from the Scanner Devices page; the scanner picks it up within a minute, so one firmware fits every table." },
+            { "type": "feat", "text": "When a scanner is offline for 5 minutes the packing team gets a JMS notification and a JMS Chat message, and another when it is back online. Factory servers send their scanners' status to jmsocean.cloud every 30 seconds." },
+            { "type": "feat", "text": "Scanning Dashboard Scanners row shows scanners without a table, saved (offline) scans, and links to Scanner Devices." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.259.0",
+      "date": "2026-12-11",
+      "title": "New: Expense claims and company assets",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "Employees claim travel, fuel, food and other expenses in JMS Chat with a photo of each bill; the manager approves, then HR." },
+            { "type": "feat", "text": "Approved expenses are paid with the next salary (shown on the payslip, no PF or tax on them) or paid separately by HR." },
+            { "type": "feat", "text": "HR > Expenses & Assets: limits per expense type and grade, all claims with Excel download." },
+            { "type": "feat", "text": "Company items (phones, laptops, tools, ID cards, uniform, safety gear) issued to staff; the employee confirms in JMS Chat, and exit clearance waits until returnable items are back." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.258.0",
+      "date": "2026-12-10",
+      "title": "New: Contract Labour (contractors, workers, gate pass, muster, wages and bills)",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "HR > Contract Labour: keep each contractor with their labour licence, PF and ESIC codes; JMS warns when a licence is ending or more workers are engaged than it allows." },
+            { "type": "feat", "text": "Contract workers with photo and a printable gate pass; workers under 18 cannot be added." },
+            { "type": "feat", "text": "Daily muster with overtime; workers punching on the biometric machine are marked present by themselves." },
+            { "type": "feat", "text": "Monthly wages with PF, ESIC and PT, the contractor's bill with service charge, GST and TDS, and a check that wages and PF / ESIC challans were paid on time." },
+            { "type": "feat", "text": "Download the contract labour registers (contractors, workmen, muster roll, wages) for the labour inspector." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.257.0",
+      "date": "2026-12-10",
+      "title": "New: punch from the phone with selfie and location, and biometric machines",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "JMS Chat > My HR > Punch: punch in and out from the phone. It works only at a work location set by HR, takes a selfie, and refuses fake-location apps." },
+            { "type": "feat", "text": "HR > Punch & Devices: see every phone punch with the selfie and map, check punches made outside, and set who may punch from the phone." },
+            { "type": "feat", "text": "eSSL / ZKTeco biometric machines can send punches straight to JMS (through the factory server or the internet); other brands can send them with a device key." },
+            { "type": "feat", "text": "Machine user numbers match the employee code by themselves; any that do not can be matched once, and the waiting punches are added." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.256.0",
+      "date": "2026-12-10",
+      "title": "New: Exit & Settlement (full & final, gratuity, bonus) and Recruitment",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Exit & Settlement: record a resignation or termination with notice and last working day; the reporting manager is told so they can plan the handover."
+            },
+            {
+              "type": "feat",
+              "text": "Clearance checklist (handover, assets, ID card, access, dues) and an exit interview with reasons, rating and whether they would come back."
+            },
+            {
+              "type": "feat",
+              "text": "Full & final settlement worked out for you: last month's salary to the last working day, earned leave encashment, gratuity, pro-rata bonus, notice pay or recovery, and the advance still owed; print it for signature."
+            },
+            {
+              "type": "feat",
+              "text": "After the settlement is approved, payroll does not pay that month again; marking it paid closes the employee and sends them a message on JMS Chat."
+            },
+            {
+              "type": "feat",
+              "text": "Gratuity tab shows what each employee has built up and the total the company would owe today."
+            },
+            {
+              "type": "feat",
+              "text": "Bonus tab works out the yearly statutory bonus (8.33% to 20%) from the locked payroll months and adds it to a payroll month in one click."
+            },
+            {
+              "type": "feat",
+              "text": "HR > Recruitment: openings with positions and salary band, candidates moving from Applied to Joined on a board, interview times, offers with a printable offer letter, and a link to the AI Interview Panel."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.255.0",
+      "date": "2026-12-10",
+      "title": "New: Payroll - salaries, PF, ESIC, PT, LWF, TDS and payslips",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Payroll: set each employee's salary (monthly or daily wage) with Basic, DA, HRA and allowances; a revision keeps the old salary for earlier months."
+            },
+            {
+              "type": "feat",
+              "text": "Paid days come straight from Attendance & Leave, so absences, leave without pay and the late cut reduce pay; overtime is paid at double rate."
+            },
+            {
+              "type": "feat",
+              "text": "PF, ESIC, Gujarat professional tax, labour welfare fund (June and December) and income tax (new or old regime) worked out for every payslip."
+            },
+            {
+              "type": "feat",
+              "text": "Incentives, arrears and deductions per month; salary advances and loans recovered in monthly instalments."
+            },
+            {
+              "type": "feat",
+              "text": "Process, check, lock and mark paid. Locking releases payslips to employees on JMS Chat. Files: salary register, bank transfer, PF ECR, ESIC and PT."
+            },
+            {
+              "type": "feat",
+              "text": "Printable payslip with net pay in words. Salary is private: only the employee and HR see it."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.15.0: My HR gets a Payslips tab with my salary."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.254.0",
+      "date": "2026-12-10",
+      "title": "New: Attendance & Leave - punches, shifts, holidays, corrections and leave",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "HR > Attendance & Leave: a month calendar for every employee (present, half day, absent, missed punch, weekly off, holiday, leave, on duty), with in / out time, late marks and overtime."
+            },
+            {
+              "type": "feat",
+              "text": "Shifts General, A, B and C (and your own); auto shift picks the shift from the first punch, so A / B / C rotation needs no setup. Grace time, half-day and full-day hours per shift."
+            },
+            {
+              "type": "feat",
+              "text": "Rules: every 3 late marks cut half a day; overtime counted in 30-minute blocks; work on a weekly off or holiday earns a comp-off."
+            },
+            {
+              "type": "feat",
+              "text": "Leave: Earned (Factories Act, 1 day per 20 days worked), Casual, Sick, Comp-off, Maternity and Leave without pay. Apply, cancel, manager approves, balances and a full ledger. Weekly offs and holidays inside the dates are not counted."
+            },
+            {
+              "type": "feat",
+              "text": "Missed punch or on-duty correction: the employee asks, the manager approves, the day is fixed."
+            },
+            {
+              "type": "feat",
+              "text": "Team muster for managers and HR, with Excel (CSV) download and payable days; biometric punch file import with a check before saving; manual punch by HR."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.14.0: My HR gets Attendance, Leave and Approvals tabs."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.253.0",
+      "date": "2026-12-10",
+      "title": "New: People & KRA - goals, appraisal, 9-box, org chart, documents and feedback",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "HR > KRA Performance is now the new People & KRA page: My KRA, Team & Company, Employees, KRA Templates and Reports in one modern screen." },
+            { "type": "feat", "text": "Goals for the month, quarter or year: managers or HR set up to 15 goals with a target and weightage (total 100). Employees enter their progress and the manager can give a score." },
+            { "type": "feat", "text": "KRA score = 70% goals + 30% daily checklist, with grade A+ / A / B / C / D and a 12-month history for every employee." },
+            { "type": "feat", "text": "Appraisal in three steps: employee self review, manager review (rating, strengths, areas to improve), then HR final. HR can reopen a closed period." },
+            { "type": "feat", "text": "Employee record with joining date, employment type, UAN, ESIC, PAN, bank and emergency contact. Only the last 4 digits of Aadhaar are stored, and employees see PAN and bank masked." },
+            { "type": "feat", "text": "Org chart: everyone sees who reports to whom, and can praise a colleague with one tap. The praise reaches them on JMS Chat." },
+            { "type": "feat", "text": "Feedback: anyone can give praise; the manager and HR can also give suggestions, concerns and one-on-one notes, which can be kept private." },
+            { "type": "feat", "text": "Employee documents: Aadhaar, PAN, bank proof, certificates and letters (PDF, JPG or PNG up to 4 MB). Only the employee and HR see them, and HR marks them verified." },
+            { "type": "feat", "text": "9-box and bell curve: the manager rates potential (High / Medium / Low) in the review; with the KRA score this places each person in the 9-box. The bell curve compares grades with the expected 10 / 20 / 40 / 20 / 10." },
+            { "type": "feat", "text": "JMS Chat app 3.13.0: new My HR screen with today's checklist, goals, appraisal, my record, feedback (give praise) and my documents (upload and open). Managers also see the team, give feedback and rate potential." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.252.1",
       "date": "2026-12-10",

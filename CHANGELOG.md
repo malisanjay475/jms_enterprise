@@ -11,12 +11,87 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.260.0] - 2026-12-11
+
+### Added
+- Packing > Scanner Devices (`scanner_devices.html`): live list of ESP32 table scanners (device ID/MAC, table, assembly station, factory, signal, firmware, last scan, saved scans, restarts) with an offline banner and alert sound; Assign sets a scanner's table (MAIN only, like packing masters).
+- `src/modules/packing/assemblyDevices.js`: presence by MAC, `POST /api/assembly/device-config` (device key) so boards learn their table from JMS, `POST /api/assembly/devices/assign`, `assembly_devices` + `assembly_device_alerts` tables.
+- LOCAL servers push scanner status to MAIN every 30 s (`POST /api/sync/assembly-devices`, SYNC_API_KEY); MAIN returns the table assignments. A factory that stops pushing shows its scanners offline.
+- Offline alert: a scanner silent for 5 min sends a JMS bell + JMS Chat message (sender "JMS Scanners") to that factory's packing users and admins, or to `ASSEMBLY_DEVICE_ALERT_USERS`; a "back online" message follows.
+
 ## [1.243.0] - 2026-12-07
 
 ### Added
 - Packing: ESP32 table scanners send a heartbeat (`POST /api/assembly/device-heartbeat`, device key like device-scan); `GET /api/assembly/devices` lists them and the Scanning Dashboard shows a Scanners row (green online / red offline after 90 s).
 
 ## [Unreleased]
+
+### 1.259.0 - HRMS phase 7: expense claims and company assets (staging only)
+- New `src/modules/hrms/expenseCore.js` (pure rules, 13 unit tests in `tests/hrmsExpenseCore.test.js`) and `hrmsExpense.js` (routes on `/api/hrms/expenses/*`, `/api/hrms/assets/*`, self routes also on `/api/chat/hr/*`).
+- Expense claims: lines by type (travel, own vehicle km x rate, fuel, food, hotel, phone, purchase, other), bill photo / PDF per line (private), limit and "bill needed above" per type, higher limits per grade band, claim within N days, duplicate warning.
+- Flow: draft -> reporting manager -> HR (HR can also act at the manager step; nobody approves their own). Approvers may lower a line, not raise it. HR picks "pay with salary" (a `reimbursement` row in `hr_payroll_adjustments` for the first payroll month that is not locked) or "pay separately" (then record payment). A payroll month marked paid marks its claims paid. HR can take an approval back while that payroll month is still draft.
+- Payslip: `payrollCore` adds `reimbursement` adjustments to take-home pay only (not gross, PF, ESIC, PT or TDS); the payslip shows them as "Expenses paid back". Payroll page cannot delete them.
+- Company assets: register (AST-0001), returnable items issued one at a time, consumables (uniform, safety gear) by quantity from stock; employee confirms in JMS Chat; take back with condition; lost / damaged can be recovered from salary (payroll deduction, value depreciated over the item life).
+- Exit clearance: "Company assets returned" cannot be ticked while anything is still out; the exit page lists it. `registerHrmsExitRoutes` returns `setAssetsCheck`.
+- New MAIN-only tables, **not synced**: `hr_expense_settings`, `hr_expense_claims`, `hr_expense_lines`, `hr_expense_files`, `hr_expense_history`, `hr_assets`, `hr_asset_issues`.
+- Page `PUBLIC/hr_expenses.html` (HR > Expenses & Assets). JMS Chat 3.17.0: My HR > Expenses tab (claims with camera / file bills, approvals, my company items) and expenses on the payslip.
+- Rollback: revert the PR. The new tables are standalone; reimbursement rows in `hr_payroll_adjustments` would then show as nothing (unknown kind is skipped).
+
+### 1.258.0 - HRMS phase 6: contract labour (staging only)
+- New `src/modules/hrms/contractCore.js` (pure rules, 12 unit tests in `tests/hrmsContractCore.test.js`) and `hrmsContract.js` (routes on `/api/hrms/contract/*`, website only, HR only).
+- Contractors (PAN / GSTIN checks, PF / ESIC codes, CLRA licence with end date and max workers, contract period, own service charge / TDS); alerts for expired or ending licences, more workers than the licence allows, missing codes.
+- Contract workers (code CW-0001, skill, daily wage, PF / ESIC, UAN / ESIC no, bank, photo, Aadhaar last 4 digits only, under-18 refused); gate pass with photo (print, renew), left / blocked.
+- Muster (P / H / PH / WO / L / A + OT) with a paint grid and "mark everyone present"; phase 5 biometric machines now also take contract workers' punches (PIN or worker code) and fill the muster (4 h+ = P, less = H), never over a hand mark or a locked month. `registerHrmsPunchRoutes` returns `setContractHook`.
+- Wages: daily wage x paid days, OT at 2x, PF capped at 15,000, ESIC (employee share waived at 176/day or less), PT from Payroll setup, minimum wage per skill warned, advance over half the wage warned. Bill: cost + service charge + GST (on charge or whole bill) - TDS 194C. Lock (admin-only unlock), record payment with PF / ESIC challans; overview flags late wages and missing / short challans.
+- CLRA registers as CSV: Form XII contractors, XIII workmen, XVI muster roll, XVII wages.
+- New MAIN-only tables, **not synced**: `hr_contract_settings`, `hr_contractors`, `hr_contract_workers`, `hr_contract_muster`, `hr_contract_punches`, `hr_contract_wage_runs`, `hr_contract_wage_lines`.
+- Page `PUBLIC/hr_contract.html` (HR > Contract Labour).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
+### 1.257.0 - HRMS phase 5: phone punch and biometric machines (staging only)
+- New `src/modules/hrms/punchCore.js` (pure rules, 17 unit tests in `tests/hrmsPunchCore.test.js`) and `hrmsPunch.js` (routes). Punches land in the phase 2 `hr_punches` table (sources `mobile` and `device`), so attendance, leave and payroll pick them up unchanged.
+- Phone punch from JMS Chat (`/api/chat/hr/punch`, also `/api/hrms/punch`): GPS fix must fall inside an HR work location circle (GPS error allowed up to a set limit), fake-location fixes and poor fixes are refused, selfie (JPEG/PNG/WebP, max 400 KB, stored private, seen only by the employee and HR), 2-minute gap. HR can choose "flag" instead of "refuse" for outside punches and accept / reject them.
+- Biometric machines: eSSL / ZKTeco cloud (ADMS) push on `/iclock/cdata` (only registered serials; unknown serials are listed for HR to add), and a JSON push on `/api/hrms/device/punches` with a per-device key (stored hashed, added to `PUBLIC_API` in `sessionPolicy.js` because it checks its own key). Machine PIN matches the employee code, or a PIN HR maps; unmatched punches wait and are added when the PIN is mapped. Re-sent punches are not doubled.
+- Factory LAN machines can push over plain HTTP to the LOCAL server: it keeps them in `hr_device_outbox` and relays them to MAIN every 30 s on `/api/sync/hrms/device-punches` (sync key).
+- New MAIN-only tables, **not synced**: `hr_punch_settings`, `hr_work_locations`, `hr_mobile_punch_users`, `hr_punch_meta`, `hr_devices`, `hr_device_seen`, `hr_punch_pins`, `hr_device_unmatched`; LOCAL only: `hr_device_outbox`.
+- Page `PUBLIC/hr_punch.html` (HR > Punch & Devices: phone punches with selfies, work locations, biometric machines, rules). JMS Chat 3.16.0: My HR > Punch tab.
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
+### 1.256.0 - HRMS phase 4: Exit & settlement, gratuity, bonus, recruitment (staging only)
+- New `src/modules/hrms/exitCore.js` (pure rules, 19 unit tests in `tests/hrmsExitCore.test.js`), `hrmsExit.js` and `hrmsRecruit.js` (routes, website only, HR only).
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_exit_settings`, `hr_separations` (open -> settled -> paid, or cancelled; one active exit per employee), `hr_bonus_runs`, `hr_bonus_lines`, `hr_openings`, `hr_candidates`, `hr_candidate_events`.
+- Rules: gratuity 15/26 x last Basic + DA x years (part year over 6 months counts), after 5 years (none needed on death / disablement), cap 20 lakh; bonus for Basic + DA up to 21,000 and 30+ days, wage capped at 7,000 a month, 8.33% to 20%, minimum 100; leave encashment (Basic + DA) / 26 per day of EL balance; short notice recovered (resignation) or paid (termination) at gross / 30 a day unless waived. TDS on the settlement is not worked out; add it as an "other amount".
+- Final month salary uses the payroll engine on attendance up to the last working day. Approve is refused before the last working day. Payroll skips a month already paid inside a settled / paid exit (`registerHrmsPayrollRoutes` now returns helpers and a `setSettledSkip` hook; attendance now also returns `balances`). Paid closes the employee (inactive) and their advances.
+- Pages `PUBLIC/hr_exit.html` (HR > Exit & Settlement: Exits, Gratuity, Bonus, Setup) and `PUBLIC/hr_recruit.html` (HR > Recruitment: candidate board, Openings, Summary).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
+### 1.255.0 - HRMS phase 3: Payroll (staging only)
+- New `src/modules/hrms/payrollCore.js` (pure rules, 31 unit tests in `tests/hrmsPayrollCore.test.js`) and `hrmsPayroll.js` (routes). Employee routes on `/api/hrms/*` and `/api/chat/hr/*` (my payslips, one payslip, my salary); everything else is website-only and HR only. Salary is never shown to reporting managers. Unlock is admin / superadmin only and never after "paid".
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_payroll_settings`, `hr_salary_structures` (effective-dated history), `hr_payroll_adjustments`, `hr_advances`, `hr_advance_recoveries`, `hr_payroll_runs` (draft -> locked -> paid), `hr_payroll_lines` (statutory columns + full payslip JSON frozen at lock).
+- `registerHrmsAttendanceRoutes` now returns `{ ready, buildFor, employees }`, so payroll takes paid days from the attendance builder (absent, LWP and late cut reduce pay; joiners / leavers pro-rata on the full month).
+- Rules: earnings pro-rata on calendar days (daily-rated: weekly offs not worked are unpaid, holidays paid); OT = 2 x (Basic + DA) / 26 / 8 per hour; PF 12% on Basic + DA (or all-but-HRA) capped at 15,000, EPS 8.33% max 1,250 and none from age 58, EDLI / admin 0.5%; ESIC 0.75% / 3.25% when fixed gross <= 21,000, rounded up, no employee share at <= 176 a day; PT by state slab (Gujarat default: 200 from 12,000; Maharashtra preset incl. February extra); LWF Gujarat 6 + 12 in June and December; TDS FY 2025-26 new / old regime with 87A rebate and marginal relief, 4% cess, spread over the remaining months (surcharge not handled); advance EMI never takes net below zero. Minimum wage per skill is optional and only warns.
+- Page `PUBLIC/hr_payroll.html` (menu HR > Payroll): Run payroll (process, lock, unlock, paid, statutory totals, register, payslip print), Salaries, Adjustments, Advances, Setup, My payslips. Exports: register CSV, bank CSV, PF ECR 2.0 text, ESIC CSV, PT / LWF CSV.
+- JMS Chat app 3.15.0: My HR > Payslips (list, payslip detail, my salary).
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
+### 1.254.0 - HRMS phase 2: Attendance & Leave (staging only)
+- New `src/modules/hrms/attendanceCore.js` (pure rules, unit-tested in `tests/hrmsAttendanceCore.test.js`) and `hrmsAttendance.js` (routes on `/api/hrms/*` and `/api/chat/hr/*`; setup, punch import, overrides, holidays, leave types / adjust / year opening / comp-off and the muster CSV are website-only, HR only).
+- New MAIN-only tables, **not synced** (a LOCAL refuses writes): `hr_shifts`, `hr_attendance_assign`, `hr_attendance_policy`, `hr_holidays`, `hr_punches` (unique user + time, so a re-import skips duplicates), `hr_attendance_overrides`, `hr_regularizations`, `hr_leave_types`, `hr_leave_requests`, `hr_leave_ledger` (unique ref, so year opening and comp-off credits can be re-run).
+- Attendance is worked out on the fly from punches, leave, holidays and overrides (nothing stored per day). Session = punches within 15 h of the first; work day = nearest shift start (night shift belongs to the day it started). Worked time minus break after 5 h; P >= full day, HD >= half day, else A; single punch = MP. Late after start + grace; every N late marks (default 3) cut half a day; OT in 30-min blocks above the shift; WO / holiday worked earns comp-off.
+- Leave: EL per Factories Act s.79 (1 per 20 days worked, only after 240 days; carry forward up to 30), CL / SL 7 a year pro-rata for joiners, CO earned, ML 182 days (women), LWP unpaid. Manager / HR approve; notifications as "JMS HR" Chat message + bell.
+- Page `PUBLIC/hr_attendance.html` (menu HR > Attendance & Leave): My attendance, Leave, Approvals, Muster, Punches (HR), Setup (HR).
+- JMS Chat app 3.14.0: My HR gets Attendance (calendar, ask correction), Leave (balances, apply, cancel, holidays) and Approvals tabs; team member screen gets Attendance.
+- Rollback: revert the PR. The new tables are standalone and can stay.
+
+### 1.253.0 - HRMS phase 1: People & KRA (goals, appraisal, employee record, JMS Chat "My HR")
+- New module `src/modules/hrms/` (`hrmsCore.js` pure rules + `registerHrmsRoutes.js`). APIs on `/api/hrms/*` (website) and `/api/chat/hr/*` (JMS Chat app), same handlers; HR-only actions (appraisal final / reopen, employee list, statutory details) are website-only. Access: self, reporting manager (from `hr_employee_profiles.manager_user_id`), HR (admin, superadmin, hr_manager).
+- New MAIN-only tables, **not synced** (so PAN / bank never reach factory PCs; a LOCAL refuses writes): `hr_employee_details` (DOJ, DOB, employment type, skill, UAN, ESIC IP, PAN, Aadhaar last 4 only, bank, emergency, exit), `hr_kra_goals` (period goals, weightage total 100, max 15, direction higher / lower / yes-no, achievement capped at 120%), `hr_appraisals` (open -> self_done -> manager_done -> final; final freezes the score), `hr_activity` (audit trail; KYC saves log field names only).
+- KRA score = 70% goals + 30% daily checklist (existing `hr_kra_daily_entries`); grades A+ >= 90, A >= 80, B >= 65, C >= 50, D. Notifications to the employee / manager / HR as a JMS Chat message from "JMS HR" + bell row, from MAIN only.
+- Extras in `src/modules/hrms/hrmsExtras.js` (same two route bases): org chart (`GET org`), employee documents (`hr_employee_documents`, file in a BYTEA column, PDF / JPEG / PNG checked by file signature, max 4 MB, 60 per employee; employee + HR only, HR verifies, a verified file can be removed only by HR), continuous feedback (`hr_feedback`: praise from anyone, suggestion / concern / one-on-one from manager or HR, optional private), potential 1-3 per period (`hr_talent_review`) for the 9-box. Same MAIN-only / not-synced rule. `registerHrmsRoutes` now returns `{ notify }` so feedback is sent as "JMS HR" too.
+- `PUBLIC/hr_performance.html` rebuilt as "People & KRA" (existing `/api/hr-performance/*` APIs for employees, templates, assignments and reports are unchanged).
+  New tabs: 9-box & bell curve (HR + managers) and Org chart (everyone); employee drawer gets Feedback and Documents (HR); My KRA gets "Feedback for me" and "My documents"; manager review gets the potential rating.
+- JMS Chat app 3.13.0: "🎯 My HR" in the menu and You tab (today's checklist, goals with progress entry, appraisal self review, my record masked, feedback + give praise, my documents upload / open, team list + manager review with potential + feedback).
+- Rollback: revert the PR. The new tables are standalone and can stay.
 
 ### 1.252.0 - IT Helpdesk (tickets, IT tasks, JMS Chat notifications, IT Head tracking)
 - New module `src/modules/itHelpdesk/` and page `PUBLIC/it_helpdesk.html` (menu "IT Helpdesk", no app permission needed). APIs on `/api/it/*` (website session) and `/api/chat/it/*` (JMS Chat app session), same handlers.

@@ -89,7 +89,7 @@ function escHtml(value) {
         'fpa.html': 'quality',
         'qc_setup_report.html': 'quality',
         'hr.html': 'hr',
-        'hr_performance.html': 'hr',
+        'hr_performance.html': 'hr', 'hr_attendance.html': 'hr', 'hr_payroll.html': 'hr', 'hr_exit.html': 'hr', 'hr_recruit.html': 'hr', 'hr_punch.html': 'hr', 'hr_contract.html': 'hr', 'hr_expenses.html': 'hr',
         'hr_interview_panel.html': 'hr',
         'shifting_reports.html': 'shifting_module',
         'shifting_logs.html': 'shifting_module',
@@ -116,6 +116,7 @@ function escHtml(value) {
         'packing_dispatch.html': 'packing',
         'scanning_list.html': 'packing',
         'scanning_dashboard.html': 'packing',
+        'scanner_devices.html': 'packing',
         'barcode_printer.html': 'packing',
         'supervisor.html': 'supervisor_app',
         'qcsupervisor.html': 'qc_supervisor_app',
@@ -1521,6 +1522,13 @@ function escHtml(value) {
             href: 'hr.html',
             items: [
                 { id: 'hr_kra', label: 'KRA Performance', icon: 'bi-clipboard-data', href: 'hr_performance.html' },
+                { id: 'hr_attendance', label: 'Attendance & Leave', icon: 'bi-calendar2-check', href: 'hr_attendance.html' },
+                { id: 'hr_payroll', label: 'Payroll', icon: 'bi-wallet2', href: 'hr_payroll.html' },
+                { id: 'hr_exit', label: 'Exit & Settlement', icon: 'bi-box-arrow-right', href: 'hr_exit.html' },
+                { id: 'hr_recruit', label: 'Recruitment', icon: 'bi-person-plus', href: 'hr_recruit.html' },
+                { id: 'hr_punch', label: 'Punch & Devices', icon: 'bi-fingerprint', href: 'hr_punch.html' },
+                { id: 'hr_contract', label: 'Contract Labour', icon: 'bi-person-badge', href: 'hr_contract.html' },
+                { id: 'hr_expenses', label: 'Expenses & Assets', icon: 'bi-receipt', href: 'hr_expenses.html' },
                 {
                     id: 'hr_interview_panel',
                     label: 'Interview Panel',
@@ -1635,6 +1643,17 @@ function escHtml(value) {
             items: []
         },
         {
+            // Temporary demo (sample data): order box vs dispatch box, order value vs
+            // sales value. Served by registerOrderSalesDemoRoutes, which checks the
+            // session on the server too. Remove together with that module.
+            id: 'order_sales_demo',
+            label: 'Order vs Sales (demo)',
+            icon: 'bi-bar-chart-fill',
+            href: '/order-sales-chart',
+            visibleIf: (user) => isSuperadminUser(user),
+            items: []
+        },
+        {
             // Full-window chat (like WhatsApp Web): chats, groups, calls, photos, video.
             id: 'jms_chat',
             label: 'JMS Chat',
@@ -1701,6 +1720,7 @@ function escHtml(value) {
                 { id: 'pack_scan', label: 'Scanning List', icon: 'bi-list-ul', href: 'scanning_list.html' },
                 { id: 'pack_scan', label: 'Live Screen', icon: 'bi-broadcast', href: 'packing_live.html' },
                 { id: 'pack_scan', label: 'Scanning Dashboard', icon: 'bi-speedometer2', href: 'scanning_dashboard.html' },
+                { id: 'pack_scan', label: 'Scanner Devices', icon: 'bi-router', href: 'scanner_devices.html' },
                 { id: 'pack_scan', label: 'Store Handover', icon: 'bi-box-arrow-right', href: 'packing_handover.html' },
                 { id: 'pack_scan', label: 'Packed Stock', icon: 'bi-boxes', href: 'packing_stock.html' },
                 { id: 'pack_scan', label: 'Dispatch', icon: 'bi-truck', href: 'packing_dispatch.html' },
@@ -2562,7 +2582,7 @@ function escHtml(value) {
     'packing_settings.html': 'settings', 'packing_masters.html': 'packing', 'joy.html': 'joy_learning',
     'grinding.html': 'grinding', 'assembly.html': 'packing',
     'scanning.html': 'packing', 'scanning_list.html': 'packing', 'scan_station.html': 'packing', 'packing_reports.html': 'packing', 'packing_handover.html': 'packing', 'packing_stock.html': 'packing', 'packing_live.html': 'packing', 'packing_dispatch.html': 'packing',
-    'scanning_dashboard.html': 'packing', 'barcode_printer.html': 'packing',
+    'scanning_dashboard.html': 'packing', 'scanner_devices.html': 'packing', 'barcode_printer.html': 'packing',
     'supervisor.html': 'supervisor_app', 'qcsupervisor.html': 'qc_supervisor_app',
     'shifting_supervisor.html': 'shifting_supervisor_app',
     'wip_supervisor.html': 'wip_supervisor_app',
