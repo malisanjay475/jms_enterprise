@@ -26,6 +26,16 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.261.0 - Visitor management phase 1: gate QR form, approvals, gate screen
+- New `src/modules/visitors/` (`visitorCore.js` rules, `visitorNotify.js` worker, `registerVisitorRoutes.js`); 16 unit tests in `tests/visitors.test.js`. MAIN server only: on LOCAL every visitor route answers 400.
+- Public (no login, rate-limited per IP and per mobile): `/api/visit/gate/:code`, `/api/visit/hosts`, `/api/visit/lookup`, `/api/visit/submit`, `/api/visit/status/:token`; added to `PUBLIC_API` in `sessionPolicy.js`. Hosts are returned as an encrypted key, never the username.
+- Staff: `/api/visitors/*` (session guard in `routeGuards.js`) and the same handlers on `/api/chat/visitors/*` for JMS Chat.
+- Pages: `PUBLIC/visit.html` (visitor's phone form + live pass), `PUBLIC/visitor_gate.html` (security gate screen), `PUBLIC/visitors.html` (my visitors, approvals, register with Excel, settings). New Visitors menu group in `app.js`.
+- Rules: walk-in approved by the person to meet, department approvers told after 10 min (per factory); booking by an approver of the department is approved at once; security may approve only when the factory setting is on, with a note. Poster QR and a daily-changing gate-screen QR.
+- Worker (advisory lock, every minute): escalation, end of day expired / did not come, JMS Chat DM from "Visitor Desk" + bell. `VISITOR_WORKER=0` turns it off.
+- New MAIN-only tables, **not synced**: `vm_secret`, `vm_settings`, `vm_gates`, `vm_people`, `vm_approvers`, `vm_visits`, `vm_visit_events`, `vm_notify_done`, `vm_blocklist`.
+- Rollback: revert the PR. The new tables are standalone and can be left in place.
+
 ### 1.259.0 - HRMS phase 7: expense claims and company assets (staging only)
 - New `src/modules/hrms/expenseCore.js` (pure rules, 13 unit tests in `tests/hrmsExpenseCore.test.js`) and `hrmsExpense.js` (routes on `/api/hrms/expenses/*`, `/api/hrms/assets/*`, self routes also on `/api/chat/hr/*`).
 - Expense claims: lines by type (travel, own vehicle km x rate, fuel, food, hotel, phone, purchase, other), bill photo / PDF per line (private), limit and "bill needed above" per type, higher limits per grade band, claim within N days, duplicate warning.
