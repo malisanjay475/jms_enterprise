@@ -151,6 +151,7 @@ const MODULES = [
       { href: 'scanning.html', name: 'Production scanning', disposition: 'keep' },
       { href: 'scanning_list.html', name: 'Scanning list', disposition: 'keep' },
       { href: 'scanning_dashboard.html', name: 'Scanning dashboard', disposition: 'keep' },
+      { href: 'scanner_devices.html', name: 'Scanner devices', disposition: 'keep' },
       { href: 'label-scan.html', name: 'Label scan', disposition: 'keep' },
       { href: 'barcode_printer.html', name: 'Barcode printer', disposition: 'keep' }
     ]

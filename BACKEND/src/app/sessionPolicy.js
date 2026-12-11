@@ -22,7 +22,7 @@ const PUBLIC_API = [
   /^\/api\/local-servers(\/|$)/,        // x-node-key (node routes); admin routes keep their own checks
   /^\/api\/update(\/|$)/,               // x-node-key (release download / check)
   /^\/api\/machine-data\/(ingest|cycle-ingest|config\/enabled)\/?$/, // x-ingest-key (collector)
-  /^\/api\/assembly\/device-(scan|heartbeat)\/?$/,  // x-device-key (ESP32 scanner)
+  /^\/api\/assembly\/device-(scan|heartbeat|config)\/?$/,  // x-device-key (ESP32 scanner)
   /^\/api\/hrms\/device\/punches\/?$/,          // x-device-key (biometric attendance device / middleware)
   /^\/api\/vendor\/(auth|data|action)(\/|$)/, // vendor portal JWT
   /^\/api\/qc-app\/publish\/?$/         // username + password in the form

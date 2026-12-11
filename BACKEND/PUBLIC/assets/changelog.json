@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.259.0",
+  "latest": "1.260.0",
   "versions": [
+    {
+      "version": "1.260.0",
+      "date": "2026-12-11",
+      "title": "Packing: Scanner Devices page and offline alerts",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "New page Packing > Scanner Devices: every ESP32 table scanner with its device ID, table, assembly station, factory, Wi-Fi signal, firmware, last scan and live online/offline status (refreshes every 10 seconds, alert sound when one drops)." },
+            { "type": "feat", "text": "Assign which table a scanner serves from the Scanner Devices page; the scanner picks it up within a minute, so one firmware fits every table." },
+            { "type": "feat", "text": "When a scanner is offline for 5 minutes the packing team gets a JMS notification and a JMS Chat message, and another when it is back online. Factory servers send their scanners' status to jmsocean.cloud every 30 seconds." },
+            { "type": "feat", "text": "Scanning Dashboard Scanners row shows scanners without a table, saved (offline) scans, and links to Scanner Devices." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.259.0",
       "date": "2026-12-11",

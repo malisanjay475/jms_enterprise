@@ -11,6 +11,14 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.260.0] - 2026-12-11
+
+### Added
+- Packing > Scanner Devices (`scanner_devices.html`): live list of ESP32 table scanners (device ID/MAC, table, assembly station, factory, signal, firmware, last scan, saved scans, restarts) with an offline banner and alert sound; Assign sets a scanner's table (MAIN only, like packing masters).
+- `src/modules/packing/assemblyDevices.js`: presence by MAC, `POST /api/assembly/device-config` (device key) so boards learn their table from JMS, `POST /api/assembly/devices/assign`, `assembly_devices` + `assembly_device_alerts` tables.
+- LOCAL servers push scanner status to MAIN every 30 s (`POST /api/sync/assembly-devices`, SYNC_API_KEY); MAIN returns the table assignments. A factory that stops pushing shows its scanners offline.
+- Offline alert: a scanner silent for 5 min sends a JMS bell + JMS Chat message (sender "JMS Scanners") to that factory's packing users and admins, or to `ASSEMBLY_DEVICE_ALERT_USERS`; a "back online" message follows.
+
 ## [1.243.0] - 2026-12-07
 
 ### Added
