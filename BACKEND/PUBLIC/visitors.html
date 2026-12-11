@@ -400,7 +400,7 @@
                     .p{padding:40px 30px}h1{font-size:44px;margin:0 0 6px}h2{font-size:26px;margin:0 0 24px;font-weight:600;color:#334155}
                     img{width:420px;height:420px}.s{font-size:24px;margin-top:20px}.s b{display:block;font-size:32px}ol{display:inline-block;text-align:left;font-size:20px;margin-top:18px}
                     @page{size:A4;margin:12mm}</style></head><body><div class="p"><h1>${fac}</h1><h2>${esc(g.name)}</h2>
-                    <div class="s"><b>Visitors: scan to register</b>Scan this code with your phone camera</div><img src="${img}" alt="QR">
+                    <div class="s"><b>Visitors: scan to register</b>Scan this code with your phone camera</div><img src="${esc(img || '')}" alt="QR">
                     <ol><li>Enter your mobile number</li><li>Fill your details and take a photo</li><li>Show the pass to the security guard</li></ol></div>
                     <script>setTimeout(function(){window.print()},400)<\/script></body></html>`);
                 w.document.close();
