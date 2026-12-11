@@ -149,6 +149,10 @@ private fun PayslipDialog(month: String, onClose: () -> Unit) {
                 Section("Earnings", s.earnings, s.gross)
                 HorizontalDivider()
                 Section("Deductions", s.deductions, s.total_deductions)
+                if (s.reimbursements.isNotEmpty()) {
+                    HorizontalDivider()
+                    Section("Expenses paid back (not salary)", s.reimbursements, s.reimbursements.sumOf { it.amount })
+                }
                 Column(Modifier.fillMaxWidth().background(Color(0xFFE3F8EF), RoundedCornerShape(12.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("NET PAY", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GREEN)

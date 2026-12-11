@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.258.0",
+  "latest": "1.259.0",
   "versions": [
+    {
+      "version": "1.259.0",
+      "date": "2026-12-11",
+      "title": "New: Expense claims and company assets",
+      "modules": [
+        {
+          "app": "hr",
+          "changes": [
+            { "type": "feat", "text": "Employees claim travel, fuel, food and other expenses in JMS Chat with a photo of each bill; the manager approves, then HR." },
+            { "type": "feat", "text": "Approved expenses are paid with the next salary (shown on the payslip, no PF or tax on them) or paid separately by HR." },
+            { "type": "feat", "text": "HR > Expenses & Assets: limits per expense type and grade, all claims with Excel download." },
+            { "type": "feat", "text": "Company items (phones, laptops, tools, ID cards, uniform, safety gear) issued to staff; the employee confirms in JMS Chat, and exit clearance waits until returnable items are back." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.258.0",
       "date": "2026-12-10",
