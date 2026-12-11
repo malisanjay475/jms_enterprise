@@ -25,7 +25,8 @@ const PUBLIC_API = [
   /^\/api\/assembly\/device-(scan|heartbeat|config)\/?$/,  // x-device-key (ESP32 scanner)
   /^\/api\/hrms\/device\/punches\/?$/,          // x-device-key (biometric attendance device / middleware)
   /^\/api\/vendor\/(auth|data|action)(\/|$)/, // vendor portal JWT
-  /^\/api\/qc-app\/publish\/?$/         // username + password in the form
+  /^\/api\/qc-app\/publish\/?$/,        // username + password in the form
+  /^\/api\/visit\/(gate\/[^/]+|hosts|lookup|submit|status\/[^/]+)\/?$/ // visitor form at the gate (rate-limited, visitors.registerVisitorRoutes)
 ];
 
 function isPublicApi(fullPath) {

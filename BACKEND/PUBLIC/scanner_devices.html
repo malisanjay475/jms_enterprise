@@ -157,7 +157,7 @@
 
         async function load() {
             try {
-                S.data = await api('/api/assembly/devices');
+                S.data = await api('/assembly/devices');
                 paint();
             } catch (e) {
                 $('sdRows').innerHTML = `<tr><td colspan="10" class="sd-empty">Could not load scanners: ${esc(e.message)}</td></tr>`;
@@ -248,7 +248,7 @@
             $('sdDlg').showModal();
             try {
                 const q = x.factory_id ? `?factory_id=${encodeURIComponent(x.factory_id)}` : '';
-                const r = await api('/api/packing/tables' + q);
+                const r = await api('/packing/tables' + q);
                 const list = (r.data || []).filter(t => t.is_active !== false);
                 const groups = {};
                 list.forEach(t => { (groups[t.station_name] = groups[t.station_name] || []).push(t); });
@@ -266,7 +266,7 @@
             if (!x) return;
             $('sdSave').disabled = true;
             try {
-                await api('/api/assembly/devices/assign', {
+                await api('/assembly/devices/assign', {
                     method: 'POST',
                     body: JSON.stringify({ mac: x.mac, factory_id: x.factory_id, table_id: $('sdTable').value, name: $('sdName').value })
                 });

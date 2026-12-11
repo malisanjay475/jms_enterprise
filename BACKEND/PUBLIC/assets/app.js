@@ -1594,6 +1594,23 @@ function escHtml(value) {
             ]
         },
         {
+            // Visitor management (MAIN only). Everyone sees visitors who come to meet them
+            // and approves them. Book / Gate / Settings show by the roles visitors.html
+            // remembers in localStorage 'jms_vm_role' (booker, security, admin).
+            id: 'visitors',
+            label: 'Visitors',
+            icon: 'bi-person-badge',
+            href: 'visitors.html',
+            items: [
+                { id: 'vm_mine', label: 'My Visitors', icon: 'bi-person-lines-fill', href: 'visitors.html#mine' },
+                { id: 'vm_approvals', label: 'Approvals', icon: 'bi-check2-square', href: 'visitors.html#approvals' },
+                { id: 'vm_book', label: 'Book a Visit', icon: 'bi-calendar-plus', href: 'visitors.html#book', visibleIf: (user) => isAdminLikeUser(user) || /booker|admin/.test(localStorage.getItem('jms_vm_role') || '') },
+                { id: 'vm_gate', label: 'Gate Screen', icon: 'bi-shield-check', href: 'visitor_gate.html', visibleIf: (user) => isAdminLikeUser(user) || /security|admin/.test(localStorage.getItem('jms_vm_role') || '') },
+                { id: 'vm_register', label: 'Visitor Register', icon: 'bi-journal-text', href: 'visitors.html#register', visibleIf: (user) => isAdminLikeUser(user) || /security|approver|admin/.test(localStorage.getItem('jms_vm_role') || '') },
+                { id: 'vm_settings', label: 'Visitor Settings', icon: 'bi-gear', href: 'visitors.html#settings', visibleIf: (user) => isAdminLikeUser(user) || /admin/.test(localStorage.getItem('jms_vm_role') || '') }
+            ]
+        },
+        {
             // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
             // sees it (no app permission needed). Runs in the browser on MAIN and LOCAL.
             id: 'pdf_tools',
