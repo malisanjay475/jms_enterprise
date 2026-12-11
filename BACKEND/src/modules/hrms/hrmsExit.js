@@ -265,11 +265,17 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
     return detail(a, s.id);
   }
 
+  let assetsCheck = null;
+
   async function checklist(a, id, b) {
     mainOnly();
     const s = await sepOf(id);
     if (!['open', 'settled'].includes(s.status)) throw bad('This exit is closed');
     if (!x.CHECKLIST.some((c) => c.key === b.key)) throw bad('Unknown checklist item');
+    if (b.key === 'assets' && b.done && assetsCheck) {
+      const out = await assetsCheck(s.user_id);
+      if (out.length) throw bad(`Still with the employee: ${out.map((i) => `${i.name} (${i.asset_code})`).join(', ')}. Take them back in HR > Expenses & Assets first.`);
+    }
     const cl = { ...(s.checklist || {}) };
     cl[b.key] = b.done ? { by: a.username, at: new Date().toISOString() } : false;
     await pool.query('UPDATE hr_separations SET checklist = $2::jsonb, updated_at = NOW() WHERE id = $1', [s.id, JSON.stringify(cl)]);
@@ -408,7 +414,8 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
     const emp = await empOf(s.user_id);
     return { ok: true, exit: s, employee: { user_id: emp.user_id, full_name: emp.full_name, employee_code: emp.employee_code, department: emp.department, designation: emp.designation,
       date_of_joining: emp.date_of_joining, manager_username: emp.manager_username, is_active: emp.is_active },
-    service: x.serviceLength(emp.date_of_joining, s.last_working_day), checklist_items: x.CHECKLIST, exit_reasons: EXIT_REASONS, types: x.SEPARATION_TYPES };
+    service: x.serviceLength(emp.date_of_joining, s.last_working_day), checklist_items: x.CHECKLIST, exit_reasons: EXIT_REASONS, types: x.SEPARATION_TYPES,
+    assets_held: assetsCheck ? await assetsCheck(s.user_id).catch(() => []) : null };
   }
 
   async function settlementView(a, id) {
@@ -646,7 +653,7 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
   app.post(`${W}/bonus/pay`, wrap((a, req) => bonusPay(a, req.body || {})));
   app.post(`${W}/bonus/undo`, wrap((a, req) => bonusUndo(a, req.body || {})));
 
-  return { ready };
+  return { ready, setAssetsCheck: (fn) => { assetsCheck = fn; } };
 }
 
 module.exports = { registerHrmsExitRoutes, ensureExitSchema };

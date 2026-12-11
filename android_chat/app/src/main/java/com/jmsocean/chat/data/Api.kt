@@ -363,6 +363,54 @@ object Api {
         json.decodeFromString(call("POST", "/api/chat/hr/punch", jsonBody("lat" to lat, "lng" to lng, "accuracy" to accuracy, "mocked" to mocked,
             "selfie" to selfie, "app_version" to BuildConfig.VERSION_NAME)))
     suspend fun hrMySalary(): HrMySalaryReply = get("/api/chat/hr/payroll/my-salary")
+
+    // ---- expense claims and company assets (phase 7) ----
+    suspend fun hrExpMy(): HrExpMy = get("/api/chat/hr/expenses/my")
+    suspend fun hrExpApprovals(): HrExpApprovals = get("/api/chat/hr/expenses/approvals")
+    suspend fun hrExpClaim(id: Int): HrExpDetail = get("/api/chat/hr/expenses/claim/$id")
+    suspend fun hrExpSave(id: Int?, title: String, lines: List<ExpDraftLine>): HrExpSaveReply = post("/api/chat/hr/expenses/claim", buildJsonObject {
+        if (id != null) put("id", id)
+        put("title", title)
+        putJsonArray("lines") {
+            lines.forEach { l ->
+                add(buildJsonObject {
+                    put("date", l.date); put("category", l.category); put("description", l.description)
+                    put("from_place", l.from); put("to_place", l.to)
+                    l.amount.toDoubleOrNull()?.let { put("amount", it) }
+                    l.km.toDoubleOrNull()?.let { put("km", it) }
+                    put("vehicle", l.vehicle)
+                    l.fileId?.let { put("file_id", it) }
+                })
+            }
+        }
+    })
+    suspend fun hrExpSubmit(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/submit", jsonBody()))
+    suspend fun hrExpWithdraw(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/withdraw", jsonBody()))
+    suspend fun hrExpDelete(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/expenses/claim/$id/delete", jsonBody()))
+    suspend fun hrExpDecide(id: Int, approve: Boolean, cuts: Map<Int, Double>, note: String, payVia: String?): HrExpStatus =
+        post("/api/chat/hr/expenses/claim/$id/decide", buildJsonObject {
+            put("action", if (approve) "approve" else "reject")
+            put("note", note)
+            payVia?.let { put("pay_via", it) }
+            put("cuts", buildJsonObject { cuts.forEach { (k, v) -> put(k.toString(), v) } })
+        })
+    suspend fun hrExpReceipt(dataUrl: String): HrReceiptReply = json.decodeFromString(call("POST", "/api/chat/hr/expenses/receipt", jsonBody("data" to dataUrl)))
+    suspend fun hrAssetsMy(): HrAssetsMy = get("/api/chat/hr/assets/my")
+    suspend fun hrAssetAck(id: Int): HrExpStatus = json.decodeFromString(call("POST", "/api/chat/hr/assets/issues/$id/ack", jsonBody()))
+
+    /** Downloads a bill into cacheDir/hrdocs (emptied first) so a viewer app can open it. */
+    suspend fun hrExpBillFile(ctx: android.content.Context, fileId: Int, mime: String?): File = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(base + "/api/chat/hr/expenses/receipt/$fileId").build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiError("Could not open the bill (${resp.code})", resp.code)
+            val dir = File(ctx.cacheDir, "hrdocs").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val ext = when (mime) { "application/pdf" -> "pdf"; "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+            val f = File(dir, "bill-$fileId.$ext")
+            f.outputStream().use { out -> resp.body?.byteStream()?.copyTo(out) ?: throw ApiError("Empty file", resp.code) }
+            f
+        }
+    }
     suspend fun hrPotential(period: String): HrPotentialReply = get("/api/chat/hr/potential?period=${q(period)}")
     suspend fun hrSetPotential(user: Int, period: String, potential: Int): HrPotentialReply =
         json.decodeFromString(call("POST", "/api/chat/hr/potential", jsonBody("user" to user, "period" to period, "potential" to potential)))

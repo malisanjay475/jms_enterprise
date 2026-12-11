@@ -447,6 +447,7 @@
                             <div><span>Paid days</span><b>${nm(p.paid_days)} of ${p.calendar_days}</b></div>${p.pay_type === 'daily' ? `<div><span>Days paid (daily wage)</span><b>${nm(p.paid_units)}</b></div>` : ''}${p.lop_days ? `<div><span>Loss of pay</span><b>${nm(p.lop_days)} days</b></div>` : ''}${p.ot_hours ? `<div><span>Overtime</span><b>${nm(p.ot_hours)} h</b></div>` : ''}</div>
                         ${a ? `<div class="hint">Attendance: present ${nm(a.present)} · absent ${nm(a.absent)} · paid leave ${nm(a.paid_leave)} · unpaid leave ${nm(a.unpaid_leave)} · weekly off ${a.weekly_off} · holidays ${a.holidays}${a.late_cut ? ` · late cut ${nm(a.late_cut)}` : ''}</div>` : ''}
                         <div class="cols">${rows(p.earnings, p.gross, 'Earnings')}${rows(p.deductions, p.total_deductions, 'Deductions')}</div>
+                        ${(p.reimbursements || []).length ? `<div class="hint" style="margin:6px 0">Plus expenses paid back (not salary, no PF / ESIC / tax): ${p.reimbursements.map(x => `${esc(x.label)} ${rs(x.amount)}`).join(' · ')}</div>` : ''}
                         <div class="net"><div><div class="hint" style="font-weight:700">NET PAY</div><div class="words">${esc(p.net_words)}</div></div><b>${rs(p.net)}</b></div>
                         <div class="er">Employer also pays: ${p.employer.map(x => `${esc(x.label)} ${rs(x.amount)}`).join(' · ') || 'nothing extra'}. Year to date (FY ${esc(p.fy)}): gross ${rs(p.ytd.gross)} · PF ${rs(p.ytd.pf)} · TDS ${rs(p.ytd.tds)}.</div>
                         ${(p.warnings || []).length ? `<div class="pill warn" style="white-space:normal">${p.warnings.map(esc).join(' · ')}</div>` : ''}
@@ -578,9 +579,9 @@
                         <div class="hint">Process the payroll again after adding, so it shows on the payslip.</div>`}</div>
                     <div class="card"><div class="card-h"><h2><i class="bi bi-list-ul"></i>This month</h2><span class="hint">${d.rows.length} entries</span></div>
                         ${d.rows.length ? `<div class="rqs">${d.rows.map(r => `<div class="rq"><div class="top"><span class="t">${esc(r.full_name || '')} · ${esc(r.label)}</span>
-                            <span class="pill ${r.kind === 'earning' ? 'ok' : 'bad'} money">${r.kind === 'earning' ? '+' : '−'}${rs(r.amount)}</span></div>
+                            <span class="pill ${r.kind === 'deduction' ? 'bad' : 'ok'} money">${r.kind === 'deduction' ? '−' : '+'}${rs(r.amount)}${r.kind === 'reimbursement' ? ' expense' : ''}</span></div>
                             <div class="m">${esc(r.employee_code || '')} · by ${esc(r.created_by || '')}${r.note ? ' · ' + esc(r.note) : ''}</div>
-                            ${locked ? '' : `<div class="act"><button class="btn sm ghost danger" data-del="${r.id}"><i class="bi bi-trash"></i>Remove</button></div>`}</div>`).join('')}</div>`
+                            ${locked ? '' : r.kind === 'reimbursement' ? '<div class="hint">Approved expense claim · change it in Expenses &amp; Assets</div>' : `<div class="act"><button class="btn sm ghost danger" data-del="${r.id}"><i class="bi bi-trash"></i>Remove</button></div>`}</div>`).join('')}</div>`
                             : '<div class="empty"><i class="bi bi-inbox"></i>No incentives or deductions this month.</div>'}</div></div>`;
                 let kind = 'earning';
                 if ($('aK')) $('aK').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; kind = b.dataset.v; $('aK').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('aFlags').hidden = kind !== 'earning'; };

@@ -18,6 +18,17 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.259.0 - HRMS phase 7: expense claims and company assets (staging only)
+- New `src/modules/hrms/expenseCore.js` (pure rules, 13 unit tests in `tests/hrmsExpenseCore.test.js`) and `hrmsExpense.js` (routes on `/api/hrms/expenses/*`, `/api/hrms/assets/*`, self routes also on `/api/chat/hr/*`).
+- Expense claims: lines by type (travel, own vehicle km x rate, fuel, food, hotel, phone, purchase, other), bill photo / PDF per line (private), limit and "bill needed above" per type, higher limits per grade band, claim within N days, duplicate warning.
+- Flow: draft -> reporting manager -> HR (HR can also act at the manager step; nobody approves their own). Approvers may lower a line, not raise it. HR picks "pay with salary" (a `reimbursement` row in `hr_payroll_adjustments` for the first payroll month that is not locked) or "pay separately" (then record payment). A payroll month marked paid marks its claims paid. HR can take an approval back while that payroll month is still draft.
+- Payslip: `payrollCore` adds `reimbursement` adjustments to take-home pay only (not gross, PF, ESIC, PT or TDS); the payslip shows them as "Expenses paid back". Payroll page cannot delete them.
+- Company assets: register (AST-0001), returnable items issued one at a time, consumables (uniform, safety gear) by quantity from stock; employee confirms in JMS Chat; take back with condition; lost / damaged can be recovered from salary (payroll deduction, value depreciated over the item life).
+- Exit clearance: "Company assets returned" cannot be ticked while anything is still out; the exit page lists it. `registerHrmsExitRoutes` returns `setAssetsCheck`.
+- New MAIN-only tables, **not synced**: `hr_expense_settings`, `hr_expense_claims`, `hr_expense_lines`, `hr_expense_files`, `hr_expense_history`, `hr_assets`, `hr_asset_issues`.
+- Page `PUBLIC/hr_expenses.html` (HR > Expenses & Assets). JMS Chat 3.17.0: My HR > Expenses tab (claims with camera / file bills, approvals, my company items) and expenses on the payslip.
+- Rollback: revert the PR. The new tables are standalone; reimbursement rows in `hr_payroll_adjustments` would then show as nothing (unknown kind is skipped).
+
 ### 1.258.0 - HRMS phase 6: contract labour (staging only)
 - New `src/modules/hrms/contractCore.js` (pure rules, 12 unit tests in `tests/hrmsContractCore.test.js`) and `hrmsContract.js` (routes on `/api/hrms/contract/*`, website only, HR only).
 - Contractors (PAN / GSTIN checks, PF / ESIC codes, CLRA licence with end date and max workers, contract period, own service charge / TDS); alerts for expired or ending licences, more workers than the licence allows, missing codes.

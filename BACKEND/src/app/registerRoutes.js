@@ -337,7 +337,7 @@ function registerRoutes(app, deps) {
   const hrmsPayroll = registerHrmsPayrollRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance });
   // HRMS phase 4: exit / full & final, gratuity, bonus, and recruitment (MAIN only, not synced).
   const { registerHrmsExitRoutes } = require('../modules/hrms/hrmsExit');
-  registerHrmsExitRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance, payroll: hrmsPayroll });
+  const hrmsExit = registerHrmsExitRoutes(app, pool, { notify: hrms.notify, attendance: hrmsAttendance, payroll: hrmsPayroll });
   const { registerHrmsRecruitRoutes } = require('../modules/hrms/hrmsRecruit');
   registerHrmsRecruitRoutes(app, pool);
   // HRMS phase 5: phone punch (GPS + selfie) and biometric devices (eSSL / ZKTeco ADMS on /iclock, JSON push).
@@ -346,6 +346,9 @@ function registerRoutes(app, deps) {
   // HRMS phase 6: contract labour (contractors, workers, gate pass, muster, wages, contractor bill, CLRA registers).
   const { registerHrmsContractRoutes } = require('../modules/hrms/hrmsContract');
   registerHrmsContractRoutes(app, pool, { payroll: hrmsPayroll, punch: hrmsPunch });
+
+  const { registerHrmsExpenseRoutes } = require('../modules/hrms/hrmsExpense');
+  registerHrmsExpenseRoutes(app, pool, { notify: hrms.notify, payroll: hrmsPayroll, exit: hrmsExit });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

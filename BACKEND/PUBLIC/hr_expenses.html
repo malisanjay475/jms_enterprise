@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expenses &amp; Assets - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+
+        :root {
+            --k-ink: #0d2a3c; --k-mute: #5d778a; --k-line: #dbe8ef; --k-soft: #f3f8fb; --k-card: #fff;
+            --k-pri: #024c81; --k-pri2: #01a8dd; --k-teal: #00929e; --k-gold: #faac24;
+            --k-ok: #0e9f6e; --k-okbg: #e3f8ef; --k-warn: #c27803; --k-warnbg: #fff4dc; --k-bad: #d92d20; --k-badbg: #fdecea;
+            --k-r: 16px; --k-sh: 0 1px 2px rgba(13, 42, 60, .05), 0 8px 24px rgba(13, 42, 60, .06);
+            /* attendance status colours */
+            --s-p: #0e9f6e; --s-pbg: #e3f8ef; --s-hd: #b45309; --s-hdbg: #fff1d6; --s-a: #c0261b; --s-abg: #fde8e6;
+            --s-mp: #c2410c; --s-mpbg: #ffedd5; --s-wo: #5d778a; --s-wobg: #eef3f7; --s-h: #7c3aed; --s-hbg: #f1eafe;
+            --s-l: #00798a; --s-lbg: #ddf3f5; --s-od: #0369a1; --s-odbg: #e0f2fe;
+        }
+        .kp { flex: 1 1 auto; min-width: 0; max-width: 1480px; padding: 4px 6px 40px; color: var(--k-ink); font-size: 13.5px; }
+        .kp *, .ovl * { box-sizing: border-box; }
+        .kp [hidden], .ovl [hidden] { display: none !important; }
+        .kp button, .kp input, .kp select, .kp textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; color: inherit; }
+        .kp :focus-visible, .ovl :focus-visible { outline: 2px solid var(--k-pri2); outline-offset: 2px; }
+        h1, h2 { font-family: 'Outfit', 'Inter', sans-serif; letter-spacing: -.01em; }
+
+        .hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 24px; color: #fff; margin-bottom: 14px;
+            background-color: #052f5c; background-image: linear-gradient(135deg, #072450 0%, #04396b 55%, #015f73 100%); box-shadow: var(--k-sh); }
+        .hero::after { content: ""; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; border: 36px solid rgba(250, 172, 36, .16); }
+        .hero-top { display: flex; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; align-items: flex-start; position: relative; z-index: 1; }
+        .hero h1 { margin: 0; font-size: 26px; font-weight: 800; color: #fff; }
+        .hero .sub { opacity: .82; margin-top: 4px; font-size: 13.5px; }
+        .hero .who { display: flex; gap: 12px; align-items: center; }
+        .period { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); padding: 6px; border-radius: 14px; }
+        .period input { background: rgba(255, 255, 255, .95); border: 0; border-radius: 9px; padding: 6px 9px; font-size: 13px; color: var(--k-ink); }
+        .today-chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; position: relative; z-index: 1; background: rgba(255, 255, 255, .14);
+            border: 1px solid rgba(255, 255, 255, .24); border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 12.5px; font-weight: 600; }
+        .today-chip .sc { background: #fff; }
+
+        .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+        .tabs button { border: 1px solid var(--k-line); background: #fff; border-radius: 999px; padding: 8px 15px; font-weight: 650; font-size: 13px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; color: var(--k-mute); transition: all .18s; }
+        .tabs button:hover { color: var(--k-ink); border-color: #b9d3e0; }
+        .tabs button.on { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .tabs button b { background: var(--k-badbg); color: var(--k-bad); border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+        .grid { display: grid; gap: 14px; }
+        .g-cal { grid-template-columns: 1fr minmax(280px, 360px); }
+        .g-2 { grid-template-columns: 1fr 1fr; }
+        .g-kpi { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+        @media (max-width: 1050px) { .g-cal, .g-2 { grid-template-columns: 1fr; } }
+        .card { background: var(--k-card); border: 1px solid var(--k-line); border-radius: var(--k-r); box-shadow: var(--k-sh); padding: 16px 18px; min-width: 0; }
+        .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .card-h h2 { margin: 0; font-size: 16.5px; font-weight: 750; display: flex; gap: 8px; align-items: center; }
+        .card-h h2 i { color: var(--k-pri2); }
+        .hint { color: var(--k-mute); font-size: 12px; }
+        .muted { color: var(--k-mute); }
+        .btn { border: 1px solid var(--k-line); background: #fff; border-radius: 10px; padding: 8px 14px; font-weight: 650; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; font-size: 13px; transition: background .15s, transform .15s; }
+        .btn:hover { background: var(--k-soft); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--k-pri); border-color: var(--k-pri); color: #fff; }
+        .btn.pri:hover { background: #033b64; }
+        .btn.ok { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .btn.ghost { background: transparent; border-color: transparent; }
+        .btn.ghost:hover { background: var(--k-soft); }
+        .btn.danger { color: var(--k-bad); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .btn.light { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .28); color: #fff; }
+        .btn.light:hover { background: rgba(255, 255, 255, .24); }
+        .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--k-soft); border: 1px solid var(--k-line); }
+        .seg button { border: 0; background: none; border-radius: 8px; padding: 5px 11px; font-weight: 650; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: #fff; color: var(--k-ink); box-shadow: 0 1px 3px rgba(13, 42, 60, .12); }
+        .inp { border: 1px solid var(--k-line); border-radius: 10px; padding: 8px 11px; font-size: 13px; background: #fff; width: 100%; }
+        .inp:focus { border-color: var(--k-pri2); outline: 0; box-shadow: 0 0 0 3px rgba(1, 168, 221, .15); }
+        textarea.inp { min-height: 76px; resize: vertical; }
+        .fld { display: flex; flex-direction: column; gap: 5px; }
+        .fld label { font-weight: 650; font-size: 12px; color: #33536a; }
+        .help { font-size: 11.5px; color: var(--k-mute); }
+        .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 14px; }
+        .form .full { grid-column: 1 / -1; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--k-soft); color: #33536a; }
+        .pill.ok { background: var(--k-okbg); color: var(--k-ok); }
+        .pill.warn { background: var(--k-warnbg); color: var(--k-warn); }
+        .pill.bad { background: var(--k-badbg); color: var(--k-bad); }
+        .pill.info { background: #e0f2fe; color: #0369a1; }
+        .empty { text-align: center; color: var(--k-mute); padding: 30px 16px; border: 1.5px dashed var(--k-line); border-radius: 14px; background: var(--k-soft); }
+        .empty i { font-size: 26px; display: block; margin-bottom: 6px; color: #9bb8c9; }
+        .avatar { width: 36px; height: 36px; border-radius: 11px; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; flex: 0 0 auto; font-family: 'Outfit', sans-serif; }
+        .avatar.lg { width: 54px; height: 54px; border-radius: 16px; font-size: 19px; }
+        .hero .avatar { background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .35); }
+        .skel { background: linear-gradient(90deg, #eef4f8 25%, #f7fafc 50%, #eef4f8 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 12px; height: 120px; }
+        @keyframes sk { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+        .kpi b { display: block; font-family: 'Outfit', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.1; }
+        .kpi span { color: var(--k-mute); font-size: 12px; font-weight: 650; }
+        .kpi .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; margin-bottom: 8px; }
+        .kpi { padding: 13px 15px; }
+        .sect { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-weight: 800; color: var(--k-pri); margin: 18px 0 10px; display: flex; gap: 8px; align-items: center; }
+        .sect::after { content: ""; flex: 1; height: 1px; background: var(--k-line); }
+        .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .toolbar .inp { width: auto; min-width: 160px; }
+        .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+        .who .n { font-weight: 700; }
+        .who .s { color: var(--k-mute); font-size: 12px; }
+        .back { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+
+        /* tables + muster */
+        .tbl-wrap { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 750; padding: 9px 11px; background: var(--k-soft); border-bottom: 1px solid var(--k-line); white-space: nowrap; }
+        .tbl td { padding: 9px 11px; border-bottom: 1px solid #edf3f7; vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: #f7fbfd; }
+        .mus { max-height: 70vh; overflow: auto; border: 1px solid var(--k-line); border-radius: 14px; }
+        table.mt { border-collapse: separate; border-spacing: 0; font-size: 12px; }
+        .mt th, .mt td { padding: 5px 4px; border-bottom: 1px solid #edf3f7; text-align: center; white-space: nowrap; background: #fff; }
+        .mt thead th { position: sticky; top: 0; z-index: 2; background: var(--k-soft); font-size: 11px; color: var(--k-mute); font-weight: 750; }
+        .mt thead th.we { color: var(--k-bad); }
+        .mt th.nm, .mt td.nm { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 190px; max-width: 230px; padding: 6px 10px; border-right: 1px solid var(--k-line); }
+        .mt thead th.nm { z-index: 3; }
+        .mt td.nm .n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+        .mt td.nm .s { color: var(--k-mute); font-size: 11px; }
+        .mt td .sc { min-width: 26px; height: 20px; font-size: 10.5px; padding: 0 3px; }
+        .mt td .sc.lt { box-shadow: inset 0 -2px 0 var(--k-gold); }
+        .mt td.sum { font-weight: 700; font-variant-numeric: tabular-nums; background: #fbfdfe; }
+        .mt th.sum { background: #eef5fa; }
+        .mt tbody tr { cursor: pointer; }
+        .mt tbody tr:hover td { background: #f7fbfd; }
+        .mt td.today, .mt th.today { background: #eaf4fb; }
+
+        /* modal */
+        .ovl { position: fixed; inset: 0; background: rgba(7, 36, 80, .45); display: none; z-index: 2300; align-items: flex-start; justify-content: center; padding: 34px 12px; overflow-y: auto; backdrop-filter: blur(2px); }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 18px; width: 100%; max-width: 640px; padding: 20px 22px; box-shadow: 0 30px 60px rgba(0, 0, 0, .25); color: var(--k-ink); font-size: 13.5px; animation: pop .22s cubic-bezier(.22, 1, .36, 1); }
+        @keyframes pop { from { transform: translateY(10px); opacity: .5; } }
+        .md.wide { max-width: 900px; }
+        .md h2 { margin: 0 0 4px; font-size: 20px; }
+        .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+        .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 16px; }
+        .kv > div > span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); font-weight: 700; }
+        .kv > div > b { font-weight: 650; }
+        .punches { display: flex; gap: 6px; flex-wrap: wrap; }
+        .punches .pill { font-variant-numeric: tabular-nums; }
+        .wk { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+        .wk label { border: 1px solid var(--k-line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--k-mute); }
+        .wk input { display: none; }
+        .wk input:checked + span { color: #fff; }
+        .wk label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .drop { border: 1.5px dashed #b9d3e0; border-radius: 14px; padding: 18px; text-align: center; background: var(--k-soft); }
+        .drop.on { border-color: var(--k-pri2); background: #eaf7fd; }
+        code.k { background: var(--k-soft); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+        .noprof { max-width: 560px; margin: 30px auto; }
+
+        /* payroll */
+        .g-kpi.k5 { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+        .k5 .kpi b { font-size: 21px; }
+        .steps { display: flex; gap: 0; align-items: center; flex-wrap: wrap; }
+        .steps .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; color: var(--k-mute); padding: 4px 0; }
+        .steps .st i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--k-line); font-style: normal; font-size: 12px; background: #fff; }
+        .steps .st.done { color: var(--k-ok); } .steps .st.done i { background: var(--k-ok); border-color: var(--k-ok); color: #fff; }
+        .steps .st.now { color: var(--k-ink); } .steps .st.now i { border-color: var(--k-pri); color: var(--k-pri); }
+        .steps .bar { width: 34px; height: 2px; background: var(--k-line); margin: 0 8px; }
+        .steps .bar.done { background: var(--k-ok); }
+        .runbar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tbl td.r, .tbl th.r { text-align: right; }
+        .tbl tfoot td { font-weight: 800; background: var(--k-soft); border-top: 1px solid var(--k-line); }
+        .warnrow td:first-child { box-shadow: inset 3px 0 0 var(--k-warn); }
+        .menu { position: relative; }
+        .menu .pop { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid var(--k-line); border-radius: 12px; box-shadow: var(--k-sh); padding: 6px; min-width: 230px; z-index: 20; display: none; }
+        .menu.on .pop { display: grid; }
+        .menu .pop button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; gap: 9px; align-items: center; font-size: 13px; font-weight: 600; }
+        .menu .pop button:hover { background: var(--k-soft); }
+        .menu .pop small { display: block; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .stat { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .stat div { border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 11px; }
+        .stat span { display: block; font-size: 11px; color: var(--k-mute); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+        .stat b { font-family: 'Outfit', sans-serif; font-size: 17px; }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+        .pf-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .chk { display: inline-flex; gap: 7px; align-items: center; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+        .chk input { width: 16px; height: 16px; accent-color: var(--k-pri); }
+        .slab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+
+        /* payslip */
+        .slip { border: 1px solid var(--k-line); border-radius: 16px; overflow: hidden; background: #fff; }
+        .slip .sh { background: var(--k-ink); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .slip .sh h3 { margin: 0; font-family: 'Outfit', sans-serif; font-size: 18px; }
+        .slip .sh .m { opacity: .8; font-size: 12.5px; }
+        .slip .sb { padding: 14px 18px; display: grid; gap: 14px; }
+        .slip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 640px) { .slip .cols { grid-template-columns: 1fr; } }
+        .slip table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .slip th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--k-mute); padding: 6px 0; border-bottom: 1px solid var(--k-line); }
+        .slip td { padding: 6px 0; border-bottom: 1px solid #f0f5f8; }
+        .slip td.r, .slip th.r { text-align: right; font-variant-numeric: tabular-nums; }
+        .slip tr.tot td { font-weight: 800; border-bottom: 0; border-top: 1px solid var(--k-line); }
+        .slip .net { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--k-okbg); border-radius: 12px; padding: 12px 14px; }
+        .slip .net b { font-family: 'Outfit', sans-serif; font-size: 26px; color: var(--k-ok); }
+        .slip .words { font-size: 12px; color: #33536a; font-weight: 600; }
+        .slip .er { font-size: 12px; color: var(--k-mute); }
+        #printArea { display: none; }
+        @media print {
+            body.printing > *:not(#printArea) { display: none !important; }
+            body.printing #printArea { display: block; padding: 0; }
+            body.printing .slip { border-color: #999; }
+            body.printing .slip .sh { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body.printing .slip .net { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+        /* exit + recruitment */
+        .stage-row { display: flex; gap: 6px; flex-wrap: wrap; }
+        .cl { display: grid; gap: 6px; }
+        .cl label { display: flex; gap: 10px; align-items: center; border: 1px solid var(--k-line); border-radius: 12px; padding: 9px 12px; cursor: pointer; font-weight: 600; }
+        .cl label.done { background: var(--k-okbg); border-color: #b5e7cf; }
+        .cl input { width: 17px; height: 17px; accent-color: var(--k-ok); }
+        .cl small { margin-left: auto; color: var(--k-mute); font-weight: 500; font-size: 11.5px; }
+        .warnbox { background: var(--k-warnbg); border: 1px solid #f3d9a6; color: #7a4b00; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; display: grid; gap: 4px; }
+        .reasons { display: flex; gap: 6px; flex-wrap: wrap; }
+        .reasons label { border: 1px solid var(--k-line); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 650; cursor: pointer; color: var(--k-mute); }
+        .reasons input { display: none; }
+        .reasons label:has(input:checked) { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+        .stars { display: inline-flex; gap: 2px; }
+        .stars button { border: 0; background: none; font-size: 20px; color: #c9d8e2; cursor: pointer; padding: 0 2px; }
+        .stars button.on { color: var(--k-gold); }
+        .xl-row { display: grid; grid-template-columns: 130px 1fr 130px auto; gap: 8px; margin-bottom: 6px; }
+        @media (max-width: 640px) { .xl-row { grid-template-columns: 1fr 1fr; } }
+        .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+        .col { background: var(--k-soft); border: 1px solid var(--k-line); border-radius: 16px; padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; }
+        .col h3 { margin: 0 0 2px; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+        .col h3 .pill { background: #fff; }
+        .cc { background: #fff; border: 1px solid var(--k-line); border-radius: 12px; padding: 10px 11px; cursor: pointer; box-shadow: 0 1px 2px rgba(13, 42, 60, .05); transition: transform .15s, box-shadow .15s; text-align: left; width: 100%; }
+        .cc:hover { transform: translateY(-1px); box-shadow: var(--k-sh); }
+        .cc .n { font-weight: 750; }
+        .cc .s { color: var(--k-mute); font-size: 11.5px; margin-top: 2px; }
+        .cc .t { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+        .tl { display: grid; gap: 0; }
+        .tl > div { display: grid; grid-template-columns: 14px 1fr; gap: 10px; padding-bottom: 12px; position: relative; }
+        .tl > div::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--k-pri2); margin-top: 4px; }
+        .tl > div:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 16px; bottom: 0; width: 2px; background: var(--k-line); }
+        .tl b { font-weight: 700; }
+        .tl .hint { margin-top: 1px; }
+        .letter { font-family: Georgia, 'Times New Roman', serif; font-size: 14px; line-height: 1.6; color: #111; padding: 10px 4px; }
+        .letter h3 { font-family: 'Outfit', sans-serif; margin: 0 0 14px; }
+        .letter table { border-collapse: collapse; margin: 10px 0; }
+        .letter td { border: 1px solid #bbb; padding: 5px 10px; }
+        .flags { display: flex; gap: 5px; flex-wrap: wrap; }
+        .seg { display: inline-flex; border: 1px solid var(--k-line); border-radius: 10px; overflow: hidden; flex-wrap: wrap; }
+        .seg button { border: 0; background: #fff; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer; color: var(--k-mute); }
+        .seg button.on { background: var(--k-pri); color: #fff; }
+        .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .bar .inp { width: auto; }
+        .warnlist { margin: 0; padding-left: 18px; font-size: 12.5px; color: #93370d; display: grid; gap: 3px; }
+        .cut { width: 96px; text-align: right; }
+        .tl { display: grid; gap: 6px; font-size: 12.5px; }
+        .tl div { display: flex; gap: 8px; align-items: baseline; }
+        .tl b { font-weight: 700; }
+        .tl span { color: var(--k-mute); font-size: 11.5px; }
+        .bill-btn { border: 1px solid var(--k-line); background: #fff; border-radius: 8px; padding: 3px 8px; font-size: 12px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+        .bill-btn:hover { border-color: var(--k-pri2); color: var(--k-pri); }
+        .ast-ic { width: 34px; height: 34px; border-radius: 10px; display: inline-grid; place-items: center; background: #eef5fa; color: var(--k-pri); flex: none; }
+        .who2 { display: flex; gap: 10px; align-items: center; }
+        .lim { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
+        .lim .h { font-size: 11px; font-weight: 750; color: var(--k-mute); text-transform: uppercase; letter-spacing: .05em; }
+    </style>
+</head>
+<body>
+    <div class="kp" id="kp">
+        <section class="hero" aria-label="Summary">
+            <div class="hero-top">
+                <div class="who">
+                    <div class="avatar lg" id="heroAv"><i class="bi bi-receipt"></i></div>
+                    <div>
+                        <h1>Expenses &amp; Assets</h1>
+                        <div class="sub" id="heroSub">Expense claims and company assets.</div>
+                    </div>
+                </div>
+                <div class="acts"><button class="btn sm light" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button></div>
+            </div>
+        </section>
+        <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+        <main id="view"><div class="grid g-2"><div class="skel"></div><div class="skel"></div></div></main>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const req = (url, opt = {}) => JPSMS.api.request(url, { skipLoader: true, ...opt });
+            const H = { get: u => req('/hrms' + u), post: (u, b) => req('/hrms' + u, { method: 'POST', body: JSON.stringify(b || {}) }) };
+            const istDay = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const fmtDay = d => { if (!d) return '-'; const s = String(d).slice(0, 10); return `${+s.slice(8, 10)} ${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`; };
+            const fmtMonth = m => m ? `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '-';
+            const fmtTs = t => { if (!t) return ''; const d = new Date(new Date(t).getTime() + 330 * 60000).toISOString(); return `${fmtDay(d)} ${d.slice(11, 16)}`; };
+            const rs = v => (Number(v) < 0 ? '-₹' : '₹') + Math.abs(Math.round(Number(v) || 0)).toLocaleString('en-IN');
+            const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+            const val = id => ($(id) && $(id).value || '').trim();
+            const chk = id => !!($(id) && $(id).checked);
+            const S = { me: null, tab: 'approvals', setup: null, cstatus: '', cmonth: istDay().slice(0, 7), astatus: '', iopen: true, iq: '' };
+            const ST = { draft: '', submitted: 'warn', manager_ok: 'info', approved: 'info', paid: 'ok', rejected: 'bad', withdrawn: '' };
+            const AST = { in_store: ['In store', 'ok'], issued: ['With employee', 'info'], repair: ['Repair', 'warn'], lost: ['Lost', 'bad'], scrapped: ['Scrapped', ''] };
+            const AIC = { phone: 'bi-phone', sim: 'bi-sim', laptop: 'bi-laptop', tool: 'bi-tools', vehicle: 'bi-truck', id_card: 'bi-person-vcard', furniture: 'bi-lamp', uniform: 'bi-person-standing-dress', safety: 'bi-cone-striped', other: 'bi-box-seam' };
+
+            /* ---------------- tabs ---------------- */
+            const TABS = [{ k: 'approvals', l: 'To approve', i: 'bi-inbox' }, { k: 'claims', l: 'All claims', i: 'bi-receipt' }, { k: 'assets', l: 'Assets', i: 'bi-box-seam' },
+                { k: 'issued', l: 'Issued to staff', i: 'bi-person-check' }, { k: 'setup', l: 'Rules', i: 'bi-sliders' }];
+            function renderTabs() {
+                const n = S.setup ? ((S.setup.counts.submitted || {}).n || 0) + ((S.setup.counts.manager_ok || {}).n || 0) : 0;
+                $('tabs').innerHTML = TABS.map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i>${t.l}${t.k === 'approvals' && n ? ` <b>${n}</b>` : ''}</button>`).join('');
+            }
+            $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+            window.addEventListener('hashchange', () => { if (S.me && location.hash.slice(1) !== S.tab) fromHash(); });
+            function fromHash() { const h = location.hash.slice(1); S.tab = TABS.some(t => t.k === h) ? h : 'approvals'; refresh(); }
+            function go(tab) { S.tab = tab; if (location.hash.slice(1) !== tab) history.pushState(null, '', '#' + tab); refresh(); }
+            async function refresh() {
+                try {
+                    if (!S.setup) S.setup = await H.get('/expenses/setup');
+                    renderTabs();
+                    if (S.tab === 'approvals') await viewApprovals();
+                    else if (S.tab === 'claims') await viewClaims();
+                    else if (S.tab === 'assets') await viewAssets();
+                    else if (S.tab === 'issued') await viewIssued();
+                    else viewSetup();
+                } catch (e) { $('view').innerHTML = `<div class="empty"><i class="bi bi-exclamation-octagon"></i>${esc(e.message)}</div>`; }
+            }
+            $('bRefresh').onclick = () => { S.setup = null; refresh(); };
+            const reloadSetup = async () => { S.setup = await H.get('/expenses/setup'); };
+
+            /* ---------------- helpers ---------------- */
+            function modal(html, wide) {
+                $('md').className = 'md' + (wide ? ' wide' : '');
+                $('md').innerHTML = html;
+                $('ovl').classList.add('on');
+                const f = $('md').querySelector('input, select, textarea, button.pri');
+                if (f) setTimeout(() => f.focus(), 30);
+            }
+            const closeModal = () => $('ovl').classList.remove('on');
+            $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) closeModal(); });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+            async function busy(btn, fn) {
+                if (btn) btn.disabled = true;
+                try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { if (btn) btn.disabled = false; }
+            }
+            const authHeaders = () => { const h = {}; const t = localStorage.getItem('token'); if (t) h.Authorization = 'Bearer ' + t; return h; };
+            async function openBill(id) {
+                const w = window.open('', '_blank');
+                try {
+                    const r = await fetch(`/api/hrms/expenses/receipt/${id}`, { headers: authHeaders() });
+                    if (!r.ok) { let m = 'Could not open the bill'; try { m = (await r.json()).error || m; } catch (e) { /* binary */ } throw new Error(m); }
+                    const u = URL.createObjectURL(await r.blob());
+                    if (w) w.location = u; else window.location = u;
+                    setTimeout(() => URL.revokeObjectURL(u), 120000);
+                } catch (e) { if (w) w.close(); toast(e.message, 'error'); }
+            }
+            async function download(path) {
+                const r = await fetch(`/api/hrms${path}`, { headers: authHeaders() });
+                if (!r.ok) { let m = 'Could not download'; try { m = (await r.json()).error || m; } catch (e) { /* csv */ } return toast(m, 'error'); }
+                const name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'export.csv';
+                const u = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 30000);
+            }
+            const empOptions = sel => '<option value="">Pick employee</option>' + S.setup.employees.map(e => `<option value="${e.user_id}" ${sel === e.user_id ? 'selected' : ''}>${esc(e.name)}${e.employee_code ? ` (${esc(e.employee_code)})` : ''}</option>`).join('');
+            const statusPill = c => `<span class="pill ${ST[c.status] || ''}">${esc(c.status_label)}</span>`;
+            const claimRows = (list, act) => `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Claim</th><th>Employee</th><th>Sent</th><th class="r">Items</th><th class="r">Claimed</th><th class="r">Approved</th><th>Status</th><th></th></tr></thead><tbody>
+                ${list.map(c => `<tr><td><b>${esc(c.claim_no)}</b>${c.title ? `<div class="hint">${esc(c.title)}</div>` : ''}</td>
+                    <td>${esc(c.employee ? c.employee.name : '')}<div class="hint">${esc((c.employee && [c.employee.employee_code, c.employee.department].filter(Boolean).join(' · ')) || '')}</div></td>
+                    <td>${c.submitted_at ? fmtTs(c.submitted_at) : '-'}</td><td class="r">${c.lines_count}</td><td class="r money">${rs(c.total)}</td>
+                    <td class="r money">${c.approved_total == null ? '-' : rs(c.approved_total)}</td>
+                    <td>${statusPill(c)}${c.warnings.length ? ` <span class="pill warn" title="${esc(c.warnings.join('\n'))}"><i class="bi bi-exclamation-triangle"></i>${c.warnings.length}</span>` : ''}
+                        ${c.status === 'approved' ? `<div class="hint">${c.pay_via === 'payroll' ? `With salary ${fmtMonth(c.pay_month)}` : 'Pay separately'}</div>` : c.status === 'paid' ? `<div class="hint">${fmtDay(c.paid_on)}</div>` : ''}</td>
+                    <td><button class="btn sm ${act ? 'pri' : ''}" data-claim="${c.id}">${act ? 'Review' : 'Open'}</button></td></tr>`).join('')}</tbody></table></div>`;
+            const bindClaims = () => $('view').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => openClaim(+b.dataset.claim));
+
+            /* ---------------- approvals ---------------- */
+            async function viewApprovals() {
+                const [ap, k] = await Promise.all([H.get('/expenses/approvals'), Promise.resolve(S.setup.counts)]);
+                const c = s => (k[s] || { n: 0, amount: 0 });
+                const a = S.setup.assets;
+                $('view').innerHTML = `<div class="grid g-kpi" style="margin-bottom:14px">
+                        <div class="card kpi"><div class="ic" style="background:var(--k-warnbg);color:var(--k-warn)"><i class="bi bi-hourglass-split"></i></div><b>${c('submitted').n + c('manager_ok').n}</b><span>Claims waiting (${rs(c('submitted').amount + c('manager_ok').amount)})</span></div>
+                        <div class="card kpi"><div class="ic" style="background:#e0f2fe;color:#0369a1"><i class="bi bi-wallet2"></i></div><b>${rs(c('approved').amount)}</b><span>Approved, not paid yet (${c('approved').n})</span></div>
+                        <div class="card kpi"><div class="ic" style="background:var(--k-okbg);color:var(--k-ok)"><i class="bi bi-check2-circle"></i></div><b>${rs(c('paid').amount)}</b><span>Paid back (${c('paid').n} claims)</span></div>
+                        <div class="card kpi"><div class="ic" style="background:#eef5fa;color:var(--k-pri)"><i class="bi bi-box-seam"></i></div><b>${a.issued}</b><span>Assets with staff${a.overdue ? ` · ${a.overdue} overdue` : ''}</span></div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-inbox"></i>Waiting for approval</h2><span class="hint">Manager approves first, then HR. HR can also approve at the manager's step.</span></div>
+                    ${ap.claims.length ? claimRows(ap.claims, true) : '<div class="empty"><i class="bi bi-check2-all"></i>Nothing waiting. Employees send claims from JMS Chat › My HR › Expenses.</div>'}</div>`;
+                bindClaims();
+            }
+
+            /* ---------------- all claims ---------------- */
+            async function viewClaims() {
+                const qs = new URLSearchParams({ ...(S.cstatus ? { status: S.cstatus } : {}), ...(S.cmonth ? { month: S.cmonth } : {}) });
+                const r = await H.get(`/expenses/list?${qs}`);
+                const tot = r.claims.reduce((t, c) => t + (c.approved_total ?? c.total), 0);
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-receipt"></i>Expense claims</h2>
+                    <div class="bar"><select class="inp" id="fS" aria-label="Status"><option value="">All (not drafts)</option>${Object.entries(S.setup.statuses).filter(([k]) => k !== 'draft').map(([k, l]) => `<option value="${k}" ${S.cstatus === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                    <input class="inp" type="month" id="fM" value="${S.cmonth}" aria-label="Month"><button class="btn sm" id="bExp"><i class="bi bi-download"></i>Excel</button></div></div>
+                    ${r.claims.length ? `<div class="hint" style="margin-bottom:8px">${r.claims.length} claims · ${rs(tot)}</div>${claimRows(r.claims)}` : '<div class="empty"><i class="bi bi-inbox"></i>No claims for this filter.</div>'}</div>`;
+                $('fS').onchange = () => { S.cstatus = val('fS'); viewClaims(); };
+                $('fM').onchange = () => { S.cmonth = val('fM'); viewClaims(); };
+                $('bExp').onclick = () => download(`/expenses/export?month=${S.cmonth || istDay().slice(0, 7)}`);
+                bindClaims();
+            }
+
+            /* ---------------- one claim ---------------- */
+            async function openClaim(id) {
+                const d = await H.get(`/expenses/claim/${id}`).catch(e => { toast(e.message, 'error'); return null; });
+                if (!d) return;
+                const c = d.claim;
+                const act = d.can_act;
+                const hrStep = act === 'hr';
+                modal(`<h2>${esc(c.claim_no)} · ${esc(d.employee.name)}</h2>
+                    <div class="bar" style="margin-bottom:10px">${statusPill(c)}<span class="hint">${esc([d.employee.employee_code, d.employee.department, d.employee.designation, d.employee.grade_band].filter(Boolean).join(' · '))}</span></div>
+                    ${c.title ? `<div style="font-weight:650;margin-bottom:8px">${esc(c.title)}</div>` : ''}
+                    ${c.warnings.length ? `<ul class="warnlist" style="margin-bottom:10px">${c.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+                    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>What for</th><th>Bill</th><th class="r">Claimed</th><th class="r">${act ? 'Approve' : 'Approved'}</th></tr></thead><tbody>
+                    ${d.lines.map(l => `<tr><td>${fmtDay(l.date)}</td><td>${esc(l.category_label)}</td>
+                        <td>${esc(l.description || '')}${l.from_place || l.to_place ? `<div class="hint">${esc(l.from_place || '')} → ${esc(l.to_place || '')}${l.km ? ` · ${l.km} km ${l.vehicle === 'four_wheeler' ? 'car' : 'two-wheeler'}` : ''}</div>` : l.km ? `<div class="hint">${l.km} km</div>` : ''}</td>
+                        <td>${l.file_id ? `<button class="bill-btn" data-bill="${l.file_id}"><i class="bi ${l.file_type === 'application/pdf' ? 'bi-file-earmark-pdf' : 'bi-image'}"></i>View</button>` : '<span class="hint">-</span>'}</td>
+                        <td class="r money">${rs(l.amount)}</td>
+                        <td class="r">${act ? `<input class="inp cut" type="number" min="0" max="${l.approved ?? l.amount}" data-cut="${l.id}" value="${l.approved ?? l.amount}" aria-label="Approved amount">` : `<span class="money">${l.approved == null ? '-' : rs(l.approved)}</span>`}</td></tr>`).join('')}
+                    <tr><td colspan="4"><b>Total</b></td><td class="r money"><b>${rs(c.total)}</b></td><td class="r money"><b id="cTot">${c.approved_total == null ? (act ? rs(c.total) : '-') : rs(c.approved_total)}</b></td></tr></tbody></table></div>
+                    ${act ? `<div class="form" style="margin-top:12px">${hrStep ? `<div class="fld"><label for="cVia">Pay how</label><select class="inp" id="cVia"><option value="payroll">With the next salary</option><option value="separate">Separately (cash / bank)</option></select></div>` : ''}
+                        <div class="fld full"><label for="cNote">Note${hrStep ? '' : ' to HR'} (needed to reject)</label><input class="inp" id="cNote" maxlength="300"></div></div>
+                        <div class="hint">You can lower a line, not raise it. ${hrStep ? 'Paid with salary: it goes into the first payroll month that is not locked, without PF, ESIC or tax.' : 'After you approve, it goes to HR.'}</div>` : ''}
+                    ${c.status === 'approved' && S.me.is_hr ? `<div class="hint" style="margin-top:10px">${c.pay_via === 'payroll' ? `To be paid with salary for ${fmtMonth(c.pay_month)}. If that payroll is already processed, process it again.` : 'To be paid separately.'}</div>` : ''}
+                    ${c.status === 'rejected' ? `<div class="pill bad" style="white-space:normal;margin-top:10px">Rejected by ${esc(c.rejected_by)}: ${esc(c.reject_reason)}</div>` : ''}
+                    <h3 style="margin:14px 0 6px;font-size:13px">History</h3><div class="tl">${d.history.map(h => `<div><b>${esc(h.action)}</b>${h.note ? ` ${esc(h.note)}` : ''}<span>${esc(h.actor || '')} · ${fmtTs(h.at)}</span></div>`).join('')}</div>
+                    <div class="foot"><button class="btn" data-close>Close</button>
+                        ${c.status === 'approved' && S.me.is_hr ? `<button class="btn ghost danger" id="bUndo">Take approval back</button>${c.pay_via === 'separate' ? '<button class="btn pri" id="bPay">Record payment</button>' : ''}` : ''}
+                        ${act ? '<button class="btn danger" id="bRej">Reject</button><button class="btn pri" id="bApp">Approve</button>' : ''}</div>`, true);
+                $('md').querySelectorAll('[data-bill]').forEach(b => b.onclick = () => openBill(+b.dataset.bill));
+                const cuts = () => Object.fromEntries([...$('md').querySelectorAll('[data-cut]')].map(i => [i.dataset.cut, i.value]));
+                $('md').querySelectorAll('[data-cut]').forEach(i => i.oninput = () => { $('cTot').textContent = rs(Object.values(cuts()).reduce((t, v) => t + (Number(v) || 0), 0)); });
+                const done = async (msg) => { closeModal(); toast(msg, 'success'); await reloadSetup(); refresh(); };
+                if ($('bApp')) $('bApp').onclick = e => busy(e.currentTarget, async () => { await H.post(`/expenses/claim/${id}/decide`, { action: 'approve', cuts: cuts(), note: val('cNote'), pay_via: val('cVia') }); await done('Approved'); });
+                if ($('bRej')) $('bRej').onclick = e => busy(e.currentTarget, async () => { if (!val('cNote')) { $('cNote').focus(); throw new Error('Write why it is rejected'); } await H.post(`/expenses/claim/${id}/decide`, { action: 'reject', note: val('cNote') }); await done('Rejected'); });
+                if ($('bUndo')) $('bUndo').onclick = e => busy(e.currentTarget, async () => { if (!confirm('Take this approval back? It goes back to "With HR".')) return; await H.post(`/expenses/claim/${id}/undo`, {}); await done('Approval taken back'); });
+                if ($('bPay')) $('bPay').onclick = () => payClaim(c);
+            }
+            function payClaim(c) {
+                modal(`<h2>Record payment · ${esc(c.claim_no)}</h2><div class="form">
+                    <div class="fld"><label for="pOn">Paid on</label><input class="inp" type="date" id="pOn" value="${istDay()}" max="${istDay()}"></div>
+                    <div class="fld"><label for="pRef">Voucher / UTR</label><input class="inp" id="pRef" maxlength="80"></div></div>
+                    <div class="hint">Amount ${rs(c.approved_total)}.</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bPd">Mark paid</button></div>`);
+                $('bPd').onclick = e => busy(e.currentTarget, async () => { await H.post(`/expenses/claim/${c.id}/pay`, { paid_on: val('pOn'), ref: val('pRef') }); closeModal(); toast('Marked paid', 'success'); await reloadSetup(); refresh(); });
+            }
+
+            /* ---------------- assets ---------------- */
+            async function viewAssets() {
+                const r = await H.get('/assets');
+                const list = S.astatus ? r.assets.filter(a => a.status === S.astatus) : r.assets;
+                const counts = r.assets.reduce((m, a) => { m[a.status] = (m[a.status] || 0) + 1; return m; }, {});
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-box-seam"></i>Asset register</h2>
+                    <div class="bar"><div class="seg" id="aSeg"><button data-s="" class="${S.astatus ? '' : 'on'}">All ${r.assets.length}</button>${Object.entries(AST).map(([k, [l]]) => counts[k] ? `<button data-s="${k}" class="${S.astatus === k ? 'on' : ''}">${l} ${counts[k]}</button>` : '').join('')}</div>
+                    <button class="btn sm" id="bAx"><i class="bi bi-download"></i>Excel</button><button class="btn sm pri" id="bAdd"><i class="bi bi-plus-lg"></i>Add item</button></div></div>
+                    ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th>Category</th><th>Serial / model</th><th class="r">Cost</th><th>Status</th><th>With</th><th></th></tr></thead><tbody>
+                    ${list.map(a => `<tr><td><div class="who2"><span class="ast-ic"><i class="bi ${AIC[a.category] || 'bi-box-seam'}"></i></span><div><b>${esc(a.name)}</b><div class="hint">${esc(a.asset_code)}</div></div></div></td>
+                        <td>${esc(a.category_label)}${a.returnable ? '' : '<div class="hint">Consumable</div>'}</td><td>${esc(a.serial_no || '')}<div class="hint">${esc(a.make_model || '')}</div></td>
+                        <td class="r money">${a.cost == null ? '-' : rs(a.cost)}</td>
+                        <td>${a.returnable ? `<span class="pill ${AST[a.status][1]}">${AST[a.status][0]}</span>` : `<span class="pill ${a.stock ? 'ok' : 'bad'}">${a.stock} in stock</span><div class="hint">${a.issued_count} given out</div>`}</td>
+                        <td>${a.holder ? `${esc(a.holder.name)}<div class="hint">since ${fmtDay(a.holder.issued_on)}${a.holder.due_back ? ` · due ${fmtDay(a.holder.due_back)}` : ''}${a.holder.ack ? ' · confirmed' : ' · not confirmed'}</div>` : '<span class="hint">-</span>'}</td>
+                        <td style="white-space:nowrap">${(a.returnable ? a.status === 'in_store' : a.stock > 0) ? `<button class="btn sm pri" data-issue="${a.id}">Issue</button>` : ''}
+                            ${a.holder ? `<button class="btn sm" data-ret="${a.holder.issue_id}">Take back</button>` : ''}<button class="btn sm ghost" data-edit="${a.id}" aria-label="Edit"><i class="bi bi-pencil"></i></button></td></tr>`).join('')}</tbody></table></div>`
+                    : '<div class="empty"><i class="bi bi-box-seam"></i>No items yet. Add phones, laptops, tools, ID cards, uniforms and safety gear.</div>'}</div>`;
+                $('aSeg').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { S.astatus = b.dataset.s; viewAssets(); } };
+                $('bAdd').onclick = () => editAsset(null);
+                $('bAx').onclick = () => download('/assets/export');
+                const byId = new Map(r.assets.map(a => [a.id, a]));
+                $('view').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editAsset(byId.get(+b.dataset.edit)));
+                $('view').querySelectorAll('[data-issue]').forEach(b => b.onclick = () => issueAsset(byId.get(+b.dataset.issue)));
+                $('view').querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { const a = r.assets.find(x => x.holder && x.holder.issue_id === +b.dataset.ret); returnAsset({ id: a.holder.issue_id, name: a.name, asset_code: a.asset_code, employee: a.holder.name }, a); });
+            }
+            function editAsset(a) {
+                a = a || { category: 'phone', returnable: true, life_years: 3, stock: 1 };
+                const cats = S.setup.asset_categories;
+                const f = (id, label, v, attr = '', help = '') => `<div class="fld"><label for="${id}">${label}</label><input class="inp" id="${id}" value="${esc(v ?? '')}" ${attr}>${help ? `<span class="help">${help}</span>` : ''}</div>`;
+                modal(`<h2>${a.id ? `Edit ${esc(a.asset_code)}` : 'Add item'}</h2><div class="form">
+                    <div class="fld full"><label for="xN">Item name</label><input class="inp" id="xN" maxlength="120" value="${esc(a.name || '')}" placeholder="e.g. Redmi Note 13, Vernier caliper"></div>
+                    <div class="fld"><label for="xC">Category</label><select class="inp" id="xC">${Object.entries(cats).map(([k, c]) => `<option value="${k}" ${a.category === k ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></div>
+                    <div class="fld" style="align-self:end"><label class="chk"><input type="checkbox" id="xR" ${a.returnable ? 'checked' : ''}>Must be returned</label></div>
+                    ${a.id ? '' : f('xCode', 'Code', '', 'maxlength="30"', 'Blank = next AST number')}
+                    ${f('xS', 'Serial / IMEI', a.serial_no, 'maxlength="80"')}${f('xM', 'Make / model', a.make_model, 'maxlength="120"')}
+                    ${f('xD', 'Bought on', a.purchase_date, `type="date" max="${istDay()}"`)}${f('xCo', 'Cost ₹', a.cost, 'type="number" min="0"', 'Used for recovery if lost')}
+                    ${f('xL', 'Life (years)', a.life_years, 'type="number" min="1" max="20" step="0.5"')}
+                    <div class="fld" id="xStW">${'<label for="xSt">In stock</label>'}<input class="inp" id="xSt" type="number" min="0" value="${a.stock ?? 0}"><span class="help">For uniform, safety gear: how many pieces</span></div>
+                    <div class="fld full"><label for="xNo">Note</label><input class="inp" id="xNo" maxlength="300" value="${esc(a.note || '')}"></div></div>
+                    <div class="foot">${a.id && a.status !== 'issued' && a.returnable ? '<select class="inp" id="xMv" style="width:auto;margin-right:auto"><option value="">Change status…</option><option value="in_store">In store</option><option value="repair">Repair</option><option value="lost">Lost</option><option value="scrapped">Scrapped</option></select>' : ''}
+                        <button class="btn" data-close>Cancel</button><button class="btn pri" id="bXs">Save</button></div>`, true);
+                const sync = () => { $('xStW').style.display = chk('xR') ? 'none' : ''; };
+                $('xC').onchange = () => { $('xR').checked = cats[val('xC')].returnable; sync(); };
+                $('xR').onchange = sync; sync();
+                if ($('xMv')) $('xMv').onchange = () => busy(null, async () => { if (!val('xMv')) return; await H.post(`/assets/${a.id}/status`, { status: val('xMv') }); closeModal(); toast('Status changed', 'success'); await reloadSetup(); refresh(); });
+                $('bXs').onclick = e => busy(e.currentTarget, async () => {
+                    const r = await H.post('/assets', { id: a.id, name: val('xN'), category: val('xC'), returnable: chk('xR'), asset_code: val('xCode'), serial_no: val('xS'), make_model: val('xM'),
+                        purchase_date: val('xD'), cost: val('xCo'), life_years: val('xL'), stock: val('xSt'), note: val('xNo') });
+                    closeModal(); toast(r.asset_code ? `Added as ${r.asset_code}` : 'Saved', 'success'); await reloadSetup(); refresh();
+                });
+            }
+            function issueAsset(a) {
+                modal(`<h2>Issue ${esc(a.name)} <span class="hint">${esc(a.asset_code)}</span></h2><div class="form">
+                    <div class="fld full"><label for="iU">Employee</label><select class="inp" id="iU">${empOptions(null)}</select></div>
+                    <div class="fld"><label for="iOn">Issued on</label><input class="inp" type="date" id="iOn" value="${istDay()}" max="${istDay()}"></div>
+                    ${a.returnable ? `<div class="fld"><label for="iDue">Return by (optional)</label><input class="inp" type="date" id="iDue"></div>` : `<div class="fld"><label for="iQ">Quantity</label><input class="inp" type="number" id="iQ" min="1" max="${a.stock}" value="1"><span class="help">${a.stock} in stock</span></div>`}
+                    <div class="fld full"><label for="iNo">Note</label><input class="inp" id="iNo" maxlength="300" placeholder="e.g. with charger and cover"></div></div>
+                    <div class="hint">The employee gets a message in JMS Chat and confirms they got it.${a.returnable ? ' Exit clearance cannot be ticked until it comes back.' : ''}</div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bIs">Issue</button></div>`);
+                $('bIs').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post(`/assets/${a.id}/issue`, { user_id: val('iU'), issued_on: val('iOn'), due_back: val('iDue'), qty: val('iQ'), note: val('iNo') });
+                    closeModal(); toast('Issued', 'success'); await reloadSetup(); refresh();
+                });
+            }
+            function recoveryValue(a, cond) {
+                if (!a || !(a.cost > 0) || !['lost', 'damaged'].includes(cond)) return 0;
+                const age = a.purchase_date ? Math.max(0, (Date.parse(istDay()) - Date.parse(a.purchase_date)) / 86400000) / 365 : 0;
+                const left = Math.max(0, 1 - age / Math.max(1, a.life_years || 3));
+                return Math.round(a.cost * left * (cond === 'damaged' ? 0.5 : 1));
+            }
+            function returnAsset(i, a) {
+                modal(`<h2>Take back ${esc(i.name)} <span class="hint">${esc(i.asset_code)}</span></h2><div class="hint" style="margin-bottom:10px">From ${esc(i.employee || '')}</div><div class="form">
+                    <div class="fld"><label for="rOn">Returned on</label><input class="inp" type="date" id="rOn" value="${istDay()}" max="${istDay()}"></div>
+                    <div class="fld"><label for="rC">Condition</label><select class="inp" id="rC">${Object.entries(S.setup.conditions).map(([k, l]) => `<option value="${k}" ${k === 'good' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                    <div class="fld" id="rRw" style="display:none"><label for="rR">Recover from salary ₹</label><input class="inp" type="number" id="rR" min="0"><span class="help" id="rRh"></span></div>
+                    <div class="fld full"><label for="rNo">Note</label><input class="inp" id="rNo" maxlength="300"></div></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="bRt">Take back</button></div>`);
+                const sync = () => {
+                    const bad = ['lost', 'damaged'].includes(val('rC'));
+                    $('rRw').style.display = bad ? '' : 'none';
+                    if (bad) { const v = recoveryValue(a, val('rC')); $('rR').value = v || ''; $('rRh').textContent = a && a.cost ? `Value now about ${rs(v)} (cost ${rs(a.cost)}, ${a.life_years || 3}-year life${val('rC') === 'damaged' ? ', half for damage' : ''}). Blank = no recovery.` : 'No cost on record. Blank = no recovery.'; }
+                };
+                $('rC').onchange = sync; sync();
+                $('bRt').onclick = e => busy(e.currentTarget, async () => {
+                    await H.post(`/assets/issues/${i.id}/return`, { returned_on: val('rOn'), condition: val('rC'), recover: $('rRw').style.display === 'none' ? null : val('rR') || null, note: val('rNo') });
+                    closeModal(); toast('Taken back', 'success'); await reloadSetup(); refresh();
+                });
+            }
+
+            /* ---------------- issued ---------------- */
+            async function viewIssued() {
+                const [r, al] = await Promise.all([H.get('/assets/held'), H.get('/assets')]);
+                const byAsset = new Map(al.assets.map(a => [a.id, a]));
+                let list = S.iopen ? r.issues.filter(i => i.returnable && !i.returned_on) : r.issues;
+                const q = S.iq.toLowerCase();
+                if (q) list = list.filter(i => `${i.employee} ${i.employee_code} ${i.name} ${i.asset_code} ${i.serial_no}`.toLowerCase().includes(q));
+                const today = istDay();
+                $('view').innerHTML = `<div class="card"><div class="card-h"><h2><i class="bi bi-person-check"></i>Issued to staff</h2>
+                    <div class="bar"><div class="seg" id="iSeg"><button data-o="1" class="${S.iopen ? 'on' : ''}">Still out</button><button data-o="0" class="${S.iopen ? '' : 'on'}">Full history</button></div>
+                    <input class="inp" id="iQ" placeholder="Name, code or item" value="${esc(S.iq)}" aria-label="Search"></div></div>
+                    ${list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Item</th><th class="r">Qty</th><th>Issued</th><th>Due back</th><th>Confirmed</th><th>Returned</th><th></th></tr></thead><tbody>
+                    ${list.map(i => `<tr><td><b>${esc(i.employee)}</b><div class="hint">${esc(i.employee_code || '')}</div></td>
+                        <td>${esc(i.name)}<div class="hint">${esc(i.asset_code)}${i.serial_no ? ` · ${esc(i.serial_no)}` : ''}</div></td><td class="r">${i.qty}</td>
+                        <td>${fmtDay(i.issued_on)}<div class="hint">${esc(i.issued_by || '')}</div></td>
+                        <td>${i.returnable ? (i.due_back ? `<span class="${!i.returned_on && i.due_back < today ? 'pill bad' : ''}">${fmtDay(i.due_back)}</span>` : '-') : '<span class="hint">Not returned (consumable)</span>'}</td>
+                        <td>${i.ack_at ? `<span class="pill ok">${fmtDay(i.ack_at)}</span>` : '<span class="pill">Not yet</span>'}</td>
+                        <td>${i.returned_on ? `${fmtDay(i.returned_on)} <span class="pill ${i.return_condition === 'lost' || i.return_condition === 'damaged' ? 'bad' : 'ok'}">${esc(S.setup.conditions[i.return_condition] || '')}</span>${i.recovery ? `<div class="hint">recover ${rs(i.recovery)}</div>` : ''}` : '-'}</td>
+                        <td>${i.returnable && !i.returned_on ? `<button class="btn sm" data-ret="${i.id}">Take back</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+                    : `<div class="empty"><i class="bi bi-check2-all"></i>${S.iopen ? 'Nothing is out with staff.' : 'Nothing issued yet.'}</div>`}</div>`;
+                $('iSeg').onclick = e => { const b = e.target.closest('[data-o]'); if (b) { S.iopen = b.dataset.o === '1'; viewIssued(); } };
+                $('iQ').oninput = () => { S.iq = val('iQ'); clearTimeout(S.it); S.it = setTimeout(() => { viewIssued().then(() => { const el = $('iQ'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }); }, 300); };
+                $('view').querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { const i = r.issues.find(x => x.id === +b.dataset.ret); returnAsset(i, byAsset.get(i.asset_id)); });
+            }
+
+            /* ---------------- rules ---------------- */
+            function viewSetup() {
+                const s = S.setup.settings;
+                const cats = S.setup.categories;
+                const bands = [...new Set([...S.setup.bands, ...Object.keys(s.band_limits || {})])];
+                const lim = k => (s.limits || {})[k] ?? cats[k].limit;
+                const bill = k => ((s.bill_above || {})[k] !== undefined ? s.bill_above[k] : cats[k].bill_above);
+                $('view').innerHTML = `<div class="grid g-2"><div class="card"><div class="card-h"><h2><i class="bi bi-sliders"></i>Claim limits</h2></div>
+                    <div class="lim"><span class="h">Type</span><span class="h">Limit per item ₹</span><span class="h">Bill needed above ₹</span>
+                    ${Object.entries(cats).map(([k, c]) => `<span>${esc(c.label)}</span><input class="inp" type="number" min="0" data-lim="${k}" value="${lim(k)}" aria-label="Limit for ${esc(c.label)}">
+                        ${c.km ? '<span class="hint">No bill (km)</span>' : `<input class="inp" type="number" min="0" data-bill="${k}" value="${bill(k) ?? ''}" placeholder="never" aria-label="Bill above for ${esc(c.label)}">`}`).join('')}</div>
+                    <div class="hint" style="margin-top:8px">Over the limit is not blocked: approvers see a warning. Bill 0 = always needed, blank = never.</div></div>
+                    <div class="card"><div class="card-h"><h2><i class="bi bi-gear"></i>Other rules</h2></div><div class="form">
+                        <div class="fld"><label for="k2">Two-wheeler ₹ per km</label><input class="inp" type="number" id="k2" min="0" step="0.5" value="${s.km_rate.two_wheeler}"></div>
+                        <div class="fld"><label for="k4">Car ₹ per km</label><input class="inp" type="number" id="k4" min="0" step="0.5" value="${s.km_rate.four_wheeler}"></div>
+                        <div class="fld"><label for="sAge">Claim within (days)</label><input class="inp" type="number" id="sAge" min="1" max="365" value="${s.max_age_days}"></div>
+                        <div class="fld"><label for="sMax">Most in one claim ₹</label><input class="inp" type="number" id="sMax" min="100" value="${s.max_claim}"></div>
+                        <div class="fld full"><label class="chk"><input type="checkbox" id="sMgr" ${s.manager_step !== false ? 'checked' : ''}>Reporting manager approves first</label><span class="help">Off: claims go straight to HR.</span></div></div>
+                    <h3 style="margin:14px 0 6px;font-size:13px">Higher limits by grade</h3>
+                    ${bands.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Grade</th>${['travel', 'food', 'lodging', 'fuel'].map(k => `<th>${esc(cats[k].label.split(' ')[0])}</th>`).join('')}</tr></thead><tbody>
+                        ${bands.map(b => `<tr><td>${esc(b)}</td>${['travel', 'food', 'lodging', 'fuel'].map(k => `<td><input class="inp" type="number" min="0" style="width:90px" data-band="${esc(b)}" data-bk="${k}" value="${((s.band_limits || {})[b] || {})[k] ?? ''}" placeholder="${lim(k)}" aria-label="${esc(b)} ${k}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+                        : '<div class="hint">Give employees a grade band in their HR profile to set higher limits per grade.</div>'}
+                    <div class="foot"><button class="btn pri" id="bSv">Save rules</button></div></div></div>`;
+                $('bSv').onclick = e => busy(e.currentTarget, async () => {
+                    const limits = {}; const billAbove = {}; const band = {};
+                    $('view').querySelectorAll('[data-lim]').forEach(i => { if (i.value !== '') limits[i.dataset.lim] = i.value; });
+                    $('view').querySelectorAll('[data-bill]').forEach(i => { billAbove[i.dataset.bill] = i.value === '' ? null : i.value; });
+                    $('view').querySelectorAll('[data-band]').forEach(i => { if (i.value !== '') (band[i.dataset.band] = band[i.dataset.band] || {})[i.dataset.bk] = i.value; });
+                    await H.post('/expenses/settings', { limits, bill_above: billAbove, km_rate: { two_wheeler: val('k2'), four_wheeler: val('k4') }, band_limits: band,
+                        max_age_days: val('sAge'), max_claim: val('sMax'), manager_step: chk('sMgr') });
+                    await reloadSetup(); toast('Rules saved', 'success'); viewSetup();
+                });
+            }
+
+            /* ---------------- boot ---------------- */
+            async function boot() {
+                try {
+                    const r = await req('/hrms/me');
+                    S.me = r.me;
+                    if (!r.me.is_hr) { $('view').innerHTML = `<div class="card noprof"><div class="empty"><i class="bi bi-shield-lock"></i>This page is for HR. Send and approve expense claims in JMS Chat › My HR › Expenses.</div></div>`; return; }
+                    $('heroAv').textContent = initials(r.me.name || r.me.username);
+                    $('heroSub').textContent = `${r.me.name || r.me.username} · HR: expense claims, company assets, issue and return`;
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                fromHash();
+            }
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell('hr_expenses');
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

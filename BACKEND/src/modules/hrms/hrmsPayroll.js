@@ -413,6 +413,7 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
     requireHr(a); mainOnly();
     const { rows: [r] } = await pool.query('SELECT * FROM hr_payroll_adjustments WHERE id = $1', [Number(id)]);
     if (!r) throw new HttpError(404, 'Not found');
+    if (r.kind === 'reimbursement') throw bad('This is an approved expense claim. Take it back from HR > Expenses & Assets.');
     await draftOnly(r.month);
     await pool.query('DELETE FROM hr_payroll_adjustments WHERE id = $1', [r.id]);
     await log(a, 'payroll_adjustment_delete', r.user_id, { month: r.month, label: r.label, amount: num(r.amount) });
@@ -679,7 +680,7 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
         uan: det.uan || null, esic_ip_no: det.esic_ip_no || null, bank: d ? d.bank_name : null, account: d ? mask(d.bank_account) : null, pan: d ? mask(d.pan) : null,
         date_of_joining: d ? dayStr(d.date_of_joining) : null },
       calendar_days: slip.calendar_days, pay_type: slip.pay_type || 'monthly', paid_units: slip.paid_units, paid_days: line.paid_days, lop_days: line.lop_days, ot_hours: line.ot_hours,
-      earnings: slip.earnings || [], deductions: slip.deductions || [], employer: slip.employer || [],
+      earnings: slip.earnings || [], deductions: slip.deductions || [], employer: slip.employer || [], reimbursements: slip.reimbursements || [],
       gross: line.gross, total_deductions: line.total_deductions, net: line.net, net_words: pc.inWords(line.net),
       attendance: det.attendance ? { present: det.attendance.present, absent: det.attendance.absent, paid_leave: det.attendance.paid_leave, unpaid_leave: det.attendance.unpaid_leave,
         weekly_off: det.attendance.weekly_off, holidays: det.attendance.holidays, late_cut: det.attendance.late_cut } : null,

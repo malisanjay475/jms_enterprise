@@ -412,7 +412,9 @@
                     <div class="grid g-2" style="margin-bottom:14px">
                         <div class="card"><div class="card-h"><h2><i class="bi bi-list-check"></i>Clearance</h2><span class="hint">${d.checklist_items.filter(c => cl[c.key]).length} of ${d.checklist_items.length} done</span></div>
                             <div class="cl">${d.checklist_items.map(c => `<label class="${cl[c.key] ? 'done' : ''}"><input type="checkbox" data-ck="${c.key}" ${cl[c.key] ? 'checked' : ''} ${['open', 'settled'].includes(x.status) ? '' : 'disabled'}>${esc(c.label)}
-                                ${cl[c.key] ? `<small>${esc(cl[c.key].by)} · ${fmtTs(cl[c.key].at)}</small>` : ''}</label>`).join('')}</div></div>
+                                ${cl[c.key] ? `<small>${esc(cl[c.key].by)} · ${fmtTs(cl[c.key].at)}</small>` : ''}</label>`).join('')}</div>
+                            ${d.assets_held && d.assets_held.length ? `<div class="pill warn" style="white-space:normal;margin-top:10px"><i class="bi bi-box-seam"></i> Still with ${esc(d.employee.full_name)}: ${d.assets_held.map(i => `${esc(i.name)} (${esc(i.asset_code)})`).join(', ')}. Take them back in <a href="hr_expenses.html#issued">Expenses &amp; Assets</a>.</div>`
+                                : d.assets_held ? '<div class="hint" style="margin-top:8px"><i class="bi bi-check2-circle"></i> No company assets with this employee.</div>' : ''}</div>
                         <div class="card"><div class="card-h"><h2><i class="bi bi-chat-square-quote"></i>Exit interview</h2>${iv ? `<button class="btn sm" id="bIv">Edit</button>` : ''}</div>
                             ${iv ? `<div class="kv"><div><span>Why leaving</span><b>${esc((iv.reasons || []).join(', ') || '-')}</b></div><div><span>Rating of JMS</span><b>${iv.rating ? '★'.repeat(iv.rating) + '☆'.repeat(5 - iv.rating) : '-'}</b></div>
                                 <div><span>Would rejoin</span><b>${iv.would_rejoin === true ? 'Yes' : iv.would_rejoin === false ? 'No' : '-'}</b></div></div>
@@ -431,7 +433,7 @@
                         <div class="foot"><button class="btn" data-close>Back</button><button class="btn danger" id="bCxx">Cancel exit</button></div>`);
                     $('bCxx').onclick = ev => busy(ev.currentTarget, async () => { await H.post(`/exit/${x.id}/cancel`, { note: val('cxN') }); closeModal(); toast('Exit cancelled', 'success'); go('exits'); });
                 });
-                $('view').querySelectorAll('[data-ck]').forEach(c => c.onchange = () => busy(null, async () => { await H.post(`/exit/${x.id}/checklist`, { key: c.dataset.ck, done: c.checked }); viewExit(x.id); }));
+                $('view').querySelectorAll('[data-ck]').forEach(c => c.onchange = () => busy(null, async () => { try { await H.post(`/exit/${x.id}/checklist`, { key: c.dataset.ck, done: c.checked }); } finally { viewExit(x.id); } }));
                 on('bIv', () => interview(x, d.exit_reasons));
                 on('bXl', () => extras(x));
                 on('bAp', () => confirmBox('Approve the settlement?', `This freezes the amounts. ${sm && sm.salary_month ? 'Payroll will not pay this person again for that month. ' : ''}You can reopen it until it is marked paid.`, 'Approve', async () => {

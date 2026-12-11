@@ -308,13 +308,20 @@ function computePayslip(ctx) {
     }
   }
   const totalDed = deductions.reduce((t, d) => t + d.amount, 0);
-  const net = gross - totalDed;
-  if (net < 0) warnings.push('Deductions are more than the pay this month');
+  // Reimbursements (approved expense claims): paid with the salary, not wages (no PF / ESIC / PT / TDS)
+  const reimbursements = [];
+  for (const a of ctx.adjustments || []) {
+    if (a.kind !== 'reimbursement' || !num(a.amount)) continue;
+    reimbursements.push({ key: 'reimb', label: a.label || 'Reimbursement', amount: rupee(a.amount) });
+  }
+  const reimbursed = reimbursements.reduce((t, e) => t + e.amount, 0);
+  const net = gross - totalDed + reimbursed;
+  if (net - reimbursed < 0) warnings.push('Deductions are more than the pay this month');
   if (paidDays === 0) warnings.push('No paid days this month');
   return {
     month: ctx.month, pay_type: s.pay_type, calendar_days: cal, paid_days: r2(paidDays), paid_units: r2(units), lop_days: r2(cal - paidDays),
     ot_hours: otHours, fixed_gross: r2(fixedTotal), earnings, deductions, employer, gross: rupee(gross), total_deductions: rupee(totalDed),
-    net: rupee(net), pf, esic, pt, lwf, tds, recoveries, warnings,
+    net: rupee(net), reimbursements, reimbursed: rupee(reimbursed), pf, esic, pt, lwf, tds, recoveries, warnings,
     ctc_month: rupee(gross + employer.reduce((t, e) => t + e.amount, 0))
   };
 }

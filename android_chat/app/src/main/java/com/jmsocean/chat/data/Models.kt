@@ -977,7 +977,8 @@ data class HrPayslip(
     val employee: HrPayslipEmployee = HrPayslipEmployee(), val calendar_days: Int = 0, val pay_type: String = "monthly", val paid_units: Double = 0.0,
     val paid_days: Double = 0.0, val lop_days: Double = 0.0, val ot_hours: Double = 0.0,
     val earnings: List<HrPayLine> = emptyList(), val deductions: List<HrPayLine> = emptyList(), val employer: List<HrPayLine> = emptyList(),
-    val gross: Double = 0.0, val total_deductions: Double = 0.0, val net: Double = 0.0, val net_words: String = "", val ytd: HrPayYtd = HrPayYtd()
+    val gross: Double = 0.0, val total_deductions: Double = 0.0, val net: Double = 0.0, val net_words: String = "", val ytd: HrPayYtd = HrPayYtd(),
+    val reimbursements: List<HrPayLine> = emptyList()
 )
 
 @Serializable
@@ -1011,3 +1012,78 @@ data class HrPunched(val time: String = "", val location: String? = null, val in
 @Serializable
 data class HrPunchStatus(val allowed: Boolean = false, val reason: String? = null, val today: List<HrPunchRow> = emptyList(), val next: String = "in",
     val settings: HrPunchSettings = HrPunchSettings(), val locations: List<HrWorkLocation> = emptyList(), val punched: HrPunched? = null)
+
+/* ---------- HRMS phase 7: expense claims and company assets ---------- */
+@Serializable
+data class HrExpPolicy(val category: String = "", val label: String = "", val limit: Double = 0.0, val bill_above: Double? = null, val km: Boolean = false)
+
+@Serializable
+data class HrKmRate(val two_wheeler: Double = 0.0, val four_wheeler: Double = 0.0)
+
+@Serializable
+data class HrExpEmp(val name: String = "", val employee_code: String? = null, val department: String? = null)
+
+@Serializable
+data class HrExpClaim(
+    val id: Int = 0, val claim_no: String = "", val title: String? = null, val status: String = "", val status_label: String = "",
+    val total: Double = 0.0, val approved_total: Double? = null, val warnings: List<String> = emptyList(), val submitted_at: String? = null,
+    val pay_via: String? = null, val pay_month: String? = null, val paid_on: String? = null, val paid_ref: String? = null,
+    val rejected_by: String? = null, val reject_reason: String? = null, val lines_count: Int? = null, val employee: HrExpEmp? = null
+)
+
+@Serializable
+data class HrExpTotals(val pending: Double = 0.0, val to_be_paid: Double = 0.0, val paid: Double = 0.0)
+
+@Serializable
+data class HrExpMy(
+    val claims: List<HrExpClaim> = emptyList(), val to_approve: Int = 0, val is_hr: Boolean = false, val totals: HrExpTotals = HrExpTotals(),
+    val categories: List<HrExpPolicy> = emptyList(), val km_rate: HrKmRate = HrKmRate(), val max_age_days: Int = 60, val max_claim: Double = 0.0
+)
+
+@Serializable
+data class HrExpLine(
+    val id: Int = 0, val line_no: Int = 0, val date: String = "", val category: String = "", val category_label: String = "", val description: String? = null,
+    val from_place: String? = null, val to_place: String? = null, val km: Double? = null, val vehicle: String? = null,
+    val amount: Double = 0.0, val approved: Double? = null, val file_id: Int? = null, val file_type: String? = null
+)
+
+@Serializable
+data class HrExpHistory(val actor: String? = null, val action: String = "", val note: String? = null, val at: String? = null)
+
+@Serializable
+data class HrExpEmployee(val user_id: Int = 0, val name: String = "", val employee_code: String? = null, val department: String? = null,
+    val designation: String? = null, val grade_band: String? = null)
+
+@Serializable
+data class HrExpDetail(
+    val claim: HrExpClaim = HrExpClaim(), val lines: List<HrExpLine> = emptyList(), val history: List<HrExpHistory> = emptyList(),
+    val employee: HrExpEmployee = HrExpEmployee(), val can_act: String? = null, val mine: Boolean = false, val policy: List<HrExpPolicy> = emptyList()
+)
+
+@Serializable
+data class HrExpSaveReply(val ok: Boolean = false, val id: Int = 0, val total: Double = 0.0, val errors: List<String> = emptyList(), val warnings: List<String> = emptyList())
+
+@Serializable
+data class HrExpApprovals(val claims: List<HrExpClaim> = emptyList(), val is_hr: Boolean = false)
+
+@Serializable
+data class HrExpStatus(val ok: Boolean = false, val status: String? = null)
+
+@Serializable
+data class HrReceiptReply(val ok: Boolean = false, val file_id: Int = 0, val type: String = "")
+
+@Serializable
+data class HrAssetIssue(
+    val id: Int = 0, val asset_code: String = "", val name: String = "", val category_label: String = "", val serial_no: String? = null, val qty: Int = 1,
+    val returnable: Boolean = true, val issued_on: String? = null, val due_back: String? = null, val ack_at: String? = null, val returned_on: String? = null,
+    val return_condition: String? = null, val recovery: Double? = null, val note: String? = null
+)
+
+@Serializable
+data class HrAssetsMy(val issues: List<HrAssetIssue> = emptyList())
+
+/** One expense line being written in the app (not yet saved). */
+data class ExpDraftLine(
+    val date: String, val category: String, val description: String = "", val amount: String = "", val km: String = "", val vehicle: String = "two_wheeler",
+    val from: String = "", val to: String = "", val fileId: Int? = null, val fileType: String? = null
+)
