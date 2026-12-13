@@ -5,6 +5,7 @@ const express = require('express');
 const request = require('supertest');
 const { splitTableLine } = require('../src/modules/packing/registerPackingTableRoutes');
 const registerAssemblyDevices = require('../src/modules/packing/assemblyDevices');
+const { alertWindow } = registerAssemblyDevices;
 const { isPublicApi } = require('../src/app/sessionPolicy');
 
 const MAC = '8C:94:DF:7C:3D:E8';
@@ -52,7 +53,7 @@ function makeApp({ local = false } = {}) {
   return { app, pool, dev };
 }
 
-beforeAll(() => { process.env.SYNC_API_KEY = 'sync-k'; });
+beforeAll(() => { process.env.SYNC_API_KEY = 'sync-k'; process.env.ASSEMBLY_ALERT_HOURS = '0-24'; });
 afterEach(() => { delete process.env.ASSEMBLY_DEVICE_KEY; delete process.env.ASSEMBLY_DEVICE_ALERT_USERS; });
 
 describe('assembly scanner devices', () => {
@@ -135,5 +136,18 @@ describe('assembly scanner devices', () => {
       .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, seen_ago_s: 400 }] }).expect(200);
     await dev.watch();
     expect(pool.db.notes).toHaveLength(2);
+  });
+
+  it('only alerts between 09:00 and 17:00 factory time', () => {
+    const at = (h, m) => Date.UTC(2026, 11, 14, h, m) - 330 * 60 * 1000; // IST wall time
+    const prev = process.env.ASSEMBLY_ALERT_HOURS;
+    delete process.env.ASSEMBLY_ALERT_HOURS;
+    try {
+      expect(alertWindow(at(8, 59)).open).toBe(false);
+      expect(alertWindow(at(9, 0))).toEqual({ open: true, sinceOpenS: 0 });
+      expect(alertWindow(at(16, 59)).open).toBe(true);
+      expect(alertWindow(at(17, 0)).open).toBe(false);
+      expect(alertWindow(at(23, 30)).open).toBe(false);
+    } finally { process.env.ASSEMBLY_ALERT_HOURS = prev; }
   });
 });
