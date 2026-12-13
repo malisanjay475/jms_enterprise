@@ -18,6 +18,10 @@ No server changes were needed.
   a time); ⌘⇧V pastes a screenshot. HEIC / TIFF / big pictures are sent as JPEG. Click a
   file to open it (Preview, QuickTime, Excel…), right-click → Save As….
 - Link cards for shared JMS pages with Open / In progress / Done.
+- **Visitors** (toolbar button, **Chat → Visitors** ⌥⌘V): my visitors, approvals waiting for me (count on the
+  button), today's register for security and approvers, one visit with photo and history, approve / reject /
+  check in / check out, book a visit, and the visitor's link (WhatsApp or copy). "Open visit" under a
+  Visitor Desk message opens that visit. Same API as Android: `/api/chat/visitors/*`.
 - New chat (⌘N), new group (⌘⇧N), group info (rename, add / remove members, leave),
   contact info, my profile (photo, About), starred messages (⌘⇧S).
 - macOS notifications while the app runs (also with the window closed — the app keeps

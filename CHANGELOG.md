@@ -37,6 +37,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.265.0 - Visitors in JMS Chat on iPhone, desktop and Mac (Mac app 1.1.0)
+- `PUBLIC/assets/chat-visitors.js` (new): `window.JMSVisitors` for the web / iPhone home-screen chat app: list (My visitors / Approvals / Today with search), visit details (photo, info, history, visitor's link via WhatsApp / share / copy), approve / reject / cancel / check-in / check-out with the required note rules, Book a visit; two panes on wide screens, dark mode. Adds "Open visit" under `Visitor Desk · VIS-…` messages. Uses `/api/chat/visitors/*`, no server change.
+- `PUBLIC/chat_app.html`: loads it; Visitors on the desktop side bar (with the waiting count, refreshed every 2 minutes) and on the iPhone You page.
+- `mac_chat` 1.1.0: `UI/VisitorsView.swift` (models, API, list / detail / action / booking), toolbar button with badge, Chat > Visitors (⌥⌘V), "Open visit" in `MessageRow`.
+
 ### 1.264.0 - Visitor management: factory LOCAL copy for internet outages (app 3.18.2)
 - `services/sync.service.js`: syncs `vm_settings`, `vm_gates`, `vm_people`, `vm_approvers`, `vm_blocklist` (MAIN-only writers) and `vm_visits` / `vm_visit_events` (sync_id) / `vm_visit_photos` (visit_sync_id) both ways. `VM_VISIT_UPSERT_RULE`: a check-in / check-out beats an older-status copy (e.g. MAIN's day-end no_show) and a visit never goes back from inside / left. `FIRST_FULL_PULL_GROUPS`: one-time pull from 1970 of the visitor tables on each LOCAL. Photos move 10 per push and 40 per pull page. Schema marker `2026-12-13-visitors-v29`.
 - `visitorCore.js`: `sync_id` on visits and events, `visit_sync_id` + `factory_id` on events with triggers that re-point `visit_id` on each server, photos moved to `vm_visit_photos`, `vm_settings.local_url`, `vm_blocklist.updated_at`; LOCAL visit numbers `VIS-F<factory>-0001`; `visitNoFrom`, `savePhoto`, `photoOf`, `mainUrl`, `syncState`, `cleanLocalUrl`.
