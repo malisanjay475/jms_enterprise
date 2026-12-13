@@ -42,6 +42,17 @@
       ]
     },
     {
+      "version": "1.262.1",
+      "date": "2026-12-13",
+      "title": "Scanner alerts: no false alarms during server updates",
+      "modules": [
+        { "app": "packing", "changes": [
+          { "type": "fix", "text": "A scanner is reported OFFLINE only when the scanner itself stops sending, not when the factory server restarts or updates." },
+          { "type": "feat", "text": "If a factory server stops reporting for 15 minutes, one 'Factory server not reporting' message is sent (instead of one per scanner), and another when it is back." }
+        ] }
+      ]
+    },
+    {
       "version": "1.262.0",
       "date": "2026-12-11",
       "title": "New: Visitors in the JMS Chat app",
