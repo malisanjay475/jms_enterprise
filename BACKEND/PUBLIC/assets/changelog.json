@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.265.0",
+  "latest": "1.265.1",
   "versions": [
+    {
+      "version": "1.265.1",
+      "date": "2026-12-13",
+      "title": "Visitors: pick anyone from the staff list",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Visitors > Settings: the Username boxes for approvers, bookers, security and visitor admins now open a list of all staff (name, username and role). Type to narrow it. Before, only the first 30 usernames came up, and the browser's own saved entries covered them."
+            },
+            {
+              "type": "fix",
+              "text": "Book a visit: the Host box uses the same staff list."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.265.0",
       "date": "2026-12-13",

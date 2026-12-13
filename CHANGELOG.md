@@ -37,6 +37,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.265.1 - Visitors: pick anyone from the staff list
+- `PUBLIC/visitors.html`: new staff picker for the Settings username boxes (approvers, bookers, security, visitor admins) and the Book a visit host box. It loads all active staff once, filters by name or username as you type, works with the arrow keys and Enter, and floats over the page so cards do not clip it. `autocomplete="off"` stops the browser's "Saved data" list covering it.
+- `src/modules/visitors/registerVisitorRoutes.js`: `/users` with no search text returns every active user (up to 3000) instead of 30; with search text, up to 50.
+
 ### 1.265.0 - Visitors in JMS Chat on iPhone, desktop and Mac (Mac app 1.1.0)
 - `PUBLIC/assets/chat-visitors.js` (new): `window.JMSVisitors` for the web / iPhone home-screen chat app: list (My visitors / Approvals / Today with search), visit details (photo, info, history, visitor's link via WhatsApp / share / copy), approve / reject / cancel / check-in / check-out with the required note rules, Book a visit; two panes on wide screens, dark mode. Adds "Open visit" under `Visitor Desk · VIS-…` messages. Uses `/api/chat/visitors/*`, no server change.
 - `PUBLIC/chat_app.html`: loads it; Visitors on the desktop side bar (with the waiting count, refreshed every 2 minutes) and on the iPhone You page.
