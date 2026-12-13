@@ -63,6 +63,16 @@
         #cam { width: 100%; max-width: 420px; margin: 0 auto; }
         .err { background: #fde8e7; color: #8a1c13; border-radius: 10px; padding: 10px 12px; margin: 10px 16px 0; }
         #global-loader { display: none !important; }
+        .srv { margin: 10px 16px 0; border-radius: 10px; padding: 10px 12px; background: #fff6db; color: #6b4a00; border: 1px solid #f1d58a; }
+        .srv b { color: #4a3300; }
+        .err a { color: inherit; font-weight: 700; }
+        .fm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .fm .w { grid-column: 1 / -1; }
+        .fm label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 13px; color: #334155; }
+        .fm input, .fm select { font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); width: 100%; }
+        .fm .pv { display: flex; gap: 10px; align-items: center; }
+        .fm .pv img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
+        @media (max-width: 560px) { .fm { grid-template-columns: minmax(0, 1fr); } }
         .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 60; }
         @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar .clock { font-size: 16px; } }
     </style>
@@ -81,8 +91,11 @@
         <input id="scanIn" placeholder="Scan the visitor's pass, or type VIS number / mobile" autocomplete="off" aria-label="Scan pass">
         <button class="btn pri" id="bFind"><i class="bi bi-search"></i> Find</button>
         <button class="btn" id="bCam"><i class="bi bi-camera"></i> Camera</button>
+        <button class="btn" id="bWalk"><i class="bi bi-person-plus"></i> Add walk-in</button>
     </div>
+    <div class="srv" id="srv" role="status" hidden></div>
     <div class="err" id="err" hidden></div>
+    <datalist id="hostList"></datalist>
     <div class="tiles" id="tiles"></div>
     <div class="list" id="list"><div class="empty">Loading…</div></div>
 
@@ -106,7 +119,19 @@
                 t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m;
                 document.body.appendChild(t); setTimeout(() => t.remove(), 2500);
             }
-            function err(m) { $('err').textContent = m || ''; $('err').hidden = !m; }
+            function err(m, html) { if (html) $('err').innerHTML = html; else $('err').textContent = m || ''; $('err').hidden = !(m || html); }
+            const ago = d => { if (!d) return 'never'; const m = Math.round((Date.now() - new Date(d).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : t12(d) + ', ' + new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+            const lsKey = 'jms_vm_local_url';
+            let fails = 0;
+            function serverBanner(r) {
+                const local = r.server === 'LOCAL';
+                $('bQr').hidden = local;
+                if (!local) { $('srv').hidden = true; return; }
+                const last = r.sync && (r.sync.last_pull || r.sync.last_push);
+                $('srv').innerHTML = `<b><i class="bi bi-hdd-network"></i> Factory server</b> · use this screen while the internet is down. Last sync with the main server: <b>${esc(ago(last))}</b>.
+                    Visitors' phone QR form does not work here: register walk-ins with <b>Add walk-in</b>. Everything done here reaches the main server once the internet is back.`;
+                $('srv').hidden = false;
+            }
             function tick() { $('clock').textContent = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
             tick(); setInterval(tick, 15000);
 
@@ -130,6 +155,9 @@
                     const r = await api('/gate/board' + (S.factory ? '?factory=' + S.factory : ''));
                     err('');
                     S.board = r; S.factory = r.factory.id; Object.assign(S.names, r.names || {});
+                    fails = 0;
+                    serverBanner(r);
+                    try { if (r.server !== 'LOCAL') { const u = r.settings && r.settings.local_url; if (u) localStorage.setItem(lsKey, u); else localStorage.removeItem(lsKey); } } catch (_) { }
                     $('fac').hidden = r.factories.length < 2;
                     $('facName').hidden = r.factories.length >= 2;
                     $('facName').textContent = r.factory.name;
@@ -140,7 +168,11 @@
                     if (fresh.length) beep();
                     render(new Set(fresh));
                 } catch (e) {
-                    err(e.message);
+                    fails++;
+                    let lu = ''; try { lu = localStorage.getItem(lsKey) || ''; } catch (_) { }
+                    if (fails >= 2 && lu && !location.origin.startsWith(lu)) {
+                        err('', `${esc(e.message)}<br>Main server not reachable? <a href="${esc(lu)}/visitor_gate.html">Open the gate screen on the factory server</a> (sign in there with your JMS login).`);
+                    } else err(e.message);
                     if (!S.board) $('list').innerHTML = `<div class="empty">${esc(e.message)}<br><br><a href="/login.html">Sign in</a></div>`;
                 }
             }
@@ -163,7 +195,7 @@
                     `<span class="tag t-${esc(r.status)}">${esc(r.status_label)}</span>`,
                     r.blocked ? '<span class="tag t-red">BLOCKLIST</span>' : '',
                     r.overstay ? '<span class="tag t-red">Overstay</span>' : '',
-                    r.kind === 'walkin' ? `<span class="tag ${r.at_gate ? 't-gate' : 't-grey'}">${r.at_gate ? 'At gate' : 'Poster link'}</span>` : '<span class="tag t-grey">Booked</span>',
+                    r.kind === 'walkin' ? `<span class="tag ${r.at_gate ? 't-gate' : 't-grey'}">${r.source === 'guard' ? 'Entered by guard' : r.at_gate ? 'At gate' : 'Poster link'}</span>` : '<span class="tag t-grey">Booked</span>',
                     !r.has_photo ? '<span class="tag t-grey">No photo</span>' : '',
                     r.kind === 'booked' && !r.details_done && ['booked', 'approved'].includes(r.status) ? '<span class="tag t-grey">Form not filled</span>' : ''
                 ].join(' ');
@@ -173,7 +205,7 @@
                     <div class="ph" data-ph="${r.has_photo ? r.id : ''}"><i class="bi bi-person"></i></div>
                     <div><div class="nm">${esc(r.visitor_name)} <span class="no">${esc(r.visit_no)}</span></div>
                         <div class="meta">${esc(r.company || '')}${r.company && r.coming_from ? ' · ' : ''}${esc(r.coming_from || '')}</div></div>
-                    <div class="meta">Meeting <b>${esc(r.host_name || nm(r.host_username) || '-')}</b>${r.department ? ' · ' + esc(r.department) : ''} · ${esc(r.purpose)}<br>
+                    <div class="meta">${r.host_name || r.host_username ? `Meeting <b>${esc(r.host_name || nm(r.host_username))}</b>${r.department ? ' · ' + esc(r.department) : ''}` : `For <b>${esc(r.department || '-')}</b>`} · ${esc(r.purpose)}<br>
                         ${esc(when)}${r.people_count > 1 ? ` · <b>${r.people_count} people</b>` : ''}${r.vehicle_no ? ` · 🚗 ${esc(r.vehicle_no)}` : ''}${r.items ? ` · ${esc(r.items)}` : ''}<br>
                         📞 ${esc(r.mobile)} &nbsp;${tags}</div>
                     ${r.blocked ? `<div class="blk"><i class="bi bi-exclamation-octagon-fill"></i> On the visitor blocklist${r.block_reason ? ': ' + esc(r.block_reason) : ''}. Check with the host before letting them in.</div>` : ''}
@@ -301,6 +333,59 @@ Check them in anyway?`)) return;
                 cam = new Html5Qrcode('cam');
                 cam.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 }, txt => { stopCam(); close(); find(txt); }, () => { })
                     .catch(e => { $('cam').textContent = 'Camera not available: ' + (e && e.message || e); });
+            };
+
+            /* ---------- walk-in registered by the guard ---------- */
+            let meta = null;
+            async function hostSearch(q) {
+                try {
+                    const r = await api('/users?q=' + encodeURIComponent(q || ''));
+                    Object.assign(S.names, r.names || {});
+                    $('hostList').innerHTML = r.users.map(u => `<option value="${esc(u.username)}">${esc(r.names[u.username] || '')}</option>`).join('');
+                } catch (_) { }
+            }
+            $('bWalk').onclick = async () => {
+                if (!S.board) return;
+                try { meta = meta || await api('/me'); } catch (e) { return alert(e.message); }
+                const f = S.board.factory.id, depts = (meta.departments || {})[f] || [], set = S.board.settings || {};
+                let photo = null;
+                modal(`<h2>Add walk-in · ${esc(S.board.factory.name)}</h2>
+                    <div class="fm">
+                        <label>Mobile *<input id="wMob" inputmode="numeric" maxlength="14" autocomplete="off"></label>
+                        <label>Name *<input id="wName" maxlength="80" autocomplete="off"></label>
+                        <label>Company<input id="wCo" maxlength="100"></label>
+                        <label>Coming from<input id="wFrom" maxlength="100"></label>
+                        <label>Department${depts.length ? ' *' : ''}<select id="wDept">${depts.length ? '<option value="">Choose</option>' + depts.map(d => `<option>${esc(d)}</option>`).join('') : '<option value="">-</option>'}</select></label>
+                        <label>Meeting (person)<input id="wHost" list="hostList" placeholder="Type a name" autocomplete="off"></label>
+                        <label>Purpose<select id="wPur">${(meta.purposes || []).map(p => `<option>${esc(p)}</option>`).join('')}</select></label>
+                        <label>People<input id="wPpl" type="number" min="1" max="50" value="1"></label>
+                        <label>Vehicle no.<input id="wVeh" maxlength="20"></label>
+                        <label>Carrying<input id="wItems" maxlength="200" placeholder="Laptop, samples…"></label>
+                        <label>ID${set.id_required ? ' *' : ''}<select id="wIdT"><option value="">None</option>${(meta.id_types || []).map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+                        <label>ID last 4 digits<input id="wId4" inputmode="numeric" maxlength="4"></label>
+                        <div class="w pv"><button class="btn" id="wPh" type="button"><i class="bi bi-camera"></i> Photo</button><span id="wPv" class="meta">${set.photo_required ? 'Photo recommended.' : 'Optional.'}</span></div>
+                    </div>
+                    <p class="meta">Leave “Meeting” empty to send it to the department approvers. The visitor waits for approval as usual.</p>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="wSave"><i class="bi bi-check-lg"></i> Register</button></div>`);
+                $('wMob').focus();
+                let ht; $('wHost').addEventListener('input', () => { clearTimeout(ht); ht = setTimeout(() => hostSearch($('wHost').value), 300); });
+                hostSearch('');
+                $('wPh').onclick = async () => { const p = await takePhoto(); if (p) { photo = p; $('wPv').innerHTML = `<img src="${esc(p)}" alt="Visitor photo">`; } };
+                $('wSave').onclick = async () => {
+                    $('wSave').disabled = true;
+                    try {
+                        const r = await post('/gate/walkin', {
+                            factory_id: f, mobile: $('wMob').value, visitor_name: $('wName').value, company: $('wCo').value, coming_from: $('wFrom').value,
+                            department: $('wDept').value, host_username: $('wHost').value.trim(), purpose: $('wPur').value, people_count: $('wPpl').value,
+                            vehicle_no: $('wVeh').value, items: $('wItems').value, id_type: $('wIdT').value, id_last4: $('wId4').value, photo
+                        });
+                        close();
+                        toast(r.visit.existing ? `${r.visit.visit_no}: already registered today` : `${r.visit.visit_no} registered, waiting for approval`);
+                        if (photo && !r.visit.existing) S.photos[r.visit.id] = photo;
+                        if (r.visit.blocked) alert('This mobile is on the visitor blocklist. Check with the host before letting them in.');
+                        load();
+                    } catch (e) { alert(e.message); } finally { if ($('wSave')) $('wSave').disabled = false; }
+                };
             };
 
             /* ---------- gate QR on screen ---------- */

@@ -128,7 +128,7 @@ private val EV_LABEL = mapOf(
 /** Opens one visit from anywhere (a "Visitor Desk" chat message); MainActivity provides it. */
 val LocalOpenVisit = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-private val VISIT_REF = Regex("""Visitor Desk · (VIS-\d+)""")
+private val VISIT_REF = Regex("""Visitor Desk · (VIS-(?:F\d+-)?\d+)""")
 /** The visit number at the end of a "Visitor Desk" chat message, if any. */
 fun visitRefIn(body: String): String? = VISIT_REF.find(body)?.groupValues?.get(1)
 

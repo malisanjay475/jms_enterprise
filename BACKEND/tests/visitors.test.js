@@ -216,3 +216,33 @@ describe('phase 3: blocklist and reports', () => {
     expect(r.overstays).toEqual([]);
   });
 });
+
+describe('factory LOCAL copy', () => {
+  const notify = require('../src/modules/visitors/visitorNotify');
+
+  test('visit numbers from MAIN and from a factory server are read back', () => {
+    expect(core.visitNoFrom('VIS-12')).toBe('VIS-00012');
+    expect(core.visitNoFrom('vis 00012')).toBe('VIS-00012');
+    expect(core.visitNoFrom('VIS-F2-3')).toBe('VIS-F2-0003');
+    expect(core.visitNoFrom('vis-f1-0007')).toBe('VIS-F1-0007');
+    expect(core.visitNoFrom('9876543210')).toBe('');
+  });
+
+  test('factory server address is only http(s)://host[:port]', () => {
+    expect(core.cleanLocalUrl('')).toBe('');
+    expect(core.cleanLocalUrl('http://192.168.1.173:3001/')).toBe('http://192.168.1.173:3001');
+    expect(core.cleanLocalUrl('javascript:alert(1)')).toBeNull();
+    expect(core.cleanLocalUrl('http://x.test/visitor_gate.html')).toBeNull();
+  });
+
+  test('no "please approve" message once the visit was decided (e.g. on the factory server)', async () => {
+    const db = { query: async () => ({ rows: [{ username: 'meena' }] }) };
+    const v = { visit_no: 'VIS-F1-0001', factory_id: 1, kind: 'walkin', status: 'approved', visitor_name: 'Sam', department: 'Purchase',
+      purpose: 'Meeting', host_username: 'ravi', created_by: 'guard1', visit_date: core.istToday(), people_count: 1 };
+    expect(await notify.messagesFor(db, { kind: 'submitted', by_user: 'guard1' }, v)).toEqual([]);
+    const waiting = await notify.messagesFor(db, { kind: 'submitted', by_user: 'guard1' }, { ...v, status: 'pending' });
+    expect(waiting[0].to).toEqual(['ravi']);
+    const inside = await notify.messagesFor(db, { kind: 'checked_in', by_user: 'guard1', created_at: new Date() }, { ...v, status: 'inside' });
+    expect(inside[0].to).toEqual(['ravi']); // not the guard who did it
+  });
+});

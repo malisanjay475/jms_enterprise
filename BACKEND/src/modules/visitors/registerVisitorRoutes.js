@@ -15,7 +15,10 @@
  * /api/chat/visitors/... (JMS Chat app): book, lists, approve / reject / cancel, the
  * gate board, scan + check-in / check-out, settings.
  *
- * MAIN only: on a factory LOCAL every route answers that visitors run on the main server.
+ * Factory LOCAL (copy kept by sync, for internet outages): the staff routes work there too,
+ * plus POST /api/visitors/gate/walkin for the guard to register a walk-in. Settings, gates,
+ * people, approvers and the blocklist are changed on MAIN only. The public visitor form
+ * (/api/visit/...) is MAIN only: visitors' phones reach MAIN over the internet.
  */
 
 const core = require('./visitorCore');
@@ -46,7 +49,7 @@ const HOUR = 3600 * 1000;
 
 function registerVisitorRoutes(app, pool) {
   const ready = () => core.ensureSchema(pool);
-  if (!core.isLocal()) ready().catch((err) => console.warn('[visitors] schema:', err.message));
+  ready().catch((err) => console.warn('[visitors] schema:', err.message));
   notify.start(pool);
 
   async function inTx(fn) {
@@ -103,7 +106,7 @@ function registerVisitorRoutes(app, pool) {
     v.coming_from, v.purpose, v.host_username, v.host_name, v.department, v.people_count, v.vehicle_no, v.items, v.id_type,
     v.id_last4, v.has_photo, v.details_done, v.at_gate, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.time_from, v.time_to,
     v.note, v.created_by, v.decided_by, v.decided_at, v.decided_note, v.checkin_at, v.checkin_by, v.checkout_at, v.checkout_by,
-    v.escalated_at, v.blocked, v.created_at, v.updated_at`;
+    v.escalated_at, v.blocked, v.created_at, v.updated_at, v.sync_id`;
 
   async function settingsMap(factoryIds) {
     const m = {};
@@ -113,6 +116,7 @@ function registerVisitorRoutes(app, pool) {
 
   async function decorate(a, rows, { withToken = false } = {}) {
     const fac = await factoryNames();
+    const passBase = await core.mainUrl(pool); // on a LOCAL the visitor's pass link must point at MAIN
     const set = await settingsMap(rows.map((r) => r.factory_id));
     const { rows: gates } = await pool.query('SELECT id, name FROM vm_gates');
     const gm = {};
@@ -135,14 +139,16 @@ function registerVisitorRoutes(app, pool) {
       };
       if (r.blocked) out.block_reason = reasons[r.mobile] != null ? reasons[r.mobile] : '';
       delete out.pass_token;
-      if (withToken && can.share && r.pass_token) out.pass_path = `/visit.html?p=${r.pass_token}`;
+      delete out.sync_id;
+      if (withToken && can.share && r.pass_token) out.pass_path = `${passBase}/visit.html?p=${r.pass_token}`;
       return out;
     });
   }
 
   async function findVisit(db, ref, { lock = false } = {}) {
-    const r = String(ref || '').trim();
+    let r = String(ref || '').trim();
     const byId = /^\d+$/.test(r);
+    if (!byId) r = core.visitNoFrom(r) || r;
     const { rows: [v] } = await db.query(
       `SELECT * FROM vm_visits WHERE ${byId ? 'id = $1' : 'UPPER(visit_no) = UPPER($1)'} ${lock ? 'FOR UPDATE' : ''}`, [byId ? Number(r) : r]
     );
@@ -154,7 +160,7 @@ function registerVisitorRoutes(app, pool) {
   const pub = (fn) => async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      if (core.isLocal()) throw bad('Visitor registration works on the main JMS server only.');
+      if (core.isLocal()) throw bad('Visitor registration works on the main JMS server only. Please ask the security guard.');
       await ready();
       res.json(await fn(req));
     } catch (err) {
@@ -279,12 +285,13 @@ function registerVisitorRoutes(app, pool) {
         await db.query(
           `UPDATE vm_visits SET visitor_name = COALESCE(NULLIF($2, ''), visitor_name), company = COALESCE(NULLIF($3, ''), company),
                   coming_from = $4, people_count = $5, vehicle_no = $6, items = $7, id_type = $8, id_last4 = $9,
-                  photo = COALESCE($10, photo), has_photo = has_photo OR $10 IS NOT NULL, details_done = TRUE,
+                  has_photo = has_photo OR $10, details_done = TRUE,
                   at_gate = at_gate OR $11, gate_id = COALESCE($12, gate_id), updated_at = NOW()
             WHERE id = $1`,
           [v.id, d.visitor_name, d.company, d.coming_from, d.people_count, d.vehicle_no, d.items, d.id_type, d.id_last4,
-            photo, atGate, g ? g.id : null]
+            !!photo, atGate, g ? g.id : null]
         );
+        await core.savePhoto(db, v, photo);
         await addEvent(db, v.id, 'details', 'visitor', { note: atGate ? 'At the gate' : (g ? 'From the gate poster' : 'From the shared link') });
         return v;
       });
@@ -330,13 +337,14 @@ function registerVisitorRoutes(app, pool) {
       const { rows: [v] } = await db.query(
         `INSERT INTO vm_visits (visit_no, factory_id, gate_id, kind, source, status, visitor_name, mobile, company, coming_from,
                                 purpose, host_username, host_name, department, people_count, vehicle_no, items, id_type, id_last4,
-                                photo, has_photo, details_done, at_gate, visit_date, time_from, pass_token, created_by, blocked, ip)
-         VALUES ($1, $2, $3, 'walkin', $4, 'pending', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, TRUE, $20,
-                 $21::date, $22, $23, 'visitor', $24, $25) RETURNING id`,
+                                has_photo, details_done, at_gate, visit_date, time_from, pass_token, created_by, blocked, ip)
+         VALUES ($1, $2, $3, 'walkin', $4, 'pending', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, TRUE, $19,
+                 $20::date, $21, $22, 'visitor', $23, $24) RETURNING id, sync_id, factory_id`,
         [no, g.factory_id, g.id, atGate ? 'gate' : 'poster', d.visitor_name, mobile, d.company, d.coming_from, purpose, host,
-          hostName, department, d.people_count, d.vehicle_no, d.items, d.id_type, d.id_last4, photo, !!photo, atGate,
+          hostName, department, d.people_count, d.vehicle_no, d.items, d.id_type, d.id_last4, !!photo, atGate,
           core.istToday(), core.istNow(), passToken, !!blocked, ip]
       );
+      await core.savePhoto(db, v, photo);
       await addEvent(db, v.id, 'submitted', 'visitor', { note: blocked ? `Blocklist: ${blocked.reason || 'no reason given'}` : null });
       return { token: passToken, existing: false };
     });
@@ -364,7 +372,7 @@ function registerVisitorRoutes(app, pool) {
         visit_date: v.day, time_from: v.time_from, time_to: v.time_to, today: v.day === core.istToday(),
         decided_note: v.status === 'rejected' ? (v.decided_note || '') : '',
         checkin_at: v.checkin_at, checkout_at: v.checkout_at,
-        photo: v.has_photo ? v.photo : null,
+        photo: v.has_photo ? await core.photoOf(pool, v) : null,
         needs_details: v.kind === 'booked' && !v.details_done && ['booked', 'approved'].includes(v.status)
       },
       form: { rules: s.rules, photo_required: s.photo_required, id_required: s.id_required, id_types: core.ID_TYPES }
@@ -373,7 +381,6 @@ function registerVisitorRoutes(app, pool) {
 
   // ======================= staff =======================
   async function actorOf(req) {
-    if (core.isLocal()) throw bad('Visitors run on the main JMS server. Open JMS on the main site to use them.');
     const username = req.auth && req.auth.username;
     if (!username) throw new HttpError(401, 'Please sign in again');
     await ready();
@@ -419,7 +426,10 @@ function registerVisitorRoutes(app, pool) {
       purposes: core.PURPOSES,
       id_types: core.ID_TYPES,
       statuses: core.STATUSES.map((s) => ({ code: s, label: core.STATUS_LABEL[s] })),
-      today: core.istToday()
+      today: core.istToday(),
+      server: core.isLocal() ? 'LOCAL' : 'MAIN',
+      main_url: await core.mainUrl(pool),
+      sync: await core.syncState(pool)
     };
   };
 
@@ -485,7 +495,7 @@ function registerVisitorRoutes(app, pool) {
     const v = await findVisit(pool, ref);
     const s = await core.settingsOf(pool, v.factory_id);
     if (!core.canSee(a, v) && !core.canDecide(a, v, s)) throw forbidden('This visit is not yours');
-    return { ok: true, photo: v.has_photo ? v.photo : null };
+    return { ok: true, photo: v.has_photo ? await core.photoOf(pool, v) : null };
   };
 
   H.book = async (a, b, source) => {
@@ -544,7 +554,7 @@ function registerVisitorRoutes(app, pool) {
       const { rows: [bl] } = await pool.query('SELECT reason FROM vm_blocklist WHERE active AND mobile = $1', [v.mobile]);
       warning = `This mobile is on the visitor blocklist${bl && bl.reason ? `: ${bl.reason}` : ''}. The visit was not approved at once: an approver must approve it with a note, and security will see a warning at the gate.`;
     }
-    return { ok: true, warning, visit: { id: v.id, visit_no: v.visit_no, status: v.status, pass_path: `/visit.html?p=${v.pass_token}` } };
+    return { ok: true, warning, visit: { id: v.id, visit_no: v.visit_no, status: v.status, pass_path: `${await core.mainUrl(pool)}/visit.html?p=${v.pass_token}` } };
   };
 
   H.action = async (a, ref, b) => {
@@ -584,7 +594,7 @@ function registerVisitorRoutes(app, pool) {
           }
           const photo = core.cleanPhoto(b.photo);
           if (photo && photo.error) throw bad(photo.error);
-          if (photo) { set.photo = photo; set.has_photo = true; }
+          if (photo) { await core.savePhoto(db, v, photo); set.has_photo = true; }
           Object.assign(set, { status: 'inside', checkin_at: new Date(), checkin_by: a.username });
           ev = ['checked_in', { from: v.status, to: 'inside', note }];
           break;
@@ -630,10 +640,14 @@ function registerVisitorRoutes(app, pool) {
     const secret = await core.getSecret(pool);
     const { rows: gates } = await pool.query('SELECT id, name, code FROM vm_gates WHERE factory_id = $1 AND active ORDER BY id', [f.id]);
     const out = await decorate(a, rows);
+    const local = core.isLocal();
     return {
       ok: true, factory: f, factories: list, today,
+      server: local ? 'LOCAL' : 'MAIN',
+      sync: await core.syncState(pool),
       settings: await core.settingsOf(pool, f.id),
-      gates: gates.map((g) => ({ ...g, poster_path: `/visit.html?g=${encodeURIComponent(g.code)}`, today_path: `/visit.html?g=${encodeURIComponent(g.code)}&d=${core.dailyCode(secret, g.code)}` })),
+      // the daily "at the gate" QR only works on MAIN (visitors' phones cannot reach a factory server)
+      gates: gates.map((g) => ({ ...g, poster_path: `/visit.html?g=${encodeURIComponent(g.code)}`, today_path: local ? null : `/visit.html?g=${encodeURIComponent(g.code)}&d=${core.dailyCode(secret, g.code)}` })),
       rows: out,
       names: await names(out.flatMap((r) => [r.host_username, r.created_by]))
     };
@@ -646,7 +660,7 @@ function registerVisitorRoutes(app, pool) {
     const mobile = core.normalizeMobile(text);
     let rows;
     if (token) ({ rows } = await pool.query(`SELECT ${LIST_COLS} FROM vm_visits v WHERE v.pass_token = $1`, [token]));
-    else if (/^vis-?\d+$/i.test(text)) ({ rows } = await pool.query(`SELECT ${LIST_COLS} FROM vm_visits v WHERE UPPER(v.visit_no) = $1`, [text.toUpperCase().replace(/^VIS-?/, 'VIS-')]));
+    else if (core.visitNoFrom(text)) ({ rows } = await pool.query(`SELECT ${LIST_COLS} FROM vm_visits v WHERE UPPER(v.visit_no) = $1`, [core.visitNoFrom(text)]));
     else if (mobile) ({ rows } = await pool.query(`SELECT ${LIST_COLS} FROM vm_visits v WHERE v.mobile = $1 AND (v.visit_date = $2::date OR v.status = 'inside') ORDER BY v.created_at DESC LIMIT 5`, [mobile, core.istToday()]));
     else throw bad('Not a visitor pass, visit number or mobile number');
     rows = rows.filter((r) => a.isSecurity(r.factory_id));
@@ -654,8 +668,69 @@ function registerVisitorRoutes(app, pool) {
     return { ok: true, rows: await decorate(a, rows) };
   };
 
+  /*
+   * The guard registers a walk-in at the gate: a visitor without a smartphone, or any visitor
+   * while the internet is down and the gate screen runs on the factory server. It waits for
+   * the host / department like a walk-in from the QR form.
+   */
+  H.gateWalkin = async (a, b) => {
+    const { f } = await gateFactory(a, { factory: b.factory_id });
+    const mobile = core.normalizeMobile(b.mobile);
+    if (!mobile) throw bad('Enter a valid 10-digit mobile number');
+    const visitor = clean(b.visitor_name, 80);
+    if (visitor.length < 2) throw bad("Enter the visitor's name");
+    const s = await core.settingsOf(pool, f.id);
+    const idType = core.ID_TYPES.includes(b.id_type) ? b.id_type : '';
+    const idLast4 = String(b.id_last4 || '').replace(/\D/g, '').slice(-4);
+    if (idLast4 && idLast4.length !== 4) throw bad('Enter the last 4 digits of the ID');
+    if (s.id_required && (!idType || idLast4.length !== 4)) throw bad('Choose the ID and enter its last 4 digits');
+    const photo = core.cleanPhoto(b.photo);
+    if (photo && photo.error) throw bad(photo.error);
+    const depts = await core.departmentsOf(pool, f.id);
+    const department = depts.find((x) => lower(x) === lower(b.department)) || '';
+    if (depts.length && !department) throw bad('Choose the department');
+    let host = null;
+    if (b.host_username) {
+      const { rows: [u] } = await pool.query('SELECT username FROM users WHERE LOWER(username) = LOWER($1) AND COALESCE(is_active, TRUE)', [String(b.host_username)]);
+      if (!u) throw bad('The person to meet was not found. Pick them from the list, or leave it empty to send it to the department.');
+      host = u.username;
+    }
+    if (!host && !depts.length) throw bad('Choose the person the visitor is meeting');
+    const hostName = host ? ((await names([host]))[host] || host) : '';
+    const purpose = core.PURPOSES.includes(b.purpose) ? b.purpose : 'Other';
+    const out = await inTx(async (db) => {
+      await db.query("SELECT pg_advisory_xact_lock(hashtext('vm_walkin|' || $1))", [mobile]);
+      const { rows: [open] } = await db.query(
+        `SELECT id, visit_no FROM vm_visits WHERE factory_id = $1 AND mobile = $2 AND visit_date = $3::date
+            AND status IN ('booked', 'pending', 'approved', 'inside') ORDER BY created_at DESC LIMIT 1`,
+        [f.id, mobile, core.istToday()]
+      );
+      if (open) return { id: open.id, visit_no: open.visit_no, existing: true };
+      const blocked = await isBlocked(db, mobile);
+      const no = await core.nextVisitNo(db);
+      const { rows: [v] } = await db.query(
+        `INSERT INTO vm_visits (visit_no, factory_id, kind, source, status, visitor_name, mobile, company, coming_from, purpose,
+                                host_username, host_name, department, people_count, vehicle_no, items, id_type, id_last4,
+                                has_photo, details_done, at_gate, visit_date, time_from, pass_token, created_by, blocked)
+         VALUES ($1, $2, 'walkin', 'guard', 'pending', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, TRUE, TRUE,
+                 $17::date, $18, $19, $20, $21) RETURNING id, visit_no, sync_id, factory_id`,
+        [no, f.id, visitor, mobile, clean(b.company, 100), clean(b.coming_from, 100), purpose, host, hostName, department,
+          Math.min(Math.max(parseInt(b.people_count, 10) || 1, 1), 50), clean(b.vehicle_no, 20).toUpperCase(), clean(b.items, 200),
+          idType, idLast4, !!photo, core.istToday(), core.istNow(), core.newPassToken(), a.username, !!blocked]
+      );
+      await core.savePhoto(db, v, photo);
+      await addEvent(db, v.id, 'submitted', a.username, {
+        note: [`Registered at the gate by ${a.username}${core.isLocal() ? ' (factory server)' : ''}`,
+          blocked ? `Blocklist: ${blocked.reason || 'no reason given'}` : ''].filter(Boolean).join('. ')
+      });
+      return { id: v.id, visit_no: v.visit_no, existing: false, blocked: !!blocked };
+    });
+    notify.kick();
+    return { ok: true, visit: out };
+  };
+
   H.users = async (a, q) => {
-    if (!a.isBooker && !a.anyAdmin) throw forbidden('Only bookers can search staff');
+    if (!a.isBooker && !a.anyAdmin && !a.anySecurity) throw forbidden('Only bookers and security can search staff');
     const s = clean(q.q, 60).replace(/[%_\\]/g, '');
     const { rows } = await pool.query(
       `SELECT username, role_code FROM users WHERE COALESCE(is_active, TRUE) AND ($1 = '' OR username ILIKE $2)
@@ -677,6 +752,10 @@ function registerVisitorRoutes(app, pool) {
     if (!Number.isFinite(f)) throw bad('Choose the factory');
     if (!a.isAdmin(f)) throw forbidden('Only visitor admins can change this');
   }
+  // settings, gates, people, approvers and the blocklist live on MAIN and reach the factories by sync
+  function mainOnly() {
+    if (core.isLocal()) throw bad('This is the factory server. Change visitor settings on the main JMS server; they reach this server by sync.');
+  }
 
   H.settings = async (a, q) => {
     const f = parseInt(q.factory, 10);
@@ -692,29 +771,34 @@ function registerVisitorRoutes(app, pool) {
     const all = [...people.rows.map((r) => r.username), ...approvers.rows.map((r) => r.username)];
     return {
       ok: true, settings: s,
-      gates: gates.rows.map((g) => ({ ...g, poster_path: `/visit.html?g=${encodeURIComponent(g.code)}`, today_path: `/visit.html?g=${encodeURIComponent(g.code)}&d=${core.dailyCode(secret, g.code)}` })),
+      gates: gates.rows.map((g) => ({ ...g, poster_path: `/visit.html?g=${encodeURIComponent(g.code)}`, today_path: core.isLocal() ? null : `/visit.html?g=${encodeURIComponent(g.code)}&d=${core.dailyCode(secret, g.code)}` })),
       people: people.rows, approvers: approvers.rows, blocklist: block.rows,
+      editable: !core.isLocal(),
       names: await names(all)
     };
   };
 
   H.saveSettings = async (a, b) => {
+    mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
+    const localUrl = core.cleanLocalUrl(b.local_url);
+    if (localUrl === null) throw bad('Write the factory server address like http://192.168.1.173:3001');
     await pool.query(
-      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by, print_badge)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by, print_badge, local_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (factory_id) DO UPDATE SET photo_required = EXCLUDED.photo_required, id_required = EXCLUDED.id_required,
          security_can_approve = EXCLUDED.security_can_approve, escalate_min = EXCLUDED.escalate_min, rules = EXCLUDED.rules,
-         print_badge = EXCLUDED.print_badge, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+         print_badge = EXCLUDED.print_badge, local_url = EXCLUDED.local_url, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [f, b.photo_required !== false, !!b.id_required, !!b.security_can_approve,
         Math.min(Math.max(parseInt(b.escalate_min, 10) || 10, 2), 240), cleanText(b.rules, 1500) || core.DEFAULT_RULES, a.username,
-        !!b.print_badge]
+        !!b.print_badge, localUrl]
     );
     return { ok: true };
   };
 
   H.saveGate = async (a, b) => {
+    mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
     const name = clean(b.name, 60);
@@ -731,6 +815,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.gateActive = async (a, id, b) => {
+    mainOnly();
     const { rows: [g] } = await pool.query('SELECT factory_id FROM vm_gates WHERE id = $1', [id]);
     if (!g) throw new HttpError(404, 'Gate not found');
     needAdmin(a, g.factory_id);
@@ -749,6 +834,7 @@ function registerVisitorRoutes(app, pool) {
   }
 
   H.savePerson = async (a, b) => {
+    mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
     if (!['booker', 'security', 'admin'].includes(b.kind)) throw bad('Choose booker, security or admin');
@@ -764,6 +850,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.removePerson = async (a, id) => {
+    mainOnly();
     const { rows: [p] } = await pool.query('SELECT * FROM vm_people WHERE id = $1', [id]);
     if (!p) throw new HttpError(404, 'Not found');
     if (p.factory_id == null) { if (!a.superadmin && a.role !== 'admin') throw forbidden('Only JMS admins can remove this'); }
@@ -774,6 +861,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.saveApprover = async (a, b) => {
+    mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
     const department = clean(b.department, 60);
@@ -792,6 +880,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.removeApprover = async (a, id) => {
+    mainOnly();
     const { rows: [r] } = await pool.query('SELECT factory_id FROM vm_approvers WHERE id = $1', [id]);
     if (!r) throw new HttpError(404, 'Not found');
     needAdmin(a, r.factory_id);
@@ -800,20 +889,22 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.saveBlock = async (a, b) => {
+    mainOnly();
     if (!a.anyAdmin) throw forbidden('Only visitor admins can change the blocklist');
     const mobile = core.normalizeMobile(b.mobile);
     if (!mobile) throw bad('Enter a valid 10-digit mobile number');
     await pool.query(
       `INSERT INTO vm_blocklist (mobile, reason, active, added_by) VALUES ($1, $2, TRUE, $3)
-       ON CONFLICT (mobile) DO UPDATE SET reason = EXCLUDED.reason, active = TRUE, added_by = EXCLUDED.added_by, created_at = NOW()`,
+       ON CONFLICT (mobile) DO UPDATE SET reason = EXCLUDED.reason, active = TRUE, added_by = EXCLUDED.added_by, created_at = NOW(), updated_at = NOW()`,
       [mobile, clean(b.reason, 200), a.username]
     );
     return { ok: true };
   };
 
   H.removeBlock = async (a, id) => {
+    mainOnly();
     if (!a.anyAdmin) throw forbidden('Only visitor admins can change the blocklist');
-    await pool.query('UPDATE vm_blocklist SET active = FALSE WHERE id = $1', [id]);
+    await pool.query('UPDATE vm_blocklist SET active = FALSE, updated_at = NOW() WHERE id = $1', [id]);
     return { ok: true };
   };
 
@@ -861,6 +952,7 @@ function registerVisitorRoutes(app, pool) {
   }
   app.get('/api/visitors/gate/board', wrap((a, req) => H.board(a, req.query || {})));
   app.post('/api/visitors/gate/scan', wrap((a, req) => H.scan(a, req.body || {})));
+  app.post('/api/visitors/gate/walkin', wrap((a, req) => H.gateWalkin(a, req.body || {})));
   app.get('/api/visitors/reports', wrap((a, req) => H.reports(a, req.query || {})));
   app.get('/api/visitors/settings', wrap((a, req) => H.settings(a, req.query || {})));
   app.post('/api/visitors/settings', wrap((a, req) => H.saveSettings(a, req.body || {})));
