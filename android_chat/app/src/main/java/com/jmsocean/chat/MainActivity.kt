@@ -79,10 +79,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
                 LaunchedEffect(Unit) { update = Updater.check() }
                 // Play build: Google Play has a newer version / has finished downloading it.
-                var playUpdate by remember { mutableStateOf(false) }
-                var playRestartLater by remember { mutableStateOf(false) }
-                val playDownloaded by PlayUpdate.downloaded.collectAsState()
-                LaunchedEffect(Unit) { playUpdate = PlayUpdate.check(this@MainActivity) }
+                // (re-checked in onResume, so it also works after being offline or in the background)
+                val playUpdate by PlayUpdate.offerUpdate.collectAsState()
+                val playRestart by PlayUpdate.offerRestart.collectAsState()
                 LaunchedEffect(Unit) {
                     Api.signedOut.collect {
                         Live.stop()
@@ -272,32 +271,43 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                     )
                 }
 
-                if (playUpdate && !playDownloaded) {
+                if (playUpdate && !playRestart) {
                     AlertDialog(
-                        onDismissRequest = { playUpdate = false },
+                        onDismissRequest = { PlayUpdate.later() },
                         title = { Text("Update available") },
                         text = { Text("A new version of JMS Chat is available on Google Play with new features and fixes. It downloads in the background while you keep chatting.") },
                         confirmButton = {
                             TextButton(onClick = {
-                                playUpdate = false
                                 if (!PlayUpdate.start(playUpdateSheet))
                                     Toast.makeText(this@MainActivity, "Open Play Store to update JMS Chat.", Toast.LENGTH_LONG).show()
                             }) { Text("Update") }
                         },
-                        dismissButton = { TextButton(onClick = { playUpdate = false }) { Text("Later") } }
+                        dismissButton = { TextButton(onClick = { PlayUpdate.later() }) { Text("Later") } }
                     )
                 }
-                if (playDownloaded && !playRestartLater) {
+                if (playRestart) {
                     AlertDialog(
-                        onDismissRequest = { playRestartLater = true },
+                        onDismissRequest = { PlayUpdate.laterRestart() },
                         title = { Text("Update ready") },
                         text = { Text("The new version of JMS Chat has downloaded. Restart the app to finish (takes a few seconds).") },
-                        confirmButton = { TextButton(onClick = { PlayUpdate.complete() }) { Text("Restart") } },
-                        dismissButton = { TextButton(onClick = { playRestartLater = true }) { Text("Later") } }
+                        confirmButton = {
+                            TextButton(onClick = {
+                                PlayUpdate.complete {
+                                    Toast.makeText(this@MainActivity, "Could not finish the update. Open Play Store and update JMS Chat there.", Toast.LENGTH_LONG).show()
+                                }
+                            }) { Text("Restart") }
+                        },
+                        dismissButton = { TextButton(onClick = { PlayUpdate.laterRestart() }) { Text("Later") } }
                     )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Play build: is there a newer version / a downloaded one waiting for Restart?
+        lifecycleScope.launch { PlayUpdate.refresh(this@MainActivity) }
     }
 
     override fun onNewIntent(intent: Intent) {
