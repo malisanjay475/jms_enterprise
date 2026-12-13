@@ -31,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import com.jmsocean.chat.data.Api
 import com.jmsocean.chat.data.AppVersion
 import com.jmsocean.chat.data.Live
+import com.jmsocean.chat.data.PlayUpdate
 import com.jmsocean.chat.data.Session
 import com.jmsocean.chat.data.Updater
 import com.jmsocean.chat.push.Notifier
@@ -51,6 +52,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val openFromIntent = MutableStateFlow<String?>(null)
 
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Google Play's own update sheet (Play build only; the result needs no handling).
+    private val playUpdateSheet = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -75,6 +78,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 var updating by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) { update = Updater.check() }
+                // Play build: Google Play has a newer version / has finished downloading it.
+                var playUpdate by remember { mutableStateOf(false) }
+                var playRestartLater by remember { mutableStateOf(false) }
+                val playDownloaded by PlayUpdate.downloaded.collectAsState()
+                LaunchedEffect(Unit) { playUpdate = PlayUpdate.check(this@MainActivity) }
                 LaunchedEffect(Unit) {
                     Api.signedOut.collect {
                         Live.stop()
@@ -261,6 +269,31 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                             }) { Text(if (updating) "Downloading…" else "Update") }
                         },
                         dismissButton = { if (!updating) TextButton(onClick = { update = null }) { Text("Later") } }
+                    )
+                }
+
+                if (playUpdate && !playDownloaded) {
+                    AlertDialog(
+                        onDismissRequest = { playUpdate = false },
+                        title = { Text("Update available") },
+                        text = { Text("A new version of JMS Chat is available on Google Play with new features and fixes. It downloads in the background while you keep chatting.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                playUpdate = false
+                                if (!PlayUpdate.start(playUpdateSheet))
+                                    Toast.makeText(this@MainActivity, "Open Play Store to update JMS Chat.", Toast.LENGTH_LONG).show()
+                            }) { Text("Update") }
+                        },
+                        dismissButton = { TextButton(onClick = { playUpdate = false }) { Text("Later") } }
+                    )
+                }
+                if (playDownloaded && !playRestartLater) {
+                    AlertDialog(
+                        onDismissRequest = { playRestartLater = true },
+                        title = { Text("Update ready") },
+                        text = { Text("The new version of JMS Chat has downloaded. Restart the app to finish (takes a few seconds).") },
+                        confirmButton = { TextButton(onClick = { PlayUpdate.complete() }) { Text("Restart") } },
+                        dismissButton = { TextButton(onClick = { playRestartLater = true }) { Text("Later") } }
                     )
                 }
             }
