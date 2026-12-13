@@ -636,6 +636,7 @@ private fun Bubble(
                         Text(linkify(m.body), fontSize = 15.sp)
                     }
                     m.alert?.let { al -> if (!m.deleted) AlertAck(al, onAck) }
+                    if (!m.deleted && m.sender == "Visitor Desk") visitRefIn(m.body)?.let { VisitLink(it) }
                     if (att?.kind == "audio" && extra == null && !m.deleted) Text("📝 Show as text", fontSize = 12.sp,
                         color = Color(0xFF027EB5), modifier = Modifier.clickable(onClick = onTranscribe).padding(top = 4.dp))
                     extra?.let { (label, t) -> ExtraText(label, t) }

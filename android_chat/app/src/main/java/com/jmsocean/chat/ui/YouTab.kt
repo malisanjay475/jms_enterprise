@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Info
@@ -132,6 +133,7 @@ fun YouTab(
     onAttendance: () -> Unit,
     onApprovals: () -> Unit,
     onItHelp: () -> Unit = {},
+    onVisitors: () -> Unit = {},
     onMyHr: () -> Unit = {},
     onFolders: () -> Unit,
     onDevices: () -> Unit,
@@ -154,6 +156,7 @@ fun YouTab(
             SettingRow(Icons.Default.DateRange, "My attendance", onAttendance)
             SettingRow(Icons.Default.Info, "Approvals", onApprovals)
             SettingRow(Icons.Default.Build, "IT Help (raise / track IT tickets)", onItHelp)
+            SettingRow(Icons.Default.Person, "Visitors (book, approve, today at the gate)", onVisitors)
             SettingRow(Icons.Default.Star, "My HR (KRA, goals, appraisal)", onMyHr)
             SettingRow(Icons.Default.Folder, "Chat folders", onFolders)
             SettingRow(Icons.Default.Phone, "My devices", onDevices, last = true)

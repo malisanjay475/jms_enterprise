@@ -17,7 +17,8 @@
  */
 
 const OFFLINE_MS = 90 * 1000;          // no heartbeat for this long = offline
-const ALERT_MS = 5 * 60 * 1000;        // offline this long = alert
+const ALERT_MS = 5 * 60 * 1000;        // board silent this long = alert
+const FACTORY_ALERT_MS = 15 * 60 * 1000; // factory server silent this long = one factory alert
 const PUSH_EVERY_MS = 30 * 1000;       // LOCAL -> MAIN
 const WATCH_EVERY_MS = 60 * 1000;      // MAIN alert check
 const SENDER = 'JMS Scanners';
@@ -132,6 +133,7 @@ module.exports = function registerAssemblyDevices({
             factory_id: fid,
             source: 'factory server',
             stale_s: lag,
+            board_ago_s: d.seen_ago_s ?? null,   // as the factory last saw it
             seen_ago_s: d.seen_ago_s == null ? null : d.seen_ago_s + lag,
             last_scan_ago_s: d.last_scan_ago_s == null ? null : d.last_scan_ago_s + lag
           });
@@ -159,6 +161,10 @@ module.exports = function registerAssemblyDevices({
       const tl = splitTableLine(table_id);
       const fid = (m && m.factory_id) || d.factory_id || null;
       const seenMs = d.seen_ago_s == null ? null : d.seen_ago_s * 1000;
+      // A silent factory server (restart, update, internet) is not the board's fault:
+      // only alert per board on what the factory itself last saw.
+      const factorySilent = (d.stale_s || 0) > OFFLINE_MS / 1000;
+      const boardMs = d.board_ago_s != null ? d.board_ago_s * 1000 : seenMs;
       const online = seenMs !== null && seenMs < OFFLINE_MS;
       let why = null;
       if (!online) {
@@ -188,7 +194,8 @@ module.exports = function registerAssemblyDevices({
         last_scan_ago_s: d.last_scan_ago_s ?? null,
         seen_ago_s: d.seen_ago_s ?? null,
         online,
-        alert: seenMs !== null && seenMs >= ALERT_MS,
+        alert: !factorySilent && boardMs !== null && boardMs >= ALERT_MS,
+        factory_silent: factorySilent,
         offline_reason: why,
         source: d.source || null
       };
@@ -419,7 +426,26 @@ module.exports = function registerAssemblyDevices({
     try {
       await ensureSchema();
       const alerted = new Map((await pool.query('SELECT mac, alerted_at FROM assembly_device_alerts')).rows.map((r) => [r.mac, r]));
-      for (const d of await allDevices()) {
+      const devices = await allDevices();
+      // One message per factory server that stops reporting, not one per scanner.
+      if (!LOCAL) {
+        const names = new Map(devices.map((d) => [Number(d.factory_id), d.factory_name]));
+        for (const [fid, snap] of remote) {
+          const key = 'FACTORY:' + fid;
+          const silent = Date.now() - snap.received_at;
+          const n = snap.devices.length;
+          const fname = names.get(Number(fid)) || `Factory ${fid}`;
+          if (silent >= FACTORY_ALERT_MS && n && !alerted.has(key)) {
+            const ins = await pool.query('INSERT INTO assembly_device_alerts (mac) VALUES ($1) ON CONFLICT DO NOTHING RETURNING mac', [key]);
+            if (ins.rowCount) await tell(fid, `Factory server not reporting: ${fname}`,
+              `No scanner status from the factory server for ${mins(Math.round(silent / 1000))}. Its ${n} scanner(s) keep saving scans and send them when it is back. Check the factory server PC and its internet.`);
+          } else if (silent < OFFLINE_MS && alerted.has(key)) {
+            await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [key]);
+            await tell(fid, `Factory server reporting again: ${fname}`, `Scanner status is coming in again (${n} scanner(s)).`);
+          }
+        }
+      }
+      for (const d of devices) {
         if (!d.mac || (!d.assigned && !d.table_id)) continue;   // unassigned test boards stay quiet
         if (d.alert && !alerted.has(d.mac)) {
           const ins = await pool.query('INSERT INTO assembly_device_alerts (mac) VALUES ($1) ON CONFLICT DO NOTHING RETURNING mac', [d.mac]);
@@ -427,7 +453,7 @@ module.exports = function registerAssemblyDevices({
             await tell(d.factory_id, `Scanner OFFLINE: ${label(d)}`,
               `No signal for ${mins(d.seen_ago_s)} (${d.offline_reason || 'no heartbeat'}). Last IP ${d.ip || '-'}, Wi-Fi ${d.wifi || '-'}. Check power and Wi-Fi at the table.`);
           }
-        } else if (d.online && alerted.has(d.mac)) {
+        } else if (d.online && alerted.has(d.mac) && !d.factory_silent) {
           await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [d.mac]);
           await tell(d.factory_id, `Scanner back ONLINE: ${label(d)}`,
             `Reporting again${d.queued_scans ? `, ${d.queued_scans} saved scans sent` : ''}. Signal ${d.rssi ?? '-'} dBm, firmware v${d.fw ?? '-'}.`);
