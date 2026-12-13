@@ -236,6 +236,7 @@ function ensureSchema(pool) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE UNIQUE INDEX IF NOT EXISTS uq_vm_blocklist ON vm_blocklist (mobile);
+      ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS print_badge BOOLEAN NOT NULL DEFAULT FALSE;
     `).catch((err) => { schemaReady = null; throw err; });
   }
   return schemaReady;
@@ -250,6 +251,7 @@ async function settingsOf(db, factoryId) {
     id_required: s ? s.id_required : false,
     security_can_approve: s ? s.security_can_approve : false,
     escalate_min: s ? s.escalate_min : 10,
+    print_badge: s ? !!s.print_badge : false,
     rules: s && s.rules ? s.rules : DEFAULT_RULES
   };
 }
@@ -319,8 +321,9 @@ function allowed(a, v, settings = {}, now = Date.now()) {
   return {
     approve: decide,
     reject: decide,
-    note_required: decide && !a.isAdmin(v.factory_id) && !a.approves(v.factory_id, v.department)
-      && !(v.kind === 'walkin' && lower(v.host_username) === lower(a.username)),
+    // a note is needed when security approves for the host, and always for a mobile on the blocklist
+    note_required: decide && (!!v.blocked || (!a.isAdmin(v.factory_id) && !a.approves(v.factory_id, v.department)
+      && !(v.kind === 'walkin' && lower(v.host_username) === lower(a.username)))),
     cancel: ['booked', 'pending', 'approved'].includes(v.status) && (mine(a, v) || a.isAdmin(v.factory_id)),
     checkin: guard && v.status === 'approved' && day === today,
     checkout: guard && v.status === 'inside',
@@ -374,7 +377,92 @@ function cleanPhoto(v) {
   return s;
 }
 
+// ---------------- reports ----------------
+const minutesBetween = (a, b) => (a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 60000 : null);
+const avg = (xs) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
+const median = (xs) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(s.length / 2);
+  return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+};
+const istHHMM = (d) => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(11, 16);
+const istDay = (d) => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
+
+/** Minutes a visitor stayed past their time (or past the day); null when not an overstay. */
+function overstayMinutes(v, now = Date.now()) {
+  if (!v.checkin_at) return null;
+  const day = dayStr(v.visit_date);
+  const out = v.checkout_at ? new Date(v.checkout_at).getTime() : now;
+  const endText = TIME_RE.test(v.time_to || '') ? v.time_to : '23:59';
+  const end = new Date(`${day}T${endText}:00+05:30`).getTime();
+  const over = Math.round((out - end) / 60000);
+  if (!TIME_RE.test(v.time_to || '') && v.checkout_at && istDay(v.checkout_at) === day) return null;
+  return over > 0 ? over : null;
+}
+
+/**
+ * Visitor report from vm_visits rows of one factory and period:
+ * totals, per day, per department, per host, arrivals per hour, overstays, frequent companies.
+ * "Wait" = minutes from a walk-in's form to the decision (booked visits are decided before the day).
+ */
+function buildReport(rows, now = Date.now()) {
+  const came = (v) => !!v.checkin_at;
+  const wait = (v) => (v.kind === 'walkin' && v.decided_at ? minutesBetween(v.created_at, v.decided_at) : null);
+  const inside = (v) => (v.checkin_at && v.checkout_at ? minutesBetween(v.checkin_at, v.checkout_at) : null);
+  const nums = (xs) => xs.filter((x) => x != null && x >= 0);
+  const group = (keyOf) => {
+    const m = new Map();
+    rows.forEach((v) => { const k = keyOf(v); if (!m.has(k)) m.set(k, []); m.get(k).push(v); });
+    return m;
+  };
+  const sum = (list) => ({
+    visits: list.length,
+    walkins: list.filter((v) => v.kind === 'walkin').length,
+    booked: list.filter((v) => v.kind === 'booked').length,
+    came: list.filter(came).length,
+    people: list.filter(came).reduce((s, v) => s + (Number(v.people_count) || 1), 0),
+    rejected: list.filter((v) => v.status === 'rejected').length,
+    no_show: list.filter((v) => ['no_show', 'expired'].includes(v.status)).length,
+    cancelled: list.filter((v) => v.status === 'cancelled').length,
+    escalated: list.filter((v) => v.escalated_at).length,
+    avg_wait_min: avg(nums(list.map(wait))),
+    avg_inside_min: avg(nums(list.map(inside)))
+  });
+  const waits = nums(rows.map(wait));
+  const overstays = rows
+    .map((v) => ({ v, over: overstayMinutes(v, now) }))
+    .filter((x) => x.over != null)
+    .sort((a, b) => b.over - a.over)
+    .map(({ v, over }) => ({
+      visit_no: v.visit_no, visitor_name: v.visitor_name, company: v.company || '', department: v.department || '',
+      host: v.host_name || v.host_username || '', visit_date: dayStr(v.visit_date), time_to: v.time_to || '',
+      checkin_at: v.checkin_at, checkout_at: v.checkout_at, still_inside: !v.checkout_at, over_min: over
+    }));
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, arrivals: 0 }));
+  rows.filter(came).forEach((v) => { hours[Number(istHHMM(v.checkin_at).slice(0, 2))].arrivals++; });
+  const companies = [...group((v) => (v.company || '').trim().toLowerCase()).entries()]
+    .filter(([k]) => k)
+    .map(([, list]) => ({ company: list[0].company.trim(), visits: list.length, came: list.filter(came).length }))
+    .sort((a, b) => b.visits - a.visits).slice(0, 15);
+  return {
+    totals: { ...sum(rows), median_wait_min: median(waits), overstays: overstays.length,
+      waited_over_15: waits.filter((w) => w > 15).length },
+    by_day: [...group((v) => dayStr(v.visit_date)).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .map(([day, list]) => ({ day, ...sum(list) })),
+    by_department: [...group((v) => v.department || '-').entries()]
+      .map(([department, list]) => ({ department, ...sum(list) })).sort((a, b) => b.visits - a.visits),
+    by_host: [...group((v) => lower(v.host_username || v.host_name || '-')).entries()]
+      .map(([, list]) => ({ host: list[0].host_name || list[0].host_username || '-', username: list[0].host_username || '', ...sum(list) }))
+      .sort((a, b) => b.visits - a.visits).slice(0, 25),
+    by_hour: hours.filter((h) => h.arrivals),
+    overstays,
+    companies
+  };
+}
+
 module.exports = {
+  buildReport, overstayMinutes,
   STATUSES, STATUS_LABEL, WAITING, PURPOSES, ID_TYPES, MAX_PHOTO_CHARS, DEFAULT_RULES, DAY_RE, TIME_RE, TOKEN_RE,
   isLocal, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
   newPassToken, tokenFromScan, getSecret, dailyCode, dailyCodeOk, hostKey, hostFromKey,

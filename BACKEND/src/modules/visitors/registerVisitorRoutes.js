@@ -117,6 +117,12 @@ function registerVisitorRoutes(app, pool) {
     const { rows: gates } = await pool.query('SELECT id, name FROM vm_gates');
     const gm = {};
     gates.forEach((g) => { gm[g.id] = g.name; });
+    const blockedMobiles = [...new Set(rows.filter((r) => r.blocked && r.mobile).map((r) => r.mobile))];
+    const reasons = {};
+    if (blockedMobiles.length) {
+      const { rows: bl } = await pool.query('SELECT mobile, reason FROM vm_blocklist WHERE active AND mobile = ANY($1)', [blockedMobiles]);
+      bl.forEach((b) => { reasons[b.mobile] = b.reason || ''; });
+    }
     return rows.map((r) => {
       const can = core.allowed(a, r, set[r.factory_id] || {});
       const out = {
@@ -127,6 +133,7 @@ function registerVisitorRoutes(app, pool) {
         overstay: core.overstay(r),
         can
       };
+      if (r.blocked) out.block_reason = reasons[r.mobile] != null ? reasons[r.mobile] : '';
       delete out.pass_token;
       if (withToken && can.share && r.pass_token) out.pass_path = `/visit.html?p=${r.pass_token}`;
       return out;
@@ -509,9 +516,11 @@ function registerVisitorRoutes(app, pool) {
       host = u.username;
     }
     const hostName = (await names([host]))[host] || host;
-    const auto = a.isAdmin(fid) || a.approves(fid, department);
+    // a mobile on the blocklist is never approved at once: someone approves it with a note
+    const onBlocklist = !!(await isBlocked(pool, mobile));
+    const auto = !onBlocklist && (a.isAdmin(fid) || a.approves(fid, department));
     const v = await inTx(async (db) => {
-      const blocked = await isBlocked(db, mobile);
+      const blocked = onBlocklist;
       const no = await core.nextVisitNo(db);
       const { rows: [row] } = await db.query(
         `INSERT INTO vm_visits (visit_no, factory_id, kind, source, status, visitor_name, mobile, company, coming_from, purpose,
@@ -530,7 +539,12 @@ function registerVisitorRoutes(app, pool) {
       return row;
     });
     notify.kick();
-    return { ok: true, visit: { id: v.id, visit_no: v.visit_no, status: v.status, pass_path: `/visit.html?p=${v.pass_token}` } };
+    let warning = null;
+    if (v.blocked) {
+      const { rows: [bl] } = await pool.query('SELECT reason FROM vm_blocklist WHERE active AND mobile = $1', [v.mobile]);
+      warning = `This mobile is on the visitor blocklist${bl && bl.reason ? `: ${bl.reason}` : ''}. The visit was not approved at once: an approver must approve it with a note, and security will see a warning at the gate.`;
+    }
+    return { ok: true, warning, visit: { id: v.id, visit_no: v.visit_no, status: v.status, pass_path: `/visit.html?p=${v.pass_token}` } };
   };
 
   H.action = async (a, ref, b) => {
@@ -545,7 +559,10 @@ function registerVisitorRoutes(app, pool) {
       switch (action) {
         case 'approve':
           if (!can.approve) throw forbidden('You cannot approve this visit');
-          if (can.note_required && !note) throw bad('Write how the host confirmed (e.g. "confirmed by phone")');
+          if (can.note_required && !note) {
+            throw bad(v.blocked ? 'This mobile is on the visitor blocklist. Write why you allow this visitor.'
+              : 'Write how the host confirmed (e.g. "confirmed by phone")');
+          }
           Object.assign(set, { status: 'approved', decided_by: a.username, decided_at: new Date(), decided_note: note || null });
           ev = ['approved', { from: v.status, to: 'approved', note }];
           break;
@@ -685,13 +702,14 @@ function registerVisitorRoutes(app, pool) {
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
     await pool.query(
-      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by, print_badge)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (factory_id) DO UPDATE SET photo_required = EXCLUDED.photo_required, id_required = EXCLUDED.id_required,
          security_can_approve = EXCLUDED.security_can_approve, escalate_min = EXCLUDED.escalate_min, rules = EXCLUDED.rules,
-         updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+         print_badge = EXCLUDED.print_badge, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [f, b.photo_required !== false, !!b.id_required, !!b.security_can_approve,
-        Math.min(Math.max(parseInt(b.escalate_min, 10) || 10, 2), 240), cleanText(b.rules, 1500) || core.DEFAULT_RULES, a.username]
+        Math.min(Math.max(parseInt(b.escalate_min, 10) || 10, 2), 240), cleanText(b.rules, 1500) || core.DEFAULT_RULES, a.username,
+        !!b.print_badge]
     );
     return { ok: true };
   };
@@ -799,6 +817,27 @@ function registerVisitorRoutes(app, pool) {
     return { ok: true };
   };
 
+  // ---------------- reports (visitor admins) ----------------
+  H.reports = async (a, q) => {
+    const f = parseInt(q.factory, 10);
+    if (!Number.isFinite(f)) throw bad('Choose the factory');
+    if (!a.isAdmin(f)) throw forbidden('Only visitor admins can see visitor reports');
+    const today = core.istToday();
+    const from = core.DAY_RE.test(q.from || '') ? q.from : today.slice(0, 8) + '01';
+    const to = core.DAY_RE.test(q.to || '') ? q.to : today;
+    if (to < from) throw bad('The end date is before the start date');
+    if ((new Date(to) - new Date(from)) / 86400000 > 366) throw bad('Choose at most one year');
+    const { rows } = await pool.query(
+      `SELECT v.visit_no, v.kind, v.status, v.visitor_name, v.company, v.department, v.host_username, v.host_name,
+              v.people_count, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.time_to, v.created_at, v.decided_at,
+              v.checkin_at, v.checkout_at, v.escalated_at
+         FROM vm_visits v WHERE v.factory_id = $1 AND v.visit_date BETWEEN $2::date AND $3::date
+        ORDER BY v.visit_date, v.created_at LIMIT 50000`, [f, from, to]
+    );
+    const fac = await factoryNames();
+    return { ok: true, factory: { id: f, name: fac[f] || `Factory ${f}` }, from, to, ...core.buildReport(rows) };
+  };
+
   // ---------------- routes ----------------
   const wrap = (fn) => async (req, res) => {
     try {
@@ -822,6 +861,7 @@ function registerVisitorRoutes(app, pool) {
   }
   app.get('/api/visitors/gate/board', wrap((a, req) => H.board(a, req.query || {})));
   app.post('/api/visitors/gate/scan', wrap((a, req) => H.scan(a, req.body || {})));
+  app.get('/api/visitors/reports', wrap((a, req) => H.reports(a, req.query || {})));
   app.get('/api/visitors/settings', wrap((a, req) => H.settings(a, req.query || {})));
   app.post('/api/visitors/settings', wrap((a, req) => H.saveSettings(a, req.body || {})));
   app.post('/api/visitors/gates', wrap((a, req) => H.saveGate(a, req.body || {})));

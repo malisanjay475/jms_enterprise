@@ -44,6 +44,7 @@
         .v .meta { color: var(--mute); font-size: 13.5px; }
         .v .meta b { color: var(--ink); font-weight: 600; }
         .v .acts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+        .blk { grid-column: 1 / -1; background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 14px; }
         .tag { display: inline-block; border-radius: 20px; padding: 1px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
         .t-pending, .t-booked { background: #fff1d6; color: #8a5300; } .t-approved { background: #dcfce7; color: #166534; } .t-inside { background: #d1fae5; color: #065f46; }
         .t-left, .t-expired, .t-no_show, .t-cancelled { background: #e2e8f0; color: #334155; } .t-rejected { background: #fee2e2; color: #991b1b; }
@@ -90,6 +91,7 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/assets/visitor-badge.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -174,6 +176,7 @@
                     <div class="meta">Meeting <b>${esc(r.host_name || nm(r.host_username) || '-')}</b>${r.department ? ' · ' + esc(r.department) : ''} · ${esc(r.purpose)}<br>
                         ${esc(when)}${r.people_count > 1 ? ` · <b>${r.people_count} people</b>` : ''}${r.vehicle_no ? ` · 🚗 ${esc(r.vehicle_no)}` : ''}${r.items ? ` · ${esc(r.items)}` : ''}<br>
                         📞 ${esc(r.mobile)} &nbsp;${tags}</div>
+                    ${r.blocked ? `<div class="blk"><i class="bi bi-exclamation-octagon-fill"></i> On the visitor blocklist${r.block_reason ? ': ' + esc(r.block_reason) : ''}. Check with the host before letting them in.</div>` : ''}
                     <div class="acts">${actions(r)}</div></div>`;
             }
             function actions(r) {
@@ -181,6 +184,7 @@
                 return [
                     c.checkin ? `<button class="btn in" data-a="checkin" data-id="${r.id}"><i class="bi bi-box-arrow-in-right"></i> Check in</button>` : '',
                     c.checkout ? `<button class="btn" data-a="checkout" data-id="${r.id}"><i class="bi bi-box-arrow-right"></i> Check out</button>` : '',
+                    r.status === 'inside' || c.checkin ? `<button class="btn" data-a="badge" data-id="${r.id}" title="Print the visitor badge"><i class="bi bi-printer"></i> Badge</button>` : '',
                     c.approve ? `<button class="btn ok" data-a="approve" data-id="${r.id}"><i class="bi bi-check-lg"></i> Approve</button>` : '',
                     c.reject ? `<button class="btn bad" data-a="reject" data-id="${r.id}">Reject</button>` : '',
                     ['pending', 'booked'].includes(r.status) && !c.approve ? `<span class="meta">Waiting for ${esc(r.host_name || r.department || 'approval')}${r.escalated_at ? ' and the department' : ''}</span>` : ''
@@ -229,11 +233,23 @@
                     $('ph').click();
                 });
             }
+            async function badge(r) {
+                if (!window.VisitorBadge) return alert('Badge printing could not load.');
+                let photo = S.photos[r.id] || null;
+                if (!photo && r.has_photo) { try { photo = (await api('/visits/' + r.id + '/photo')).photo; } catch (_) { } }
+                VisitorBadge.print(r, { photo, host: r.host_name || nm(r.host_username), factory: (S.board && S.board.factory.name) || r.factory_name });
+            }
             async function act(id, a) {
                 const r = (S.board.rows.concat(S.found || [])).find(x => x.id === id) || { can: {} };
+                if (a === 'badge') return badge(r);
+                if (a === 'checkin' && r.blocked && !confirm(`${r.visitor_name} is on the visitor blocklist${r.block_reason ? ' (' + r.block_reason + ')' : ''}.
+
+Check them in anyway?`)) return;
                 const body = { action: a };
                 if (a === 'approve') {
-                    const note = await ask('Approve visitor', r.can.note_required ? 'How did the host confirm? (e.g. confirmed by phone) *' : 'Note (optional)', !!r.can.note_required);
+                    const note = await ask(r.blocked ? 'Approve a blocklisted visitor' : 'Approve visitor',
+                        r.blocked ? 'This mobile is on the blocklist. Why do you allow this visitor? *'
+                            : r.can.note_required ? 'How did the host confirm? (e.g. confirmed by phone) *' : 'Note (optional)', !!r.can.note_required);
                     if (note === null) return;
                     body.note = note;
                 }
@@ -250,6 +266,8 @@
                     await post('/visits/' + id + '/action', body);
                     close();
                     toast({ checkin: 'Checked in', checkout: 'Checked out', approve: 'Approved', reject: 'Rejected' }[a] || 'Done');
+                    if (body.photo) S.photos[id] = body.photo;
+                    if (a === 'checkin' && S.board && S.board.settings && S.board.settings.print_badge) badge({ ...r, has_photo: r.has_photo || !!body.photo, status: 'inside' });
                     load();
                 } catch (e) { alert(e.message); }
             }

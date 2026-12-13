@@ -174,14 +174,16 @@ private fun ActionDialog(v: VmVisit, action: String, onDone: () -> Unit, onClose
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (needNote) Text("You are not the host or an approver of ${v.department}. Write how the host confirmed.", fontSize = 13.sp)
+                if (v.blocked) Text("⚠ This mobile is on the visitor blocklist" + (v.block_reason?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") + ".",
+                    fontSize = 13.sp, color = Color(0xFFB91C1C), fontWeight = FontWeight.SemiBold)
+                if (needNote && !v.blocked) Text("You are not the host or an approver of ${v.department}. Write how the host confirmed.", fontSize = 13.sp)
                 OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(when { needNote -> "How it was confirmed *"; action == "reject" -> "Reason (the host is told)"; else -> "Note (optional)" }) })
+                    label = { Text(when { needNote && v.blocked -> "Why you allow this visitor *"; needNote -> "How it was confirmed *"; action == "reject" -> "Reason (the host is told)"; else -> "Note (optional)" }) })
             }
         },
         confirmButton = {
             TextButton(enabled = !busy, onClick = go@{
-                if (needNote && note.isBlank()) { Toast.makeText(ctx, "Write how the host confirmed", Toast.LENGTH_SHORT).show(); return@go }
+                if (needNote && note.isBlank()) { Toast.makeText(ctx, if (v.blocked) "Write why you allow this visitor" else "Write how the host confirmed", Toast.LENGTH_SHORT).show(); return@go }
                 busy = true
                 scope.launch {
                     runCatching { Api.vmAction(v.visit_no, action, note.trim()) }
@@ -348,6 +350,8 @@ fun VisitScreen(ref: String, onBack: () -> Unit) {
                             if (v.overstay) Pill("Overstay", Color(0xFFDC2626))
                             if (v.blocked) Pill("Mobile on blocklist", Color(0xFFDC2626))
                         }
+                        if (v.blocked && !v.block_reason.isNullOrBlank()) Text("Blocklist: ${v.block_reason}", fontSize = 12.sp, color = Color(0xFFB91C1C),
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 if (r.past_visits > 0) Text("${r.past_visits} earlier visit${if (r.past_visits > 1) "s" else ""}", fontSize = 12.sp,
