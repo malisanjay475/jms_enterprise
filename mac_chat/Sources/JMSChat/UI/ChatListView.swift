@@ -27,6 +27,7 @@ struct MainView: View {
             case .newGroup: NewGroupSheet()
             case .profile: ProfileSheet()
             case .starred: StarredSheet()
+            case .visitors: VisitorsSheet()
             }
         }
     }
@@ -116,6 +117,22 @@ struct ChatListView: View {
         .navigationTitle(app.showArchived ? "Archived" : "Chats")
         .toolbar {
             ToolbarItem {
+                Button { app.openVisitors() } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "person.text.rectangle")
+                        if app.visitorsWaiting > 0 {
+                            Text("\(app.visitorsWaiting)")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .background(Capsule().fill(Color.red))
+                                .offset(x: 9, y: -7)
+                        }
+                    }
+                }
+                .help(app.visitorsWaiting > 0 ? "Visitors (\(app.visitorsWaiting) waiting for you)" : "Visitors")
+            }
+            ToolbarItem {
                 Menu {
                     Button("New Chat") { app.sheet = .newChat }
                     Button("New Group") { app.sheet = .newGroup }
@@ -128,6 +145,7 @@ struct ChatListView: View {
                 Menu {
                     Button("My Profile") { app.sheet = .profile }
                     Button("Starred Messages") { app.sheet = .starred }
+                    Button("Visitors") { app.openVisitors() }
                     Divider()
                     Button("Sign Out (\(app.username ?? ""))") { app.signOut() }
                 } label: {

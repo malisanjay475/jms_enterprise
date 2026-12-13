@@ -15,6 +15,7 @@
   <link rel="icon" type="image/png" href="/assets/brand/jms-chat-64.png">
   <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
   <script src="/assets/chat-attendance.js" defer></script>
+  <script src="/assets/chat-visitors.js" defer></script>
   <title>JMS Chat</title>
   <!-- JMS Chat app: the chat alone, full screen, on the MAIN server. Sign-in is the
        chat-only login (/api/chat-app/login): any active user, from anywhere. Used by
@@ -805,6 +806,7 @@
             rail.appendChild(b);
           });
           rail.appendChild(railButton('bi-calendar-check', 'My attendance', function () { if (window.JMSAttendance) window.JMSAttendance.open(); }));
+          rail.appendChild(railButton('bi-person-badge', 'Visitors', function () { if (window.JMSVisitors) window.JMSVisitors.open(); }, 'railVisitors'));
           var sep = document.createElement('div'); sep.className = 'sep'; rail.appendChild(sep);
           rail.appendChild(railButton('bi-pencil-square', 'New chat  (Ctrl+Alt+N)', function () { showView('chats'); var b = btnByTitle('New chat'); if (b) b.click(); }));
           var gBtn = btnByTitle('New group');
@@ -1106,7 +1108,16 @@
             if ($('youPage') && $('youPage').classList.contains('show')) renderYou();
           }).catch(function () { fillPic(el, meInfo()); });
         }
-        var youMe = null;
+        var youMe = null, visitorsWaiting = 0;
+        // visitors waiting for my approval: a count on the rail and the You page
+        function visitorsBadge() {
+          if (!window.JMSVisitors) return;
+          window.JMSVisitors.waiting().then(function (n) {
+            visitorsWaiting = n || 0;
+            var dot = $('railVisitors') && $('railVisitors').querySelector('.n');
+            if (dot) { dot.textContent = visitorsWaiting || ''; dot.style.display = visitorsWaiting ? 'block' : 'none'; }
+          });
+        }
         function row(icon, label, onClick, opts) {
           opts = opts || {};
           var b = document.createElement('button');
@@ -1139,6 +1150,7 @@
             row('bi-star', 'Starred messages', go('starred')),
             row('bi-clipboard-check', 'My tasks', go('tasks')),
             row('bi-calendar-check', 'My attendance', function () { if (window.JMSAttendance) window.JMSAttendance.open(); }),
+            row('bi-person-badge', 'Visitors', function () { if (window.JMSVisitors) window.JMSVisitors.open(); }, { val: visitorsWaiting ? visitorsWaiting + ' waiting' : '' }),
             btnByTitle('Approvals waiting for me') ? row('bi-check2-square', 'Approvals', go('approvals')) : null,
             row('bi-laptop', 'Linked devices', function () { if (window.JMSChatUI) window.JMSChatUI.devices(); })
           ]));
@@ -1181,6 +1193,9 @@
             if (badge) new MutationObserver(function () { railBadge(); tabBadge(); }).observe(badge, { childList: true, characterData: true, subtree: true, attributes: true });
             document.addEventListener('keydown', shortcuts);
             startIdle();
+            // the Visitors add-on loads deferred; count what waits for me now and every 2 minutes
+            setTimeout(visitorsBadge, 1500);
+            setInterval(function () { if (!document.hidden) visitorsBadge(); }, 120000);
           }
         };
       }());

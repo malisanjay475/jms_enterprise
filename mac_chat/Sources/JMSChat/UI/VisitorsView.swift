@@ -1,0 +1,1104 @@
+import AppKit
+import SwiftUI
+
+// Visitors in JMS Chat for Mac: my visitors, approvals, today's register, one visit, book a visit.
+// Same screens and rules as android_chat/.../ui/VisitorsScreen.kt and the web app's
+// BACKEND/PUBLIC/assets/chat-visitors.js; the server (/api/chat/visitors/*) checks every action.
+
+// MARK: - Models
+
+struct VmMe {
+    var username = ""
+    var isAdmin = false
+    var isSecurity = false
+    var isApprover = false
+    var bookFactories: [Int] = []
+}
+
+extension VmMe: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        username = c.v("username", "")
+        isAdmin = c.v("is_admin", false)
+        isSecurity = c.v("is_security", false)
+        isApprover = c.v("is_approver", false)
+        bookFactories = c.v("book_factories", [Int]())
+    }
+}
+
+struct VmFactory: Identifiable {
+    var id = 0
+    var name = ""
+}
+
+extension VmFactory: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        id = c.v("id", 0)
+        name = c.v("name", "")
+    }
+}
+
+struct VmMeReply {
+    var me = VmMe()
+    var factories: [VmFactory] = []
+    var defaultFactory: Int?
+    /** factory id (as text) -> departments that have approvers */
+    var departments: [String: [String]] = [:]
+    var purposes: [String] = []
+}
+
+extension VmMeReply: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        me = c.v("me", VmMe())
+        factories = c.v("factories", [VmFactory]())
+        defaultFactory = c.o("default_factory")
+        departments = c.v("departments", [String: [String]]())
+        purposes = c.v("purposes", [String]())
+    }
+}
+
+struct VmCan {
+    var approve = false, reject = false, noteRequired = false, cancel = false
+    var checkin = false, checkout = false, share = false
+}
+
+extension VmCan: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        approve = c.v("approve", false)
+        reject = c.v("reject", false)
+        noteRequired = c.v("note_required", false)
+        cancel = c.v("cancel", false)
+        checkin = c.v("checkin", false)
+        checkout = c.v("checkout", false)
+        share = c.v("share", false)
+    }
+}
+
+struct VmVisit: Identifiable {
+    var id = 0
+    var visitNo = ""
+    var factoryId = 0
+    var kind = "walkin"
+    var status = ""
+    var statusLabel = ""
+    var visitorName = ""
+    var mobile = ""
+    var company = ""
+    var comingFrom = ""
+    var purpose = ""
+    var hostUsername: String?
+    var hostName = ""
+    var department = ""
+    var peopleCount = 1
+    var vehicleNo = ""
+    var items = ""
+    var idType: String?
+    var idLast4: String?
+    var hasPhoto = false
+    var atGate = false
+    var visitDate = ""
+    var timeFrom: String?
+    var timeTo: String?
+    var note: String?
+    var createdBy = ""
+    var decidedBy: String?
+    var decidedAt: String?
+    var decidedNote: String?
+    var checkinAt: String?
+    var checkinBy: String?
+    var checkoutAt: String?
+    var blocked = false
+    var blockReason: String?
+    var factoryName = ""
+    var gateName = ""
+    var overstay = false
+    var can = VmCan()
+    /** /visit.html?p=… when this person may share the visitor's link */
+    var passPath: String?
+}
+
+extension VmVisit: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        id = c.v("id", 0)
+        visitNo = c.v("visit_no", "")
+        factoryId = c.v("factory_id", 0)
+        kind = c.v("kind", "walkin")
+        status = c.v("status", "")
+        statusLabel = c.v("status_label", "")
+        visitorName = c.v("visitor_name", "")
+        mobile = c.s("mobile") ?? ""
+        company = c.v("company", "")
+        comingFrom = c.v("coming_from", "")
+        purpose = c.v("purpose", "")
+        hostUsername = c.o("host_username")
+        hostName = c.v("host_name", "")
+        department = c.v("department", "")
+        peopleCount = c.v("people_count", 1)
+        vehicleNo = c.v("vehicle_no", "")
+        items = c.v("items", "")
+        idType = c.o("id_type")
+        idLast4 = c.s("id_last4")
+        hasPhoto = c.v("has_photo", false)
+        atGate = c.v("at_gate", false)
+        visitDate = String((c.s("visit_date") ?? "").prefix(10))
+        timeFrom = c.o("time_from")
+        timeTo = c.o("time_to")
+        note = c.o("note")
+        createdBy = c.v("created_by", "")
+        decidedBy = c.o("decided_by")
+        decidedAt = c.o("decided_at")
+        decidedNote = c.o("decided_note")
+        checkinAt = c.o("checkin_at")
+        checkinBy = c.o("checkin_by")
+        checkoutAt = c.o("checkout_at")
+        blocked = c.v("blocked", false)
+        blockReason = c.o("block_reason")
+        factoryName = c.v("factory_name", "")
+        gateName = c.v("gate_name", "")
+        overstay = c.v("overstay", false)
+        can = c.v("can", VmCan())
+        passPath = c.o("pass_path")
+    }
+}
+
+struct VmListReply {
+    var rows: [VmVisit] = []
+    var names: [String: String] = [:]
+}
+
+extension VmListReply: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        rows = c.v("rows", [VmVisit]())
+        names = c.v("names", [String: String]())
+    }
+}
+
+struct VmEvent: Identifiable {
+    var id = UUID()
+    var kind = ""
+    var toValue: String?
+    var note: String?
+    var byUser = ""
+    var createdAt: String?
+}
+
+extension VmEvent: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        kind = c.v("kind", "")
+        toValue = c.o("to_value")
+        note = c.o("note")
+        byUser = c.v("by_user", "")
+        createdAt = c.o("created_at")
+    }
+}
+
+struct VmDetailReply {
+    var visit = VmVisit()
+    var events: [VmEvent] = []
+    var pastVisits = 0
+    var names: [String: String] = [:]
+}
+
+extension VmDetailReply: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        visit = c.v("visit", VmVisit())
+        events = c.v("events", [VmEvent]())
+        pastVisits = c.v("past_visits", 0)
+        names = c.v("names", [String: String]())
+    }
+}
+
+struct VmUser: Identifiable {
+    var username = ""
+    var id: String { username }
+}
+
+extension VmUser: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        username = c.v("username", "")
+    }
+}
+
+private struct VmUsersReply: Decodable {
+    var users: [VmUser] = []
+    var names: [String: String] = [:]
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        users = c.v("users", [VmUser]())
+        names = c.v("names", [String: String]())
+    }
+}
+
+private struct VmPhotoReply: Decodable {
+    var photo: String?
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        photo = c.o("photo")
+    }
+}
+
+struct VmBooked {
+    var visitNo = ""
+    var status = ""
+}
+
+private struct VmBookReply: Decodable {
+    var visit = VmBooked()
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        let v = try? c.nestedContainer(keyedBy: JK.self, forKey: JK("visit"))
+        visit = VmBooked(visitNo: v?.v("visit_no", "") ?? "", status: v?.v("status", "") ?? "")
+    }
+}
+
+// MARK: - API (/api/chat/visitors/*, BACKEND/src/modules/visitors/registerVisitorRoutes.js)
+
+extension Api {
+    static func vmMe() async throws -> VmMeReply { try await get("/api/chat/visitors/me") }
+
+    static func vmVisits(_ view: String, day: String? = nil, q: String = "") async throws -> VmListReply {
+        var path = "/api/chat/visitors/visits?view=" + enc(view)
+        if let day { path += "&from=\(day)&to=\(day)&q=" + enc(q) }
+        return try await get(path)
+    }
+
+    static func vmVisit(_ ref: String) async throws -> VmDetailReply { try await get("/api/chat/visitors/visits/" + enc(ref)) }
+
+    static func vmPhoto(_ ref: String) async throws -> String? {
+        (try await get("/api/chat/visitors/visits/" + enc(ref) + "/photo") as VmPhotoReply).photo
+    }
+
+    static func vmAction(_ ref: String, _ action: String, note: String) async throws {
+        let n: Any = note.isEmpty ? NSNull() : note
+        try await call("POST", "/api/chat/visitors/visits/" + enc(ref) + "/action", json: ["action": action, "note": n])
+    }
+
+    static func vmUsers(_ q: String) async throws -> ([VmUser], [String: String]) {
+        let r: VmUsersReply = try await get("/api/chat/visitors/users?q=" + enc(q))
+        return (r.users, r.names)
+    }
+
+    static func vmBook(_ body: [String: Any]) async throws -> VmBooked {
+        (try await send("POST", "/api/chat/visitors/visits", body) as VmBookReply).visit
+    }
+}
+
+// MARK: - Helpers (India time, whatever the Mac's zone is)
+
+private let vmIST = TimeZone(identifier: "Asia/Kolkata") ?? .current
+private func vmFormatter(_ f: String) -> DateFormatter {
+    let d = DateFormatter()
+    d.locale = Locale(identifier: "en_US_POSIX")
+    d.timeZone = vmIST
+    d.dateFormat = f
+    return d
+}
+private let vmYMD = vmFormatter("yyyy-MM-dd")
+private let vmTime = vmFormatter("h:mm a")
+private let vmStampF = vmFormatter("d MMM, h:mm a")
+private let vmDayF = vmFormatter("EEE, d MMM")
+/** Times picked on this Mac: its own clock, as the user sees them. */
+private let vmHM: DateFormatter = {
+    let d = DateFormatter()
+    d.locale = Locale(identifier: "en_US_POSIX")
+    d.dateFormat = "HH:mm"
+    return d
+}()
+
+private func vmToday() -> String { vmYMD.string(from: Date()) }
+private func vmAddDays(_ ymd: String, _ n: Int) -> String {
+    guard let d = vmYMD.date(from: ymd) else { return ymd }
+    return vmYMD.string(from: d.addingTimeInterval(Double(n) * 86400))
+}
+private func vmDay(_ ymd: String) -> String {
+    let t = vmToday()
+    if ymd == t { return "Today" }
+    if ymd == vmAddDays(t, 1) { return "Tomorrow" }
+    if ymd == vmAddDays(t, -1) { return "Yesterday" }
+    return vmYMD.date(from: ymd).map { vmDayF.string(from: $0) } ?? ymd
+}
+private func vmT12(_ iso: String?) -> String { iso?.parsedDate.map { vmTime.string(from: $0).lowercased() } ?? "" }
+private func vmStamp(_ iso: String?) -> String { iso?.parsedDate.map { vmStampF.string(from: $0).replacingOccurrences(of: "AM", with: "am").replacingOccurrences(of: "PM", with: "pm") } ?? "" }
+private func vmWhen(_ v: VmVisit) -> String {
+    var s = vmDay(v.visitDate)
+    if let f = v.timeFrom, !f.isEmpty { s += " " + f + ((v.timeTo ?? "").isEmpty ? "" : "–" + (v.timeTo ?? "")) }
+    return s
+}
+private func vmStatusColor(_ s: String) -> Color {
+    switch s {
+    case "booked", "pending": return Color(hex: 0xB45309)
+    case "approved": return Color(hex: 0x15803D)
+    case "inside": return Color(hex: 0x1D4ED8)
+    case "left": return Color(hex: 0x475569)
+    case "rejected", "cancelled": return Color(hex: 0xB91C1C)
+    default: return Color(hex: 0x64748B)
+    }
+}
+private let vmEventLabel: [String: String] = [
+    "booked": "Booked", "auto_approved": "Booked and approved", "submitted": "Sent from the gate",
+    "details": "Visitor filled the form", "escalated": "Sent to department approvers", "approved": "Approved",
+    "rejected": "Rejected", "cancelled": "Cancelled", "checked_in": "Checked in", "checked_out": "Checked out", "status": "Status"
+]
+private let vmRed = Color(hex: 0xB91C1C)
+private let vmOk = Color(hex: 0x15803D)
+
+private let visitRefPattern = try? NSRegularExpression(pattern: #"Visitor Desk · (VIS-(?:F\d+-)?\d+)\b"#)
+/** The visit number at the end of a "Visitor Desk" chat message, if any. */
+func visitRefIn(_ body: String) -> String? {
+    let ns = body as NSString
+    guard let m = visitRefPattern?.firstMatch(in: body, range: NSRange(location: 0, length: ns.length)), m.numberOfRanges > 1 else { return nil }
+    return ns.substring(with: m.range(at: 1))
+}
+
+private func vmPhotoImage(_ data: String?) -> NSImage? {
+    guard let data, let comma = data.range(of: "base64,") else { return nil }
+    guard let bytes = Data(base64Encoded: String(data[comma.upperBound...]), options: .ignoreUnknownCharacters) else { return nil }
+    return NSImage(data: bytes)
+}
+
+private func vmShareURL(_ v: VmVisit) -> String? {
+    guard let p = v.passPath, !p.isEmpty else { return nil }
+    return p.lowercased().hasPrefix("http") ? p : Api.base + p
+}
+
+private func vmShareText(_ v: VmVisit, _ url: String) -> String {
+    let day = vmYMD.date(from: v.visitDate).map { vmDayF.string(from: $0) } ?? v.visitDate
+    let at = (v.timeFrom ?? "").isEmpty ? "" : " at " + (v.timeFrom ?? "")
+    return "Your visit to \(v.factoryName.isEmpty ? "our factory" : v.factoryName) on \(day)\(at) is booked. "
+        + "Open this link to fill your details and get your gate pass: \(url)"
+}
+
+private struct VmPill: View {
+    let text: String
+    let color: Color
+    var body: some View {
+        Text(text).font(.caption2.bold()).foregroundStyle(color).lineLimit(1)
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Capsule().fill(color.opacity(0.13)))
+    }
+}
+
+// MARK: - Model
+
+enum VmPane: Equatable { case empty, visit(String), book }
+
+struct VmTab: Identifiable {
+    let id: String
+    let label: String
+}
+
+private struct VmInfo: Identifiable {
+    let id: String
+    let value: String
+}
+
+@MainActor
+final class VisitorsModel: ObservableObject {
+    @Published var meta: VmMeReply?
+    @Published var failed: String?
+    @Published var view = "mine"
+    @Published var rows: [VmVisit]?
+    @Published var names: [String: String] = [:]
+    @Published var waiting = 0
+    @Published var query = ""
+    @Published var pane: VmPane = .empty
+    @Published var detail: VmDetailReply?
+    @Published var photo: NSImage?
+    @Published var detailError: String?
+    @Published var listError: String?
+    @Published var toast: String?
+
+    private var listTask: Task<Void, Never>?
+
+    var canBook: Bool { !(meta?.me.bookFactories.isEmpty ?? true) }
+    var tabs: [VmTab] {
+        var t = [VmTab(id: "mine", label: "My visitors"), VmTab(id: "approvals", label: waiting > 0 ? "Approvals (\(waiting))" : "Approvals")]
+        if let me = meta?.me, me.isSecurity || me.isApprover || me.isAdmin { t.append(VmTab(id: "register", label: "Today")) }
+        return t
+    }
+
+    func start(open ref: String?) async {
+        if meta == nil {
+            do { meta = try await Api.vmMe() } catch { failed = error.localizedDescription; return }
+        }
+        if let ref { openVisit(ref) }
+        reloadList()
+    }
+
+    func nm(_ u: String?) -> String {
+        guard let u, !u.isEmpty else { return "" }
+        if u == "visitor" { return "visitor" }
+        if u == "system" { return "System" }
+        return names[u] ?? detail?.names[u] ?? u
+    }
+
+    func reloadList(debounce: Bool = false) {
+        listTask?.cancel()
+        let v = view, q = query.trimmingCharacters(in: .whitespaces)
+        listTask = Task {
+            if debounce { try? await Task.sleep(nanoseconds: 350_000_000) }
+            if Task.isCancelled { return }
+            do {
+                let r = try await Api.vmVisits(v, day: v == "register" ? vmToday() : nil, q: q)
+                if Task.isCancelled || v != view { return }
+                rows = r.rows
+                names.merge(r.names) { _, n in n }
+                listError = nil
+                if v == "approvals" { waiting = r.rows.count }
+            } catch {
+                if Task.isCancelled { return }
+                rows = []
+                listError = error.localizedDescription
+            }
+            if v != "approvals", let a = try? await Api.vmVisits("approvals") { waiting = a.rows.count }
+        }
+    }
+
+    func setView(_ v: String) {
+        guard v != view else { return }
+        view = v
+        query = ""
+        rows = nil
+        reloadList()
+    }
+
+    func openVisit(_ ref: String) {
+        if case .visit(let cur) = pane, cur == ref, detail != nil {} else { detail = nil; photo = nil }
+        pane = .visit(ref)
+        detailError = nil
+        Task {
+            do {
+                let r = try await Api.vmVisit(ref)
+                guard pane == .visit(ref) else { return }
+                detail = r
+                if r.visit.hasPhoto, photo == nil {
+                    let p = try? await Api.vmPhoto(ref)
+                    if pane == .visit(ref) { photo = vmPhotoImage(p ?? nil) }
+                }
+            } catch {
+                if pane == .visit(ref) { detailError = error.localizedDescription }
+            }
+        }
+    }
+
+    func refreshAll() {
+        reloadList()
+        if case .visit(let ref) = pane { openVisit(ref) }
+    }
+
+    func done(_ message: String, ref: String) {
+        say(message)
+        reloadList()
+        if case .visit(let cur) = pane, cur == ref { openVisit(ref) }
+    }
+
+    func say(_ message: String) {
+        toast = message
+        Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if toast == message { toast = nil }
+        }
+    }
+}
+
+// MARK: - Window
+
+/** Opened from the toolbar, the Chat menu or "Open visit" under a Visitor Desk message. */
+struct VisitorsSheet: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model = VisitorsModel()
+    @State private var acting: VmActing?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.text.rectangle").foregroundStyle(Color.accentGreen)
+                Text("Visitors").font(.title3.bold())
+                Spacer()
+                if model.canBook {
+                    Button { model.pane = .book } label: { Label("Book a visit", systemImage: "plus") }
+                }
+                Button { model.refreshAll() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh")
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            if let f = model.failed {
+                Text(f).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.meta == nil {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    VisitorsList(model: model, acting: $acting)
+                        .frame(width: 380)
+                    Divider()
+                    Group {
+                        switch model.pane {
+                        case .empty:
+                            VStack(spacing: 10) {
+                                Image(systemName: "person.text.rectangle").font(.system(size: 46)).foregroundStyle(.tertiary)
+                                Text("Pick a visitor to see the details.").foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        case .visit:
+                            VisitDetailView(model: model, acting: $acting)
+                        case .book:
+                            if let meta = model.meta {
+                                VisitBookForm(model: model, meta: meta)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .frame(width: 1000, height: 680)
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                Text(t).padding(.horizontal, 16).padding(.vertical, 9)
+                    .background(Capsule().fill(Color.black.opacity(0.85)))
+                    .foregroundStyle(.white)
+                    .padding(.bottom, 22)
+                    .transition(.opacity)
+            }
+        }
+        .sheet(item: $acting) { a in
+            VisitActionSheet(acting: a) { message in
+                acting = nil
+                model.done(message, ref: a.visit.visitNo)
+            }
+        }
+        .task {
+            let ref = app.visitRef
+            app.visitRef = nil
+            await model.start(open: ref)
+        }
+        .onDisappear { app.refreshVisitorsWaiting() }
+    }
+}
+
+struct VmActing: Identifiable {
+    let visit: VmVisit
+    let action: String
+    var id: String { visit.visitNo + action }
+}
+
+private struct VisitorsList: View {
+    @ObservedObject var model: VisitorsModel
+    @Binding var acting: VmActing?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: Binding(get: { model.view }, set: { model.setView($0) })) {
+                ForEach(model.tabs) { t in Text(t.label).tag(t.id) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(10)
+            if model.view == "register" {
+                TextField("Search name, mobile, company, VIS…", text: $model.query)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                    .onChange(of: model.query) { _ in model.reloadList(debounce: true) }
+            }
+            if let e = model.listError {
+                ErrorBanner(text: e) { model.listError = nil }
+            }
+            if let rows = model.rows {
+                if rows.isEmpty {
+                    Text(emptyText).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24)
+                    Spacer()
+                } else {
+                    List(rows) { v in
+                        VisitRow(v: v, host: v.hostName.isEmpty ? model.nm(v.hostUsername) : v.hostName,
+                                 selected: model.pane == .visit(v.visitNo), acting: $acting)
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.openVisit(v.visitNo) }
+                    }
+                    .listStyle(.inset)
+                }
+            } else {
+                ProgressView().padding(30)
+                Spacer()
+            }
+        }
+    }
+
+    private var emptyText: String {
+        switch model.view {
+        case "mine":
+            return model.canBook ? "No visitors in the last 30 days. Use Book a visit to add one."
+                : "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
+        case "approvals": return "Nobody is waiting for your approval. ✅"
+        default: return "No visitors today yet."
+        }
+    }
+}
+
+private struct VisitRow: View {
+    let v: VmVisit
+    let host: String
+    let selected: Bool
+    @Binding var acting: VmActing?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(v.visitorName).font(.body.weight(.semibold))
+                    Text([v.visitNo, v.company, v.kind == "walkin" ? "Walk-in" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text([v.purpose, v.department, host.isEmpty ? "" : "Meeting " + host].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.callout).lineLimit(1)
+                    Text(vmWhen(v) + (v.checkinAt != nil ? " · in " + vmT12(v.checkinAt) : "") + (v.checkoutAt != nil ? " · out " + vmT12(v.checkoutAt) : "")
+                         + (v.peopleCount > 1 ? " · \(v.peopleCount) people" : ""))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 3) {
+                    VmPill(text: v.statusLabel.isEmpty ? v.status : v.statusLabel, color: vmStatusColor(v.status))
+                    if v.overstay { VmPill(text: "Overstay", color: vmRed) }
+                    if v.blocked { VmPill(text: "Blocklist", color: vmRed) }
+                }
+            }
+            let c = v.can
+            if c.approve || c.checkin || c.checkout {
+                HStack(spacing: 8) {
+                    if c.approve { Button("Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.reject { Button("Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
+                    if c.checkin { Button("Check in") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.checkout { Button("Check out") { acting = VmActing(visit: v, action: "checkout") } }
+                }
+                .controlSize(.small)
+                .padding(.top, 3)
+            }
+        }
+        .padding(.vertical, 5)
+        .padding(.leading, 6)
+        .overlay(alignment: .leading) {
+            if selected { RoundedRectangle(cornerRadius: 2).fill(Color.accentGreen).frame(width: 3) }
+        }
+    }
+}
+
+// MARK: - One visit
+
+private struct VisitDetailView: View {
+    @ObservedObject var model: VisitorsModel
+    @Binding var acting: VmActing?
+
+    var body: some View {
+        if let e = model.detailError {
+            Text(e).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let r = model.detail {
+            content(r)
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func content(_ r: VmDetailReply) -> some View {
+        let v = r.visit, c = v.can
+        let pairs: [(String, String)] = [
+            ("Mobile", v.mobile), ("Company", v.company), ("Coming from", v.comingFrom), ("Purpose", v.purpose),
+            ("Department", v.department), ("Host", v.hostName.isEmpty ? model.nm(v.hostUsername) : v.hostName), ("When", vmWhen(v)),
+            ("Factory", v.factoryName + (v.gateName.isEmpty ? "" : " · " + v.gateName)),
+            ("People", v.peopleCount > 1 ? String(v.peopleCount) : ""), ("Vehicle", v.vehicleNo), ("Items", v.items),
+            ("ID", v.idType.map { "\($0) ••\(v.idLast4 ?? "")" } ?? ""),
+            ("Decided", v.decidedAt.map { vmStamp($0) + " by " + model.nm(v.decidedBy) + ((v.decidedNote ?? "").isEmpty ? "" : " · " + (v.decidedNote ?? "")) } ?? ""),
+            ("Checked in", v.checkinAt.map { vmT12($0) + " by " + model.nm(v.checkinBy) } ?? ""),
+            ("Checked out", vmT12(v.checkoutAt)), ("Note", v.note ?? "")
+        ]
+        let info = pairs.filter { !$0.1.isEmpty }.map { VmInfo(id: $0.0, value: $0.1) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    Group {
+                        if let p = model.photo {
+                            Image(nsImage: p).resizable().aspectRatio(contentMode: .fill)
+                        } else {
+                            ZStack {
+                                colorFor(v.visitorName)
+                                Text(initials(v.visitorName.isEmpty ? "?" : v.visitorName)).font(.system(size: 28, weight: .semibold)).foregroundStyle(.white)
+                            }
+                        }
+                    }
+                    .frame(width: 84, height: 84)
+                    .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(v.visitorName).font(.title2.bold())
+                        Text(v.kind == "booked" ? "Booked by " + model.nm(v.createdBy) : "Walk-in (" + (v.atGate ? "at the gate" : "poster link") + ")")
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            VmPill(text: v.statusLabel.isEmpty ? v.status : v.statusLabel, color: vmStatusColor(v.status))
+                            if v.overstay { VmPill(text: "Overstay", color: vmRed) }
+                            if v.blocked { VmPill(text: "Mobile on blocklist", color: vmRed) }
+                        }
+                        if v.blocked, let br = v.blockReason, !br.isEmpty {
+                            Text("Blocklist: " + br).font(.callout.weight(.semibold)).foregroundStyle(vmRed)
+                        }
+                    }
+                    Spacer()
+                    Text(v.visitNo).font(.headline.monospaced()).foregroundStyle(.secondary)
+                }
+                if r.pastVisits > 0 {
+                    Text("\(r.pastVisits) earlier visit\(r.pastVisits > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    if c.approve { Button("Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.reject { Button("Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
+                    if c.checkin { Button("Check in") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.checkout { Button("Check out") { acting = VmActing(visit: v, action: "checkout") } }
+                    if !v.mobile.isEmpty {
+                        Button { copy(v.mobile); model.say("Mobile copied") } label: { Label("Copy mobile", systemImage: "phone") }
+                    }
+                    if c.cancel { Button("Cancel visit") { acting = VmActing(visit: v, action: "cancel") }.foregroundStyle(vmRed) }
+                }
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
+                    ForEach(info) { row in
+                        GridRow {
+                            Text(row.id).foregroundStyle(.secondary)
+                            Text(row.value).fontWeight(.medium).textSelection(.enabled)
+                        }
+                    }
+                }
+                .font(.callout)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
+                if c.share, let url = vmShareURL(v) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Visitor's link").font(.headline)
+                        Text("Send it to the visitor: they add their photo before coming, and the pass opens on the day.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            Button {
+                                let digits = String(v.mobile.filter(\.isNumber).suffix(10))
+                                var allowed = CharacterSet.alphanumerics
+                                allowed.insert(charactersIn: "-._~")
+                                let text = vmShareText(v, url).addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+                                if let u = URL(string: "https://wa.me/91\(digits)?text=\(text)") { NSWorkspace.shared.open(u) }
+                            } label: { Label("WhatsApp", systemImage: "paperplane.fill") }
+                                .tint(Color.accentGreen).buttonStyle(.borderedProminent)
+                            Button { copy(vmShareText(v, url)); model.say("Link copied") } label: { Label("Copy link", systemImage: "doc.on.doc") }
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.blue.opacity(0.08)))
+                }
+                Text("History").font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(r.events) { e in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((vmEventLabel[e.kind] ?? e.kind) + (e.kind == "status" && !(e.toValue ?? "").isEmpty ? " → " + (e.toValue ?? "") : ""))
+                                .font(.callout.weight(.semibold))
+                            Text(model.nm(e.byUser) + " · " + vmStamp(e.createdAt)).font(.caption).foregroundStyle(.secondary)
+                            if let n = e.note, !n.isEmpty { Text(n).font(.callout) }
+                        }
+                    }
+                    if r.events.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+}
+
+// MARK: - Approve / reject / cancel / check-in / check-out
+
+private struct VisitActionSheet: View {
+    let acting: VmActing
+    var onDone: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var note = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    private var v: VmVisit { acting.visit }
+    private var needNote: Bool { acting.action == "approve" && v.can.noteRequired }
+    private var red: Bool { acting.action == "reject" || acting.action == "cancel" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.title3.bold())
+            if v.blocked {
+                Text("⚠ This mobile is on the visitor blocklist" + ((v.blockReason ?? "").isEmpty ? "" : ": " + (v.blockReason ?? "")) + ".")
+                    .font(.callout.weight(.semibold)).foregroundStyle(vmRed)
+            }
+            if needNote && !v.blocked {
+                Text("You are not the host or an approver of \(v.department). Write how the host confirmed.").font(.callout)
+            }
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextEditor(text: $note)
+                .font(.body)
+                .frame(height: 70)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+                .onChange(of: note) { n in if n.count > 500 { note = String(n.prefix(500)) } }
+            if let error { Text(error).font(.caption).foregroundStyle(vmRed) }
+            HStack {
+                Spacer()
+                Button("Back") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Button(goLabel) { go() }
+                    .keyboardShortcut(.defaultAction)
+                    .tint(red ? vmRed : vmOk)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private var title: String {
+        switch acting.action {
+        case "approve": return "Approve \(v.visitorName)?"
+        case "reject": return "Reject \(v.visitorName)?"
+        case "cancel": return "Cancel this visit?"
+        case "checkin": return "Check in \(v.visitorName)?"
+        default: return "Check out \(v.visitorName)?"
+        }
+    }
+
+    private var label: String {
+        if needNote && v.blocked { return "Why you allow this visitor *" }
+        if needNote { return "How it was confirmed *" }
+        return acting.action == "reject" ? "Reason (the host is told)" : "Note (optional)"
+    }
+
+    private var goLabel: String {
+        ["approve": "Approve", "reject": "Reject", "cancel": "Cancel visit", "checkin": "Check in"][acting.action] ?? "Check out"
+    }
+
+    private func go() {
+        let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if needNote && n.isEmpty { error = v.blocked ? "Write why you allow this visitor." : "Write how the host confirmed."; return }
+        busy = true
+        Task {
+            do {
+                try await Api.vmAction(v.visitNo, acting.action, note: n)
+                let done = ["approve": "Approved", "reject": "Rejected", "cancel": "Cancelled", "checkin": "Checked in"][acting.action] ?? "Checked out"
+                onDone(done)
+            } catch {
+                busy = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+// MARK: - Book a visit
+
+private struct VisitBookForm: View {
+    @ObservedObject var model: VisitorsModel
+    let meta: VmMeReply
+
+    @State private var factory: Int = 0
+    @State private var dept = ""
+    @State private var name = ""
+    @State private var mobile = ""
+    @State private var company = ""
+    @State private var from = ""
+    @State private var purpose = "Meeting"
+    @State private var host: String?
+    @State private var hostLabel = ""
+    @State private var hostQuery = ""
+    @State private var hostHits: [VmUser] = []
+    @State private var hostNames: [String: String] = [:]
+    @State private var day = Date()
+    @State private var withTime = false
+    @State private var tFrom = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var tTo = Calendar.current.date(bySettingHour: 11, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var people = 1
+    @State private var vehicle = ""
+    @State private var note = ""
+    @State private var busy = false
+    @State private var error: String?
+    @State private var searchTask: Task<Void, Never>?
+
+    private var facs: [VmFactory] { meta.factories.filter { meta.me.bookFactories.contains($0.id) } }
+    private var depts: [String] { meta.departments[String(factory)] ?? [] }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Book a visit").font(.title2.bold())
+                if facs.isEmpty {
+                    Text("You cannot book visits yet. Ask a visitor admin to add you as a booker (JMS → Visitors → Settings).")
+                } else {
+                    form
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 560, alignment: .leading)
+        }
+        .onAppear {
+            if factory == 0 {
+                factory = meta.defaultFactory.flatMap { meta.me.bookFactories.contains($0) ? $0 : nil } ?? facs.first?.id ?? 0
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var form: some View {
+        Group { formTop }
+        Group { formBottom }
+    }
+
+    @ViewBuilder
+    private var formTop: some View {
+        if facs.count > 1 {
+            Picker("Factory *", selection: $factory) {
+                ForEach(facs) { f in Text(f.name).tag(f.id) }
+            }
+            .onChange(of: factory) { _ in dept = "" }
+        }
+        if depts.isEmpty {
+            Text("No departments are set up for this factory yet. A visitor admin adds them on the website under Visitors → Settings.")
+                .font(.callout).foregroundStyle(vmRed)
+        } else {
+            Picker("Department *", selection: $dept) {
+                Text("Choose…").tag("")
+                ForEach(depts, id: \.self) { Text($0).tag($0) }
+            }
+        }
+        TextField("Visitor name *", text: $name)
+        TextField("Visitor mobile *", text: $mobile)
+        HStack {
+            TextField("Company", text: $company)
+            TextField("Coming from (city)", text: $from)
+        }
+        Picker("Purpose", selection: $purpose) {
+            ForEach(meta.purposes.isEmpty ? ["Meeting"] : meta.purposes, id: \.self) { Text($0).tag($0) }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Who they meet:").foregroundStyle(.secondary)
+                Text(host == nil ? "Me (\(meta.me.username.isEmpty ? (Session.username ?? "") : meta.me.username))" : hostLabel).fontWeight(.medium)
+                if host != nil { Button("Me") { host = nil; hostLabel = "" }.controlSize(.small) }
+            }
+            TextField("Someone else? Search staff", text: $hostQuery)
+                .onChange(of: hostQuery) { q in search(q) }
+            if !hostHits.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(hostHits) { u in
+                        let n = hostNames[u.username]
+                        Button {
+                            host = u.username
+                            hostLabel = n ?? u.username
+                            hostQuery = ""
+                            hostHits = []
+                        } label: {
+                            Text(n != nil && n != u.username ? "\(n ?? "") (\(u.username))" : u.username)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 6).padding(.horizontal, 8)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider()
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var formBottom: some View {
+        DatePicker("Date", selection: $day, in: Calendar.current.startOfDay(for: Date())...Date().addingTimeInterval(90 * 86400), displayedComponents: .date)
+        Toggle("Set a time", isOn: $withTime)
+        if withTime {
+            HStack {
+                DatePicker("From", selection: $tFrom, displayedComponents: .hourAndMinute)
+                DatePicker("To", selection: $tTo, displayedComponents: .hourAndMinute)
+            }
+        }
+        HStack {
+            Stepper("People: \(people)", value: $people, in: 1...99)
+            TextField("Vehicle no.", text: $vehicle)
+                .onChange(of: vehicle) { v in let u = String(v.uppercased().prefix(20)); if u != v { vehicle = u } }
+        }
+        Text("Note for approver / security").font(.caption).foregroundStyle(.secondary)
+        TextEditor(text: $note)
+            .frame(height: 64)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+        if let error { Text(error).foregroundStyle(vmRed) }
+        HStack {
+            Button("Cancel") { model.pane = .empty }
+            Spacer()
+            Button(busy ? "Booking…" : "Book visit") { book() }
+                .tint(Color.accentGreen)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(busy)
+        }
+        Text("If you approve visitors for this department, the visit is approved at once. Otherwise the department approver is asked in JMS Chat.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func search(_ q: String) {
+        searchTask?.cancel()
+        let s = q.trimmingCharacters(in: .whitespaces)
+        if s.count < 2 { hostHits = []; return }
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if Task.isCancelled { return }
+            if let r = try? await Api.vmUsers(s), !Task.isCancelled {
+                hostHits = Array(r.0.prefix(8))
+                hostNames.merge(r.1) { _, n in n }
+            }
+        }
+    }
+
+    private func book() {
+        let digits = mobile.filter(\.isNumber)
+        let n = name.trimmingCharacters(in: .whitespaces)
+        let f = vmHM.string(from: tFrom), t = vmHM.string(from: tTo)
+        if dept.isEmpty { error = "Choose the department."; return }
+        if n.count < 2 { error = "Enter the visitor's name."; return }
+        if digits.count < 10 { error = "Enter the visitor's 10-digit mobile."; return }
+        if withTime && t <= f { error = "The end time must be after the start time."; return }
+        error = nil
+        busy = true
+        // the picked calendar day, written in India time
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        let ymd = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        var body: [String: Any] = [
+            "factory_id": factory, "department": dept, "visitor_name": n, "mobile": mobile.trimmingCharacters(in: .whitespaces),
+            "company": company.trimmingCharacters(in: .whitespaces), "coming_from": from.trimmingCharacters(in: .whitespaces),
+            "purpose": purpose, "visit_date": ymd, "people_count": people,
+            "vehicle_no": vehicle.trimmingCharacters(in: .whitespaces), "note": note.trimmingCharacters(in: .whitespacesAndNewlines)
+        ]
+        body["host_username"] = host ?? NSNull()
+        body["time_from"] = withTime ? f : NSNull()
+        body["time_to"] = withTime ? t : NSNull()
+        Task {
+            do {
+                let v = try await Api.vmBook(body)
+                model.say(v.status == "approved" ? "✅ \(v.visitNo) booked and approved" : "📅 \(v.visitNo) booked, waiting approval")
+                model.setView("mine")
+                model.reloadList()
+                if !v.visitNo.isEmpty { model.openVisit(v.visitNo) } else { model.pane = .empty }
+            } catch {
+                busy = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}

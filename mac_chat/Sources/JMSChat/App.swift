@@ -36,6 +36,9 @@ struct JMSChatApp: App {
                 Button("Starred Messages") { app.sheet = .starred }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                     .disabled(app.username == nil)
+                Button("Visitors") { app.openVisitors() }
+                    .keyboardShortcut("v", modifiers: [.command, .option])
+                    .disabled(app.username == nil)
                 Button("My Profile") { app.sheet = .profile }
                     .keyboardShortcut(",", modifiers: [.command, .shift])
                     .disabled(app.username == nil)

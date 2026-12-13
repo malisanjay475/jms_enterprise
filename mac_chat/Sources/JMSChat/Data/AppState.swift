@@ -4,7 +4,7 @@ import Foundation
 
 /** Window-level sheets (also opened from the menu bar). */
 enum AppSheet: String, Identifiable {
-    case newChat, newGroup, profile, starred
+    case newChat, newGroup, profile, starred, visitors
     var id: String { rawValue }
 }
 
@@ -18,6 +18,10 @@ final class AppState: ObservableObject {
     @Published var listError: String?
     @Published var loadingList = false
     @Published var showArchived = false
+    /** Visit to open when the Visitors window shows ("Open visit" under a Visitor Desk message). */
+    @Published var visitRef: String?
+    /** Visitors waiting for my approval (toolbar badge). */
+    @Published var visitorsWaiting = 0
 
     private var cancellables = Set<AnyCancellable>()
     private var reloadTask: Task<Void, Never>?
@@ -43,6 +47,18 @@ final class AppState: ObservableObject {
         loadingList = true
         loadConversations()
         Live.shared.start()
+        refreshVisitorsWaiting()
+    }
+
+    func openVisitors(_ ref: String? = nil) {
+        visitRef = ref
+        sheet = .visitors
+    }
+
+    func refreshVisitorsWaiting() {
+        Task {
+            if let r = try? await Api.vmVisits("approvals") { visitorsWaiting = r.rows.count }
+        }
     }
 
     func signedIn(username u: String, token: String) {
@@ -132,6 +148,7 @@ final class AppState: ObservableObject {
     }
 
     private func onActive() {
+        if username != nil { refreshVisitorsWaiting() }
         if let s = selection { Notifier.shared.clear(conv: s) }
     }
 

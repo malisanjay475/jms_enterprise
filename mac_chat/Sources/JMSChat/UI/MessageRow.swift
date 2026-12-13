@@ -12,6 +12,7 @@ struct MessageRow: View {
     var onRetry: () -> Void
 
     @State private var openError: String?
+    @EnvironmentObject private var app: AppState
 
     private var mine: Bool { Session.isMe(m.sender) }
 
@@ -63,6 +64,11 @@ struct MessageRow: View {
                     Text(m.body)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let ref = visitRefIn(m.body) {
+                        Button("🪪 Open visit \(ref)") { app.openVisitors(ref) }
+                            .buttonStyle(.link)
+                            .font(.callout.weight(.semibold))
+                    }
                 }
             }
             if let e = openError {
