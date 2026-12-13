@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.264.0",
+  "latest": "1.265.0",
   "versions": [
+    {
+      "version": "1.265.0",
+      "date": "2026-12-13",
+      "title": "Visitors in JMS Chat on iPhone, desktop and Mac",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "JMS Chat on iPhone and in the desktop browser now has Visitors (You page on iPhone, side bar on desktop): my visitors, approvals with a waiting count, today's register, visit details with photo and history, approve, reject, check in and out, and Book a visit."
+            },
+            {
+              "type": "feat",
+              "text": "Visitor Desk messages in JMS Chat get an \"Open visit\" link on iPhone, desktop and Mac."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat for Mac 1.1.0 has Visitors too: toolbar button with the waiting count, Chat > Visitors (Option-Command-V)."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.264.0",
       "date": "2026-12-13",
