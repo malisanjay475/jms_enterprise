@@ -11,6 +11,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.267.2] - 2026-12-13
+
+### Changed
+- Scanner offline / back-online and factory-server alerts go out only 09:00-17:00 IST (`ASSEMBLY_ALERT_HOURS`, default `9-17`). Outages that began before opening are not announced at 09:00.
+
 ## [1.262.1] - 2026-12-13
 
 ### Fixed
