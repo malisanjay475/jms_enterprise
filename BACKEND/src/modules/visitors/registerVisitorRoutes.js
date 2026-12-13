@@ -732,9 +732,10 @@ function registerVisitorRoutes(app, pool) {
   H.users = async (a, q) => {
     if (!a.isBooker && !a.anyAdmin && !a.anySecurity) throw forbidden('Only bookers and security can search staff');
     const s = clean(q.q, 60).replace(/[%_\\]/g, '');
+    // no search text = everyone active (the pickers list all staff); a search = the best 50
     const { rows } = await pool.query(
       `SELECT username, role_code FROM users WHERE COALESCE(is_active, TRUE) AND ($1 = '' OR username ILIKE $2)
-        ORDER BY LOWER(username) LIMIT 30`, [s, `%${s}%`]
+        ORDER BY LOWER(username) LIMIT ${s ? 50 : 3000}`, [s, `%${s}%`]
     );
     let extra = [];
     if (s) {
