@@ -91,25 +91,40 @@ describe('assembly scanner devices', () => {
     await request(app).post('/api/assembly/devices/assign').set('x-test-user', '1').send({ mac: MAC, table_id: B9 }).expect(403);
   });
 
-  it('takes a factory push, marks a silent factory offline and alerts once, then back online', async () => {
+  it('does not blame scanners when only the factory server goes quiet; sends one factory alert after 15 min', async () => {
     const { app, pool, dev } = makeApp();
     await request(app).post('/api/sync/assembly-devices').set('x-sync-key', 'wrong').send({ factory_id: 1 }).expect(401);
     const r = await request(app).post('/api/sync/assembly-devices').set('x-sync-key', 'sync-k')
       .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, rssi: -50, fw: 7, seen_ago_s: 2 }] }).expect(200);
     expect(r.body.mappings[0].mac).toBe(MAC);
 
-    dev._remote.get(1).received_at -= 6 * 60 * 1000;       // factory silent for 6 minutes
+    dev._remote.get(1).received_at -= 6 * 60 * 1000;       // factory silent 6 min (e.g. a deploy)
     const list = await request(app).get('/api/assembly/devices').set('x-test-user', '1').expect(200);
-    expect(list.body.devices[0]).toMatchObject({ online: false, alert: true, offline_reason: 'factory server not reporting' });
+    expect(list.body.devices[0]).toMatchObject({ online: false, alert: false, factory_silent: true, offline_reason: 'factory server not reporting' });
+    await dev.watch();
+    expect(pool.db.notes).toHaveLength(0);
 
-    await dev.watch();
-    await dev.watch();
+    dev._remote.get(1).received_at -= 10 * 60 * 1000;      // now 16 min
+    await dev.watch(); await dev.watch();
     expect(pool.db.notes).toHaveLength(1);
-    expect(pool.db.notes[0]).toMatch(/^Scanner OFFLINE: Table B9 · Assembly Station - B1 · Unit 1/);
+    expect(pool.db.notes[0]).toMatch(/^Factory server not reporting: Unit 1/);
 
     dev._remote.get(1).received_at = Date.now();
     await dev.watch();
     expect(pool.db.notes).toHaveLength(2);
+    expect(pool.db.notes[1]).toMatch(/^Factory server reporting again: Unit 1/);
+  });
+
+  it('alerts once when the board itself goes silent, then back online', async () => {
+    const { app, pool, dev } = makeApp();
+    await request(app).post('/api/sync/assembly-devices').set('x-sync-key', 'sync-k')
+      .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, seen_ago_s: 400 }] }).expect(200);
+    await dev.watch(); await dev.watch();
+    expect(pool.db.notes).toHaveLength(1);
+    expect(pool.db.notes[0]).toMatch(/^Scanner OFFLINE: Table B9 · Assembly Station - B1 · Unit 1/);
+    await request(app).post('/api/sync/assembly-devices').set('x-sync-key', 'sync-k')
+      .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, seen_ago_s: 3 }] }).expect(200);
+    await dev.watch();
     expect(pool.db.notes[1]).toMatch(/^Scanner back ONLINE: Table B9/);
   });
 
