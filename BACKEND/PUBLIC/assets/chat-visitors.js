@@ -83,7 +83,11 @@
       '#jvm-dlg .row .go{background:#15803d;color:#fff}#jvm-dlg .row .go.red{background:#b91c1c}#jvm-dlg .msg{color:#b91c1c;font-size:12.5px;min-height:16px;margin-top:6px}',
       '#jvm-zoom{position:fixed;inset:0;z-index:2147481600;background:rgba(0,0,0,.85);display:grid;place-items:center;cursor:zoom-out}#jvm-zoom img{max-width:94vw;max-height:94vh;border-radius:10px}',
       '#jvm-toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147481700;background:#111b21;color:#fff;padding:10px 18px;border-radius:20px;font:14px system-ui,-apple-system,sans-serif;max-width:90vw}',
-      '.jc-bub .jvm-link{display:inline-block;margin-top:6px;color:#027eb5;font-weight:600;cursor:pointer;text-decoration:none}'
+      '.jc-bub .jvm-link{display:block;width:fit-content;margin-top:6px;color:#027eb5;font-weight:600;cursor:pointer;text-decoration:none}',
+      '.jc-bub .jvm-card{display:block;margin-top:6px}.jc-bub .jvm-card .pill{font-size:11px;font-weight:700;border-radius:20px;padding:2px 8px;white-space:nowrap}',
+      '.jc-bub .jvm-card .by{font-size:12px;opacity:.7;margin-left:6px}.jc-bub .jvm-card .btns{display:flex;gap:8px;margin-top:6px}',
+      '.jc-bub .jvm-card button{border:0;border-radius:18px;padding:6px 16px;font:inherit;font-weight:600;cursor:pointer}',
+      '.jc-bub .jvm-card .ok{background:#15803d;color:#fff}.jc-bub .jvm-card .no{background:transparent;color:#b91c1c;box-shadow:inset 0 0 0 1px #b91c1c}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -379,7 +383,7 @@
   }
 
   // ---------- approve / reject / cancel / check-in / check-out ----------
-  function act(v, action) {
+  function act(v, action, after) {
     if (!v) return;
     var needNote = action === 'approve' && v.can && v.can.note_required;
     var title = { approve: 'Approve ' + v.visitor_name + '?', reject: 'Reject ' + v.visitor_name + '?', cancel: 'Cancel this visit?', checkin: 'Check in ' + v.visitor_name + '?', checkout: 'Check out ' + v.visitor_name + '?' }[action];
@@ -403,6 +407,7 @@
       b.disabled = true;
       req('POST', API + '/visits/' + enc(v.visit_no) + '/action', { action: action, note: note || null }).then(function () {
         shut();
+        if (after) after();
         toast({ approve: 'Approved', reject: 'Rejected', cancel: 'Cancelled', checkin: 'Checked in', checkout: 'Checked out' }[action]);
         loadList();
         if (openRef === v.visit_no) openVisit(v.visit_no);
@@ -554,10 +559,50 @@
       var a = document.createElement('a');
       a.className = 'jvm-link'; a.href = '#'; a.textContent = '🪪 Open visit ' + m[1];
       a.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); open(m[1]); });
+      var card = document.createElement('span');
+      card.className = 'jvm-card';
       var tm = b.querySelector('.jc-meta, .jc-time');
-      if (tm && tm.parentNode === b) b.insertBefore(a, tm); else b.appendChild(a);
-      b.insertBefore(document.createElement('br'), a);
+      if (tm && tm.parentNode === b) { b.insertBefore(card, tm); b.insertBefore(a, tm); } else { b.appendChild(card); b.appendChild(a); }
+      drawCard(card, m[1]);
     });
+  }
+
+  /*
+   * Under a Visitor Desk message: the visit's status and, only for people the server lets
+   * decide (can.approve / can.reject), Approve and Reject. The server checks again on
+   * every action, so nobody else can approve.
+   */
+  var cardCache = {}; // ref -> { at, p: Promise<visit> }
+  function visitFor(ref, fresh) {
+    var c = cardCache[ref];
+    if (!fresh && c && Date.now() - c.at < 30000) return c.p;
+    var p = req('GET', API + '/visits/' + enc(ref)).then(function (r) { return r.visit; });
+    cardCache[ref] = { at: Date.now(), p: p };
+    p.catch(function () { delete cardCache[ref]; });
+    return p;
+  }
+  function drawCard(card, ref, fresh) {
+    css();
+    visitFor(ref, fresh).then(function (v) {
+      if (!v) return;
+      var col = COLOR[v.status] || '#64748b';
+      var decided = v.decided_by && ['approved', 'rejected', 'inside', 'left'].indexOf(v.status) >= 0;
+      card.innerHTML = '<span class="pill" style="color:' + col + ';background:' + col + '1f">' + esc(v.status_label || v.status) + '</span>' +
+        (decided ? '<span class="by">by ' + esc(v.decided_by) + '</span>' : '') +
+        ((v.can && (v.can.approve || v.can.reject)) ? '<span class="btns">' +
+          (v.can.approve ? '<button type="button" class="ok" data-x="approve">Approve</button>' : '') +
+          (v.can.reject ? '<button type="button" class="no" data-x="reject">Reject</button>' : '') + '</span>' : '');
+      card.onclick = function (e) {
+        var bt = e.target.closest('[data-x]'); if (!bt) return;
+        e.preventDefault(); e.stopPropagation();
+        act(v, bt.getAttribute('data-x'), function () {
+          // every message about this visit shows the new state
+          delete cardCache[ref];
+          document.querySelectorAll('.jc-bub .jvm-card').forEach(function (c2) { if (c2.getAttribute('data-ref') === ref) drawCard(c2, ref, true); });
+        });
+      };
+    }).catch(function () { card.innerHTML = ''; });
+    card.setAttribute('data-ref', ref);
   }
   function watch() {
     linkMessages(document.body);

@@ -39,6 +39,8 @@
         .photo { display: flex; gap: 12px; align-items: center; }
         .photo img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; background: #e8edf5; flex: none; }
         .photo button { margin: 0; }
+        .photo .pb { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+        .photo .lnk { background: none; border: 0; padding: 0; color: #2563eb; font-weight: 600; font-size: 13px; text-decoration: underline; cursor: pointer; }
         .rules { background: #f6f8fb; border-radius: 10px; padding: 10px 12px 10px 30px; margin: 14px 0 0; font-size: 14px; }
         .agree { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; margin-top: 12px; }
         .agree input { width: 24px; height: 24px; flex: none; margin: 0; }
@@ -105,8 +107,9 @@
                 <div><label for="fIdLast">Last 4 digits</label><input id="fIdLast" inputmode="numeric" maxlength="4" placeholder="1234"></div>
             </div>
             <label>Your photo <span class="opt" id="photoOpt"></span></label>
-            <div class="photo"><img id="fPhotoPrev" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><button class="sec" type="button" id="bPhoto">Take photo</button></div>
+            <div class="photo"><img id="fPhotoPrev" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div class="pb"><button class="sec" type="button" id="bPhoto">Take photo</button><button class="lnk" type="button" id="bGallery">Choose from gallery</button></div></div>
             <input type="file" id="fPhoto" accept="image/*" capture="user" hidden>
+            <input type="file" id="fGallery" accept="image/*" hidden>
             <ul class="rules" id="rules"></ul>
             <label class="agree"><input type="checkbox" id="fAgree"> I will follow these rules.</label>
             <div class="err" id="fErr" hidden></div>
@@ -123,6 +126,7 @@
     </main>
 
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/assets/visitor-photo.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -231,27 +235,29 @@
             });
             $('hostX').onclick = () => { S.host = null; $('hostChosen').hidden = true; $('fHost').hidden = false; $('fHost').value = ''; $('fHost').focus(); };
 
-            $('bPhoto').onclick = () => $('fPhoto').click();
-            $('fPhoto').onchange = () => {
-                const file = $('fPhoto').files[0];
+            $('bPhoto').onclick = () => { $('fPhoto').value = ''; $('fPhoto').click(); };
+            $('bGallery').onclick = () => { $('fGallery').value = ''; $('fGallery').click(); };
+            async function usePhoto(input) {
+                const file = input.files[0];
                 if (!file) return;
-                const img = new Image();
-                const url = URL.createObjectURL(file);
-                img.onload = () => {
-                    const max = 640, k = Math.min(1, max / Math.max(img.width, img.height));
-                    const c = document.createElement('canvas');
-                    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-                    let q = 0.75, data = c.toDataURL('image/jpeg', q);
-                    while (data.length > 330000 && q > 0.3) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+                const btn = $('bPhoto');
+                btn.disabled = true; btn.textContent = 'Preparing photo…';
+                err('fErr', '');
+                try {
+                    // never via a blob: URL - the page's security policy blocks those (photos failed on every phone)
+                    const data = await window.shrinkPhoto(file, { max: 640, limit: 330000 });
                     S.photo = data;
                     $('fPhotoPrev').src = data;
-                    $('bPhoto').textContent = 'Retake photo';
-                    URL.revokeObjectURL(url);
-                };
-                img.onerror = () => err('fErr', 'Could not read that photo. Please try again.');
-                img.src = url;
-            };
+                } catch (e) {
+                    err('fErr', e.message || 'Could not read that photo. Please take it again.');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = S.photo ? 'Retake photo' : 'Take photo';
+                    input.value = '';
+                }
+            }
+            $('fPhoto').onchange = () => usePhoto($('fPhoto'));
+            $('fGallery').onchange = () => usePhoto($('fGallery'));
 
             $('fSend').onclick = async () => {
                 const b = S.booking;
