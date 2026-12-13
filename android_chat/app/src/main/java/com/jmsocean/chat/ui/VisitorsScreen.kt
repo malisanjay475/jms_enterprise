@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -82,6 +85,7 @@ import com.jmsocean.chat.data.Session
 import com.jmsocean.chat.data.VmDetailReply
 import com.jmsocean.chat.data.VmEvent
 import com.jmsocean.chat.data.VmMeReply
+import com.jmsocean.chat.data.VmStatsReply
 import com.jmsocean.chat.data.VmUser
 import com.jmsocean.chat.data.VmVisit
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +94,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -252,8 +257,11 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
     val ctx = LocalContext.current
     var meta by remember { mutableStateOf<VmMeReply?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
-    var tab by remember { mutableStateOf(0) }
+    var sel by remember { mutableStateOf("mine") }
     var rows by remember { mutableStateOf<List<VmVisit>?>(null) }
+    // All visitors: a range chip, or a day / month picked on a dashboard graph
+    var allRange by remember { mutableStateOf("30") }
+    var allPick by remember { mutableStateOf<Pair<String, String>?>(null) }
     var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var waiting by remember { mutableStateOf(0) }
     var reload by remember { mutableStateOf(0) }
@@ -263,16 +271,31 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
     val me = meta?.me
     val tabs = buildList {
         add("mine" to "My visitors")
-        add("approvals" to "Approvals" + if (waiting > 0) " ($waiting)" else "")
+        // Approvals: only people who decide visits, or when something waits for them (a walk-in for the host)
+        if (me != null && (me.is_approver || me.is_admin || waiting > 0)) add("approvals" to "Approvals" + if (waiting > 0) " ($waiting)" else "")
         if (me != null && (me.is_security || me.is_approver || me.is_admin)) add("register" to "Today")
+        // Super Admin, Admin, CFO, visitor admins, "All visitors (view only)"
+        if (me?.sees_all == true) { add("dash" to "Dashboard"); add("all" to "All visitors") }
     }
-    val view = tabs.getOrElse(tab) { tabs[0] }.first
-    LaunchedEffect(view, reload, meta, query) {
-        if (meta == null) return@LaunchedEffect
-        if (view == "register" && query.isNotEmpty()) delay(350)
-        if (rows == null || view != "register" || query.isEmpty()) rows = null
+    val view = if (tabs.any { it.first == sel }) sel else tabs[0].first
+    val allDates: Pair<String, String> = allPick ?: run {
+        val t = istToday()
+        when (allRange) {
+            "today" -> t.toString() to t.toString()
+            "7" -> t.minusDays(6).toString() to t.toString()
+            "month" -> YearMonth.from(t).let { it.atDay(1).toString() to it.atEndOfMonth().toString() }
+            "last" -> YearMonth.from(t).minusMonths(1).let { it.atDay(1).toString() to it.atEndOfMonth().toString() }
+            else -> t.minusDays(29).toString() to t.toString()
+        }
+    }
+    LaunchedEffect(view, reload, meta, query, allDates) {
+        if (meta == null || view == "dash") return@LaunchedEffect
+        val searchable = view == "register" || view == "all"
+        if (searchable && query.isNotEmpty()) delay(350)
+        if (rows == null || !searchable || query.isEmpty()) rows = null
         val today = istToday().toString()
-        runCatching { Api.vmVisits(view, from = if (view == "register") today else "", to = if (view == "register") today else "", q = if (view == "register") query.trim() else "") }
+        val (f, t) = when (view) { "register" -> today to today; "all" -> allDates; else -> "" to "" }
+        runCatching { Api.vmVisits(view, from = f, to = t, q = if (searchable) query.trim() else "") }
             .onSuccess { rows = it.rows; names = names + it.names; if (view == "approvals") waiting = it.rows.size }
             .onFailure { rows = emptyList(); Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
     }
@@ -297,10 +320,23 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (failed != null) { Text(failed ?: "", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error); return@Column }
-            ScrollableTabRow(selectedTabIndex = tab.coerceAtMost(tabs.size - 1), edgePadding = 8.dp) {
-                tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i; rows = null }, text = { Text(t.second) }) }
+            ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == view }.coerceAtLeast(0), edgePadding = 8.dp) {
+                tabs.forEach { t -> Tab(selected = view == t.first, onClick = { sel = t.first; rows = null; query = "" }, text = { Text(t.second) }) }
             }
-            if (view == "register") OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
+            if (view == "dash") {
+                VisitorDashboard(reload) { from, to -> allPick = from to to; sel = "all"; rows = null; query = "" }
+                return@Column
+            }
+            if (view == "all") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("today" to "Today", "7" to "7 days", "30" to "30 days", "month" to "This month", "last" to "Last month").forEach { (k, l) ->
+                        FilterChip(selected = allPick == null && allRange == k, onClick = { allRange = k; allPick = null; rows = null }, label = { Text(l) })
+                    }
+                }
+                Text(rangeText(allDates), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+            }
+            if (view == "register" || view == "all") OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
                 placeholder = { Text("Search name, mobile, company, VIS…") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
             val list = rows
             when {
@@ -309,6 +345,7 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
                     when (view) {
                         "mine" -> if (canBook) "No visitors in the last 30 days. Tap + to book a visit." else "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
                         "approvals" -> "Nobody is waiting for your approval. ✅"
+                        "all" -> "No visitors in this period."
                         else -> "No visitors today yet."
                     }, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
@@ -608,5 +645,105 @@ fun VisitBookScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box(Modifier.height(24.dp))
         }
+    }
+}
+
+// ---------------- dashboard (Super Admin, Admin, CFO, visitor admins) ----------------
+
+private val MON3 = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+private val BAR_VISITS = Color(0xFF93C5FD)
+private val BAR_CAME = Color(0xFF2563EB)
+
+private fun rangeText(r: Pair<String, String>): String {
+    val f = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
+    val a = runCatching { LocalDate.parse(r.first).format(f) }.getOrDefault(r.first)
+    val b = runCatching { LocalDate.parse(r.second).format(f) }.getOrDefault(r.second)
+    return if (r.first == r.second) a else "$a – $b"
+}
+
+/** One bar pair per slot (light = visits, dark = came in); tap a slot for that day / month. */
+private data class BarItem(val key: String, val label: String, val visits: Int, val came: Int)
+
+@Composable
+private fun BarChart(items: List<BarItem>, onTap: (String) -> Unit) {
+    val max = (items.maxOfOrNull { maxOf(it.visits, it.came) } ?: 0).coerceAtLeast(1)
+    val every = maxOf(1, (items.size + 7) / 8)
+    Row(Modifier.fillMaxWidth().height(140.dp), verticalAlignment = Alignment.Bottom) {
+        items.forEach { b ->
+            Row(Modifier.weight(1f).fillMaxHeight().clickable { onTap(b.key) }.padding(horizontal = 1.dp),
+                verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight(b.visits.toFloat() / max).background(BAR_VISITS, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
+                Box(Modifier.weight(1f).fillMaxHeight(b.came.toFloat() / max).background(BAR_CAME, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        items.forEachIndexed { i, b ->
+            Text(if (i % every == 0 || i == items.size - 1) b.label else "", Modifier.weight(1f), fontSize = 9.sp, maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).background(BAR_VISITS, RoundedCornerShape(2.dp))); Text(" Visits   ", fontSize = 12.sp)
+        Box(Modifier.size(10.dp).background(BAR_CAME, RoundedCornerShape(2.dp))); Text(" Came in · top $max", fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun StatTile(value: Int, label: String, sub: String = "", modifier: Modifier = Modifier) {
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+        Text("$value", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00A884))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (sub.isNotBlank()) Text(sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DashHead(text: String) {
+    Text(text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+private fun TilePair(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+/** Today, this month, day-wise (30 days) and month-wise (12 months); a bar opens All visitors for it. */
+@Composable
+private fun VisitorDashboard(reload: Int, onPick: (String, String) -> Unit) {
+    val ctx = LocalContext.current
+    var s by remember { mutableStateOf<VmStatsReply?>(null) }
+    LaunchedEffect(reload) {
+        runCatching { Api.vmStats() }.onSuccess { s = it }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+    }
+    val r = s
+    if (r == null) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green); return }
+    val t = r.today
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+        val td = runCatching { LocalDate.parse(t.day).format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)) }.getOrDefault(t.day)
+        DashHead("Today · $td")
+        TilePair { StatTile(t.came, "Came in today", "${t.people} people", Modifier.weight(1f)); StatTile(t.inside, "Inside now", modifier = Modifier.weight(1f)) }
+        TilePair { StatTile(t.left, "Left today", modifier = Modifier.weight(1f)); StatTile(t.expected, "Expected", "approved, not come yet", Modifier.weight(1f)) }
+        TilePair { StatTile(t.waiting, "Waiting approval", modifier = Modifier.weight(1f)); StatTile(t.visits, "Visits for today", if (t.rejected > 0) "${t.rejected} rejected" else "", Modifier.weight(1f)) }
+        val mp = r.month.month.split("-")
+        DashHead("This month · ${MON3.getOrElse((mp.getOrNull(1)?.toIntOrNull() ?: 1) - 1) { "" }} ${mp.getOrElse(0) { "" }}")
+        TilePair { StatTile(r.month.came, "Came in", "${r.month.people} people", Modifier.weight(1f)); StatTile(r.month.visits, "Visits", modifier = Modifier.weight(1f)) }
+        DashHead("Day-wise · last 30 days")
+        BarChart(r.days.map { d ->
+            val x = runCatching { LocalDate.parse(d.day) }.getOrNull()
+            BarItem(d.day, x?.let { if (it.dayOfMonth == 1 || d == r.days.first()) "${it.dayOfMonth} ${MON3[it.monthValue - 1]}" else "${it.dayOfMonth}" } ?: d.day, d.visits, d.came)
+        }) { k -> onPick(k, k) }
+        Text("Tap a day to see its visitors.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DashHead("Month-wise · last 12 months")
+        BarChart(r.months.map { m ->
+            val p = m.month.split("-")
+            val mi = (p.getOrNull(1)?.toIntOrNull() ?: 1) - 1
+            BarItem(m.month, MON3.getOrElse(mi) { "" } + if (mi == 0 || m == r.months.first()) " ${p[0].takeLast(2)}" else "", m.visits, m.came)
+        }) { k ->
+            val ym = runCatching { YearMonth.parse(k) }.getOrNull() ?: return@BarChart
+            onPick(ym.atDay(1).toString(), ym.atEndOfMonth().toString())
+        }
+        Text("Tap a month to see its visitors. Came in = by the day they checked in.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

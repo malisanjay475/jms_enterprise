@@ -395,7 +395,7 @@ function registerVisitorRoutes(app, pool) {
     const fac = await factoryNames();
     const all = Object.keys(fac).map(Number);
     let ids;
-    if (a.anyAdmin && (a.superadmin || a.role === 'admin' || a.people.some((p) => p.kind === 'admin' && p.factory_id == null))) ids = all;
+    if (a.allFactoriesView) ids = all;
     else {
       ids = new Set();
       a.people.forEach((p) => { if (p.factory_id == null) all.forEach((f) => ids.add(f)); else ids.add(Number(p.factory_id)); });
@@ -416,7 +416,9 @@ function registerVisitorRoutes(app, pool) {
       me: {
         username: a.username, superadmin: a.superadmin,
         is_admin: a.anyAdmin, is_security: a.anySecurity, is_booker: a.isBooker, is_approver: a.isApprover,
+        sees_all: a.anySeesAll,
         admin_factories: factories.filter((f) => a.isAdmin(f.id)).map((f) => f.id),
+        all_factories: factories.filter((f) => a.seesAll(f.id)).map((f) => f.id),
         security_factories: factories.filter((f) => a.isSecurity(f.id)).map((f) => f.id),
         book_factories: factories.filter((f) => a.canBookFor(f.id)).map((f) => f.id)
       },
@@ -434,7 +436,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.list = async (a, q) => {
-    const view = ['mine', 'approvals', 'register'].includes(q.view) ? q.view : 'mine';
+    const view = ['mine', 'approvals', 'register', 'all'].includes(q.view) ? q.view : 'mine';
     const where = [];
     const args = [];
     const arg = (v) => { args.push(v); return `$${args.length}`; };
@@ -446,6 +448,13 @@ function registerVisitorRoutes(app, pool) {
       if (to) where.push(`v.visit_date <= ${arg(to)}::date`);
     } else if (view === 'approvals') {
       where.push("v.status IN ('booked', 'pending')");
+    } else if (view === 'all') {
+      if (!a.anySeesAll) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see all visitors');
+      const t = core.istToday();
+      const f0 = from || new Date(Date.now() - 29 * 86400000 + 330 * 60000).toISOString().slice(0, 10);
+      const t0 = to || t;
+      if (t0 < f0) throw bad('The end date is before the start date');
+      where.push(`v.visit_date BETWEEN ${arg(f0)}::date AND ${arg(t0)}::date`);
     } else {
       if (!a.anySecurity && !a.isApprover) throw forbidden('Only security, approvers and visitor admins can see the register');
       where.push(`v.visit_date BETWEEN ${arg(from || core.istToday())}::date AND ${arg(to || from || core.istToday())}::date`);
@@ -466,6 +475,7 @@ function registerVisitorRoutes(app, pool) {
     const set = await settingsMap(rows.map((r) => r.factory_id));
     let keep = rows.filter((r) => core.canSee(a, r) || core.canDecide(a, r, set[r.factory_id] || {}));
     if (view === 'approvals') keep = keep.filter((r) => core.canDecide(a, r, set[r.factory_id] || {}));
+    if (view === 'all') keep = keep.filter((r) => a.seesAll(r.factory_id));
     const out = await decorate(a, keep, { withToken: true });
     return { ok: true, view, rows: out, names: await names(out.flatMap((r) => [r.host_username, r.created_by, r.decided_by])) };
   };
@@ -838,7 +848,7 @@ function registerVisitorRoutes(app, pool) {
     mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
-    if (!['booker', 'security', 'admin'].includes(b.kind)) throw bad('Choose booker, security or admin');
+    if (!['booker', 'security', 'admin', 'viewer'].includes(b.kind)) throw bad('Choose booker, security, admin or all visitors (view only)');
     const all = b.all_factories === true;
     if (all && !a.superadmin && a.role !== 'admin') throw forbidden('Only JMS admins can add someone for every factory');
     const username = await realUser(b.username);
@@ -913,7 +923,7 @@ function registerVisitorRoutes(app, pool) {
   H.reports = async (a, q) => {
     const f = parseInt(q.factory, 10);
     if (!Number.isFinite(f)) throw bad('Choose the factory');
-    if (!a.isAdmin(f)) throw forbidden('Only visitor admins can see visitor reports');
+    if (!a.seesAll(f)) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see visitor reports');
     const today = core.istToday();
     const from = core.DAY_RE.test(q.from || '') ? q.from : today.slice(0, 8) + '01';
     const to = core.DAY_RE.test(q.to || '') ? q.to : today;
@@ -928,6 +938,25 @@ function registerVisitorRoutes(app, pool) {
     );
     const fac = await factoryNames();
     return { ok: true, factory: { id: f, name: fac[f] || `Factory ${f}` }, from, to, ...core.buildReport(rows) };
+  };
+
+  /* Dashboard: today, this month, the last 30 days and the last 12 months (all visitors). */
+  H.stats = async (a, q) => {
+    if (!a.anySeesAll) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see the visitor dashboard');
+    const mine = (await myFactories(a)).filter((f) => a.seesAll(f.id));
+    const want = parseInt(q.factory, 10);
+    const ids = Number.isFinite(want) ? mine.filter((f) => f.id === want).map((f) => f.id) : mine.map((f) => f.id);
+    if (!ids.length) throw forbidden('You cannot see visitors of this factory');
+    const today = core.istToday();
+    const [y, m] = today.split('-').map(Number);
+    const start = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10);
+    const { rows } = await pool.query(
+      `SELECT v.status, v.kind, v.people_count, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.checkin_at, v.checkout_at
+         FROM vm_visits v
+        WHERE v.factory_id = ANY($1::int[]) AND (v.visit_date >= $2::date OR v.status = 'inside' OR v.checkin_at >= $2::date)
+        LIMIT 200000`, [ids, start]
+    );
+    return { ok: true, factories: mine, factory: Number.isFinite(want) ? want : null, ...core.buildStats(rows, today) };
   };
 
   // ---------------- routes ----------------
@@ -950,6 +979,7 @@ function registerVisitorRoutes(app, pool) {
     app.get(`${base}/visits/:ref/photo`, wrap((a, req) => H.photo(a, req.params.ref)));
     app.post(`${base}/visits/:ref/action`, wrap((a, req) => H.action(a, req.params.ref, req.body || {})));
     app.get(`${base}/users`, wrap((a, req) => H.users(a, req.query || {})));
+    app.get(`${base}/stats`, wrap((a, req) => H.stats(a, req.query || {})));
   }
   app.get('/api/visitors/gate/board', wrap((a, req) => H.board(a, req.query || {})));
   app.post('/api/visitors/gate/scan', wrap((a, req) => H.scan(a, req.body || {})));

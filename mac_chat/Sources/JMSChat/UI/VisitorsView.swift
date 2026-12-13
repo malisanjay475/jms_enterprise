@@ -13,6 +13,8 @@ struct VmMe {
     var isSecurity = false
     var isApprover = false
     var bookFactories: [Int] = []
+    /** Super Admin, Admin, CFO, visitor admins, "All visitors (view only)": All visitors + Dashboard */
+    var seesAll = false
 }
 
 extension VmMe: Decodable {
@@ -23,6 +25,7 @@ extension VmMe: Decodable {
         isSecurity = c.v("is_security", false)
         isApprover = c.v("is_approver", false)
         bookFactories = c.v("book_factories", [Int]())
+        seesAll = c.v("sees_all", false)
     }
 }
 
@@ -178,6 +181,52 @@ extension VmListReply: Decodable {
     }
 }
 
+/** One day or month of the dashboard graphs (key = YYYY-MM-DD or YYYY-MM). */
+struct VmStatBar: Identifiable {
+    var key = ""
+    var visits = 0
+    var came = 0
+    var people = 0
+    var id: String { key }
+}
+
+struct VmStats {
+    var day = ""
+    var visits = 0, came = 0, people = 0, inside = 0, waiting = 0, expected = 0, left = 0, rejected = 0
+    var month = VmStatBar()
+    var days: [VmStatBar] = []
+    var months: [VmStatBar] = []
+}
+
+private struct VmStatRow: Decodable {
+    var bar: VmStatBar
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        let k: String = c.v("day", "")
+        bar = VmStatBar(key: k.isEmpty ? c.v("month", "") : k, visits: c.v("visits", 0), came: c.v("came", 0), people: c.v("people", 0))
+    }
+}
+
+private struct VmStatToday: Decodable {
+    var t = VmStats()
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        t.day = c.v("day", ""); t.visits = c.v("visits", 0); t.came = c.v("came", 0); t.people = c.v("people", 0)
+        t.inside = c.v("inside", 0); t.waiting = c.v("waiting", 0); t.expected = c.v("expected", 0)
+        t.left = c.v("left", 0); t.rejected = c.v("rejected", 0)
+    }
+}
+
+extension VmStats: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        if let t: VmStatToday = c.o("today") { self = t.t }
+        if let m: VmStatRow = c.o("month") { month = m.bar }
+        days = c.v("days", [VmStatRow]()).map(\.bar)
+        months = c.v("months", [VmStatRow]()).map(\.bar)
+    }
+}
+
 struct VmEvent: Identifiable {
     var id = UUID()
     var kind = ""
@@ -264,11 +313,14 @@ private struct VmBookReply: Decodable {
 extension Api {
     static func vmMe() async throws -> VmMeReply { try await get("/api/chat/visitors/me") }
 
-    static func vmVisits(_ view: String, day: String? = nil, q: String = "") async throws -> VmListReply {
+    static func vmVisits(_ view: String, day: String? = nil, q: String = "", from: String? = nil, to: String? = nil) async throws -> VmListReply {
         var path = "/api/chat/visitors/visits?view=" + enc(view)
         if let day { path += "&from=\(day)&to=\(day)&q=" + enc(q) }
+        else if let from, let to { path += "&from=\(from)&to=\(to)&q=" + enc(q) }
         return try await get(path)
     }
+
+    static func vmStats() async throws -> VmStats { try await get("/api/chat/visitors/stats") }
 
     static func vmVisit(_ ref: String) async throws -> VmDetailReply { try await get("/api/chat/visitors/visits/" + enc(ref)) }
 
@@ -317,6 +369,13 @@ private func vmToday() -> String { vmYMD.string(from: Date()) }
 private func vmAddDays(_ ymd: String, _ n: Int) -> String {
     guard let d = vmYMD.date(from: ymd) else { return ymd }
     return vmYMD.string(from: d.addingTimeInterval(Double(n) * 86400))
+}
+/** last day of a YYYY-MM month */
+private func vmMonthEnd(_ ym: String) -> String {
+    let p = ym.split(separator: "-").compactMap { Int($0) }
+    guard p.count == 2 else { return ym + "-28" }
+    let days = [31, (p[0] % 4 == 0 && (p[0] % 100 != 0 || p[0] % 400 == 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][max(0, min(11, p[1] - 1))]
+    return String(format: "%@-%02d", ym, days)
 }
 private func vmDay(_ ymd: String) -> String {
     let t = vmToday()
@@ -415,14 +474,65 @@ final class VisitorsModel: ObservableObject {
     @Published var detailError: String?
     @Published var listError: String?
     @Published var toast: String?
+    /** All visitors: a range chip, or a day / month picked on a dashboard graph */
+    @Published var allRange = "30"
+    @Published var allPick: (String, String)?
+    @Published var stats: VmStats?
+    @Published var statsError: String?
 
     private var listTask: Task<Void, Never>?
 
     var canBook: Bool { !(meta?.me.bookFactories.isEmpty ?? true) }
     var tabs: [VmTab] {
-        var t = [VmTab(id: "mine", label: "My visitors"), VmTab(id: "approvals", label: waiting > 0 ? "Approvals (\(waiting))" : "Approvals")]
-        if let me = meta?.me, me.isSecurity || me.isApprover || me.isAdmin { t.append(VmTab(id: "register", label: "Today")) }
+        var t = [VmTab(id: "mine", label: "My visitors")]
+        let me = meta?.me
+        // Approvals: only people who decide visits, or when something waits for them (a walk-in for the host)
+        if me?.isApprover == true || me?.isAdmin == true || waiting > 0 {
+            t.append(VmTab(id: "approvals", label: waiting > 0 ? "Approvals (\(waiting))" : "Approvals"))
+        }
+        if let me, me.isSecurity || me.isApprover || me.isAdmin { t.append(VmTab(id: "register", label: "Today")) }
+        if me?.seesAll == true {
+            t.append(VmTab(id: "dash", label: "Dashboard"))
+            t.append(VmTab(id: "all", label: "All visitors"))
+        }
         return t
+    }
+
+    var allDates: (String, String) {
+        if let p = allPick { return p }
+        let t = vmToday()
+        switch allRange {
+        case "today": return (t, t)
+        case "7": return (vmAddDays(t, -6), t)
+        case "month": return (String(t.prefix(8)) + "01", vmMonthEnd(String(t.prefix(7))))
+        case "last":
+            let first = String(t.prefix(8)) + "01", prev = vmAddDays(first, -1)
+            return (String(prev.prefix(8)) + "01", prev)
+        default: return (vmAddDays(t, -29), t)
+        }
+    }
+
+    func loadStats() {
+        Task {
+            do { stats = try await Api.vmStats(); statsError = nil }
+            catch { statsError = error.localizedDescription }
+        }
+    }
+
+    /** a dashboard bar: that day, or that whole month, in All visitors */
+    func pick(_ key: String) {
+        allPick = key.count == 7 ? (key + "-01", vmMonthEnd(key)) : (key, key)
+        view = "all"
+        query = ""
+        rows = nil
+        reloadList()
+    }
+
+    func setRange(_ k: String) {
+        allRange = k
+        allPick = nil
+        rows = nil
+        reloadList()
     }
 
     func start(open ref: String?) async {
@@ -442,12 +552,15 @@ final class VisitorsModel: ObservableObject {
 
     func reloadList(debounce: Bool = false) {
         listTask?.cancel()
-        let v = view, q = query.trimmingCharacters(in: .whitespaces)
+        let v = view, q = query.trimmingCharacters(in: .whitespaces), range = allDates
+        if v == "dash" { loadStats(); return }
         listTask = Task {
             if debounce { try? await Task.sleep(nanoseconds: 350_000_000) }
             if Task.isCancelled { return }
             do {
-                let r = try await Api.vmVisits(v, day: v == "register" ? vmToday() : nil, q: q)
+                let r: VmListReply
+                if v == "all" { r = try await Api.vmVisits(v, q: q, from: range.0, to: range.1) }
+                else { r = try await Api.vmVisits(v, day: v == "register" ? vmToday() : nil, q: q) }
                 if Task.isCancelled || v != view { return }
                 rows = r.rows
                 names.merge(r.names) { _, n in n }
@@ -537,6 +650,11 @@ struct VisitorsSheet: View {
                 Text(f).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.meta == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.view == "dash" {
+                VStack(spacing: 0) {
+                    VmTabPicker(model: model).frame(maxWidth: 640)
+                    VisitorsDashboard(model: model)
+                }
             } else {
                 HStack(spacing: 0) {
                     VisitorsList(model: model, acting: $acting)
@@ -599,13 +717,20 @@ private struct VisitorsList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: Binding(get: { model.view }, set: { model.setView($0) })) {
-                ForEach(model.tabs) { t in Text(t.label).tag(t.id) }
+            VmTabPicker(model: model)
+            if model.view == "all" {
+                HStack(spacing: 6) {
+                    ForEach(vmRangeChips) { c in
+                        Button(c.label) { model.setRange(c.id) }
+                            .buttonStyle(.bordered)
+                            .tint(model.allPick == nil && model.allRange == c.id ? Color.accentGreen : nil)
+                            .controlSize(.small)
+                    }
+                }
+                .padding(.horizontal, 10)
+                Text(vmRangeText(model.allDates)).font(.caption).foregroundStyle(.secondary).padding(.top, 4).padding(.bottom, 4)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(10)
-            if model.view == "register" {
+            if model.view == "register" || model.view == "all" {
                 TextField("Search name, mobile, company, VIS…", text: $model.query)
                     .textFieldStyle(.roundedBorder)
                     .padding(.horizontal, 10)
@@ -641,6 +766,7 @@ private struct VisitorsList: View {
             return model.canBook ? "No visitors in the last 30 days. Use Book a visit to add one."
                 : "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
         case "approvals": return "Nobody is waiting for your approval. ✅"
+        case "all": return "No visitors in this period."
         default: return "No visitors today yet."
         }
     }
@@ -1170,3 +1296,152 @@ struct VisitChatCard: View {
         }
     }
 }
+
+// MARK: - Dashboard (Super Admin, Admin, CFO, visitor admins)
+
+private struct VmTabPicker: View {
+    @ObservedObject var model: VisitorsModel
+    var body: some View {
+        Picker("", selection: Binding(get: { model.view }, set: { model.setView($0) })) {
+            ForEach(model.tabs) { t in Text(t.label).tag(t.id) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(10)
+    }
+}
+
+private let vmRangeChips = [VmTab(id: "today", label: "Today"), VmTab(id: "7", label: "7 days"), VmTab(id: "30", label: "30 days"),
+                            VmTab(id: "month", label: "This month"), VmTab(id: "last", label: "Last month")]
+private let vmMon3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+private let vmBarVisits = Color(hex: 0x93C5FD)
+private let vmBarCame = Color(hex: 0x2563EB)
+
+private func vmRangeText(_ r: (String, String)) -> String {
+    r.0 == r.1 ? vmDay(r.0) : vmDay(r.0) + " – " + vmDay(r.1)
+}
+
+/** Grouped bars (light = visits, dark = came in); click a bar for that day / month. */
+private struct VmBars: View {
+    let bars: [VmStatBar]
+    let label: (VmStatBar, Int) -> String
+    let onPick: (String) -> Void
+
+    var body: some View {
+        let top = max(1, bars.map { max($0.visits, $0.came) }.max() ?? 1)
+        let every = max(1, (bars.count + 11) / 12)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(bars.indices, id: \.self) { i in
+                    barView(i, top: top, every: every)
+                }
+            }
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 2).fill(vmBarVisits).frame(width: 10, height: 10)
+                Text("Visits").font(.caption)
+                RoundedRectangle(cornerRadius: 2).fill(vmBarCame).frame(width: 10, height: 10).padding(.leading, 8)
+                Text("Came in · highest \(top)").font(.caption)
+            }
+        }
+    }
+
+    private func barView(_ i: Int, top: Int, every: Int) -> some View {
+        let b = bars[i]
+        return VStack(spacing: 3) {
+                        HStack(alignment: .bottom, spacing: 1) {
+                            RoundedRectangle(cornerRadius: 2).fill(vmBarVisits)
+                                .frame(height: max(b.visits > 0 ? 2 : 0, 140 * CGFloat(b.visits) / CGFloat(top)))
+                            RoundedRectangle(cornerRadius: 2).fill(vmBarCame)
+                                .frame(height: max(b.came > 0 ? 2 : 0, 140 * CGFloat(b.came) / CGFloat(top)))
+                        }
+                        .frame(height: 140, alignment: .bottom)
+                        Text(i % every == 0 || i == bars.count - 1 ? label(b, i) : " ")
+                            .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onPick(b.key) }
+                    .help("\(label(b, 0)): \(b.visits) visits, \(b.came) came in")
+    }
+}
+
+private struct VmTile: View {
+    let value: Int
+    let label: String
+    var sub = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(value)").font(.system(size: 24, weight: .bold)).foregroundStyle(Color.accentGreen)
+            Text(label).font(.callout.weight(.semibold))
+            if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.08)))
+    }
+}
+
+/** Today, this month, day-wise (30 days) and month-wise (12 months). */
+private struct VisitorsDashboard: View {
+    @ObservedObject var model: VisitorsModel
+
+    var body: some View {
+        Group {
+            if let s = model.stats {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        head("Today · " + vmDay(s.day))
+                        HStack(spacing: 8) {
+                            VmTile(value: s.came, label: "Came in today", sub: "\(s.people) people")
+                            VmTile(value: s.inside, label: "Inside now")
+                            VmTile(value: s.left, label: "Left today")
+                            VmTile(value: s.expected, label: "Expected", sub: "approved, not come yet")
+                            VmTile(value: s.waiting, label: "Waiting approval")
+                            VmTile(value: s.visits, label: "Visits for today", sub: s.rejected > 0 ? "\(s.rejected) rejected" : "")
+                        }
+                        head("This month · " + monthName(s.month.key))
+                        HStack(spacing: 8) {
+                            VmTile(value: s.month.came, label: "Came in", sub: "\(s.month.people) people")
+                            VmTile(value: s.month.visits, label: "Visits")
+                            Spacer().frame(maxWidth: .infinity)
+                            Spacer().frame(maxWidth: .infinity)
+                        }
+                        head("Day-wise · last 30 days")
+                        VmBars(bars: s.days, label: { b, i in dayLabel(b.key, first: i == 0) }) { model.pick($0) }
+                        Text("Click a day to see its visitors. Came in = by the day they checked in.").font(.caption).foregroundStyle(.secondary)
+                        head("Month-wise · last 12 months")
+                        VmBars(bars: s.months, label: { b, i in monthLabel(b.key, first: i == 0) }) { model.pick($0) }
+                        Text("Click a month to see its visitors.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                }
+            } else if let e = model.statsError {
+                Text(e).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { if model.stats == nil { model.loadStats() } }
+    }
+
+    private func head(_ t: String) -> some View {
+        Text(t.uppercased()).font(.caption.weight(.bold)).foregroundStyle(.secondary).padding(.top, 8)
+    }
+    private func monthName(_ ym: String) -> String {
+        let p = ym.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 2 else { return ym }
+        return vmMon3[max(0, min(11, p[1] - 1))] + " \(p[0])"
+    }
+    private func dayLabel(_ ymd: String, first: Bool) -> String {
+        let p = ymd.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return ymd }
+        return p[2] == 1 || first ? "\(p[2]) " + vmMon3[max(0, min(11, p[1] - 1))] : "\(p[2])"
+    }
+    private func monthLabel(_ ym: String, first: Bool) -> String {
+        let p = ym.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 2 else { return ym }
+        return vmMon3[max(0, min(11, p[1] - 1))] + (p[1] == 1 || first ? " \(p[0] % 100)" : "")
+    }
+}
+
