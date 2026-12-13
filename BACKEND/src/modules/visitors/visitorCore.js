@@ -465,7 +465,8 @@ async function syncState(db) {
 
 /** The factory server address an admin typed: http(s)://host[:port], nothing else. */
 function cleanLocalUrl(v) {
-  const s = String(v || '').trim().replace(/\/+$/, '');
+  let s = String(v || '').trim().slice(0, 200);
+  while (s.endsWith('/')) s = s.slice(0, -1);
   if (!s) return '';
   if (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(s)) return null;
   return s;
