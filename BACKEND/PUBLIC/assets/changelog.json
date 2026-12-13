@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.266.0",
+  "latest": "1.267.0",
   "versions": [
+    {
+      "version": "1.267.0",
+      "date": "2026-12-13",
+      "title": "JMS Chat 3.19.1: Play Store users are told about updates",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "JMS Chat from Google Play now shows \"Update available\" when Play has a newer version. Tap Update and it downloads in the background while you keep chatting, then tap Restart to finish. The APK version keeps its own update box as before."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.266.0",
       "date": "2026-12-13",
