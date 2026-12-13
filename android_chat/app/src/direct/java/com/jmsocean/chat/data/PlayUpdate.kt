@@ -10,13 +10,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * itself from the server through [Updater]. Same shape as the Play copy, does nothing.
  */
 object PlayUpdate {
-    val downloaded = MutableStateFlow(false)
+    val offerUpdate = MutableStateFlow(false)
+    val offerRestart = MutableStateFlow(false)
 
     @Suppress("UNUSED_PARAMETER")
-    suspend fun check(ctx: Context): Boolean = false
+    suspend fun refresh(ctx: Context) {}
+
+    fun later() {}
+
+    fun laterRestart() {}
 
     @Suppress("UNUSED_PARAMETER")
     fun start(launcher: ActivityResultLauncher<IntentSenderRequest>): Boolean = false
 
-    fun complete() {}
+    @Suppress("UNUSED_PARAMETER")
+    fun complete(onFail: () -> Unit) {}
 }

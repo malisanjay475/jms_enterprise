@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.267.0",
+  "latest": "1.267.1",
   "versions": [
+    {
+      "version": "1.267.1",
+      "date": "2026-12-13",
+      "title": "JMS Chat 3.19.2: Play Store update message is more reliable",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "JMS Chat from Google Play checks for a new version every time you come back to the app, not only when it starts, so the \"Update available\" message still appears after being offline."
+            },
+            {
+              "type": "fix",
+              "text": "After \"Later\" on \"Update ready\", the Restart message comes back next time you open the app. If the restart fails, a message tells you to update from Play Store."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.267.0",
       "date": "2026-12-13",
