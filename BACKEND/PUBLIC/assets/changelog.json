@@ -11,8 +11,18 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.267.1",
+  "latest": "1.267.2",
   "versions": [
+    {
+      "version": "1.267.2",
+      "date": "2026-12-13",
+      "title": "Scanner alerts only 09:00 to 17:00",
+      "modules": [
+        { "app": "packing", "changes": [
+          { "type": "feat", "text": "Scanner and factory-server alerts are sent only between 9 am and 5 pm. Nothing after 5 pm or at night, and scanners switched off overnight do not all alert at 9 am." }
+        ] }
+      ]
+    },
     {
       "version": "1.267.1",
       "date": "2026-12-13",

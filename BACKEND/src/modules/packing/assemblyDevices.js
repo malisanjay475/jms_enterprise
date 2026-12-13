@@ -19,6 +19,17 @@
 const OFFLINE_MS = 90 * 1000;          // no heartbeat for this long = offline
 const ALERT_MS = 5 * 60 * 1000;        // board silent this long = alert
 const FACTORY_ALERT_MS = 15 * 60 * 1000; // factory server silent this long = one factory alert
+
+// Alerts only during working hours (factory time, IST). Owner: 09:00-17:00, nothing after 5 pm.
+// Override with ASSEMBLY_ALERT_HOURS="9-17".
+function alertWindow(now = Date.now()) {
+  const m = String(process.env.ASSEMBLY_ALERT_HOURS || '9-17').match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);
+  const from = m ? Number(m[1]) : 9, to = m ? Number(m[2]) : 17;
+  const ist = new Date(now + 330 * 60 * 1000);                 // UTC+5:30
+  const minsNow = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const open = minsNow >= from * 60 && minsNow < to * 60;
+  return { open, sinceOpenS: open ? (minsNow - from * 60) * 60 + ist.getUTCSeconds() : 0 };
+}
 const PUSH_EVERY_MS = 30 * 1000;       // LOCAL -> MAIN
 const WATCH_EVERY_MS = 60 * 1000;      // MAIN alert check
 const SENDER = 'JMS Scanners';
@@ -426,6 +437,7 @@ module.exports = function registerAssemblyDevices({
     try {
       await ensureSchema();
       const alerted = new Map((await pool.query('SELECT mac, alerted_at FROM assembly_device_alerts')).rows.map((r) => [r.mac, r]));
+      const win = alertWindow();
       const devices = await allDevices();
       // One message per factory server that stops reporting, not one per scanner.
       if (!LOCAL) {
@@ -435,19 +447,21 @@ module.exports = function registerAssemblyDevices({
           const silent = Date.now() - snap.received_at;
           const n = snap.devices.length;
           const fname = names.get(Number(fid)) || `Factory ${fid}`;
-          if (silent >= FACTORY_ALERT_MS && n && !alerted.has(key)) {
+          if (silent >= FACTORY_ALERT_MS && n && !alerted.has(key) && win.open && silent / 1000 <= win.sinceOpenS + FACTORY_ALERT_MS / 1000) {
             const ins = await pool.query('INSERT INTO assembly_device_alerts (mac) VALUES ($1) ON CONFLICT DO NOTHING RETURNING mac', [key]);
             if (ins.rowCount) await tell(fid, `Factory server not reporting: ${fname}`,
               `No scanner status from the factory server for ${mins(Math.round(silent / 1000))}. Its ${n} scanner(s) keep saving scans and send them when it is back. Check the factory server PC and its internet.`);
           } else if (silent < OFFLINE_MS && alerted.has(key)) {
             await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [key]);
-            await tell(fid, `Factory server reporting again: ${fname}`, `Scanner status is coming in again (${n} scanner(s)).`);
+            if (win.open) await tell(fid, `Factory server reporting again: ${fname}`, `Scanner status is coming in again (${n} scanner(s)).`);
           }
         }
       }
       for (const d of devices) {
         if (!d.mac || (!d.assigned && !d.table_id)) continue;   // unassigned test boards stay quiet
-        if (d.alert && !alerted.has(d.mac)) {
+        // Outside hours: stay quiet. In hours: only outages that started after opening
+        // (boards switched off overnight do not all alert at 9:00).
+        if (d.alert && !alerted.has(d.mac) && win.open && (d.seen_ago_s ?? 1e9) <= win.sinceOpenS + ALERT_MS / 1000) {
           const ins = await pool.query('INSERT INTO assembly_device_alerts (mac) VALUES ($1) ON CONFLICT DO NOTHING RETURNING mac', [d.mac]);
           if (ins.rowCount) {
             await tell(d.factory_id, `Scanner OFFLINE: ${label(d)}`,
@@ -455,7 +469,7 @@ module.exports = function registerAssemblyDevices({
           }
         } else if (d.online && alerted.has(d.mac) && !d.factory_silent) {
           await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [d.mac]);
-          await tell(d.factory_id, `Scanner back ONLINE: ${label(d)}`,
+          if (win.open) await tell(d.factory_id, `Scanner back ONLINE: ${label(d)}`,
             `Reporting again${d.queued_scans ? `, ${d.queued_scans} saved scans sent` : ''}. Signal ${d.rssi ?? '-'} dBm, firmware v${d.fw ?? '-'}.`);
         }
       }
@@ -473,3 +487,4 @@ module.exports = function registerAssemblyDevices({
 };
 
 module.exports.normMac = normMac;
+module.exports.alertWindow = alertWindow;
