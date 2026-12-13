@@ -466,10 +466,10 @@
     function drawDay() {
       var t = today(), t1 = addDays(t, 1), later = st.day > t1;
       var box = q('jvbDay');
-      box.innerHTML = '<button type="button" class="chip' + (st.day === t ? ' on' : '') + '" data-v="' + t + '">Today</button>' +
-        '<button type="button" class="chip' + (st.day === t1 ? ' on' : '') + '" data-v="' + t1 + '">Tomorrow</button>' +
+      box.innerHTML = '<button type="button" class="chip' + (st.day === t ? ' on' : '') + '" data-v="' + esc(t) + '">Today</button>' +
+        '<button type="button" class="chip' + (st.day === t1 ? ' on' : '') + '" data-v="' + esc(t1) + '">Tomorrow</button>' +
         '<label class="chip' + (later ? ' on' : '') + '" style="position:relative;margin:0;font-weight:400;font-size:inherit">' + esc(later ? dayLabel(st.day) : 'Pick date…') +
-        '<input type="date" min="' + t + '" max="' + addDays(t, 90) + '" value="' + st.day + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;padding:0;border:0" aria-label="Pick a date"></label>';
+        '<input type="date" min="' + esc(t) + '" max="' + esc(addDays(t, 90)) + '" value="' + esc(st.day) + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;padding:0;border:0" aria-label="Pick a date"></label>';
       box.onclick = function (e) { var b = e.target.closest('button.chip'); if (b) { st.day = b.getAttribute('data-v'); drawDay(); } };
       var di = box.querySelector('input[type=date]');
       di.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(di.value)) { st.day = di.value; drawDay(); } });
