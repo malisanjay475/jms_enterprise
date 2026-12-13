@@ -192,6 +192,16 @@ const SYNC_ALL = [
     'it_team',
     'it_tickets',
     'it_ticket_events',
+    // Visitor management (factory LOCAL copy for internet outages). Visits before their
+    // events and photos, so the events find their visit on the receiving server.
+    'vm_settings',
+    'vm_gates',
+    'vm_people',
+    'vm_approvers',
+    'vm_blocklist',
+    'vm_visits',
+    'vm_visit_events',
+    'vm_visit_photos',
     'billing_barcode_master',
     'billing_barcode_prints',
     'billing_barcode_settings',
@@ -299,7 +309,10 @@ const LOCAL_NO_PUSH_TABLES = ['users', 'roles', 'user_factories', 'erp_jr_status
     // Day close lost-time reasons: set on MAIN only.
     'packing_loss_reasons',
     // IT Helpdesk team list: changed on MAIN only (the API refuses it on a LOCAL).
-    'it_team'];
+    'it_team',
+    // Visitor settings, gates, people, approvers and blocklist: changed on MAIN only (the
+    // Visitors API refuses them on a LOCAL), so MAIN mints every id.
+    'vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist'];
 
 // Who may use which factory goes with users: MAIN decides. MAIN also ignores it from a LOCAL
 // on an older version, whose outbox re-sent old access on every cycle (so access removed on
@@ -503,6 +516,16 @@ const CONFLICT_KEYS = {
     it_team: 'id',
     it_tickets: 'sync_id',
     it_ticket_events: 'sync_id',
+    // Visitors: masters keyed as MAIN writes them; visits / events made on MAIN or any
+    // LOCAL (sync_id; events link to the visit by visit_sync_id); one photo per visit.
+    vm_settings: 'factory_id',
+    vm_gates: 'id',
+    vm_people: 'id',
+    vm_approvers: 'id',
+    vm_blocklist: 'id',
+    vm_visits: 'sync_id',
+    vm_visit_events: 'sync_id',
+    vm_visit_photos: 'visit_sync_id',
     // Billing Barcode (src/modules/billingBarcode): no factory_id, every server gets all.
     // Master by its natural key (one row per Barcode No + PO No; removed rows stay with
     // active=FALSE), PRN template by its key, print history is an append-only log (sync_id).
@@ -669,7 +692,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -752,7 +775,33 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-02: one_page_report_manual (factory_id, report_date), both ways.
 // 2026-12-09: packing_table_days (sync_id, both ways); assembly_plans.persons; packing_day_closes.remarks.
 // 2026-12-10: it_team (MAIN-only, id) + it_tickets / it_ticket_events (sync_id, both ways).
-const SYNC_SCHEMA_READY_VERSION = '2026-12-10-it-helpdesk-v28';
+// 2026-12-13: visitor management copy on LOCAL: vm_settings/gates/people/approvers/blocklist
+//             (MAIN-only), vm_visits / vm_visit_events (sync_id) / vm_visit_photos, both ways.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-13-visitors-v29';
+
+// Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
+// before a LOCAL got the table would never come down (the pull asks only for rows changed
+// since LAST_PULL). Each group is pulled once from the beginning, then marked done.
+// Photos are left out on purpose (big; only new ones matter at the gate).
+const FIRST_FULL_PULL_GROUPS = {
+    FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events']
+};
+
+// Rows per pull page / push batch. A visitor photo can be ~330 KB, so its table moves in
+// small pages (the request body limit is 10 MB). LOCAL and MAIN must agree on pull pages.
+function pullPageLimit(table) { return table === 'vm_visit_photos' ? 40 : 1000; }
+function pushBatchSize(table) { return table === 'vm_visit_photos' ? 10 : 100; }
+
+// A visit moves forward: booked/pending -> approved -> inside -> left. A check-in or check-out
+// made on a factory server during an outage must not be lost to an older-status copy that is
+// newer only because MAIN's day-end timer marked it "Did not come" meanwhile, and a visit that
+// is inside / has left never goes back to waiting, approved or expired.
+const VM_VISIT_UPSERT_RULE = (t) => `(
+        ((EXCLUDED.updated_at > ${t}.updated_at OR ${t}.updated_at IS NULL)
+          AND NOT (${t}.status IN ('inside', 'left') AND EXCLUDED.status IN ('booked', 'pending', 'approved', 'expired', 'no_show'))
+          AND NOT (${t}.status = 'left' AND EXCLUDED.status = 'inside'))
+     OR (EXCLUDED.status = 'inside' AND ${t}.status IN ('booked', 'pending', 'approved', 'expired', 'no_show'))
+     OR (EXCLUDED.status = 'left' AND ${t}.status IN ('booked', 'pending', 'approved', 'expired', 'no_show', 'inside')))`;
 
 // "Sync token" columns: app-schema UNIQUE columns that carry a per-row identity
 // token (a UUID) MAIN considers authoritative, but which a LOCAL row may have been
@@ -1529,6 +1578,11 @@ async function ensureSyncRuntimeSchema(config = {}) {
     } catch (e) {
         console.warn('[Sync] Job active request schema ensure failed:', e.message);
     }
+    try {
+        await require('../src/modules/visitors/visitorCore').ensureSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] Visitors schema ensure failed:', e.message);
+    }
     await resyncIdKeyedSequences();
     await ensureSyncTouchFunctions();
 
@@ -1780,7 +1834,7 @@ async function drainOutbox() {
 }
 
 async function pushTableAllBatches(table, lastPush) {
-    const PUSH_BATCH_SIZE = 100;
+    const PUSH_BATCH_SIZE = pushBatchSize(table);
     const stats = { pushed: 0, failed: 0 };
     const hasFactoryId = await tableHasColumn(table, 'factory_id');
     // Pagination strategy:
@@ -1993,7 +2047,7 @@ async function pushDeletionChanges() {
 //   coincided with a measured 10 s event-loop freeze. Without `onPage` the rows are
 //   returned as one array (tests / small callers).
 async function pullTableAllPages(table, since, onPage = null) {
-    const PAGE_LIMIT = 1000; // must match LIMIT in getChanges() on MAIN
+    const PAGE_LIMIT = pullPageLimit(table); // must match LIMIT in getChanges() on MAIN
     const allData = [];
     // `since` (the updated_at watermark) stays FIXED for the whole pagination;
     // MAIN pages by id (ORDER BY id) when the table has an id column, so only the
@@ -2061,6 +2115,12 @@ async function pullChanges() {
     const lastPull = res.rows.length ? res.rows[0].value : '1970-01-01';
     const cycleWatermark = await getDatabaseNowIso();
     const failures = []; // one entry per failing table, shown on MAIN's Settings page
+    const fullPullTables = new Set();
+    const pendingFullGroups = [];
+    for (const [marker, tables] of Object.entries(FIRST_FULL_PULL_GROUPS)) {
+        const r = await pool.query('SELECT value FROM server_config WHERE key = $1', [marker]).catch(() => ({ rows: [] }));
+        if (!r.rows.length) { pendingFullGroups.push(marker); tables.forEach((t) => fullPullTables.add(t)); }
+    }
 
     for (const table of TABLES_TO_PULL) {
         let tableFailed = 0;
@@ -2072,7 +2132,8 @@ async function pullChanges() {
             }
 
             let pulled = 0;
-            await pullTableAllPages(table, withPullOverlap(lastPull), async (rows) => {
+            const since = fullPullTables.has(table) ? '1970-01-01T00:00:00.000Z' : withPullOverlap(lastPull);
+            await pullTableAllPages(table, since, async (rows) => {
                 pulled += rows.length;
                 const pageStats = await upsertData(table, rows);
                 stats.created += pageStats.created;
@@ -2102,6 +2163,7 @@ async function pullChanges() {
     await reconcileAssemblyScanLinks();
 
     if (stats.failed === 0) {
+        for (const marker of pendingFullGroups) await setServerConfigValue(marker, cycleWatermark);
         await setServerConfigValue('LAST_PULL', cycleWatermark);
     } else {
         console.warn(`[Sync] LAST_PULL kept at ${lastPull} because ${stats.failed} pull error(s) occurred — failed rows will retry next cycle.`);
@@ -2664,6 +2726,7 @@ async function upsertData(table, data) {
                 let whereClause = hasUpdatedAtColumn
                     ? `WHERE (EXCLUDED.updated_at > ${table}.updated_at OR ${table}.updated_at IS NULL)`
                     : '';
+                if (table === 'vm_visits' && hasUpdatedAtColumn) whereClause = `WHERE ${VM_VISIT_UPSERT_RULE(table)}`;
 
                 if (table === 'plan_board') {
                     whereClause += whereClause ? ' AND ' : 'WHERE ';
@@ -2957,7 +3020,8 @@ async function getChanges(table, since, targetFactoryId, afterId) {
         sql += ` WHERE ${where.join(' AND ')}`;
     }
 
-    sql += hasId ? ' ORDER BY id ASC LIMIT 1000' : ' ORDER BY updated_at ASC LIMIT 1000';
+    const limit = pullPageLimit(table);
+    sql += hasId ? ` ORDER BY id ASC LIMIT ${limit}` : ` ORDER BY updated_at ASC LIMIT ${limit}`;
 
     const rows = await pool.query(sql, params);
     return rows.rows;

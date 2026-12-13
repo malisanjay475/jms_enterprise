@@ -37,6 +37,22 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.264.0 - Visitor management: factory LOCAL copy for internet outages (app 3.18.2)
+- `services/sync.service.js`: syncs `vm_settings`, `vm_gates`, `vm_people`, `vm_approvers`, `vm_blocklist` (MAIN-only writers) and `vm_visits` / `vm_visit_events` (sync_id) / `vm_visit_photos` (visit_sync_id) both ways. `VM_VISIT_UPSERT_RULE`: a check-in / check-out beats an older-status copy (e.g. MAIN's day-end no_show) and a visit never goes back from inside / left. `FIRST_FULL_PULL_GROUPS`: one-time pull from 1970 of the visitor tables on each LOCAL. Photos move 10 per push and 40 per pull page. Schema marker `2026-12-13-visitors-v29`.
+- `visitorCore.js`: `sync_id` on visits and events, `visit_sync_id` + `factory_id` on events with triggers that re-point `visit_id` on each server, photos moved to `vm_visit_photos`, `vm_settings.local_url`, `vm_blocklist.updated_at`; LOCAL visit numbers `VIS-F<factory>-0001`; `visitNoFrom`, `savePhoto`, `photoOf`, `mainUrl`, `syncState`, `cleanLocalUrl`.
+- `registerVisitorRoutes.js`: staff routes work on a LOCAL; settings, gates, people, approvers and blocklist writes refused there; pass links on a LOCAL point at MAIN; `POST /api/visitors/gate/walkin`; security may search staff.
+- `visitorNotify.js`: no booked / submitted / escalated message once the visit is no longer waiting; the guard is not told about his own check-in.
+- `visitor_gate.html`: Add walk-in form, factory-server banner with last sync, Gate QR hidden on a LOCAL, link to the factory server after two failed refreshes. `visitors.html`: factory-server notice, read-only settings on a LOCAL, factory server address setting.
+- `android_chat` 3.18.2: Visitor Desk links also match `VIS-F1-0001`.
+
+### 1.263.0 - Visitor management phase 3: badge, reports, blocklist (app 3.18.1)
+- New `BACKEND/PUBLIC/assets/visitor-badge.js`: 100x70 mm print badge (photo, host, department, valid till, people, vehicle, QR of the visit number).
+- `visitor_gate.html`: Badge button for approved / inside visits, auto-print on check-in when `vm_settings.print_badge` is on, red blocklist strip with reason, confirm before checking in a blocklisted visitor.
+- `visitors.html`: Reports tab for visitor admins (tiles, by day / department / host / hour, frequent companies, overstays, multi-sheet Excel), Print badge in visit details, "Print a visitor badge at check-in" setting, blocklist reason and required reason on approve, booking warning toast.
+- `visitorCore.js`: `overstayMinutes` and `buildReport`; approving a blocklisted visit always needs a note. Schema adds `vm_settings.print_badge`.
+- `registerVisitorRoutes.js`: `GET /api/visitors/reports` (admins, max 366 days), `block_reason` on visits, bookings for blocklisted mobiles wait for approval and return a warning.
+- `android_chat` 3.18.1: `block_reason` shown in visit details and the approve dialog.
+
 ### 1.262.0 - Visitor management phase 2: JMS Chat app (3.18.0)
 - `android_chat`: new `ui/VisitorsScreen.kt` with `VisitorsScreen` (My visitors / Approvals with count / Today register with search for security, approvers and visitor admins), `VisitScreen` (details, photo, approve / reject / cancel / check-in / check-out, call, visitor's link by WhatsApp or share) and `VisitBookScreen` (book a visit; host search, date and time pickers).
 - Reached from the chat list menu and the You tab; "Visitor Desk" chat messages get an Open visit link (`LocalOpenVisit` provided in `MainActivity`).

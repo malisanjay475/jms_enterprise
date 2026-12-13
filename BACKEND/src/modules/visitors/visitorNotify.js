@@ -11,6 +11,10 @@
  *    escalate_min minutes goes to the department approvers as well (once).
  *  * after the day: waiting visits become Expired, approved ones nobody checked in
  *    become Did not come.
+ *
+ * Events made on a factory LOCAL (internet outage) arrive here by sync, sometimes much
+ * later: they are told then, but "please approve" messages are skipped once the visit is
+ * no longer waiting.
  */
 
 const core = require('./visitorCore');
@@ -108,6 +112,8 @@ async function messagesFor(db, e, v) {
   const add = (to, text) => out.push({ to, text });
   const approvers = () => core.approversFor(db, v.factory_id, v.department);
   const mainApprovers = () => core.approversFor(db, v.factory_id, v.department, { mainOnly: true });
+  // asks for a decision: pointless once somebody decided (e.g. on the factory server, synced later)
+  if (['booked', 'submitted', 'escalated'].includes(e.kind) && !core.WAITING.includes(v.status)) return out;
 
   switch (e.kind) {
     case 'booked':
@@ -119,6 +125,7 @@ async function messagesFor(db, e, v) {
       }
       break;
     case 'submitted':
+      if (by !== 'visitor' && v.host_username && core.lower(v.host_username) === core.lower(by)) break;
       if (v.host_username) {
         add([v.host_username], `🚪 Visitor at the gate for you: ${who}\nPurpose: ${v.purpose}\nMobile: ${v.mobile}${v.coming_from ? ` · from ${v.coming_from}` : ''}${extra}${act}`);
       } else {
@@ -145,7 +152,7 @@ async function messagesFor(db, e, v) {
       add([v.host_username, v.created_by], `👋 Your visitor ${who} has filled the form at the gate${v.status === 'approved' ? ' and has the pass' : ''}.`);
       break;
     case 'checked_in':
-      add([v.host_username, v.created_by === 'visitor' ? null : v.created_by], `🟢 ${who} is inside (checked in at ${fmtTime(e.created_at)} by ${by}).${v.people_count > 1 ? ` ${v.people_count} people.` : ''}`);
+      add(not([v.host_username, v.created_by === 'visitor' ? null : v.created_by]), `🟢 ${who} is inside (checked in at ${fmtTime(e.created_at)} by ${by}).${v.people_count > 1 ? ` ${v.people_count} people.` : ''}`);
       break;
     case 'checked_out':
       add([v.host_username], `👋 ${who} left at ${fmtTime(e.created_at)}.`);

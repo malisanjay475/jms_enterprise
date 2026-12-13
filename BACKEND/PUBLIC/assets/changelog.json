@@ -11,8 +11,68 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.262.1",
+  "latest": "1.264.0",
   "versions": [
+    {
+      "version": "1.264.0",
+      "date": "2026-12-13",
+      "title": "Visitors keep working when the internet is down",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Each factory server now keeps a copy of Visitors. When the internet is down, open the gate screen on the factory server: check visitors in and out, approve, and book there; it reaches the main server when the internet is back."
+            },
+            {
+              "type": "feat",
+              "text": "Gate screen: Add walk-in, so the guard can register a visitor (no smartphone needed). Visits made on a factory server are numbered VIS-F1-0001."
+            },
+            {
+              "type": "feat",
+              "text": "Visitors > Settings: factory server address. When the main server cannot be reached, the gate screen offers a link to the factory server."
+            },
+            {
+              "type": "feat",
+              "text": "A check-in or check-out made on the factory server is never lost when it syncs later; no stale \"please approve\" messages."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.18.2 opens factory-server visit numbers from Visitor Desk messages."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.263.0",
+      "date": "2026-12-11",
+      "title": "Visitors: badge, reports and blocklist warnings",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Visitors > Reports (visitor admins): visits, who came, average and median wait for approval, time inside, overstays, by day, department, host, hour and company, with Excel export."
+            },
+            {
+              "type": "feat",
+              "text": "Printed visitor badge with photo, host, valid-till time and a QR of the visit number: Badge button on the gate screen and in visit details; a factory setting prints it at every check-in."
+            },
+            {
+              "type": "feat",
+              "text": "Blocklisted mobiles: the reason is shown everywhere, approving needs a written reason, bookings for them are no longer approved at once, and the guard confirms before check-in."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat app 3.18.1 shows the blocklist reason and asks why when approving such a visitor."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.262.1",
       "date": "2026-12-13",

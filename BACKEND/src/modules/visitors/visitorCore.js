@@ -3,9 +3,17 @@
 /**
  * Visitor management: shared rules (schema, roles, statuses, codes).
  *
- * MAIN only. Visitors fill the form on their own phones over the internet, and the
- * gate screen, the Visitors page and the JMS Chat app all talk to MAIN. Nothing here
- * syncs to the factory LOCAL servers (a LOCAL copy for internet outages is phase 3).
+ * Visitors fill the form on their own phones over the internet (MAIN only), and the gate
+ * screen, the Visitors page and the JMS Chat app normally talk to MAIN. Each factory LOCAL
+ * keeps a copy by sync (services/sync.service.js), so the gate keeps working when the
+ * internet is down: the guard opens the gate screen on the factory server, checks visitors
+ * in and out and registers walk-ins there; staff on the factory network approve there.
+ *   MAIN -> LOCAL only   vm_settings, vm_gates, vm_people, vm_approvers, vm_blocklist
+ *                        (changed on MAIN only; a LOCAL refuses those writes)
+ *   both ways            vm_visits (sync_id), vm_visit_events (sync_id, linked to the visit
+ *                        by visit_sync_id), vm_visit_photos (visit_sync_id)
+ *   not synced           vm_secret, vm_notify_done (notifications and timers run on MAIN)
+ * A visit made on a LOCAL is numbered VIS-F<factory>-0001, on MAIN VIS-00001.
  *
  * Tables
  *   vm_settings      one row per factory: photo / ID required, may security approve,
@@ -15,6 +23,8 @@
  *   vm_approvers     who approves visits for a department of a factory (main or backup).
  *   vm_visits        one row per visit, booked by staff or sent by a walk-in visitor.
  *   vm_visit_events  history of each visit (and what the notifier tells people about).
+ *   vm_visit_photos  the visitor's photo, one row per visit (kept apart so status changes
+ *                    do not send the photo again on every sync).
  *   vm_blocklist     mobile numbers the guard must be warned about.
  *   vm_secret        one random secret: daily gate codes and the host codes in the public form.
  */
@@ -33,6 +43,11 @@ const MAX_PHOTO_CHARS = 350000; // ~250 KB JPEG as a data URL; the pages shrink 
 const DEFAULT_RULES = 'Wear the visitor pass at all times.\nSafety shoes / PPE where asked.\nNo photos or videos inside the plant.\nStay with your host.';
 
 const isLocal = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
+/** The factory this LOCAL server belongs to (null on MAIN or when not set). */
+function localFactoryId() {
+  const n = parseInt(process.env.LOCAL_FACTORY_ID, 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
 const clean = (v, max = 200) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const cleanText = (v, max = 2000) => String(v == null ? '' : v).replace(/\r\n/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 const lower = (v) => String(v || '').trim().toLowerCase();
@@ -236,6 +251,62 @@ function ensureSchema(pool) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE UNIQUE INDEX IF NOT EXISTS uq_vm_blocklist ON vm_blocklist (mobile);
+      ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS print_badge BOOLEAN NOT NULL DEFAULT FALSE;
+      -- factory LOCAL copy (sync)
+      ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS local_url TEXT NOT NULL DEFAULT '';
+      ALTER TABLE vm_blocklist ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      ALTER TABLE vm_visits ADD COLUMN IF NOT EXISTS sync_id UUID DEFAULT gen_random_uuid();
+      UPDATE vm_visits SET sync_id = gen_random_uuid() WHERE sync_id IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_vm_visits ON vm_visits (sync_id);
+      ALTER TABLE vm_visit_events ADD COLUMN IF NOT EXISTS sync_id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE vm_visit_events ADD COLUMN IF NOT EXISTS visit_sync_id UUID;
+      ALTER TABLE vm_visit_events ADD COLUMN IF NOT EXISTS factory_id INTEGER;
+      ALTER TABLE vm_visit_events ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+      ALTER TABLE vm_visit_events ALTER COLUMN visit_id DROP NOT NULL;
+      UPDATE vm_visit_events SET sync_id = gen_random_uuid() WHERE sync_id IS NULL;
+      UPDATE vm_visit_events e SET visit_sync_id = v.sync_id, factory_id = v.factory_id
+        FROM vm_visits v WHERE v.id = e.visit_id AND (e.visit_sync_id IS NULL OR e.factory_id IS NULL);
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_vm_visit_events ON vm_visit_events (sync_id);
+      CREATE INDEX IF NOT EXISTS idx_vm_events_visit_sync ON vm_visit_events (visit_sync_id);
+      -- an event points at its visit by visit_sync_id (the same on every server); visit_id is
+      -- this server's own serial id, worked out here whenever a row is written
+      CREATE OR REPLACE FUNCTION vm_event_link() RETURNS trigger AS $vm$
+      BEGIN
+        IF NEW.visit_sync_id IS NOT NULL THEN
+          NEW.visit_id := (SELECT id FROM vm_visits WHERE sync_id = NEW.visit_sync_id);
+        ELSIF NEW.visit_id IS NOT NULL THEN
+          SELECT sync_id, factory_id INTO NEW.visit_sync_id, NEW.factory_id FROM vm_visits WHERE id = NEW.visit_id;
+        END IF;
+        IF NEW.factory_id IS NULL AND NEW.visit_id IS NOT NULL THEN
+          NEW.factory_id := (SELECT factory_id FROM vm_visits WHERE id = NEW.visit_id);
+        END IF;
+        RETURN NEW;
+      END $vm$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS trg_vm_event_link ON vm_visit_events;
+      CREATE TRIGGER trg_vm_event_link BEFORE INSERT OR UPDATE OF visit_id, visit_sync_id ON vm_visit_events
+        FOR EACH ROW EXECUTE FUNCTION vm_event_link();
+      -- events that arrived by sync before their visit get linked when the visit arrives
+      CREATE OR REPLACE FUNCTION vm_visit_relink_events() RETURNS trigger AS $vm$
+      BEGIN
+        UPDATE vm_visit_events SET visit_id = NEW.id
+         WHERE visit_sync_id = NEW.sync_id AND visit_id IS DISTINCT FROM NEW.id;
+        RETURN NULL;
+      END $vm$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS trg_vm_visit_relink ON vm_visits;
+      CREATE TRIGGER trg_vm_visit_relink AFTER INSERT ON vm_visits FOR EACH ROW EXECUTE FUNCTION vm_visit_relink_events();
+      CREATE TABLE IF NOT EXISTS vm_visit_photos (
+        id SERIAL PRIMARY KEY,
+        visit_sync_id UUID NOT NULL,
+        factory_id INTEGER,
+        photo TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_vm_visit_photos ON vm_visit_photos (visit_sync_id);
+      -- photos used to live on the visit row: move them once
+      INSERT INTO vm_visit_photos (visit_sync_id, factory_id, photo, updated_at)
+        SELECT sync_id, factory_id, photo, updated_at FROM vm_visits WHERE photo IS NOT NULL
+        ON CONFLICT (visit_sync_id) DO NOTHING;
+      UPDATE vm_visits SET photo = NULL WHERE photo IS NOT NULL;
     `).catch((err) => { schemaReady = null; throw err; });
   }
   return schemaReady;
@@ -250,6 +321,8 @@ async function settingsOf(db, factoryId) {
     id_required: s ? s.id_required : false,
     security_can_approve: s ? s.security_can_approve : false,
     escalate_min: s ? s.escalate_min : 10,
+    print_badge: s ? !!s.print_badge : false,
+    local_url: s && s.local_url ? s.local_url : '',
     rules: s && s.rules ? s.rules : DEFAULT_RULES
   };
 }
@@ -319,8 +392,9 @@ function allowed(a, v, settings = {}, now = Date.now()) {
   return {
     approve: decide,
     reject: decide,
-    note_required: decide && !a.isAdmin(v.factory_id) && !a.approves(v.factory_id, v.department)
-      && !(v.kind === 'walkin' && lower(v.host_username) === lower(a.username)),
+    // a note is needed when security approves for the host, and always for a mobile on the blocklist
+    note_required: decide && (!!v.blocked || (!a.isAdmin(v.factory_id) && !a.approves(v.factory_id, v.department)
+      && !(v.kind === 'walkin' && lower(v.host_username) === lower(a.username)))),
     cancel: ['booked', 'pending', 'approved'].includes(v.status) && (mine(a, v) || a.isAdmin(v.factory_id)),
     checkin: guard && v.status === 'approved' && day === today,
     checkout: guard && v.status === 'inside',
@@ -328,13 +402,74 @@ function allowed(a, v, settings = {}, now = Date.now()) {
   };
 }
 
-/** Next visit number: VIS-00001. */
+/**
+ * Next visit number. MAIN: VIS-00001. A factory LOCAL: VIS-F1-0001, so numbers made on
+ * MAIN and on a factory server during an internet outage never clash after sync.
+ */
 async function nextVisitNo(client) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext('vm_visit_no'))");
+  const prefix = isLocal() ? `VIS-F${localFactoryId() || 0}-` : 'VIS-';
   const { rows: [r] } = await client.query(
-    `SELECT COALESCE(MAX(NULLIF(regexp_replace(visit_no, '[^0-9]', '', 'g'), '')::int), 0) AS n FROM vm_visits`
+    `SELECT COALESCE(MAX(substr(visit_no, $2)::int), 0) AS n FROM vm_visits
+      WHERE visit_no LIKE $1 AND substr(visit_no, $2) ~ '^[0-9]{1,9}$'`, [`${prefix}%`, prefix.length + 1]
   );
-  return `VIS-${String((r.n || 0) + 1).padStart(5, '0')}`;
+  return `${prefix}${String((r.n || 0) + 1).padStart(isLocal() ? 4 : 5, '0')}`;
+}
+
+/** "VIS-12", "vis 00012", "VIS-F2-0003" -> the stored visit number form, or ''. */
+function visitNoFrom(text) {
+  const m = String(text || '').trim().match(/^vis[-\s]?(?:f(\d+)[-\s]?)?(\d{1,9})$/i);
+  if (!m) return '';
+  return m[1] ? `VIS-F${Number(m[1])}-${m[2].padStart(4, '0')}` : `VIS-${m[2].padStart(5, '0')}`;
+}
+
+/** Save (or replace) the photo of a visit. */
+async function savePhoto(db, visit, photo) {
+  if (!photo) return;
+  await db.query(
+    `INSERT INTO vm_visit_photos (visit_sync_id, factory_id, photo) VALUES ($1, $2, $3)
+     ON CONFLICT (visit_sync_id) DO UPDATE SET photo = EXCLUDED.photo, factory_id = EXCLUDED.factory_id, updated_at = NOW()`,
+    [visit.sync_id, visit.factory_id, photo]
+  );
+}
+
+/** The photo of a visit as a data URL, or null. */
+async function photoOf(db, visit) {
+  if (!visit || !visit.sync_id) return null;
+  const { rows: [p] } = await db.query('SELECT photo FROM vm_visit_photos WHERE visit_sync_id = $1', [visit.sync_id]);
+  return p ? p.photo : null;
+}
+
+/** Where a LOCAL syncs to (its MAIN server), from the sync settings; '' on MAIN. */
+async function mainUrl(db) {
+  if (!isLocal()) return '';
+  let url = '';
+  try {
+    const { rows: [r] } = await db.query("SELECT value FROM server_config WHERE key = 'MAIN_SERVER_URL'");
+    url = r && r.value ? String(r.value) : '';
+  } catch (_) { /* no server_config */ }
+  url = url || process.env.MAIN_SERVER_URL || '';
+  return /^https?:\/\//i.test(url) ? url.replace(/\/+$/, '') : '';
+}
+
+/** Last successful sync times on a LOCAL (for the gate screen's banner). */
+async function syncState(db) {
+  if (!isLocal()) return null;
+  try {
+    const { rows } = await db.query("SELECT key, value FROM server_config WHERE key IN ('LAST_PUSH', 'LAST_PULL')");
+    const m = {};
+    rows.forEach((r) => { m[r.key] = r.value; });
+    return { last_push: m.LAST_PUSH || null, last_pull: m.LAST_PULL || null };
+  } catch (_) { return { last_push: null, last_pull: null }; }
+}
+
+/** The factory server address an admin typed: http(s)://host[:port], nothing else. */
+function cleanLocalUrl(v) {
+  let s = String(v || '').trim().slice(0, 200);
+  while (s.endsWith('/')) s = s.slice(0, -1);
+  if (!s) return '';
+  if (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(s)) return null;
+  return s;
 }
 
 /** Approvers of a department, main ones first; visitor admins of the factory, then superadmins when none. */
@@ -374,9 +509,94 @@ function cleanPhoto(v) {
   return s;
 }
 
+// ---------------- reports ----------------
+const minutesBetween = (a, b) => (a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 60000 : null);
+const avg = (xs) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null);
+const median = (xs) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(s.length / 2);
+  return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+};
+const istHHMM = (d) => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(11, 16);
+const istDay = (d) => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
+
+/** Minutes a visitor stayed past their time (or past the day); null when not an overstay. */
+function overstayMinutes(v, now = Date.now()) {
+  if (!v.checkin_at) return null;
+  const day = dayStr(v.visit_date);
+  const out = v.checkout_at ? new Date(v.checkout_at).getTime() : now;
+  const endText = TIME_RE.test(v.time_to || '') ? v.time_to : '23:59';
+  const end = new Date(`${day}T${endText}:00+05:30`).getTime();
+  const over = Math.round((out - end) / 60000);
+  if (!TIME_RE.test(v.time_to || '') && v.checkout_at && istDay(v.checkout_at) === day) return null;
+  return over > 0 ? over : null;
+}
+
+/**
+ * Visitor report from vm_visits rows of one factory and period:
+ * totals, per day, per department, per host, arrivals per hour, overstays, frequent companies.
+ * "Wait" = minutes from a walk-in's form to the decision (booked visits are decided before the day).
+ */
+function buildReport(rows, now = Date.now()) {
+  const came = (v) => !!v.checkin_at;
+  const wait = (v) => (v.kind === 'walkin' && v.decided_at ? minutesBetween(v.created_at, v.decided_at) : null);
+  const inside = (v) => (v.checkin_at && v.checkout_at ? minutesBetween(v.checkin_at, v.checkout_at) : null);
+  const nums = (xs) => xs.filter((x) => x != null && x >= 0);
+  const group = (keyOf) => {
+    const m = new Map();
+    rows.forEach((v) => { const k = keyOf(v); if (!m.has(k)) m.set(k, []); m.get(k).push(v); });
+    return m;
+  };
+  const sum = (list) => ({
+    visits: list.length,
+    walkins: list.filter((v) => v.kind === 'walkin').length,
+    booked: list.filter((v) => v.kind === 'booked').length,
+    came: list.filter(came).length,
+    people: list.filter(came).reduce((s, v) => s + (Number(v.people_count) || 1), 0),
+    rejected: list.filter((v) => v.status === 'rejected').length,
+    no_show: list.filter((v) => ['no_show', 'expired'].includes(v.status)).length,
+    cancelled: list.filter((v) => v.status === 'cancelled').length,
+    escalated: list.filter((v) => v.escalated_at).length,
+    avg_wait_min: avg(nums(list.map(wait))),
+    avg_inside_min: avg(nums(list.map(inside)))
+  });
+  const waits = nums(rows.map(wait));
+  const overstays = rows
+    .map((v) => ({ v, over: overstayMinutes(v, now) }))
+    .filter((x) => x.over != null)
+    .sort((a, b) => b.over - a.over)
+    .map(({ v, over }) => ({
+      visit_no: v.visit_no, visitor_name: v.visitor_name, company: v.company || '', department: v.department || '',
+      host: v.host_name || v.host_username || '', visit_date: dayStr(v.visit_date), time_to: v.time_to || '',
+      checkin_at: v.checkin_at, checkout_at: v.checkout_at, still_inside: !v.checkout_at, over_min: over
+    }));
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, arrivals: 0 }));
+  rows.filter(came).forEach((v) => { hours[Number(istHHMM(v.checkin_at).slice(0, 2))].arrivals++; });
+  const companies = [...group((v) => (v.company || '').trim().toLowerCase()).entries()]
+    .filter(([k]) => k)
+    .map(([, list]) => ({ company: list[0].company.trim(), visits: list.length, came: list.filter(came).length }))
+    .sort((a, b) => b.visits - a.visits).slice(0, 15);
+  return {
+    totals: { ...sum(rows), median_wait_min: median(waits), overstays: overstays.length,
+      waited_over_15: waits.filter((w) => w > 15).length },
+    by_day: [...group((v) => dayStr(v.visit_date)).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .map(([day, list]) => ({ day, ...sum(list) })),
+    by_department: [...group((v) => v.department || '-').entries()]
+      .map(([department, list]) => ({ department, ...sum(list) })).sort((a, b) => b.visits - a.visits),
+    by_host: [...group((v) => lower(v.host_username || v.host_name || '-')).entries()]
+      .map(([, list]) => ({ host: list[0].host_name || list[0].host_username || '-', username: list[0].host_username || '', ...sum(list) }))
+      .sort((a, b) => b.visits - a.visits).slice(0, 25),
+    by_hour: hours.filter((h) => h.arrivals),
+    overstays,
+    companies
+  };
+}
+
 module.exports = {
+  buildReport, overstayMinutes,
   STATUSES, STATUS_LABEL, WAITING, PURPOSES, ID_TYPES, MAX_PHOTO_CHARS, DEFAULT_RULES, DAY_RE, TIME_RE, TOKEN_RE,
-  isLocal, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
+  isLocal, localFactoryId, visitNoFrom, savePhoto, photoOf, mainUrl, syncState, cleanLocalUrl, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
   newPassToken, tokenFromScan, getSecret, dailyCode, dailyCodeOk, hostKey, hostFromKey,
   ensureSchema, settingsOf, loadActor, makeActor, mine, canSee, canDecide, allowed,
   nextVisitNo, approversFor, adminsFor, departmentsOf, cleanPhoto
