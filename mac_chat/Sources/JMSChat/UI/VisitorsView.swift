@@ -1444,4 +1444,3 @@ private struct VisitorsDashboard: View {
         return vmMon3[max(0, min(11, p[1] - 1))] + (p[1] == 1 || first ? " \(p[0] % 100)" : "")
     }
 }
-
