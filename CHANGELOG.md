@@ -37,6 +37,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.266.0 - Visitor photos upload again; approve in JMS Chat (app 3.19.0, Mac app 1.2.0)
+- Cause of the photo failure: `visit.html` and `visitor_gate.html` loaded the picked file through `URL.createObjectURL()` into an `<img>`; the site CSP `img-src` has no `blob:`, so it was always blocked. New `PUBLIC/assets/visitor-photo.js` (`window.shrinkPhoto`) reads the file with `createImageBitmap()` (or a `data:` URL), keeps EXIF orientation, shrinks it under the 250 KB limit and explains HEIC files. CSP unchanged.
+- `visit.html`: "Choose from gallery" beside Take photo, "Preparing photo…" while it works, errors shown on the form.
+- Approve in chat: under each `Visitor Desk · VIS-…` message the web chat (`chat-visitors.js`), Android (`VisitChatCard`, app 3.19.0) and Mac (`VisitChatCard`, 1.2.0) show the status and, when the visit's `can.approve` / `can.reject` allow it, Approve / Reject (same note rules as the Visitors screen). No server change: `/api/chat/visitors/visits/:ref/action` already refuses anyone else.
+
 ### 1.265.1 - Visitors: pick anyone from the staff list
 - `PUBLIC/visitors.html`: new staff picker for the Settings username boxes (approvers, bookers, security, visitor admins) and the Book a visit host box. It loads all active staff once, filters by name or username as you type, works with the arrow keys and Enter, and floats over the page so cards do not clip it. `autocomplete="off"` stops the browser's "Saved data" list covering it.
 - `src/modules/visitors/registerVisitorRoutes.js`: `/users` with no search text returns every active user (up to 3000) instead of 30; with search text, up to 50.

@@ -1102,3 +1102,71 @@ private struct VisitBookForm: View {
         }
     }
 }
+
+// MARK: - Approve / Reject under a Visitor Desk chat message
+
+/** Visits shown under chat messages, by number (shared by every message row). */
+@MainActor private enum VmChatCache {
+    static var visits: [String: (at: Date, visit: VmVisit)] = [:]
+}
+
+/**
+ * Under a Visitor Desk message: the visit's status and, only for people the server lets
+ * decide (can.approve / can.reject), Approve and Reject. The server checks again on every
+ * action, so nobody else can approve.
+ */
+struct VisitChatCard: View {
+    let ref: String
+    @EnvironmentObject private var app: AppState
+    @State private var visit: VmVisit?
+    @State private var acting: VmActing?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let v = visit {
+                HStack(spacing: 6) {
+                    VmPill(text: v.statusLabel.isEmpty ? v.status : v.statusLabel, color: vmStatusColor(v.status))
+                    if let by = v.decidedBy, ["approved", "rejected", "inside", "left"].contains(v.status) {
+                        Text("by \(by)").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if v.can.approve || v.can.reject {
+                    HStack(spacing: 8) {
+                        if v.can.approve {
+                            Button("Approve") { acting = VmActing(visit: v, action: "approve") }
+                                .buttonStyle(.borderedProminent).tint(vmOk)
+                        }
+                        if v.can.reject {
+                            Button("Reject") { acting = VmActing(visit: v, action: "reject") }
+                                .buttonStyle(.bordered).tint(vmRed)
+                        }
+                    }
+                }
+            }
+            Button("🪪 Open visit \(ref)") { app.openVisitors(ref) }
+                .buttonStyle(.link)
+                .font(.callout.weight(.semibold))
+        }
+        .task(id: ref) { await load(fresh: false) }
+        .sheet(item: $acting) { a in
+            VisitActionSheet(acting: a) { _ in
+                acting = nil
+                Task {
+                    await load(fresh: true)
+                    app.refreshVisitorsWaiting()
+                }
+            }
+        }
+    }
+
+    private func load(fresh: Bool) async {
+        if !fresh, let c = VmChatCache.visits[ref], Date().timeIntervalSince(c.at) < 30 {
+            visit = c.visit
+            return
+        }
+        if let r = try? await Api.vmVisit(ref) {
+            VmChatCache.visits[ref] = (Date(), r.visit)
+            visit = r.visit
+        }
+    }
+}

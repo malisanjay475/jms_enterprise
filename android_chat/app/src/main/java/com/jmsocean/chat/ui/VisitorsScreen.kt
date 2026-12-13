@@ -59,6 +59,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -138,6 +139,50 @@ fun VisitLink(ref: String) {
     val open = LocalOpenVisit.current
     Text("🪪 Open visit $ref", color = Color(0xFF027EB5), fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
         modifier = Modifier.padding(top = 6.dp).clickable { open(ref) }.padding(vertical = 4.dp))
+}
+
+/** Visits shown under chat messages, by number, and when they were loaded (shared by every message). */
+private val chatVisits = mutableStateMapOf<String, VmVisit>()
+private val chatVisitsAt = HashMap<String, Long>()
+
+/**
+ * Under a Visitor Desk message: the visit's current status and, only for people the server
+ * allows to decide (can.approve / can.reject), Approve and Reject buttons. The server checks
+ * again on every action, so nobody else can approve even with an old screen.
+ */
+@Composable
+fun VisitChatCard(ref: String) {
+    var v by remember(ref) { mutableStateOf(chatVisits[ref]) }
+    var acting by remember(ref) { mutableStateOf<String?>(null) }
+    var reload by remember(ref) { mutableStateOf(0) }
+    LaunchedEffect(ref, reload) {
+        val fresh = (System.currentTimeMillis() - (chatVisitsAt[ref] ?: 0L)) < 30_000
+        if (reload == 0 && fresh && chatVisits[ref] != null) { v = chatVisits[ref]; return@LaunchedEffect }
+        runCatching { Api.vmVisit(ref).visit }.onSuccess {
+            chatVisits[ref] = it; chatVisitsAt[ref] = System.currentTimeMillis(); v = it
+        }
+    }
+    v?.let { x ->
+        Column(Modifier.padding(top = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill(x.status_label.ifBlank { x.status }, statusColor(x.status))
+                if (x.decided_by != null && x.status in listOf("approved", "rejected", "inside", "left")) {
+                    Text("by ${x.decided_by}", fontSize = 12.sp, color = Color(0xFF64748B))
+                }
+            }
+            if (x.can.approve || x.can.reject) {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (x.can.approve) Button(onClick = { acting = "approve" },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) { Text("Approve", fontSize = 14.sp) }
+                    if (x.can.reject) OutlinedButton(onClick = { acting = "reject" },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) { Text("Reject", fontSize = 14.sp, color = Color(0xFFB91C1C)) }
+                }
+            }
+        }
+        acting?.let { a -> ActionDialog(x, a, onDone = { acting = null; reload++ }, onClose = { acting = null }) }
+    }
+    VisitLink(ref)
 }
 
 @Composable
