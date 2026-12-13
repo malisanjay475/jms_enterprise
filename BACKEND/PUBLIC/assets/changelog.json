@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.265.1",
+  "latest": "1.266.0",
   "versions": [
+    {
+      "version": "1.266.0",
+      "date": "2026-12-13",
+      "title": "Visitor photos upload again; approve visitors right in JMS Chat",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Visitor QR form: the visitor's photo uploads again. The page's security rules blocked the way the photo was read, so every photo failed with \"Could not read that photo\". The guard's photo on the gate screen had the same problem."
+            },
+            {
+              "type": "feat",
+              "text": "Visitor QR form: \"Choose from gallery\" beside Take photo. Large photos are made small automatically, and a clear message explains if the phone saved the photo in a format the browser cannot open (HEIC)."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Chat (Android app 3.19.0, iPhone, desktop, Mac app 1.2.0): Visitor Desk messages show the visit's status, and Approve / Reject buttons for the people allowed to decide that visit. Others see only the status. The server checks again on every action."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.265.1",
       "date": "2026-12-13",

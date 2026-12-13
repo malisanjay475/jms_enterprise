@@ -105,6 +105,7 @@
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="/assets/visitor-badge.js?v=1"></script>
+    <script src="/assets/visitor-photo.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -252,15 +253,10 @@
                     $('ph').onchange = () => {
                         const f = $('ph').files[0];
                         if (!f) return resolve(null);
-                        const img = new Image(), url = URL.createObjectURL(f);
-                        img.onload = () => {
-                            const k = Math.min(1, 640 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-                            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-                            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-                            resolve(c.toDataURL('image/jpeg', 0.7)); URL.revokeObjectURL(url);
-                        };
-                        img.onerror = () => resolve(null);
-                        img.src = url;
+                        // not via a blob: URL - the page's security policy blocks those
+                        window.shrinkPhoto(f, { max: 640, limit: 330000 })
+                            .then(resolve)
+                            .catch(e => { alert(e.message || 'Could not read that photo.'); resolve(null); });
                     };
                     $('ph').click();
                 });

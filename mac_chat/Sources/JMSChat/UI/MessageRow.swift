@@ -65,9 +65,7 @@ struct MessageRow: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if let ref = visitRefIn(m.body) {
-                        Button("🪪 Open visit \(ref)") { app.openVisitors(ref) }
-                            .buttonStyle(.link)
-                            .font(.callout.weight(.semibold))
+                        VisitChatCard(ref: ref)
                     }
                 }
             }
