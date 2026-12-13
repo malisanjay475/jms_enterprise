@@ -11,6 +11,12 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.262.1] - 2026-12-13
+
+### Fixed
+- Scanner offline alerts no longer fire when only the factory server link drops (deploys, auto-updates): per-scanner alerts use the scanner's own silence as last reported by its factory server.
+- A factory server silent for 15 min sends one "Factory server not reporting" message (and a "reporting again" one), not one per scanner.
+
 ## [1.260.1] - 2026-12-11
 
 ### Fixed
