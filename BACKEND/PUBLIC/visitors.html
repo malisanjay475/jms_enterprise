@@ -87,6 +87,7 @@
         table.g td.n, table.g th.n { text-align: right; font-variant-numeric: tabular-nums; }
         .hb { display: grid; grid-template-columns: 52px 1fr 36px; gap: 6px; align-items: center; font-size: 12px; margin: 3px 0; }
         .hb i { display: block; height: 12px; background: #2563eb; border-radius: 3px; min-width: 2px; }
+        .srvnote { background: #fff6db; color: #6b4a00; border: 1px solid #f1d58a; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
         .warn { background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin-top: 8px; }
         @media (max-width: 640px) { .vr { grid-template-columns: 1fr; } .vr .rt { justify-content: flex-start; } .dtop { flex-direction: column; } }
     </style>
@@ -105,6 +106,7 @@
                 <button class="btn pri" id="bBook" hidden><i class="bi bi-calendar-plus"></i> Book a visit</button>
             </div>
         </div>
+        <div class="srvnote" id="srvNote" role="status" hidden></div>
         <div class="tabs" id="tabs"></div>
         <div id="view"></div>
     </div>
@@ -129,7 +131,8 @@
             const t12 = d => d ? new Date(d).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
             const dayLbl = d => { if (!d) return ''; if (d === S.meta.today) return 'Today'; const x = new Date(d + 'T00:00:00'); return x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
             const facName = id => ((S.meta.factories || []).find(f => f.id === id) || {}).name || '';
-            const passUrl = p => location.origin + p;
+            const passUrl = p => /^https?:\/\//i.test(p) ? p : location.origin + p;
+            const isLocal = () => S.meta && S.meta.server === 'LOCAL';
 
             /* ---------- tabs ---------- */
             function tabsDef() {
@@ -376,6 +379,7 @@
                         <label class="chk"><input type="checkbox" id="oId" ${s.id_required ? 'checked' : ''}> ID proof (type + last 4 digits) required</label>
                         <label class="chk"><input type="checkbox" id="oSec" ${s.security_can_approve ? 'checked' : ''}> Security may approve when the host cannot be reached (note required)</label>
                         <label class="chk"><input type="checkbox" id="oBadge" ${s.print_badge ? 'checked' : ''}> Print a visitor badge at check-in (gate screen)</label>
+                        <div class="fld"><label for="oLocal">Factory server address (the gate screen offers it when the main server cannot be reached)</label><input class="inp" id="oLocal" placeholder="http://192.168.1.173:3001" value="${esc(s.local_url || '')}"></div>
                         <div class="fld"><label for="oEsc">Minutes before a walk-in also goes to the department approvers</label><input class="inp" type="number" id="oEsc" min="2" max="240" value="${s.escalate_min}" style="max-width:120px"></div>
                         <div class="fld"><label for="oRules">Gate rules (one per line, the visitor accepts them)</label><textarea class="inp" id="oRules" rows="5">${esc(s.rules)}</textarea></div>
                         <div class="foot" style="margin-top:8px"><button class="btn pri" id="oSave">Save</button></div></div>
@@ -392,9 +396,13 @@
                         <div class="tw"><table class="g"><tr><th>Mobile</th><th>Reason</th><th></th></tr>${r.blocklist.map(b => `<tr><td>${esc(b.mobile)}</td><td>${esc(b.reason)}</td><td><button class="btn sm danger" data-rmb="${b.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="3">Empty.</td></tr>'}</table></div>
                         <div class="row" style="margin-top:8px"><input class="inp" id="blMob" placeholder="Mobile" inputmode="numeric"><input class="inp" id="blWhy" placeholder="Reason"><button class="btn pri" id="blAdd" style="flex:0 0 auto">Add</button></div></div></div>`;
                 userSearch('');
+                if (!r.editable) {
+                    $('sBody').insertAdjacentHTML('afterbegin', '<div class="srvnote">This is the factory server: you can see the settings here, but change them on the main JMS server. Changes reach this server by sync.</div>');
+                    $('sBody').querySelectorAll('button, input, textarea, select').forEach(el => { el.disabled = true; });
+                }
                 const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
                 $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
-                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, escalate_min: $('oEsc').value, rules: $('oRules').value }));
+                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
                 $('aAdd').onclick = () => run(post('/approvers', { factory_id: f, department: $('aDept').value, username: $('aUser').value, level: $('aLvl').value }));
                 $('blAdd').onclick = () => run(post('/blocklist', { mobile: $('blMob').value, reason: $('blWhy').value }));
                 $('sBody').querySelectorAll('[data-addp]').forEach(b => { b.onclick = () => run(post('/people', { factory_id: f, kind: b.dataset.addp, username: $('p_' + b.dataset.addp).value })); });
@@ -506,6 +514,11 @@
                     const m = S.meta.me;
                     $('bBook').hidden = !m.book_factories.length;
                     $('bGate').hidden = !m.security_factories.length;
+                    if (S.meta.server === 'LOCAL') {
+                        const last = S.meta.sync && (S.meta.sync.last_pull || S.meta.sync.last_push);
+                        $('srvNote').innerHTML = `<b><i class="bi bi-hdd-network"></i> Factory server copy.</b> For use while the internet is down: book, approve, check in and out here; it all reaches the main server by sync.${last ? ` Last sync ${esc(ist(last))}.` : ''} Settings are changed on the main server only.`;
+                        $('srvNote').hidden = false;
+                    }
                     $('sub').textContent = m.is_admin ? 'Visitor admin: bookings, approvals, register and gate settings.' : m.is_security ? 'Security: today\'s visitors are on the gate screen.' : m.is_booker ? 'Book visitors, follow their approval and share their pass.' : 'Visitors who come to meet you, and your approvals.';
                     try {
                         const roles = [m.admin_factories.length && 'admin', m.security_factories.length && 'security', m.book_factories.length && 'booker', m.is_approver && 'approver'].filter(Boolean).join(',');
