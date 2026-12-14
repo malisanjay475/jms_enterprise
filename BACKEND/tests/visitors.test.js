@@ -286,3 +286,21 @@ describe('all visitors + dashboard', () => {
     expect(s.today).toMatchObject({ came: 1, left: 2 });
   });
 });
+
+describe('physical visitor passes', () => {
+  test('pass numbers are read from text or a list', () => {
+    expect(core.parsePasses('3, 7 3')).toEqual([3, 7]);
+    expect(core.parsePasses([12, '4'])).toEqual([4, 12]);
+    expect(core.parsePasses('')).toEqual([]);
+    expect(core.parsePasses('2, x')).toBeNull();
+    expect(core.parsePasses([0])).toBeNull();
+  });
+  test('one free pass per person, inside the gate range', () => {
+    expect(core.passProblem([3, 7], 2, 20, [])).toBeNull();
+    expect(core.passProblem([3], 2, 20, [])).toMatch(/Give 2 visitor passes/);
+    expect(core.passProblem([3, 7], 1, 20, [])).toMatch(/Give 1 visitor pass/);
+    expect(core.passProblem([21], 1, 20, [])).toMatch(/1 to 20/);
+    expect(core.passProblem([7], 1, 20, [7, 9])).toMatch(/Pass 7 is with a visitor/);
+    expect(core.passProblem([], 3, 0, [])).toBeNull(); // passes switched off
+  });
+});

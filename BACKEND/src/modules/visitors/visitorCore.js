@@ -26,6 +26,9 @@
  *   vm_visit_photos  the visitor's photo, one row per visit (kept apart so status changes
  *                    do not send the photo again on every sync).
  *   vm_blocklist     mobile numbers the guard must be warned about.
+ *   Physical passes  each factory has `pass_count` numbered visitor cards (default 20, 0 = off).
+ *                    At check-in the guard gives one card per person; `vm_visits.pass_nos`
+ *                    keeps the numbers ("3,7"). A card is in use while its visit is inside.
  *   vm_secret        one random secret: daily gate codes and the host codes in the public form.
  */
 
@@ -252,6 +255,9 @@ function ensureSchema(pool) {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS uq_vm_blocklist ON vm_blocklist (mobile);
       ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS print_badge BOOLEAN NOT NULL DEFAULT FALSE;
+      -- numbered physical visitor passes handed out at check-in
+      ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS pass_count INTEGER NOT NULL DEFAULT 20;
+      ALTER TABLE vm_visits ADD COLUMN IF NOT EXISTS pass_nos TEXT NOT NULL DEFAULT '';
       -- factory LOCAL copy (sync)
       ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS local_url TEXT NOT NULL DEFAULT '';
       ALTER TABLE vm_blocklist ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
@@ -322,6 +328,7 @@ async function settingsOf(db, factoryId) {
     security_can_approve: s ? s.security_can_approve : false,
     escalate_min: s ? s.escalate_min : 10,
     print_badge: s ? !!s.print_badge : false,
+    pass_count: s && s.pass_count != null ? Number(s.pass_count) : 20,
     local_url: s && s.local_url ? s.local_url : '',
     rules: s && s.rules ? s.rules : DEFAULT_RULES
   };
@@ -405,6 +412,36 @@ function allowed(a, v, settings = {}, now = Date.now()) {
     checkout: guard && v.status === 'inside',
     share: v.kind === 'booked' && ['booked', 'approved'].includes(v.status) && day >= today && (mine(a, v) || a.isAdmin(v.factory_id) || guard)
   };
+}
+
+/** Pass numbers from "3, 7" / [3, 7] / "3 7": sorted, no repeats. Bad input gives null. */
+function parsePasses(input) {
+  const list = Array.isArray(input) ? input : String(input == null ? '' : input).split(/[\s,;]+/);
+  const out = [];
+  for (const x of list) {
+    if (x === '' || x == null) continue;
+    const n = Number(x);
+    if (!Number.isInteger(n) || n < 1 || n > 999) return null;
+    if (!out.includes(n)) out.push(n);
+  }
+  return out.sort((p, q) => p - q);
+}
+
+/**
+ * Check the passes the guard gives at check-in. `inUse` = numbers held by visitors inside.
+ * Returns an error text, or null when fine.
+ */
+function passProblem(passes, headcount, total, inUse = []) {
+  if (!total) return null;
+  if (!passes) return 'Pass numbers must be whole numbers';
+  if (passes.length !== headcount) {
+    return headcount === 1 ? 'Give 1 visitor pass' : `Give ${headcount} visitor passes, one for each person (${passes.length} picked)`;
+  }
+  const wrong = passes.filter((n) => n > total);
+  if (wrong.length) return `This gate has passes 1 to ${total} only (not ${wrong.join(', ')})`;
+  const busy = passes.filter((n) => inUse.includes(n));
+  if (busy.length) return `Pass ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} with a visitor still inside`;
+  return null;
 }
 
 /**
@@ -649,7 +686,7 @@ function buildReport(rows, now = Date.now()) {
 }
 
 module.exports = {
-  buildReport, buildStats, overstayMinutes,
+  buildReport, buildStats, overstayMinutes, parsePasses, passProblem,
   STATUSES, STATUS_LABEL, WAITING, PURPOSES, ID_TYPES, MAX_PHOTO_CHARS, DEFAULT_RULES, DAY_RE, TIME_RE, TOKEN_RE,
   isLocal, localFactoryId, visitNoFrom, savePhoto, photoOf, mainUrl, syncState, cleanLocalUrl, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
   newPassToken, tokenFromScan, getSecret, dailyCode, dailyCodeOk, hostKey, hostFromKey,
