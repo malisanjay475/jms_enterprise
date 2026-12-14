@@ -11,6 +11,11 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.268.2] - 2026-12-14
+
+### Fixed
+- Scanner alerts flapped every minute ("Factory server not reporting" / "reporting again"): MAIN runs 4 PM2 workers and each kept the factory's last push in memory. Pushes are now stored in `assembly_device_snapshots` and every worker reads it; back-online messages are sent only by the worker that clears the alert.
+
 ## [1.267.2] - 2026-12-13
 
 ### Changed

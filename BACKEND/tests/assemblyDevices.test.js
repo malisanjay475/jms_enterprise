@@ -12,7 +12,7 @@ const MAC = '8C:94:DF:7C:3D:E8';
 const B9 = 'Assembly Station - B1/B9';
 
 function fakePool() {
-  const db = { devices: new Map(), alerts: new Set(), notes: [] };
+  const db = { devices: new Map(), alerts: new Set(), notes: [], snaps: new Map() };
   const pool = {
     db,
     async query(sql, p = []) {
@@ -27,7 +27,9 @@ function fakePool() {
       if (s.startsWith('INSERT INTO assembly_devices (mac, factory_id) VALUES')) { if (!db.devices.has(p[0])) db.devices.set(p[0], { mac: p[0], factory_id: p[1], table_id: null, name: '' }); return { rows: [] }; }
       if (s.startsWith('SELECT mac, alerted_at FROM assembly_device_alerts')) return { rows: [...db.alerts].map((m) => ({ mac: m })) };
       if (s.startsWith('INSERT INTO assembly_device_alerts')) { if (db.alerts.has(p[0])) return { rows: [], rowCount: 0 }; db.alerts.add(p[0]); return { rows: [{ mac: p[0] }], rowCount: 1 }; }
-      if (s.startsWith('DELETE FROM assembly_device_alerts')) { db.alerts.delete(p[0]); return { rows: [] }; }
+      if (s.startsWith('DELETE FROM assembly_device_alerts')) { const had = db.alerts.delete(p[0]); return { rows: had ? [{ mac: p[0] }] : [], rowCount: had ? 1 : 0 }; }
+      if (s.startsWith('INSERT INTO assembly_device_snapshots')) { const o = db.snaps.get(p[0]); if (!o || p[1] >= o.received_ms) db.snaps.set(p[0], { factory_id: p[0], received_ms: p[1], devices: JSON.parse(p[2]) }); return { rows: [] }; }
+      if (s.startsWith('SELECT factory_id, received_ms, devices FROM assembly_device_snapshots')) return { rows: [...db.snaps.values()] };
       if (s.startsWith('SELECT username FROM users')) return { rows: [{ username: 'owner' }] };
       if (s.startsWith('INSERT INTO notifications')) { db.notes.push(`${p[1]} | ${p[2]}`); return { rows: [] }; }
       if (s.includes('to_regclass')) return { rows: [{ ok: false }] };
@@ -36,6 +38,10 @@ function fakePool() {
   };
   return pool;
 }
+
+// A factory's last push is shared through the DB (MAIN runs several workers).
+function age(pool, dev, ms) { pool.db.snaps.get(1).received_ms -= ms; dev._remote.get(1).received_at -= ms; }
+function fresh(pool, dev) { pool.db.snaps.get(1).received_ms = Date.now(); dev._remote.get(1).received_at = Date.now(); }
 
 function makeApp({ local = false } = {}) {
   const pool = fakePool();
@@ -99,18 +105,18 @@ describe('assembly scanner devices', () => {
       .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, rssi: -50, fw: 7, seen_ago_s: 2 }] }).expect(200);
     expect(r.body.mappings[0].mac).toBe(MAC);
 
-    dev._remote.get(1).received_at -= 6 * 60 * 1000;       // factory silent 6 min (e.g. a deploy)
+    age(pool, dev, 6 * 60 * 1000);       // factory silent 6 min (e.g. a deploy)
     const list = await request(app).get('/api/assembly/devices').set('x-test-user', '1').expect(200);
     expect(list.body.devices[0]).toMatchObject({ online: false, alert: false, factory_silent: true, offline_reason: 'factory server not reporting' });
     await dev.watch();
     expect(pool.db.notes).toHaveLength(0);
 
-    dev._remote.get(1).received_at -= 10 * 60 * 1000;      // now 16 min
+    age(pool, dev, 10 * 60 * 1000);      // now 16 min
     await dev.watch(); await dev.watch();
     expect(pool.db.notes).toHaveLength(1);
     expect(pool.db.notes[0]).toMatch(/^Factory server not reporting: Unit 1/);
 
-    dev._remote.get(1).received_at = Date.now();
+    fresh(pool, dev);
     await dev.watch();
     expect(pool.db.notes).toHaveLength(2);
     expect(pool.db.notes[1]).toMatch(/^Factory server reporting again: Unit 1/);
@@ -149,5 +155,24 @@ describe('assembly scanner devices', () => {
       expect(alertWindow(at(17, 0)).open).toBe(false);
       expect(alertWindow(at(23, 30)).open).toBe(false);
     } finally { process.env.ASSEMBLY_ALERT_HOURS = prev; }
+  });
+
+  it('all MAIN workers see the same factory push (no OFFLINE/ONLINE flapping)', async () => {
+    const pool = fakePool();
+    const mk = () => {
+      const app = express(); app.use(express.json());
+      const dev = registerAssemblyDevices({ app, pool, isLocalServer: () => false, getRequestUsername: () => 'owner',
+        sendServerError: (res, e) => res.status(500).json({ error: e.message }),
+        normalizeFactoryId: (v) => (Number(v) > 0 ? Number(v) : null), splitTableLine });
+      return { app, dev };
+    };
+    const w1 = mk(), w2 = mk();                       // two worker processes, one DB
+    await request(w2.app).post('/api/sync/assembly-devices').set('x-sync-key', 'sync-k')   // old push on worker 2
+      .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, seen_ago_s: 2 }] }).expect(200);
+    pool.db.snaps.get(1).received_ms -= 20 * 60 * 1000; w2.dev._remote.get(1).received_at -= 20 * 60 * 1000;
+    await request(w1.app).post('/api/sync/assembly-devices').set('x-sync-key', 'sync-k')
+      .send({ factory_id: 1, devices: [{ mac: MAC, table_id: B9, seen_ago_s: 2 }] }).expect(200);
+    await w2.dev.watch(); await w1.dev.watch(); await w2.dev.watch();
+    expect(pool.db.notes).toHaveLength(0);           // worker 2 never got the push, but reads it from the DB
   });
 });
