@@ -561,7 +561,29 @@ data class ItDetailReply(
 data class VmMe(
     val username: String = "", val superadmin: Boolean = false,
     val is_admin: Boolean = false, val is_security: Boolean = false, val is_booker: Boolean = false, val is_approver: Boolean = false,
-    val admin_factories: List<Int> = emptyList(), val security_factories: List<Int> = emptyList(), val book_factories: List<Int> = emptyList()
+    val admin_factories: List<Int> = emptyList(), val security_factories: List<Int> = emptyList(), val book_factories: List<Int> = emptyList(),
+    /** Super Admin, Admin, CFO, visitor admins, "All visitors (view only)": All visitors + Dashboard */
+    val sees_all: Boolean = false, val all_factories: List<Int> = emptyList()
+)
+
+@Serializable
+data class VmStatToday(
+    val day: String = "", val visits: Int = 0, val came: Int = 0, val people: Int = 0, val inside: Int = 0,
+    val waiting: Int = 0, val expected: Int = 0, val left: Int = 0, val rejected: Int = 0
+)
+
+@Serializable
+data class VmStatDay(val day: String = "", val visits: Int = 0, val came: Int = 0, val people: Int = 0)
+
+@Serializable
+data class VmStatMonth(val month: String = "", val visits: Int = 0, val came: Int = 0, val people: Int = 0)
+
+@Serializable
+data class VmStatsReply(
+    val today: VmStatToday = VmStatToday(),
+    val month: VmStatMonth = VmStatMonth(),
+    val days: List<VmStatDay> = emptyList(),
+    val months: List<VmStatMonth> = emptyList()
 )
 
 @Serializable

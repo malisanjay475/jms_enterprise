@@ -19,6 +19,7 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var root = null, meta = null, view = 'mine', rows = null, names = {}, waitingN = 0, query = '', openRef = null, qTimer = null, seq = 0;
+  var allRange = '30', allFrom = '', allTo = ''; // All visitors: chip, or a day / month picked on a graph
 
   function css() {
     if (document.getElementById('jvm-css')) return;
@@ -53,6 +54,13 @@
       '#jvm .btn.ol{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px var(--bd)}#jvm .btn.rd{background:transparent;color:var(--rd);box-shadow:inset 0 0 0 1px var(--bd)}',
       '#jvm .btn.tx{background:transparent;color:var(--rd)}#jvm .btn.gr{background:var(--gr)}#jvm .btn:disabled{opacity:.5;cursor:default}',
       '#jvm .empty{padding:28px 20px;color:var(--mu);text-align:center}#jvm .err{padding:24px;color:var(--rd)}',
+      '#jvm.dash .list{flex:1 1 auto!important;max-width:none}#jvm.dash .det{display:none!important}#jvm.dash .fab{display:none}',
+      '#jvm .chips{display:flex;gap:6px;padding:8px 12px 0;overflow-x:auto}#jvm .chips button{flex:none;border:1px solid var(--bd);background:var(--card);color:inherit;border-radius:16px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}',
+      '#jvm .chips button.on{background:var(--gr);border-color:var(--gr);color:#fff}#jvm .rng{padding:6px 14px 0;font-size:12.5px;color:var(--mu)}',
+      '#jvm .dsh{padding:12px 12px 24px;max-width:980px;margin:0 auto}#jvm .dsh h4{margin:14px 2px 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}',
+      '#jvm .tls{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}#jvm .tl{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px}',
+      '#jvm .tl b{display:block;font-size:24px;font-weight:800;color:var(--gr);font-variant-numeric:tabular-nums}#jvm .tl span{font-size:12.5px;font-weight:600}#jvm .tl small{display:block;color:var(--mu);font-size:11.5px}',
+      '#jvm .chc{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-top:10px;overflow-x:auto}#jvm .chc h5{margin:0 0 2px;font-size:14px}#jvm .chc .mu{margin-top:4px}',
       '#jvm .bar{height:3px;background:linear-gradient(90deg,transparent,var(--gr),transparent);background-size:200% 100%;animation:jvmbar 1s linear infinite}',
       '@keyframes jvmbar{from{background-position:200% 0}to{background-position:-200% 0}}',
       '#jvm .fab{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:18px;border:0;background:var(--gr);color:#fff;font-size:26px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;z-index:2}',
@@ -195,6 +203,8 @@
     if (a === 'close') { if (root.classList.contains('one') && window.innerWidth < 900) showList(); else close(); }
     else if (a === 'reload') { loadList(); if (openRef) openVisit(openRef); }
     else if (a === 'tab') { view = t.getAttribute('data-v'); query = ''; rows = null; renderTabs(); loadList(); }
+    else if (a === 'rng') { allRange = t.getAttribute('data-v'); allFrom = allTo = ''; rows = null; loadList(); }
+    else if (a === 'bar') { pickBar(t.getAttribute('data-key')); }
     else if (a === 'open') openVisit(ref);
     else if (a === 'act') { e.stopPropagation(); act(findRow(ref) || (detail && detail.visit), t.getAttribute('data-x')); }
     else if (a === 'book') bookForm();
@@ -206,11 +216,16 @@
 
   function canBook() { return !!(meta && meta.me && meta.me.book_factories && meta.me.book_factories.length); }
   function tabs() {
-    var me = meta && meta.me, t = [['mine', 'My visitors'], ['approvals', 'Approvals' + (waitingN ? ' (' + waitingN + ')' : '')]];
-    if (me && (me.is_security || me.is_approver || me.is_admin)) t.push(['register', 'Today']);
+    var me = (meta && meta.me) || {}, t = [['mine', 'My visitors']];
+    // Approvals: only people who decide visits (approvers, visitor admins), or when something waits for them (a walk-in for the host)
+    if (me.is_approver || me.is_admin || waitingN) t.push(['approvals', 'Approvals' + (waitingN ? ' (' + waitingN + ')' : '')]);
+    if (me.is_security || me.is_approver || me.is_admin) t.push(['register', 'Today']);
+    // Super Admin, Admin, CFO, visitor admins and the "All visitors (view only)" list
+    if (me.sees_all) t.push(['dash', 'Dashboard'], ['all', 'All visitors']);
     return t;
   }
   function renderTabs() {
+    root.classList.toggle('dash', view === 'dash');
     var el = root.querySelector('.tabs');
     el.innerHTML = tabs().map(function (x) {
       return '<button role="tab" data-a="tab" data-v="' + x[0] + '" class="' + (x[0] === view ? 'on' : '') + '" aria-selected="' + (x[0] === view) + '">' + esc(x[1]) + '</button>';
@@ -225,11 +240,28 @@
   }
 
   // ---------- list ----------
+  function allDates() {
+    var t = today();
+    if (allFrom) return [allFrom, allTo || allFrom];
+    if (allRange === 'today') return [t, t];
+    if (allRange === '7') return [addDays(t, -6), t];
+    if (allRange === 'month') { var me0 = new Date(+t.slice(0, 4), +t.slice(5, 7), 0); return [t.slice(0, 8) + '01', ymdOf(me0)]; } // whole month: bookings ahead too
+    if (allRange === 'last') { var d = new Date(t.slice(0, 8) + '01T00:00:00'); d.setDate(0); var e = ymdOf(d); return [e.slice(0, 8) + '01', e]; }
+    return [addDays(t, -29), t];
+  }
   function loadList() {
     if (!root || !meta) return;
+    if (view === 'dash') return loadDash();
     var my = ++seq, el = $l();
-    var head = view === 'register'
-      ? '<div class="srch"><input type="search" placeholder="Search name, mobile, company, VIS…" value="' + esc(query) + '" aria-label="Search today\'s visitors"></div>' : '';
+    var chips = '';
+    if (view === 'all') {
+      var dd = allDates();
+      chips = '<div class="chips">' + [['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month']].map(function (c) {
+        return '<button data-a="rng" data-v="' + c[0] + '" class="' + (!allFrom && allRange === c[0] ? 'on' : '') + '">' + c[1] + '</button>';
+      }).join('') + '</div><div class="rng">' + esc(dayLabel(dd[0]) + (dd[1] !== dd[0] ? ' – ' + dayLabel(dd[1]) : '')) + '</div>';
+    }
+    var head = view === 'register' || view === 'all'
+      ? chips + '<div class="srch"><input type="search" placeholder="Search name, mobile, company, VIS…" value="' + esc(query) + '" aria-label="Search visitors"></div>' : '';
     if (rows == null || !el.querySelector('.srch')) el.innerHTML = head + '<div class="bar"></div>';
     var inp = el.querySelector('.srch input');
     if (inp && !inp._jvm) {
@@ -241,6 +273,7 @@
     }
     var t = today();
     var url = API + '/visits?view=' + enc(view) + (view === 'register' ? '&from=' + t + '&to=' + t + '&q=' + enc(query.trim()) : '');
+    if (view === 'all') { var ad = allDates(); url = API + '/visits?view=all&from=' + ad[0] + '&to=' + ad[1] + '&q=' + enc(query.trim()); }
     req('GET', url).then(function (d) {
       if (!root || my !== seq) return;
       rows = d.rows || [];
@@ -263,13 +296,14 @@
   }
   function renderList(err) {
     var el = $l(), srch = el.querySelector('.srch');
-    Array.prototype.slice.call(el.children).forEach(function (c) { if (c !== srch) c.remove(); });
+    // keep the search box and the All visitors date chips; replace the rest
+    Array.prototype.slice.call(el.children).forEach(function (c) { if (c !== srch && !c.classList.contains('chips') && !c.classList.contains('rng')) c.remove(); });
     var box = document.createElement('div');
     if (err) box.innerHTML = '<div class="err">' + esc(err) + '</div>';
     else if (!rows.length) {
       box.innerHTML = '<div class="empty">' + esc(view === 'mine'
         ? (canBook() ? 'No visitors in the last 30 days. Tap + to book a visit.' : 'No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here.')
-        : view === 'approvals' ? 'Nobody is waiting for your approval. ✅' : 'No visitors today yet.') + '</div>';
+        : view === 'approvals' ? 'Nobody is waiting for your approval. ✅' : view === 'all' ? 'No visitors in this period.' : 'No visitors today yet.') + '</div>';
     } else {
       box.innerHTML = rows.map(function (v) {
         var c = v.can || {};
@@ -295,6 +329,38 @@
   function markSel() {
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('.it'), function (n) { n.classList.toggle('sel', n.getAttribute('data-ref') === openRef); });
+  }
+
+  // ---------- dashboard (Super Admin, Admin, CFO, visitor admins) ----------
+  function loadDash() {
+    var my = ++seq, el = $l();
+    el.innerHTML = '<div class="bar"></div>';
+    req('GET', API + '/stats').then(function (r) {
+      if (!root || my !== seq || view !== 'dash') return;
+      var t = r.today, mo = r.month, C = window.VisitorCharts;
+      var tile = function (v, l, s) { return '<div class="tl"><b>' + esc(v) + '</b><span>' + esc(l) + '</span>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</div>'; };
+      var p = mo.month.split('-');
+      var chart = function (title, items, hint) {
+        return '<div class="chc"><h5>' + esc(title) + '</h5>' + (C ? C.legend() + C.bars(items) : '') + '<div class="mu">' + esc(hint) + '</div></div>';
+      };
+      var td = new Date(t.day + 'T00:00:00');
+      el.innerHTML = '<div class="dsh"><h4>Today · ' + esc(DOW[td.getDay()] + ', ' + td.getDate() + ' ' + MON[td.getMonth()]) + '</h4><div class="tls">' +
+        tile(t.came, 'Came in today', t.people + ' people') + tile(t.inside, 'Inside now') + tile(t.left, 'Left today') +
+        tile(t.expected, 'Expected', 'approved, not come yet') + tile(t.waiting, 'Waiting approval') + tile(t.visits, 'Visits for today', t.rejected ? t.rejected + ' rejected' : '') +
+        '</div><h4>This month · ' + MON[+p[1] - 1] + ' ' + p[0] + '</h4><div class="tls">' + tile(mo.came, 'Came in', mo.people + ' people') + tile(mo.visits, 'Visits') + '</div>' +
+        (C ? chart('Day-wise · last 30 days', C.dayItems(r.days), 'Tap a day to see its visitors.') + chart('Month-wise · last 12 months', C.monthItems(r.months), 'Tap a month to see its visitors.') : '') +
+        '</div>';
+      Array.prototype.forEach.call(el.querySelectorAll('.vc-bar[data-key]'), function (g) { g.setAttribute('data-a', 'bar'); });
+    }).catch(function (e) { if (root && my === seq) el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  }
+  /* a day or month bar opens All visitors for it */
+  function pickBar(k) {
+    if (!k) return;
+    if (k.length === 7) {
+      var y = +k.slice(0, 4), m = +k.slice(5, 7);
+      allFrom = k + '-01'; allTo = ymdOf(new Date(y, m, 0)); // whole month, as the graph counts it
+    } else { allFrom = allTo = k; }
+    view = 'all'; query = ''; rows = null; renderTabs(); loadList();
   }
 
   // ---------- one visit ----------

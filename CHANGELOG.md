@@ -42,6 +42,16 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.268.1 - Visitors dashboard: two count fixes
+- `buildStats`: `today.left` counts every visit with `checkout_at` on today's IST day (overnight visitors were missed because it only looked at today's check-ins).
+- `/visits?view=all`: for a viewer without all-factory access, the factory filter is now in the SQL before `LIMIT 1000` (it was applied after, so newer visits at other factories could fill the 1,000 and leave the list empty).
+
+### 1.268.0 - Visitors: dashboard, All visitors, day / month graphs (app 3.20.0, Mac app 1.3.0)
+- Who sees all: JMS superadmin/admin, any role code containing `cfo`, visitor admins, and the new `vm_people` kind `viewer` ("All visitors (view only)" in Settings). `makeActor` adds `seesAll(f)`, `anySeesAll`, `allFactoriesView`; `canSee` allows them (view only, no approve).
+- API: `/visits?view=all` (default last 30 days) and new `/stats` (today, this month, 30 days, 12 months; "came" by IST check-in day) via pure `buildStats`; `/me` returns `sees_all` + `all_factories`; reports open to see-all people.
+- Main `visitors.html`: Dashboard + All visitors tabs, Approvals only for approvers/admins or when something waits, day-wise and month-wise graphs in Reports (shared SVG `assets/visitor-charts.js`), Last 12 months range.
+- JMS Chat web (`chat-visitors.js`), Android (`VisitorsScreen.kt`, 3.20.0) and Mac (`VisitorsView.swift`, 1.3.0): same tabs, dashboard tiles + bar graphs (tap a bar → All visitors for that day/month), All visitors range chips + search.
+
 ### 1.266.0 - Visitor photos upload again; approve in JMS Chat (app 3.19.0, Mac app 1.2.0)
 - Cause of the photo failure: `visit.html` and `visitor_gate.html` loaded the picked file through `URL.createObjectURL()` into an `<img>`; the site CSP `img-src` has no `blob:`, so it was always blocked. New `PUBLIC/assets/visitor-photo.js` (`window.shrinkPhoto`) reads the file with `createImageBitmap()` (or a `data:` URL), keeps EXIF orientation, shrinks it under the 250 KB limit and explains HEIC files. CSP unchanged.
 - `visit.html`: "Choose from gallery" beside Take photo, "Preparing photo…" while it works, errors shown on the form.
