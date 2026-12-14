@@ -42,6 +42,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.268.1 - Visitors dashboard: two count fixes
+- `buildStats`: `today.left` counts every visit with `checkout_at` on today's IST day (overnight visitors were missed because it only looked at today's check-ins).
+- `/visits?view=all`: for a viewer without all-factory access, the factory filter is now in the SQL before `LIMIT 1000` (it was applied after, so newer visits at other factories could fill the 1,000 and leave the list empty).
+
 ### 1.268.0 - Visitors: dashboard, All visitors, day / month graphs (app 3.20.0, Mac app 1.3.0)
 - Who sees all: JMS superadmin/admin, any role code containing `cfo`, visitor admins, and the new `vm_people` kind `viewer` ("All visitors (view only)" in Settings). `makeActor` adds `seesAll(f)`, `anySeesAll`, `allFactoriesView`; `canSee` allows them (view only, no approve).
 - API: `/visits?view=all` (default last 30 days) and new `/stats` (today, this month, 30 days, 12 months; "came" by IST check-in day) via pure `buildStats`; `/me` returns `sees_all` + `all_factories`; reports open to see-all people.

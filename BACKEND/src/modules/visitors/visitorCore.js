@@ -583,7 +583,8 @@ function buildStats(rows, today) {
       inside: rows.filter((v) => v.status === 'inside').length,
       waiting: rows.filter((v) => WAITING.includes(v.status) && dayStr(v.visit_date) >= t).length,
       expected: todays.filter((v) => v.status === 'approved' && !v.checkin_at).length,
-      left: cameToday.filter((v) => v.checkout_at).length,
+      // everyone who went out today, also those who came in on an earlier day
+      left: rows.filter((v) => v.checkout_at && istDay(v.checkout_at) === t).length,
       rejected: todays.filter((v) => v.status === 'rejected').length
     },
     month: { month: monthKey, visits: thisMonth.visits, came: thisMonth.came, people: thisMonth.people },
