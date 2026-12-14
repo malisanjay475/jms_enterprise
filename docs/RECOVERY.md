@@ -69,6 +69,10 @@ We will reconstruct the server on a new VPS instance and restore the latest Goog
 3. **Retrieve Backup from Google Drive**:
    - Download the latest `db_backup_*.sql.gz` and `uploads_*.tar.gz` files from your offsite **Google Drive** folder: `JMS-Backups/`.
    - Transfer these backup files to the new VPS at `/opt/jms-backups/`.
+   - If the files end in `.age` (encrypted backups), decrypt them first with the
+     owner's offline private key: `bash scripts/decrypt-backup.sh -i <keyfile> <file>.age`
+     (or `age -d -i <keyfile> -o <file> <file>.age`). See [BACKUP-ENCRYPTION.md](BACKUP-ENCRYPTION.md#restoring).
+     Delete the key from the server afterwards (`shred -u <keyfile>`).
 
 4. **Restore Database & Assets**:
    - Reconstruct the database:
