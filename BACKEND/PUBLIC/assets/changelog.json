@@ -11,8 +11,18 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.268.1",
+  "latest": "1.268.2",
   "versions": [
+    {
+      "version": "1.268.2",
+      "date": "2026-12-14",
+      "title": "Scanner alerts: no more repeating not-reporting / reporting-again messages",
+      "modules": [
+        { "app": "packing", "changes": [
+          { "type": "fix", "text": "Fixed 'Factory server not reporting' and 'reporting again' repeating every minute. The factory server was fine; the four parts of jmsocean.cloud each kept their own copy of its last report. They now share one copy." }
+        ] }
+      ]
+    },
     {
       "version": "1.268.1",
       "date": "2026-12-14",
