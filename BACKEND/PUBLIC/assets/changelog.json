@@ -11,8 +11,33 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.268.2",
+  "latest": "1.269.1",
   "versions": [
+    {
+      "version": "1.269.1",
+      "date": "2026-12-14",
+      "title": "Visitor pass check-in: two fixes",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "fix", "text": "JMS Chat check-in: the − button works again when more people were booked than there are free passes, so security can enter how many really came." },
+          { "type": "fix", "text": "Gate screen check-in shows the passes of the visitor's own factory, also for a visitor scanned from another factory." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.269.0",
+      "date": "2026-12-14",
+      "title": "Visitors: numbered visitor passes at the gate, new gate screen",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "At check-in security enters how many people came in and taps the number of each visitor pass handed over (one per person). Passes already with someone inside cannot be given again." },
+          { "type": "feat", "text": "At check-out the screen shows which pass numbers to take back. The gate screen shows how many passes are free and who has each one." },
+          { "type": "feat", "text": "New look for the gate screen: clearer boxes, bigger visitor cards with pass numbers, and simple step-by-step check-in." },
+          { "type": "feat", "text": "JMS Chat (web, Android app 3.21.0, Mac app 1.4.0): the same pass check-in and check-out, with plain buttons: ✓ Approve, ✕ Reject, → Check in · give pass, ← Check out · take pass." },
+          { "type": "feat", "text": "Visitor admins set how many numbered passes each gate has in Visitors → Settings (default 20, 0 = do not use passes). The pass number shows on the visit, the badge and the Excel register." }
+        ] }
+      ]
+    },
     {
       "version": "1.268.2",
       "date": "2026-12-14",

@@ -47,6 +47,18 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.269.1 - Visitor pass check-in: two fixes
+- `chat-visitors.js`: the free-pass limit only stops the + button; − always works (a booking for 5 with 2 passes free could not be brought down to 2).
+- `visitor_gate.html`: the check-in dialog loads `/visits/:id/passes` for the visit's own factory instead of the board's passes (a scanned visit can be from another factory). "· give pass" on the button only for visits of the board's factory.
+
+### 1.269.0 - Visitors: numbered visitor passes at the gate, new gate screen (app 3.21.0, Mac app 1.4.0)
+- `vm_settings.pass_count` (default 20, 0 = off) and `vm_visits.pass_nos` (e.g. `3,7`; both sync like the other visitor columns). A pass is in use while its visit is `inside`.
+- Check-in takes `people` (actual headcount, saved to `people_count`) and `passes`; `passProblem()` needs one pass per person, within 1..pass_count, not held by a visitor inside (advisory lock per factory). Events say "Pass 3, 7" / "Pass 3, 7 returned".
+- New `GET /visits/:ref/passes` (security only) for the check-in pickers; `/gate/board` returns `passes: { total, used }`; visits carry `passes`.
+- `visitor_gate.html` restyled (gradient header, icon tiles, "passes free" tile with who-has-which board, bigger cards), step check-in dialog (people stepper + pass grid) and check-out dialog (passes to take back). Badge prints the pass number.
+- JMS Chat web (`chat-visitors.js`), Android (`CheckinDialog`/`CheckoutDialog`, 3.21.0) and Mac (`VmCheckinSheet`/`VmCheckoutSheet`, 1.4.0): same pickers and plainer action buttons.
+- Settings: "Numbered visitor passes at the gate"; Visitors register Excel gets a Visitor pass column.
+
 ### 1.268.1 - Visitors dashboard: two count fixes
 - `buildStats`: `today.left` counts every visit with `checkout_at` on today's IST day (overnight visitors were missed because it only looked at today's check-ins).
 - `/visits?view=all`: for a viewer without all-factory access, the factory filter is now in the SQL before `LIMIT 1000` (it was applied after, so newer visits at other factories could fill the 1,000 and leave the list empty).
