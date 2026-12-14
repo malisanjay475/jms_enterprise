@@ -358,6 +358,11 @@ function makeActor({ username, role, factory_id = null, people = [], approverOf 
   a.anyAdmin = jmsAdmin || people.some((p) => p.kind === 'admin');
   a.anySecurity = a.anyAdmin || people.some((p) => p.kind === 'security');
   a.isApprover = approverOf.length > 0;
+  // All visitors + dashboard: JMS Super Admin / Admin, a CFO role, visitor admins, or the "All visitors (view only)" list
+  const cfo = /(^|[^a-z])cfo([^a-z]|$)/.test(role);
+  a.seesAll = (f) => jmsAdmin || cfo || has('admin', f) || has('viewer', f);
+  a.anySeesAll = jmsAdmin || cfo || people.some((p) => p.kind === 'admin' || p.kind === 'viewer');
+  a.allFactoriesView = jmsAdmin || cfo || people.some((p) => (p.kind === 'admin' || p.kind === 'viewer') && p.factory_id == null);
   a.isBooker = a.anyAdmin || a.isApprover || people.some((p) => p.kind === 'booker');
   a.canBookFor = (f) => a.isAdmin(f) || approverOf.some((r) => Number(r.factory_id) === Number(f)) || has('booker', f);
   return a;
@@ -366,7 +371,7 @@ function makeActor({ username, role, factory_id = null, people = [], approverOf 
 const mine = (a, v) => lower(v.host_username) === lower(a.username) || lower(v.created_by) === lower(a.username);
 
 function canSee(a, v) {
-  return mine(a, v) || a.isSecurity(v.factory_id) || a.approves(v.factory_id, v.department);
+  return mine(a, v) || a.isSecurity(v.factory_id) || a.approves(v.factory_id, v.department) || (!!a.seesAll && a.seesAll(v.factory_id));
 }
 
 /**
@@ -538,6 +543,55 @@ function overstayMinutes(v, now = Date.now()) {
  * totals, per day, per department, per host, arrivals per hour, overstays, frequent companies.
  * "Wait" = minutes from a walk-in's form to the decision (booked visits are decided before the day).
  */
+/**
+ * Dashboard numbers (pure). rows: visits of the last ~13 months with visit_date, status,
+ * kind, people_count, checkin_at, checkout_at. Visitors who came are counted by the day
+ * they checked in (IST); visits by the day they were for.
+ */
+function buildStats(rows, today) {
+  const t = String(today);
+  const came = (v) => !!v.checkin_at;
+  const inDay = (v) => (v.checkin_at ? istDay(v.checkin_at) : null);
+  const people = (list) => list.reduce((s, v) => s + (Number(v.people_count) || 1), 0);
+  const todays = rows.filter((v) => dayStr(v.visit_date) === t);
+  const cameToday = rows.filter((v) => inDay(v) === t);
+  const day = (d) => {
+    const list = rows.filter((v) => dayStr(v.visit_date) === d);
+    const c = rows.filter((v) => inDay(v) === d);
+    return { day: d, visits: list.length, came: c.length, people: people(c) };
+  };
+  const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const days = [];
+  for (let i = 29; i >= 0; i--) days.push(day(addDays(t, -i)));
+  const months = [];
+  const [y, m] = t.split('-').map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    const key = d.toISOString().slice(0, 7);
+    const list = rows.filter((v) => dayStr(v.visit_date).slice(0, 7) === key);
+    const c = rows.filter((v) => came(v) && inDay(v).slice(0, 7) === key);
+    months.push({ month: key, visits: list.length, came: c.length, people: people(c) });
+  }
+  const monthKey = t.slice(0, 7);
+  const thisMonth = months[months.length - 1];
+  return {
+    today: {
+      day: t,
+      visits: todays.length,
+      came: cameToday.length,
+      people: people(cameToday),
+      inside: rows.filter((v) => v.status === 'inside').length,
+      waiting: rows.filter((v) => WAITING.includes(v.status) && dayStr(v.visit_date) >= t).length,
+      expected: todays.filter((v) => v.status === 'approved' && !v.checkin_at).length,
+      left: cameToday.filter((v) => v.checkout_at).length,
+      rejected: todays.filter((v) => v.status === 'rejected').length
+    },
+    month: { month: monthKey, visits: thisMonth.visits, came: thisMonth.came, people: thisMonth.people },
+    days,
+    months
+  };
+}
+
 function buildReport(rows, now = Date.now()) {
   const came = (v) => !!v.checkin_at;
   const wait = (v) => (v.kind === 'walkin' && v.decided_at ? minutesBetween(v.created_at, v.decided_at) : null);
@@ -594,7 +648,7 @@ function buildReport(rows, now = Date.now()) {
 }
 
 module.exports = {
-  buildReport, overstayMinutes,
+  buildReport, buildStats, overstayMinutes,
   STATUSES, STATUS_LABEL, WAITING, PURPOSES, ID_TYPES, MAX_PHOTO_CHARS, DEFAULT_RULES, DAY_RE, TIME_RE, TOKEN_RE,
   isLocal, localFactoryId, visitNoFrom, savePhoto, photoOf, mainUrl, syncState, cleanLocalUrl, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
   newPassToken, tokenFromScan, getSecret, dailyCode, dailyCodeOk, hostKey, hostFromKey,

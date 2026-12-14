@@ -301,6 +301,7 @@ object Api {
     suspend fun vmVisits(view: String, from: String = "", to: String = "", status: String = "", q: String = ""): VmListReply =
         get("/api/chat/visitors/visits?view=${enc(view)}&from=${enc(from)}&to=${enc(to)}&status=${enc(status)}&q=${enc(q)}")
     suspend fun vmVisit(ref: String): VmDetailReply = get("/api/chat/visitors/visits/${enc(ref)}")
+    suspend fun vmStats(): VmStatsReply = get("/api/chat/visitors/stats")
     suspend fun vmPhoto(ref: String): String? = get<VmPhotoReply>("/api/chat/visitors/visits/${enc(ref)}/photo").photo
     suspend fun vmAction(ref: String, action: String, note: String = "") {
         call("POST", "/api/chat/visitors/visits/${enc(ref)}/action", jsonBody("action" to action, "note" to note.ifBlank { null }))
