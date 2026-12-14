@@ -54,6 +54,12 @@ jobs:
           cache: "npm"
           cache-dependency-path: BACKEND/package-lock.json
 
+      # Last line of defence: never build or deploy a production image that
+      # still carries the staging-only Order vs Sales demo (PR #2380).
+      - name: Block staging-only Order vs Sales demo on production
+        shell: bash
+        run: bash scripts/check-no-staging-demo.sh
+
       - name: Install backend dependencies
         working-directory: BACKEND
         run: npm ci

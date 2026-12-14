@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.269.1",
+  "latest": "1.269.2",
   "versions": [
+    {
+      "version": "1.269.2",
+      "date": "2026-12-14",
+      "title": "Release check: staging-only demo cannot reach the live site",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "Releases to the live site are now checked automatically, so the Order vs Sales demo that is only meant for testing can no longer appear on the live site by mistake."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.269.1",
       "date": "2026-12-14",

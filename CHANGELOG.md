@@ -47,6 +47,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.269.2 - CI: block the staging-only Order vs Sales demo on main
+- New `scripts/check-no-staging-demo.sh`: fails when `BACKEND/src/modules/orderSalesDemo/`, `registerOrderSalesDemoRoutes` in `registerRoutes.js` or the `/order-sales-chart` menu item in `app.js` is in the tree, and prints the fix (`git show 437f8fdc --format= | git apply --index`).
+- `pr-backend-ci.yml` runs it on PRs to `main` only (develop/staging keeps the demo); `publish-v1-app.yml` runs it in production-validate-backend, so a push to main that still has the demo never builds or deploys.
+
 ### 1.269.1 - Visitor pass check-in: two fixes
 - `chat-visitors.js`: the free-pass limit only stops the + button; − always works (a booking for 5 with 2 passes free could not be brought down to 2).
 - `visitor_gate.html`: the check-in dialog loads `/visits/:id/passes` for the visit's own factory instead of the board's passes (a scanned visit can be from another factory). "· give pass" on the button only for visits of the board's factory.
