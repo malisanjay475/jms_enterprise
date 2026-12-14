@@ -47,6 +47,10 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 
 ## [Unreleased]
 
+### 1.269.1 - Visitor pass check-in: two fixes
+- `chat-visitors.js`: the free-pass limit only stops the + button; − always works (a booking for 5 with 2 passes free could not be brought down to 2).
+- `visitor_gate.html`: the check-in dialog loads `/visits/:id/passes` for the visit's own factory instead of the board's passes (a scanned visit can be from another factory). "· give pass" on the button only for visits of the board's factory.
+
 ### 1.269.0 - Visitors: numbered visitor passes at the gate, new gate screen (app 3.21.0, Mac app 1.4.0)
 - `vm_settings.pass_count` (default 20, 0 = off) and `vm_visits.pass_nos` (e.g. `3,7`; both sync like the other visitor columns). A pass is in use while its visit is `inside`.
 - Check-in takes `people` (actual headcount, saved to `people_count`) and `passes`; `passProblem()` needs one pass per person, within 1..pass_count, not held by a visitor inside (advisory lock per factory). Events say "Pass 3, 7" / "Pass 3, 7 returned".

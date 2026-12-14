@@ -11,8 +11,19 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.269.0",
+  "latest": "1.269.1",
   "versions": [
+    {
+      "version": "1.269.1",
+      "date": "2026-12-14",
+      "title": "Visitor pass check-in: two fixes",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "fix", "text": "JMS Chat check-in: the − button works again when more people were booked than there are free passes, so security can enter how many really came." },
+          { "type": "fix", "text": "Gate screen check-in shows the passes of the visitor's own factory, also for a visitor scanned from another factory." }
+        ] }
+      ]
+    },
     {
       "version": "1.269.0",
       "date": "2026-12-14",

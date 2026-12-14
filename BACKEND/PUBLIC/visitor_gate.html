@@ -287,7 +287,7 @@
             function actions(r) {
                 const c = r.can || {};
                 return [
-                    c.checkin ? `<button class="btn in" data-a="checkin" data-id="${r.id}"><i class="bi bi-box-arrow-in-right"></i> Check in${passesOn() ? ' · give pass' : ''}</button>` : '',
+                    c.checkin ? `<button class="btn in" data-a="checkin" data-id="${r.id}"><i class="bi bi-box-arrow-in-right"></i> Check in${passesOn() && r.factory_id === S.board.factory.id ? ' · give pass' : ''}</button>` : '',
                     c.checkout ? `<button class="btn out" data-a="checkout" data-id="${r.id}"><i class="bi bi-box-arrow-right"></i> Check out${(r.passes || []).length ? ' · take pass ' + esc(r.passes.join(', ')) : ''}</button>` : '',
                     r.status === 'inside' || c.checkin ? `<button class="btn" data-a="badge" data-id="${r.id}" title="Print the visitor badge"><i class="bi bi-printer"></i> Badge</button>` : '',
                     c.approve ? `<button class="btn ok" data-a="approve" data-id="${r.id}"><i class="bi bi-check-lg"></i> Approve</button>` : '',
@@ -307,9 +307,11 @@
             const passesOn = () => !!(S.board && S.board.passes && S.board.passes.total);
 
             /* ---------- check in: how many came, one numbered pass each ---------- */
-            function checkinDialog(r, photo) {
+            async function checkinDialog(r, photo) {
+                // the passes of the visit's own factory: a scanned visit can be from another factory than the board
+                let ps;
+                try { ps = await api('/visits/' + r.id + '/passes'); } catch (e) { alert(e.message); return null; }
                 return new Promise(resolve => {
-                    const ps = S.board.passes || { total: 0, used: [] };
                     const by = {}; ps.used.forEach(u => { by[u.no] = u; });
                     let head = Math.max(1, r.people_count || 1), sel = [];
                     const pic = photo || S.photos[r.id];

@@ -555,7 +555,8 @@
         var h = e.target.closest('[data-h]');
         if (h) {
           var n = head + (+h.getAttribute('data-h'));
-          if (n >= 1 && n <= 50 && (!total || n <= free)) { head = n; if (sel.length > head) sel = sel.slice(0, head); draw(); }
+          // the free-pass limit only stops +: the guard can always bring a big booking down to who really came
+          if (n >= 1 && n <= 50 && (n < head || !total || n <= free)) { head = n; if (sel.length > head) sel = sel.slice(0, head); draw(); }
           else if (total && n > free) bg.querySelector('.msg').textContent = 'Only ' + free + ' passes are free.';
           return;
         }
