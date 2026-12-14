@@ -55,6 +55,7 @@ const {
   clearLoginFailures: _clearLoginFailures
 } = require('../app/loginLockout');
 const { sendServerError, safeError } = require('../app/httpErrors');
+const { safeKeyEqual } = require('../utils/safeKeyEqual');
 const BACKEND_ROOT = path.resolve(__dirname, '..', '..');
 const STATIC_PUBLIC_DIR_NAME = fs.existsSync(path.join(BACKEND_ROOT, 'PUBLIC', 'index.html')) ? 'PUBLIC' : 'public';
 const STATIC_PUBLIC_DIR = path.join(BACKEND_ROOT, STATIC_PUBLIC_DIR_NAME);
@@ -36441,7 +36442,7 @@ app.post('/api/assembly/device-scan', async (req, res) => {
     const deviceKey = process.env.ASSEMBLY_DEVICE_KEY;
     if (deviceKey) {
       const provided = req.get('x-device-key') || req.body.key;
-      if (provided !== deviceKey) return res.status(401).json({ ok: false, error: 'Unauthorized device' });
+      if (!safeKeyEqual(provided, deviceKey)) return res.status(401).json({ ok: false, error: 'Unauthorized device' });
     }
 
     const table_id = String(req.body.table_id || '').trim();

@@ -23,6 +23,7 @@
 const keba = require('./kebaProfile');
 const { isAdminLike } = require('../../app/auth');
 const { sendServerError } = require('../../app/httpErrors');
+const { safeKeyEqual } = require('../../utils/safeKeyEqual');
 
 const PROFILES = {
   [keba.PROFILE_ID]: keba,
@@ -290,7 +291,7 @@ function registerMachineDataRoutes(app, pool) {
 
   // Config for the collector: only enabled machines with an IP.
   router.get('/config/enabled', async (req, res) => {
-    if (!ingestKey() || req.get('x-ingest-key') !== ingestKey()) {
+    if (!safeKeyEqual(req.get('x-ingest-key'), ingestKey())) {
       return res.status(401).json({ ok: false, error: 'unauthorized' });
     }
     try {
@@ -355,7 +356,7 @@ function registerMachineDataRoutes(app, pool) {
   // --- Ingest (collector -> server) -----------------------------------------
   // Body: { machine_id, recorded_at?, values: { key: value, ... } }
   router.post('/ingest', async (req, res) => {
-    if (!ingestKey() || req.get('x-ingest-key') !== ingestKey()) {
+    if (!safeKeyEqual(req.get('x-ingest-key'), ingestKey())) {
       return res.status(401).json({ ok: false, error: 'unauthorized' });
     }
     const b = req.body || {};
@@ -408,7 +409,7 @@ function registerMachineDataRoutes(app, pool) {
   // --- Per-shot cycle log (machine PROC-1 style) ----------------------------
   // Collector posts one record per completed shot (when cycle_count increments).
   router.post('/cycle-ingest', async (req, res) => {
-    if (!ingestKey() || req.get('x-ingest-key') !== ingestKey()) {
+    if (!safeKeyEqual(req.get('x-ingest-key'), ingestKey())) {
       return res.status(401).json({ ok: false, error: 'unauthorized' });
     }
     const b = req.body || {};

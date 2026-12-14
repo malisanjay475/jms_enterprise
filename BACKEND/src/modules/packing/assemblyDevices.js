@@ -1,5 +1,7 @@
 'use strict';
 
+const { safeKeyEqual } = require('../../utils/safeKeyEqual');
+
 /**
  * ESP32 table scanners: who they are, which table they serve, are they alive.
  *
@@ -79,7 +81,7 @@ module.exports = function registerAssemblyDevices({
     const deviceKey = process.env.ASSEMBLY_DEVICE_KEY;
     if (!deviceKey) return true;
     const provided = req.get('x-device-key') || (req.body && req.body.key);
-    if (provided === deviceKey) return true;
+    if (safeKeyEqual(provided, deviceKey)) return true;
     res.status(401).json({ ok: false, error: 'Unauthorized device' });
     return false;
   }
