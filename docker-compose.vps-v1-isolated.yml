@@ -114,6 +114,15 @@ services:
       LOCAL_FACTORY_ID: ${LOCAL_FACTORY_ID:-}
       SYNC_API_KEY: ${SYNC_API_KEY:-}
       JWT_SECRET: ${JWT_SECRET:-}
+      # Login security (BACKEND/src/app/auth.js, sessionPolicy.js). Empty = code defaults.
+      # AUTH_REQUIRE_SESSION=1 refuses /api calls without a login session (turn on only
+      # once /api/admin/legacy-auth-usage is near empty; rollback: unset + redeploy).
+      AUTH_REQUIRE_SESSION: ${AUTH_REQUIRE_SESSION:-}
+      # Session lifetimes in hours: everyone 168 (7 days), admin/superadmin 12.
+      AUTH_SESSION_TTL_HOURS: ${AUTH_SESSION_TTL_HOURS:-}
+      AUTH_ADMIN_SESSION_TTL_HOURS: ${AUTH_ADMIN_SESSION_TTL_HOURS:-}
+      # Shared key the assembly/packing scanners send. Empty = scanner endpoints are open.
+      ASSEMBLY_DEVICE_KEY: ${ASSEMBLY_DEVICE_KEY:-}
       # JMS Chat Web Push (closed-tab notifications). Keys live only in the server .env;
       # generate once with: npx web-push generate-vapid-keys. Empty = push off.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
