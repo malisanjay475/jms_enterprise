@@ -124,9 +124,16 @@ would undo this. The backup log warns if it sees one. On the VPS:
 ```bash
 sudo crontab -l | grep -n rclone
 ```
-If it shows `rclone sync "/opt/jms-backups" "gdrive:JMS-Backups"`, remove that line
-with `sudo crontab -e` (and do not re-run `vps-cron-setup.sh` until it no longer
-adds it). Keep the `backup-db.sh` line: it only writes local dumps.
+If it shows `rclone sync "/opt/jms-backups" "gdrive:JMS-Backups"`, put the key line
+in `/etc/jms-backup.env` (step 4) and re-run the installer, which then leaves that
+line out and keeps the local `backup-db.sh` dumps:
+```bash
+sudo bash /opt/jms-enterprise/scripts/vps-cron-setup.sh
+sudo crontab -l | grep -n rclone   # should print nothing now
+```
+(Or remove the line by hand with `sudo crontab -e`.) Offsite copies then come only
+from the encrypted 6-hourly run, so Drive holds a DB copy at most ~6 h old; the
+local 30-minute dumps (last 24 h) stay on the VPS.
 
 ### 7. Prove a restore works (see "Restoring" below) — then turn on the strict mode
 
