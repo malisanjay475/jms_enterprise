@@ -6611,6 +6611,22 @@ async function initializeLegacyRuntime() {
     // board/machine-wise WHERE exactly, so the planner can use it) restricts the scan to
     // just the live rows and keeps board load flat as history grows. Speeds LOCAL + MAIN.
     await qIdx(`CREATE INDEX IF NOT EXISTS idx_plan_board_active ON plan_board(factory_id) WHERE status NOT IN ('COMPLETED', 'REJECTED');`);
+    // "(pb.plan_id = x OR CAST(pb.id AS TEXT) = x)" plan lookups (DPR Compliance Summary,
+    // change counts, QC holds, shifting joins) need an index on the id::text branch too,
+    // or the OR reads the whole plan_board per row. Same guard as migration 019: skipped
+    // when an index leading with that expression already exists under another name.
+    await qIdx(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_indexes
+           WHERE schemaname = 'public' AND tablename = 'plan_board'
+             AND indexdef LIKE '%USING btree (((id)::text)%'
+        ) THEN
+          CREATE INDEX IF NOT EXISTS idx_plan_board_id_text ON plan_board ((id::text));
+        END IF;
+      END
+      $$;`);
     // Supervisor perf: /api/dpr/recent (fired per machine as the supervisor grid opens) and
     // the machine-wise / machine-date-history reports look up dpr_hourly by machine (+ date).
     // No (machine, dpr_date) index existed, so each per-machine read scanned by date alone.
@@ -20347,7 +20363,21 @@ app.get('/api/planning/job-card-print', async (req, res) => {
   }
 });
 
-async function ensureJobCardLabelLogTable() {
+// The CREATE TABLE IF NOT EXISTS ran on every call (shifting job lists, label scans,
+// job details) — a catalog round-trip per request. Run it once per process; a failure
+// clears the memo so the next call retries.
+var _jobCardLabelLogTableReady = null; // var, not let: callers may run before this line is reached
+function ensureJobCardLabelLogTable() {
+  if (!_jobCardLabelLogTableReady) {
+    _jobCardLabelLogTableReady = createJobCardLabelLogTable().catch((err) => {
+      _jobCardLabelLogTableReady = null;
+      throw err;
+    });
+  }
+  return _jobCardLabelLogTableReady;
+}
+
+async function createJobCardLabelLogTable() {
   await q(`
     CREATE TABLE IF NOT EXISTS job_card_label_print_log (
       id SERIAL PRIMARY KEY,
