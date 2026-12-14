@@ -307,6 +307,10 @@ object Api {
         call("POST", "/api/chat/visitors/visits/${enc(ref)}/action", jsonBody("action" to action, "note" to note.ifBlank { null }))
     }
     suspend fun vmUsers(q: String): VmUsersReply = get("/api/chat/visitors/users?q=${enc(q)}")
+    suspend fun vmPasses(ref: String): VmPassesReply = get("/api/chat/visitors/visits/${enc(ref)}/passes")
+    suspend fun vmCheckin(ref: String, people: Int, passes: List<Int>) {
+        call("POST", "/api/chat/visitors/visits/${enc(ref)}/action", jsonBody("action" to "checkin", "people" to people, "passes" to passes))
+    }
     suspend fun vmBook(vararg kv: Pair<String, Any?>): VmBooked =
         json.decodeFromString<VmBookReply>(call("POST", "/api/chat/visitors/visits", jsonBody(*kv))).visit
 

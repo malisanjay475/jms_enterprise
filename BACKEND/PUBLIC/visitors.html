@@ -130,7 +130,7 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="/assets/visitor-badge.js?v=1"></script>
+    <script src="/assets/visitor-badge.js?v=2"></script>
     <script src="/assets/visitor-charts.js?v=1"></script>
     <script>
         (function () {
@@ -238,7 +238,7 @@
                     'Visit no': r.visit_no, Factory: r.factory_name, Date: r.visit_date, Status: r.status_label, Type: r.kind === 'booked' ? 'Booked' : 'Walk-in',
                     Visitor: r.visitor_name, Mobile: r.mobile, Company: r.company, 'Coming from': r.coming_from, Purpose: r.purpose, Department: r.department,
                     Host: r.host_name || r.host_username || '', People: r.people_count, Vehicle: r.vehicle_no, Items: r.items, 'ID': r.id_type ? `${r.id_type} ••${r.id_last4}` : '',
-                    'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Booked by': r.created_by
+                    'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Visitor pass': (r.passes || []).join(', '), 'Booked by': r.created_by
                 }));
                 const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, 'Visitors');
@@ -294,7 +294,7 @@
                         <div class="meta">${cell('Mobile', v.mobile)}${cell('Company', v.company)}${cell('Coming from', v.coming_from)}${cell('Purpose', v.purpose)}
                         ${cell('Department', v.department)}${cell('Host', v.host_name || nm(v.host_username))}${cell('Date', dayLbl(v.visit_date) + (v.time_from ? ' ' + v.time_from + (v.time_to ? '–' + v.time_to : '') : ''))}
                         ${cell('People', v.people_count > 1 ? String(v.people_count) : '')}${cell('Vehicle', v.vehicle_no)}${cell('Items', v.items)}${cell('ID', v.id_type ? v.id_type + ' ••' + v.id_last4 : '')}
-                        ${cell('Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by) : '')}${cell('Checked out', v.checkout_at ? t12(v.checkout_at) : '')}</div>
+                        ${cell('Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by) : '')}${cell('Checked out', v.checkout_at ? t12(v.checkout_at) : '')}${cell('Visitor pass', (v.passes || []).join(', ') + ((v.passes || []).length && v.status !== 'inside' ? ' (returned)' : ''))}</div>
                         ${v.note ? `<div style="white-space:pre-wrap;color:var(--mute)">Note: ${esc(v.note)}</div>` : ''}
                         ${v.can.share && v.pass_path ? shareHtml(v) : ''}
                         <div class="acts">${v.can.approve ? `<button class="btn ok" data-a2="approve">Approve</button><button class="btn danger" data-a2="reject">Reject</button>` : ''}
@@ -472,6 +472,8 @@
                         <label class="chk"><input type="checkbox" id="oSec" ${s.security_can_approve ? 'checked' : ''}> Security may approve when the host cannot be reached (note required)</label>
                         <label class="chk"><input type="checkbox" id="oBadge" ${s.print_badge ? 'checked' : ''}> Print a visitor badge at check-in (gate screen)</label>
                         <div class="fld"><label for="oLocal">Factory server address (the gate screen offers it when the main server cannot be reached)</label><input class="inp" id="oLocal" placeholder="http://192.168.1.173:3001" value="${esc(s.local_url || '')}"></div>
+                        <div class="fld"><label for="oPass">Numbered visitor passes at the gate (0 = do not use)</label><input class="inp" type="number" id="oPass" min="0" max="200" value="${s.pass_count == null ? 20 : s.pass_count}" style="max-width:120px">
+                            <div class="hint">At check-in the guard gives one numbered pass to each person and takes them back at check-out.</div></div>
                         <div class="fld"><label for="oEsc">Minutes before a walk-in also goes to the department approvers</label><input class="inp" type="number" id="oEsc" min="2" max="240" value="${s.escalate_min}" style="max-width:120px"></div>
                         <div class="fld"><label for="oRules">Gate rules (one per line, the visitor accepts them)</label><textarea class="inp" id="oRules" rows="5">${esc(s.rules)}</textarea></div>
                         <div class="foot" style="margin-top:8px"><button class="btn pri" id="oSave">Save</button></div></div>
@@ -494,7 +496,7 @@
                 }
                 const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
                 $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
-                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
+                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, pass_count: $('oPass').value, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
                 $('aAdd').onclick = () => run(post('/approvers', { factory_id: f, department: $('aDept').value, username: $('aUser').value, level: $('aLvl').value }));
                 $('blAdd').onclick = () => run(post('/blocklist', { mobile: $('blMob').value, reason: $('blWhy').value }));
                 $('sBody').querySelectorAll('[data-addp]').forEach(b => { b.onclick = () => run(post('/people', { factory_id: f, kind: b.dataset.addp, username: $('p_' + b.dataset.addp).value })); });

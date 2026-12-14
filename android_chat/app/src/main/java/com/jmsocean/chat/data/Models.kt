@@ -567,6 +567,13 @@ data class VmMe(
 )
 
 @Serializable
+data class VmPassUsed(val no: Int = 0, val visit_no: String = "", val visitor_name: String = "")
+
+/** For the check-in dialog: the gate's numbered passes and which are with visitors inside. */
+@Serializable
+data class VmPassesReply(val total: Int = 0, val used: List<VmPassUsed> = emptyList(), val people: Int = 1, val visit_no: String = "")
+
+@Serializable
 data class VmStatToday(
     val day: String = "", val visits: Int = 0, val came: Int = 0, val people: Int = 0, val inside: Int = 0,
     val waiting: Int = 0, val expected: Int = 0, val left: Int = 0, val rejected: Int = 0
@@ -653,7 +660,9 @@ data class VmVisit(
     val overstay: Boolean = false,
     val can: VmCan = VmCan(),
     /** /visit.html?p=… when this person may share the visitor's link */
-    val pass_path: String? = null
+    val pass_path: String? = null,
+    /** numbered physical visitor passes given at check-in (one per person) */
+    val passes: List<Int> = emptyList()
 )
 
 @Serializable

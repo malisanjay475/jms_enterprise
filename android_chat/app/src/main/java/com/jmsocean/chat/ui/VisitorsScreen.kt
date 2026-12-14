@@ -85,6 +85,7 @@ import com.jmsocean.chat.data.Session
 import com.jmsocean.chat.data.VmDetailReply
 import com.jmsocean.chat.data.VmEvent
 import com.jmsocean.chat.data.VmMeReply
+import com.jmsocean.chat.data.VmPassesReply
 import com.jmsocean.chat.data.VmStatsReply
 import com.jmsocean.chat.data.VmUser
 import com.jmsocean.chat.data.VmVisit
@@ -190,6 +191,160 @@ fun VisitChatCard(ref: String) {
     VisitLink(ref)
 }
 
+private val PassBlue = Color(0xFF4F46E5)
+private val InGreen = Color(0xFF15803D)
+private val OutOrange = Color(0xFFC2410C)
+
+/** Pass numbers as small blue squares. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PassChips(list: List<Int>, modifier: Modifier = Modifier, big: Boolean = false) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        list.forEach { n ->
+            Box(Modifier.size(if (big) 48.dp else 28.dp).background(PassBlue, RoundedCornerShape(if (big) 12.dp else 7.dp)), contentAlignment = Alignment.Center) {
+                Text("$n", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = if (big) 20.sp else 13.sp)
+            }
+        }
+    }
+}
+
+/** The buttons this person may press, said plainly. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActButtons(v: VmVisit, modifier: Modifier = Modifier, onAct: (String) -> Unit) {
+    val c = v.can
+    if (!(c.approve || c.reject || c.checkin || c.checkout)) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (c.approve) Button(onClick = { onAct("approve") }, colors = ButtonDefaults.buttonColors(containerColor = InGreen)) { Text("✓ Approve") }
+        if (c.reject) OutlinedButton(onClick = { onAct("reject") }) { Text("✕ Reject", color = Color(0xFFB91C1C)) }
+        if (c.checkin) Button(onClick = { onAct("checkin") }, colors = ButtonDefaults.buttonColors(containerColor = InGreen)) { Text("→ Check in · give pass") }
+        if (c.checkout) Button(onClick = { onAct("checkout") }, colors = ButtonDefaults.buttonColors(containerColor = OutOrange)) {
+            Text("← Check out" + if (v.passes.isNotEmpty()) " · take pass ${v.passes.joinToString(", ")}" else "")
+        }
+    }
+}
+
+/** Check in: how many people came, then tap the number of each pass handed over. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CheckinDialog(v: VmVisit, onDone: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var p by remember { mutableStateOf<VmPassesReply?>(null) }
+    var head by remember { mutableStateOf(1) }
+    var sel by remember { mutableStateOf(listOf<Int>()) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    LaunchedEffect(v.visit_no) {
+        runCatching { Api.vmPasses(v.visit_no) }
+            .onSuccess { p = it; head = it.people.coerceIn(1, 50) }
+            .onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show(); onClose() }
+    }
+    val r = p
+    val total = r?.total ?: 0
+    val used = r?.used?.associateBy { it.no } ?: emptyMap()
+    val free = total - used.size
+    val ok = r != null && (total == 0 || sel.size == head)
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("→ Check in ${v.visitor_name}") },
+        text = {
+            if (r == null) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green)
+            else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (v.blocked) Text("⚠ This mobile is on the visitor blocklist. Check with the host first.", fontSize = 13.sp, color = Color(0xFFB91C1C), fontWeight = FontWeight.SemiBold)
+                Text("1  How many people came in?", fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { if (head > 1) { head--; if (sel.size > head) sel = sel.take(head) } }) { Text("−", fontSize = 22.sp) }
+                    Text("$head", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    OutlinedButton(onClick = {
+                        if (head < 50 && (total == 0 || head < free)) head++ else msg = "Only $free passes are free"
+                    }) { Text("+", fontSize = 22.sp) }
+                    if (r.people > 1) Text("Booked for ${r.people}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (total > 0) {
+                    Text("2  Tap the pass number you give each person · ${sel.size} of $head", fontWeight = FontWeight.Bold,
+                        color = if (sel.size == head) InGreen else MaterialTheme.colorScheme.onSurface)
+                    Text("$free of $total passes free · faded = with someone inside", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..total).forEach { no ->
+                            val taken = used[no] != null
+                            val on = no in sel
+                            Box(
+                                Modifier.size(46.dp)
+                                    .background(if (on) PassBlue else if (taken) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                                    .clickable(enabled = !taken) {
+                                        msg = ""
+                                        sel = when {
+                                            on -> sel - no
+                                            sel.size < head -> (sel + no).sorted()
+                                            head == 1 -> listOf(no)
+                                            else -> { msg = "$head passes picked. Tap one to free it, or + for one more person."; sel }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("$no", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp,
+                                    color = if (on) Color.White else if (taken) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f) else MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+                if (msg.isNotBlank()) Text(msg, fontSize = 12.sp, color = Color(0xFFB91C1C))
+            }
+        },
+        confirmButton = {
+            Button(enabled = ok && !busy, colors = ButtonDefaults.buttonColors(containerColor = InGreen), onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { Api.vmCheckin(v.visit_no, head, sel) }
+                        .onSuccess { Toast.makeText(ctx, if (sel.isEmpty()) "Checked in" else "Checked in · pass ${sel.joinToString(", ")}", Toast.LENGTH_SHORT).show(); onDone() }
+                        .onFailure { busy = false; msg = it.message ?: "Could not check in" }
+                }
+            }) {
+                Text(when {
+                    total == 0 -> "Check in"
+                    ok -> "Check in · pass ${sel.joinToString(", ")}"
+                    else -> "Pick ${head - sel.size} more"
+                })
+            }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Back") } }
+    )
+}
+
+/** Check out: take back the numbered passes. */
+@Composable
+private fun CheckoutDialog(v: VmVisit, onDone: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("← Check out ${v.visitor_name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(v.visit_no + (v.checkin_at?.let { " · in since ${t12(it)}" } ?: "") + if (v.people_count > 1) " · ${v.people_count} people" else "",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (v.passes.isNotEmpty()) {
+                    Text(if (v.passes.size > 1) "Take back these ${v.passes.size} visitor passes" else "Take back this visitor pass", fontWeight = FontWeight.Bold)
+                    PassChips(v.passes, big = true)
+                } else Text("No visitor pass was given at check-in.", fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            Button(enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = OutOrange), onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { Api.vmAction(v.visit_no, "checkout") }
+                        .onSuccess { Toast.makeText(ctx, if (v.passes.isEmpty()) "Checked out" else "Checked out · pass ${v.passes.joinToString(", ")} back", Toast.LENGTH_SHORT).show(); onDone() }
+                        .onFailure { busy = false; Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+                }
+            }) { Text(if (v.passes.isEmpty()) "Check out" else "Passes collected · check out") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Back") } }
+    )
+}
+
 @Composable
 private fun Pill(text: String, color: Color) {
     Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -210,6 +365,8 @@ private fun shareText(v: VmVisit, url: String) =
 /** Approve / reject / cancel / check-in / check-out with an optional (or required) note. */
 @Composable
 private fun ActionDialog(v: VmVisit, action: String, onDone: () -> Unit, onClose: () -> Unit) {
+    if (action == "checkin") return CheckinDialog(v, onDone, onClose)
+    if (action == "checkout") return CheckoutDialog(v, onDone, onClose)
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
@@ -368,13 +525,8 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
                                     if (v.blocked) Pill("Blocklist", Color(0xFFDC2626))
                                 }
                             }
-                            val c = v.can
-                            if (c.approve || c.checkin || c.checkout) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (c.approve) Button(onClick = { acting = v to "approve" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Approve") }
-                                if (c.reject) OutlinedButton(onClick = { acting = v to "reject" }) { Text("Reject", color = Color(0xFFB91C1C)) }
-                                if (c.checkin) Button(onClick = { acting = v to "checkin" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Check in") }
-                                if (c.checkout) OutlinedButton(onClick = { acting = v to "checkout" }) { Text("Check out") }
-                            }
+                            if (v.status == "inside" && v.passes.isNotEmpty()) PassChips(v.passes, Modifier.padding(top = 6.dp))
+                            ActButtons(v, Modifier.padding(top = 8.dp)) { acting = v to it }
                         }
                         HorizontalDivider()
                     }
@@ -447,6 +599,7 @@ fun VisitScreen(ref: String, onBack: () -> Unit) {
                     "Decided" to (v.decided_at?.let { "${stamp(it)} by ${nm(v.decided_by)}" + (v.decided_note?.takeIf { n -> n.isNotBlank() }?.let { n -> " · $n" } ?: "") } ?: ""),
                     "Checked in" to (v.checkin_at?.let { "${t12(it)} by ${nm(v.checkin_by)}" } ?: ""),
                     "Checked out" to (v.checkout_at?.let { t12(it) } ?: ""),
+                    "Visitor pass" to (if (v.passes.isEmpty()) "" else v.passes.joinToString(", ") + if (v.status == "inside") "" else " (returned)"),
                     "Note" to (v.note ?: "")
                 ).filter { it.second.isNotBlank() }
                 Column(Modifier.padding(top = 10.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp)).padding(10.dp),
@@ -456,10 +609,7 @@ fun VisitScreen(ref: String, onBack: () -> Unit) {
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                    if (c.approve) Button(onClick = { acting = "approve" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Approve") }
-                    if (c.reject) OutlinedButton(onClick = { acting = "reject" }) { Text("Reject", color = Color(0xFFB91C1C)) }
-                    if (c.checkin) Button(onClick = { acting = "checkin" }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D))) { Text("Check in") }
-                    if (c.checkout) OutlinedButton(onClick = { acting = "checkout" }) { Text("Check out") }
+                    ActButtons(v) { acting = it }
                     if (v.mobile.isNotBlank()) OutlinedButton(onClick = {
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${v.mobile}"))) }
                     }) { Text("📞 Call") }

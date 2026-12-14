@@ -62,6 +62,7 @@
                     <div class="ln">To meet <b>${esc(o.host || v.host_name || v.host_username || '-')}</b>${v.department ? ' · ' + esc(v.department) : ''}</div>
                     <div class="ln"><b>${esc(dayText(v.visit_date))}</b>, valid ${esc(valid)}${v.people_count > 1 ? ` · <b>${v.people_count} people</b>` : ''}</div>
                     ${v.vehicle_no ? `<div class="ln">Vehicle ${esc(v.vehicle_no)}</div>` : ''}
+                    ${(v.passes || []).length ? `<div class="ln">Visitor pass <b>${esc(v.passes.join(', '))}</b></div>` : ''}
                 </div>${qrImg}</div>
             <div class="foot"><span>Wear this badge inside. Return it at the gate when you leave.</span><span class="no">${esc(v.visit_no)}</span></div>
         </div><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`;
