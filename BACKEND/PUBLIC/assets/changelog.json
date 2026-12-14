@@ -11,8 +11,19 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.268.0",
+  "latest": "1.268.1",
   "versions": [
+    {
+      "version": "1.268.1",
+      "date": "2026-12-14",
+      "title": "Visitors dashboard: two count fixes",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "fix", "text": "Visitors dashboard 'Left today' now also counts visitors who came in on an earlier day and went out today." },
+          { "type": "fix", "text": "All visitors no longer shows an empty list to someone who may see only some factories when other factories have many newer visits." }
+        ] }
+      ]
+    },
     {
       "version": "1.268.0",
       "date": "2026-12-13",

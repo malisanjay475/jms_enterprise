@@ -455,6 +455,11 @@ function registerVisitorRoutes(app, pool) {
       const t0 = to || t;
       if (t0 < f0) throw bad('The end date is before the start date');
       where.push(`v.visit_date BETWEEN ${arg(f0)}::date AND ${arg(t0)}::date`);
+      // a viewer of some factories only: keep to them in SQL, before LIMIT 1000
+      if (!a.allFactoriesView) {
+        const ids = (await myFactories(a)).filter((f) => a.seesAll(f.id)).map((f) => f.id);
+        where.push(`v.factory_id = ANY(${arg(ids)}::int[])`);
+      }
     } else {
       if (!a.anySecurity && !a.isApprover) throw forbidden('Only security, approvers and visitor admins can see the register');
       where.push(`v.visit_date BETWEEN ${arg(from || core.istToday())}::date AND ${arg(to || from || core.istToday())}::date`);

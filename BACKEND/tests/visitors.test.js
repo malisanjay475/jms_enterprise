@@ -277,4 +277,12 @@ describe('all visitors + dashboard', () => {
     expect(s.months[10]).toMatchObject({ month: '2026-11', visits: 1, came: 1 });
     expect(s.month).toMatchObject({ month: '2026-12', visits: 3, came: 1 });
   });
+  test('left today counts overnight visitors who went out today', () => {
+    const s = core.buildStats([
+      { visit_date: '2026-12-12', status: 'left', kind: 'booked', checkin_at: '2026-12-12T12:00:00Z', checkout_at: '2026-12-13T04:00:00Z' },
+      { visit_date: '2026-12-13', status: 'left', kind: 'walkin', checkin_at: '2026-12-13T05:00:00Z', checkout_at: '2026-12-13T07:00:00Z' },
+      { visit_date: '2026-12-11', status: 'left', kind: 'booked', checkin_at: '2026-12-11T05:00:00Z', checkout_at: '2026-12-11T07:00:00Z' }
+    ], '2026-12-13');
+    expect(s.today).toMatchObject({ came: 1, left: 2 });
+  });
 });
