@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.269.2",
+  "latest": "1.270.0",
   "versions": [
+    {
+      "version": "1.270.0",
+      "date": "2026-12-15",
+      "title": "Production Scanning shows every packing table",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            { "type": "feat", "text": "Production Scanning (Cards and List) now shows one card for every packing table in Packing Settings, grouped by station, not only the stations that have a job today." },
+            { "type": "feat", "text": "Tables with a job come first in each station; empty tables show as small cards, and the new 'Only tables with a job' button hides them." },
+            { "type": "fix", "text": "Changing the job on one table no longer stops the running job on the other tables of the same station." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.269.2",
       "date": "2026-12-14",

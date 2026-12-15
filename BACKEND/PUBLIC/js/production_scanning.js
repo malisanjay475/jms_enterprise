@@ -1,6 +1,7 @@
 /*
  * Production Scanning (scanning.html, cards) and Scanning List (scanning_list.html, rows).
- * One station = one card. Every way to scan stays: COM port or IP scanner through the
+ * One packing table = one card: every active table in the table master shows, with or without a
+ * job, grouped by station. A plan with no table set gets a card for its whole station. Every way to scan stays: COM port or IP scanner through the
  * bridge on this PC, Web Serial, a USB scanner that types, manual input, and the ESP32
  * table scanners that post to the server by themselves.
  *
@@ -13,13 +14,17 @@
     const num = (n) => Number(n || 0).toLocaleString('en-IN');
     const shortName = (n) => String(n || '').replace(/^Assembly Station\s*-\s*/i, '');
     const isRunning = (p) => String(p.status || '').toUpperCase() === 'RUNNING';
-    const codesOf = (p) => String(p.tables || '').split(',').map(x => x.trim()).filter(Boolean);
+    const codesOf = (p) => String(p.tables || '').split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+    const lc = (v) => String(v || '').trim().toLowerCase();
+    /* "B9", or "B1" for a whole-station card */
+    const cardName = (st) => st.table || shortName(st.station);
     const api = (path, body) => JPSMS.api.request(path, body ? { method: 'POST', body: JSON.stringify(body), skipLoader: true } : { skipLoader: true });
 
     const LOG_MAX = 40, REFRESH_MS = 30000;
     const S = {
         layout: 'cards', lines: [], stations: new Map(), filter: '', known: [], comPorts: [],
-        bridge: null, bridgeOn: false, loaded: false, ips: [], stats: null
+        bridge: null, bridgeOn: false, loaded: false, ips: [], stats: null,
+        tables: [], tablesAt: 0, onlyJob: false, groups: new Map()
     };
     const store = {
         get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } },
@@ -27,6 +32,7 @@
     };
     try { S.ips = JSON.parse(store.get('JPSMS_SAVED_IPS', '[]')) || []; } catch (_) { S.ips = []; }
     S.filter = store.get('JPSMS_SCAN_FILTER', '');
+    S.onlyJob = store.get('JPSMS_SCAN_ONLYJOB', '') === '1';
 
     /* ---------- start ---------- */
 
@@ -39,6 +45,11 @@
         $('scStations').addEventListener('change', onChange);
         $('scStations').addEventListener('keydown', onKey);
         $('scAssembly').addEventListener('click', e => {
+            if (e.target.closest('[data-only]')) {
+                S.onlyJob = !S.onlyJob;
+                store.set('JPSMS_SCAN_ONLYJOB', S.onlyJob ? '1' : '');
+                return paint();
+            }
             const b = e.target.closest('[data-st]');
             if (!b) return;
             S.filter = b.dataset.st;
@@ -60,28 +71,57 @@
         document.addEventListener('visibilitychange', () => { if (!document.hidden) load(false); });
     }
 
+    /* The table master (Packing Settings), read again every 5 minutes or on Refresh. */
+    async function loadTables(force) {
+        if (!force && S.tablesAt && Date.now() - S.tablesAt < 300000) return;
+        try {
+            const seen = new Set();
+            S.tables = ((await api('/packing/tables')).data || [])
+                .filter(t => t.is_active !== false && t.station_name && t.code)
+                .filter(t => { const k = lc(t.station_name + '/' + t.code); if (seen.has(k)) return false; seen.add(k); return true; });
+            S.tablesAt = Date.now();
+        } catch (e) { console.error('Tables:', e); }
+    }
+
     async function load(byHand) {
         try {
+            await loadTables(byHand);
             const res = await api('/assembly/active');
             const plans = (res.data || []).filter(p => !p.is_table_alias);
-            const by = new Map();
-            plans.forEach(p => { if (!by.has(p.table_id)) by.set(p.table_id, []); by.get(p.table_id).push(p); });
-            for (const id of [...S.stations.keys()]) {
-                /* keep a station whose scanner is on or that shows STOP, even with no plan left */
-                const st = S.stations.get(id);
-                if (!by.has(id) && !st.conn && !st.lock) { if (st.el) st.el.remove(); S.stations.delete(id); }
-                else if (!by.has(id)) { st.plans = []; st.sel = null; }
+            /* the master's spelling of a station wins, so a plan and its tables meet on one card */
+            const names = new Map();
+            S.tables.forEach(t => { if (!names.has(lc(t.station_name))) names.set(lc(t.station_name), t.station_name); });
+            const stationOf = (n) => names.get(lc(n)) || String(n || '');
+            const want = new Map();
+            const add = (station, table, order, label) => {
+                const id = table ? `${station}/${table}` : station;
+                if (!want.has(lc(id))) want.set(lc(id), { id, station, table, order, label: label || '', plans: [] });
+                return want.get(lc(id));
+            };
+            S.tables.forEach((t, i) => add(stationOf(t.station_name), String(t.code).toUpperCase(), i, t.label));
+            plans.forEach(p => {
+                const station = stationOf(p.table_id), codes = codesOf(p);
+                if (codes.length) codes.forEach(c => add(station, c, 1e6).plans.push(p));
+                else add(station, null, -1).plans.push(p);
+            });
+            for (const [key, st] of [...S.stations.entries()]) {
+                /* a card no longer wanted stays while its scanner is on or it shows STOP */
+                if (want.has(key)) continue;
+                if (!st.conn && !st.lock) { if (st.el) st.el.remove(); S.stations.delete(key); }
+                else { st.plans = []; st.sel = null; }
             }
-            by.forEach((list, id) => {
-                let st = S.stations.get(id);
+            want.forEach((w, key) => {
+                let st = S.stations.get(key);
                 if (!st) {
-                    const line = S.lines.find(l => l.line_id === id);
+                    const line = S.lines.find(l => lc(l.line_id) === key);
                     const cfg = String((line && line.scanner_config) || '');
-                    st = { id, plans: [], sel: null, log: [], lock: null, conn: null, tableConn: {}, devices: {}, mode: /^IP:/i.test(cfg) ? 'IP' : 'COM', el: null };
-                    S.stations.set(id, st);
+                    st = { id: w.id, station: w.station, table: w.table, plans: [], sel: null, log: [], lock: null, conn: null, tableConn: {}, devices: {}, mode: /^IP:/i.test(cfg) ? 'IP' : 'COM', el: null };
+                    S.stations.set(key, st);
                 }
-                st.plans = list;
-                if (!list.some(p => String(p.id) === String(st.sel))) st.sel = (list.find(isRunning) || list[0]).id;
+                st.order = w.order; st.label = w.label;
+                st.plans = w.plans;
+                if (!st.plans.length) st.sel = null;
+                else if (!st.plans.some(p => String(p.id) === String(st.sel))) st.sel = (st.plans.find(isRunning) || st.plans[0]).id;
             });
             S.loaded = true;
             $('scUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -103,41 +143,82 @@
     const planOf = (st) => st.plans.find(p => String(p.id) === String(st.sel)) || null;
     const statOf = (p) => (p && S.stats && S.stats.plans[p.id]) || null;
 
-    /* "Assembly Station - B1/B9" is table B9 of station B1 */
+    const cardsOf = (station) => [...S.stations.values()].filter(st => lc(st.station) === lc(station));
+    const cardsWithPlan = (id) => [...S.stations.values()].filter(st => st.plans.some(p => String(p.id) === String(id)));
+
+    /*
+     * The card for a scanner line. "Assembly Station - B1/B9" is table B9 of station B1: its own
+     * card, else the station's card (then `table` says which table). A whole-station line goes to
+     * the station's card, else to the table that runs the station's job.
+     */
     function stationOfLine(line) {
-        const id = String(line || '');
-        if (S.stations.has(id)) return { st: S.stations.get(id), table: null };
+        const id = String(line || '').trim();
+        if (S.stations.has(lc(id))) return { st: S.stations.get(lc(id)), table: null };
         const i = id.lastIndexOf('/');
         if (i > 0) {
-            const name = id.slice(0, i).toLowerCase();
-            for (const st of S.stations.values()) if (st.id.toLowerCase() === name) return { st, table: id.slice(i + 1).toUpperCase() };
+            const whole = S.stations.get(lc(id.slice(0, i)));
+            return { st: whole || null, table: whole ? id.slice(i + 1).toUpperCase() : null };
         }
-        for (const st of S.stations.values()) if (st.id.toLowerCase() === id.toLowerCase()) return { st, table: null };
-        return { st: null, table: null };
+        const cards = cardsOf(id);
+        const st = cards.find(c => isRunning(planOf(c) || {})) || cards.find(c => planOf(c)) || null;
+        return { st, table: null, station: Boolean(st) };
     }
 
     /* ---------- page ---------- */
 
+    const byOrder = (a, b) => a.station.localeCompare(b.station, undefined, { numeric: true }) ||
+        a.order - b.order || String(a.table || '').localeCompare(String(b.table || ''), undefined, { numeric: true });
+    /* a table with nothing on it shows as a small card; a scanner or a scan on it opens it up */
+    const busy = (st) => Boolean(planOf(st) || st.conn || st.lock || st.logged ||
+        Object.keys(st.devices).length || Object.values(st.tableConn).some(Boolean));
+
     function paint() {
-        const all = [...S.stations.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
-        if (S.filter && !S.stations.has(S.filter)) S.filter = '';
+        const all = [...S.stations.values()].sort(byOrder);
+        const stations = [...new Set(all.map(st => st.station))];
+        if (S.filter && !stations.some(n => lc(n) === lc(S.filter))) S.filter = '';
+        const chip = (n) => { const c = all.filter(st => st.station === n); return `<button type="button" class="sc-chip" data-st="${esc(n)}" aria-pressed="${lc(S.filter) === lc(n)}">${esc(shortName(n))} <small>${c.filter(busy).length}/${c.length}</small></button>`; };
         $('scAssembly').innerHTML = `<button type="button" class="sc-chip" data-st="" aria-pressed="${!S.filter}">All <small>${all.length}</small></button>` +
-            all.map(st => `<button type="button" class="sc-chip" data-st="${esc(st.id)}" aria-pressed="${S.filter === st.id}">${esc(shortName(st.id))}</button>`).join('');
+            stations.map(chip).join('') +
+            `<button type="button" class="sc-chip sc-only" data-only aria-pressed="${S.onlyJob}"><i class="bi bi-funnel"></i>Only tables with a job</button>`;
         const box = $('scStations');
         if (!all.length) {
-            box.innerHTML = '<div class="sc-empty"><i class="bi bi-clipboard-check"></i><b>No packing job is planned.</b><span>Plan one on the <a href="assembly.html">Packing Plan</a>.</span></div>';
+            box.innerHTML = '<div class="sc-empty"><i class="bi bi-clipboard-check"></i><b>No packing table and no job yet.</b><span>Add tables in <a href="packing_settings.html">Packing Settings</a> or plan a job on the <a href="assembly.html">Packing Plan</a>.</span></div>';
+            S.groups.clear();
             paintFigures();
             return;
         }
         box.querySelectorAll('.sc-empty, .sc-skel').forEach(x => x.remove());
+        for (const [n, h] of [...S.groups]) if (!stations.includes(n)) { h.remove(); S.groups.delete(n); }
         let prev = null;
-        all.forEach(st => {
-            if (!st.el) build(st);
-            if (st.el.parentNode !== box || st.el.previousElementSibling !== prev) box.insertBefore(st.el, prev ? prev.nextSibling : box.firstChild);
-            prev = st.el;
-            st.el.hidden = Boolean(S.filter && S.filter !== st.id);
-            paintJob(st); paintScanner(st); paintStatus(st); paintLock(st);
+        const place = (el) => {
+            if (el.parentNode !== box || el.previousElementSibling !== prev) box.insertBefore(el, prev ? prev.nextSibling : box.firstChild);
+            prev = el;
+        };
+        stations.forEach(n => {
+            let h = S.groups.get(n);
+            if (!h) { h = document.createElement('h3'); h.className = 'sc-group'; S.groups.set(n, h); }
+            /* tables with a job (or a scanner, or STOP) first, then the empty ones */
+            const cards = all.filter(st => st.station === n);
+            cards.sort((a, b) => Number(busy(b)) - Number(busy(a)));
+            const run = cards.filter(st => isRunning(planOf(st) || {})).length, job = cards.filter(st => planOf(st)).length;
+            h.innerHTML = `${esc(n)}<small>${cards.filter(st => st.table).length} tables · ${job} with a job · ${run} running</small>`;
+            place(h);
+            let shown = 0;
+            cards.forEach(st => {
+                if (!st.el) build(st);
+                place(st.el);
+                st.el.hidden = Boolean((S.filter && lc(S.filter) !== lc(st.station)) || (S.onlyJob && !busy(st)));
+                if (!st.el.hidden) shown++;
+                paintJob(st); paintScanner(st); paintStatus(st); paintLock(st);
+            });
+            h.hidden = !shown;
         });
+        if (!all.some(st => !st.el.hidden)) {
+            const e = document.createElement('div');
+            e.className = 'sc-empty';
+            e.innerHTML = '<i class="bi bi-clipboard-check"></i><b>No table here has a job.</b><span>Plan one on the <a href="assembly.html">Packing Plan</a>, or turn off "Only tables with a job".</span>';
+            box.appendChild(e);
+        }
         paintFigures();
     }
 
@@ -146,7 +227,8 @@
         const on = all.filter(s => s.conn && s.conn.on).length;
         const t = S.stats && S.stats.totals;
         $('scFigures').innerHTML =
-            `<span><b>${all.filter(s => s.plans.some(isRunning)).length}</b> of ${all.length} running</span>` +
+            `<span><b>${all.filter(s => isRunning(planOf(s) || {})).length}</b> running</span>` +
+            `<span><b>${all.filter(s => planOf(s)).length}</b> of ${all.length} tables with a job</span>` +
             (t ? `<span><b>${num(t.today)}</b> packed today</span><span class="${t.wrong_hour ? 'bad' : ''}"><b>${num(t.wrong_hour)}</b> wrong in the last hour</span>` : '') +
             `<span><b>${on}</b> scanner${on === 1 ? '' : 's'} connected here</span>` +
             `<span class="sc-bridge ${S.bridgeOn ? 'on' : ''}"><i class="sc-dot ${S.bridgeOn ? 'on' : ''}"></i>${S.bridgeOn ? 'Bridge running on this PC' : 'No bridge on this PC'}</span>`;
@@ -155,13 +237,15 @@
     function build(st) {
         const el = document.createElement('article');
         el.className = 'sc-card';
-        el.dataset.station = st.id;
-        el.setAttribute('aria-label', st.id);
+        el.dataset.station = lc(st.id);
+        el.setAttribute('aria-label', st.table ? `Table ${st.table}, ${st.station}` : st.station);
+        /* the station is in the heading above the cards */
+        const sub = st.table ? st.label : 'Whole station, no table set on the plan';
         el.innerHTML = `
-            <header class="sc-top"><div><h2>${esc(shortName(st.id))}</h2><small>${esc(st.id)}</small></div><span class="sc-pill" data-x="pill"></span></header>
+            <header class="sc-top"><div><h2>${esc(cardName(st))}</h2>${sub ? `<small>${esc(sub)}</small>` : ''}</div><span class="sc-pill" data-x="pill"></span></header>
             <div class="sc-job" data-x="job"></div>
             <div class="sc-work">
-                <label class="sc-input"><span class="sr-only">Scan or type a barcode for ${esc(st.id)}</span><i class="bi bi-upc-scan"></i><input type="text" data-x="scan" placeholder="Scan or type the barcode, then Enter" autocomplete="off" inputmode="numeric"></label>
+                <label class="sc-input"><span class="sr-only">Scan or type a barcode for ${esc(st.table ? 'table ' + st.table : st.station)}</span><i class="bi bi-upc-scan"></i><input type="text" data-x="scan" placeholder="Scan or type the barcode, then Enter" autocomplete="off" inputmode="numeric"></label>
                 <details class="sc-setup" data-x="setup"><summary><i class="sc-dot" data-x="dot"></i><span data-x="scanner"></span><em>Scanner</em></summary><div data-x="controls"></div></details>
                 <div class="sc-dev" data-x="dev" hidden></div>
             </div>
@@ -175,12 +259,18 @@
     function paintJob(st) {
         const p = planOf(st);
         const box = st.x.job;
-        if (!p) { box.innerHTML = '<p class="sc-none">No job is planned now.</p>'; st.jobKey = ''; return; }
+        st.el.classList.toggle('idle', !busy(st));
+        if (!p) {
+            if (st.jobKey !== '') box.innerHTML = `<p class="sc-none">No job planned on this ${st.table ? 'table' : 'station'}. <a href="assembly.html">Plan one</a></p>`;
+            st.jobKey = '';
+            return;
+        }
         const key = JSON.stringify([st.sel, p.plan_qty, st.plans.map(x => [x.id, x.item_name, x.status, x.tables])]);
         if (st.jobKey !== key) {
             if (box.contains(document.activeElement)) return; // the job list is open: leave it until the next refresh
             st.jobKey = key;
-            const tables = codesOf(p);
+            /* on a table card, show the other tables only when the plan runs on several */
+            const tables = st.table && codesOf(p).length < 2 ? [] : codesOf(p);
             box.innerHTML = `
                 ${st.plans.length > 1 ? `<label class="sc-pick"><span>Job on this screen</span><select data-x="pick">${st.plans.map(x => `<option value="${esc(x.id)}" ${String(x.id) === String(st.sel) ? 'selected' : ''}>${esc(x.item_name)}${codesOf(x).length ? ` (${esc(codesOf(x).join(' '))})` : ''}${isRunning(x) ? ', running' : ''}</option>`).join('')}</select></label>` : ''}
                 <div class="sc-item">${esc(p.item_name || 'No item name')}</div>
@@ -218,10 +308,11 @@
             if (isRunning(p) && last !== null && last > 600) { cls = 'slow'; txt = 'No scan for ' + ago(last).replace(' ago', ''); }
             else if (isRunning(p) || (last !== null && last <= 600)) { cls = 'run'; txt = 'Running'; }
         }
+        st.el.classList.toggle('idle', !busy(st));
         st.x.pill.className = 'sc-pill ' + cls;
         st.x.pill.textContent = txt;
         const dev = [
-            ...Object.entries(st.tableConn).map(([c, on]) => `<span><i class="sc-dot ${on ? 'on' : 'bad'}"></i>Table ${esc(c)} scanner ${on ? 'on' : 'off'}</span>`),
+            ...Object.entries(st.tableConn).map(([c, on]) => `<span><i class="sc-dot ${on ? 'on' : 'bad'}"></i>${c === 'STATION' ? 'Station' : 'Table ' + esc(c)} scanner ${on ? 'on' : 'off'}</span>`),
             ...Object.entries(st.devices).map(([c, at]) => `<span><i class="sc-dot on"></i>Table ${esc(c)} device, ${ago((Date.now() - at) / 1000)}</span>`)
         ];
         st.x.dev.hidden = !dev.length;
@@ -274,6 +365,7 @@
     function setConn(st, conn, err) {
         st.conn = conn;
         st.connError = err || '';
+        if (st.el) st.el.classList.toggle('idle', !busy(st));
         paintScanner(st);
         paintFigures();
     }
@@ -320,8 +412,10 @@
         st.lastGood = null;
         if (sel) sel.blur();
         try {
-            await api('/assembly/activate', { table_id: st.id, plan_id: p.id });
+            /* with a table, only that table's other job stops running, not the whole station's */
+            await api('/assembly/activate', { table_id: p.table_id, plan_id: p.id, table: st.table || undefined });
             st.plans.forEach(x => { x.status = String(x.id) === String(p.id) ? 'RUNNING' : (isRunning(x) ? 'PLANNED' : x.status); });
+            cardsWithPlan(p.id).forEach(c => { if (c !== st) { c.jobKey = null; paintJob(c); paintStatus(c); } });
             log(st, `Job changed to ${p.item_name}`, 'info');
         } catch (e) {
             st.sel = before;
@@ -409,7 +503,8 @@
     /* Scanners set in Packing Settings connect by themselves once the bridge is there. */
     function autoConnect() {
         S.lines.forEach(line => {
-            const st = S.stations.get(line.line_id);
+            const { st, table } = stationOfLine(line.line_id);
+            if (table) return; // a table scanner the bridge keeps on by itself
             const cfg = String(line.scanner_config || '').trim();
             if (!st || st.conn || !cfg) return;
             const ip = cfg.match(/^(?:IP:)?([^:\s]+\.[^:\s]+:\d+)$/i), com = cfg.match(/^(?:BRIDGE:)?(COM\d+|\/dev\/\S+)$/i);
@@ -451,9 +546,10 @@
             const st = byPort();
             if (st) { st.x.dot.classList.add('blink'); setTimeout(() => st.x.dot.classList.remove('blink'), 200); }
         } else if (m.type === 'scanner-status') {
-            const { st, table } = stationOfLine(m.table_id);
+            const r = stationOfLine(m.table_id), { st, table } = r;
             if (!st) return;
             if (table) { st.tableConn[table] = Boolean(m.connected); paintStatus(st); }
+            else if (r.station) { st.tableConn.STATION = Boolean(m.connected); paintStatus(st); }
             else if (m.connected) setConn(st, { type: 'tcp', port: m.path || 'bridge', persistent: true, on: true });
             else if (st.conn && st.conn.persistent) setConn(st, null, 'Scanner off, the bridge keeps trying');
         } else if (m.type === 'scan-result') {
@@ -476,17 +572,17 @@
         es.onmessage = (ev) => {
             let msg; try { msg = JSON.parse(ev.data); } catch (_) { return; }
             const d = (msg && msg.data) || {};
-            const { st } = stationOfLine(d.station || d.table_id);
+            const { st, table } = stationOfLine(d.table && d.station ? `${d.station}/${d.table}` : (d.station || d.table_id));
             if (!st) return;
             const device = d.source === 'device';
             if (device && d.table) st.devices[d.table] = Date.now();
+            const where = table ? `Table ${table} · ` : '';
             if (msg.type === 'scan' && d.match) {
-                const p = st.plans.find(x => String(x.id) === String(d.plan_id));
-                if (p && d.new_qty != null) { p.scanned_qty = d.new_qty; paintQty(st); }
+                if (d.new_qty != null) cardsWithPlan(d.plan_id).forEach(c => { c.plans.forEach(x => { if (String(x.id) === String(d.plan_id)) x.scanned_qty = d.new_qty; }); paintQty(c); });
                 st.lastGood = Date.now();
-                if (device) { log(st, `${d.table ? 'Table ' + d.table + ' · ' : ''}${d.scanned_ean} · ${num(d.new_qty)} of ${num(d.plan_qty)}`, 'ok'); flash(st, 'ok'); }
+                if (device) { log(st, `${where}${d.scanned_ean} · ${num(d.new_qty)} of ${num(d.plan_qty)}`, 'ok'); flash(st, 'ok'); }
             } else if (msg.type === 'alert' && device) {
-                log(st, `${d.table ? 'Table ' + d.table + ' · ' : ''}${d.ean} · wrong (${d.type === 'UNKNOWN_BARCODE' ? 'not planned on this table' : 'expected ' + (d.expected || '?')})`, 'bad');
+                log(st, `${where}${d.ean} · wrong (${d.type === 'UNKNOWN_BARCODE' ? 'not planned on this table' : 'expected ' + (d.expected || '?')})`, 'bad');
                 flash(st, 'bad');
             }
             paintStatus(st);
@@ -508,7 +604,7 @@
         const where = table ? `Table ${table} · ` : '';
         if (r.ok && r.match) {
             const p = st.plans.find(x => String(x.id) === String(r.plan_id)) || planOf(st);
-            if (p && r.new_qty != null) { p.scanned_qty = r.new_qty; paintQty(st); }
+            if (p && r.new_qty != null) { p.scanned_qty = r.new_qty; cardsWithPlan(p.id).forEach(paintQty); }
             st.lastGood = Date.now();
             log(st, `${where}${ean} · ${num(r.new_qty)}`, 'ok');
             flash(st, 'ok');
@@ -530,7 +626,7 @@
     /* With a supervisor PIN set for the factory, the server has locked the station too. */
     async function checkPin(st) {
         try {
-            const res = await api('/packing/station-screen?station=' + encodeURIComponent(st.id));
+            const res = await api('/packing/station-screen?station=' + encodeURIComponent(st.station));
             if (res.data && res.data.lock && st.lock) { st.lock.pin = true; st.lockKey = null; paintLock(st); }
         } catch (_) { /* Resume stays; a locked station refuses the next scan anyway */ }
     }
@@ -545,9 +641,10 @@
         box.hidden = !l;
         st.x.scan.disabled = Boolean(l);
         st.el.classList.toggle('stopped', Boolean(l));
+        st.el.classList.toggle('idle', !busy(st));
         if (!l) { box.innerHTML = ''; return; }
         box.innerHTML = `
-            <h3>${esc(shortName(st.id))}</h3><strong><i class="bi bi-exclamation-octagon-fill"></i>Stop, wrong barcode</strong>
+            <h3>${esc(st.table ? 'Table ' + st.table : shortName(st.station))}</h3><strong><i class="bi bi-exclamation-octagon-fill"></i>Stop, wrong barcode</strong>
             ${l.ean ? `<p>Scanned <b>${esc(l.ean)}</b></p>` : ''}${l.expected ? `<p>Expected <b>${esc(l.expected)}</b></p>` : ''}
             ${l.pin ? `<label>Supervisor PIN<input type="password" data-c="pin" inputmode="numeric" maxlength="6" autocomplete="off"></label><em data-c="pinerr" role="alert"></em><button type="button" class="btn" data-act="unlock"><i class="bi bi-unlock-fill"></i>Unlock</button>`
                 : '<span>Take the wrong piece out.</span><button type="button" class="btn" data-act="resume"><i class="bi bi-unlock-fill"></i>Resume</button>'}`;
@@ -566,7 +663,7 @@
         if (!pin) return;
         if (!/^\d{4,6}$/.test(pin.value.trim())) { err.textContent = 'Enter the 4 to 6 digit PIN.'; return; }
         try {
-            const r = await api('/packing/unlock', { station: st.id, pin: pin.value.trim() });
+            const r = await api('/packing/unlock', { station: st.station, pin: pin.value.trim() });
             log(st, 'Unlocked by ' + (r.unlocked_by || 'supervisor'), 'info');
             unlock(st);
         } catch (e) { err.textContent = e.message || 'Wrong PIN.'; pin.value = ''; pin.focus(); }
@@ -574,7 +671,7 @@
 
     function log(st, text, cls) {
         const box = st.x.log;
-        if (!st.logged) { box.innerHTML = ''; st.logged = true; }
+        if (!st.logged) { box.innerHTML = ''; st.logged = true; st.el.classList.remove('idle'); }
         const p = document.createElement('p');
         p.className = cls || 'info';
         const t = document.createElement('time');
