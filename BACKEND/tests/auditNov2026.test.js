@@ -14,7 +14,7 @@ describe('Nov-2026 audit fixes', () => {
     for (const [m, p, need] of [
       ['POST', '/api/settings', 'session'], ['POST', '/API/Settings', 'session'],
       ['POST', '/api/admin/sync/reset-pull', 'admin'], ['POST', '/api/admin/restore-closed-orders', 'admin'],
-      ['DELETE', '/api/admin/close-plant/5', 'session'], ['POST', '/api/roles/create', 'manageUsers'],
+      ['DELETE', '/api/admin/close-plant/5', 'session'], ['POST', '/api/roles/create', 'admin'],
       ['POST', '/api/hr/operators/delete', 'session'], ['POST', '/api/planning/stop', 'session'],
       ['DELETE', '/api/assembly/lines/B9', 'session'], ['POST', '/api/sync/force-full-push', 'session']
     ]) expect(findGuard(m, p)).toMatchObject({ need });

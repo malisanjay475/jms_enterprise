@@ -11,8 +11,49 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.274.0",
+  "latest": "1.274.1",
   "versions": [
+    {
+      "version": "1.274.1",
+      "date": "2026-12-15",
+      "title": "User access: only Admins can give Admin rights",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            {
+              "type": "security",
+              "text": "Only an Admin or Superadmin can create an Admin, change an Admin, reset an Admin's password or delete an Admin. Only a Superadmin can do this for a Superadmin."
+            },
+            {
+              "type": "security",
+              "text": "People who manage users but are not Admins can no longer change their own role or rights."
+            },
+            {
+              "type": "security",
+              "text": "Only Admins can create new roles."
+            }
+          ]
+        },
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "security",
+              "text": "The KRA Performance employee form no longer sets anyone's role. Roles and access are given only in User Management."
+            },
+            {
+              "type": "fix",
+              "text": "Saving an employee in KRA Performance no longer changes their role or removes their factory access."
+            },
+            {
+              "type": "security",
+              "text": "HR can no longer change or delete an Admin or Superadmin login."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.274.0",
       "date": "2026-12-15",
