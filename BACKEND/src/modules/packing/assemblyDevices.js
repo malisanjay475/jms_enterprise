@@ -72,6 +72,13 @@ module.exports = function registerAssemblyDevices({
           mac TEXT PRIMARY KEY,
           alerted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+        -- Last push from each factory server. MAIN runs several worker processes and a
+        -- push lands on only one of them, so every worker reads this shared copy.
+        CREATE TABLE IF NOT EXISTS assembly_device_snapshots (
+          factory_id INTEGER PRIMARY KEY,
+          received_ms BIGINT NOT NULL,
+          devices JSONB NOT NULL DEFAULT '[]'::jsonb
+        );
       `).catch((e) => { schema = null; throw e; });
     }
     return schema;
@@ -129,8 +136,21 @@ module.exports = function registerAssemblyDevices({
 
   // Every board this server knows: its own + (MAIN) each factory's last push,
   // joined with the table list. Ages are as of now.
+  // MAIN: refresh `remote` from the shared table (newest copy wins).
+  async function loadRemote() {
+    if (LOCAL) return;
+    const rows = (await pool.query('SELECT factory_id, received_ms, devices FROM assembly_device_snapshots')).rows;
+    for (const r of rows) {
+      const fid = Number(r.factory_id);
+      const ms = Number(r.received_ms);
+      const mine = remote.get(fid);
+      if (!mine || ms > mine.received_at) remote.set(fid, { received_at: ms, devices: Array.isArray(r.devices) ? r.devices : [] });
+    }
+  }
+
   async function allDevices() {
     await ensureSchema();
+    await loadRemote();
     const now = Date.now();
     const map = (await pool.query('SELECT mac, factory_id, table_id, name FROM assembly_devices')).rows;
     const byMac = new Map(map.map((r) => [r.mac, r]));
@@ -322,8 +342,13 @@ module.exports = function registerAssemblyDevices({
           seen_ago_s: num(d.seen_ago_s), last_scan_ago_s: num(d.last_scan_ago_s)
         })).filter((d) => d.mac || d.table_id)
       });
-      // A board first seen at this factory belongs to it.
       await ensureSchema();
+      const snap = remote.get(fid);
+      await pool.query(`INSERT INTO assembly_device_snapshots (factory_id, received_ms, devices) VALUES ($1, $2, $3::jsonb)
+        ON CONFLICT (factory_id) DO UPDATE SET received_ms = GREATEST(assembly_device_snapshots.received_ms, EXCLUDED.received_ms),
+          devices = CASE WHEN EXCLUDED.received_ms >= assembly_device_snapshots.received_ms THEN EXCLUDED.devices ELSE assembly_device_snapshots.devices END`,
+        [fid, snap.received_at, JSON.stringify(snap.devices)]);
+      // A board first seen at this factory belongs to it.
       for (const d of remote.get(fid).devices) {
         if (d.mac) {
           await pool.query(
@@ -454,8 +479,8 @@ module.exports = function registerAssemblyDevices({
             if (ins.rowCount) await tell(fid, `Factory server not reporting: ${fname}`,
               `No scanner status from the factory server for ${mins(Math.round(silent / 1000))}. Its ${n} scanner(s) keep saving scans and send them when it is back. Check the factory server PC and its internet.`);
           } else if (silent < OFFLINE_MS && alerted.has(key)) {
-            await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [key]);
-            if (win.open) await tell(fid, `Factory server reporting again: ${fname}`, `Scanner status is coming in again (${n} scanner(s)).`);
+            const del = await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1 RETURNING mac', [key]);
+            if (del.rowCount && win.open) await tell(fid, `Factory server reporting again: ${fname}`, `Scanner status is coming in again (${n} scanner(s)).`);
           }
         }
       }
@@ -470,8 +495,8 @@ module.exports = function registerAssemblyDevices({
               `No signal for ${mins(d.seen_ago_s)} (${d.offline_reason || 'no heartbeat'}). Last IP ${d.ip || '-'}, Wi-Fi ${d.wifi || '-'}. Check power and Wi-Fi at the table.`);
           }
         } else if (d.online && alerted.has(d.mac) && !d.factory_silent) {
-          await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1', [d.mac]);
-          if (win.open) await tell(d.factory_id, `Scanner back ONLINE: ${label(d)}`,
+          const del = await pool.query('DELETE FROM assembly_device_alerts WHERE mac = $1 RETURNING mac', [d.mac]);
+          if (del.rowCount && win.open) await tell(d.factory_id, `Scanner back ONLINE: ${label(d)}`,
             `Reporting again${d.queued_scans ? `, ${d.queued_scans} saved scans sent` : ''}. Signal ${d.rssi ?? '-'} dBm, firmware v${d.fw ?? '-'}.`);
         }
       }
