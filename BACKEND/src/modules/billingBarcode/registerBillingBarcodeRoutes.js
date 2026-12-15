@@ -173,14 +173,16 @@ function defaultTsplLabel(d, cartonNo, total) {
   return lines.join('\r\n') + '\r\n';
 }
 
-/* Party label, 150 x 100 mm landscape (1200 x 800 dots): consignor and
-   consignee blocks with carton no / total on the right, then the invoice row
-   and one row per field (name on the left, value in the right column). */
+/* Party label, 150 x 100 mm landscape (1200 x 800 dots, 8 dots per mm). A copy of the
+   customer's sample (Baazar Style Retail): box 4 mm in from the sides, 3.7 mm from the
+   top and 9 mm from the bottom; consignor and consignee blocks with the carton no left
+   blank ("/4", written by hand) and the total on the right; the invoice row with no line
+   between "Invoice No." and its number; then one row per field (value in the right column). */
 function partyTsplLabel(d, cartonNo, total) {
   const t = k => tsplText(d[k]);
   const addr = k => tsplText(String(d[k] || '').replace(/\s*,?\s*\n+\s*/g, ', '));
-  const X0 = 16; const X1 = 1184; const XR = 744;
-  const yTop2 = 192; const yInv = 368; const yRows = 424; const rowH = 45;
+  const X0 = 32; const X1 = 1168; const XR = 722; const XL = X0 + 14; const XV = XR + 14;
+  const yTop = 30; const yTop2 = 180; const yInv = 332; const yRows = 369; const rowH = 44;
   const rows = [
     ['PO_NO', 'po_no'], ['ARTICLE', 'item_name'], ['EAN_NO', 'barcode_no'], ['ARTICLE_DESC', 'article_desc'],
     ['CASE LOT', 'pack_qty'], ['INNER_PACK', 'inner_pack'], ['COLORS', 'colors'], ['MRP', 'mrp'],
@@ -192,31 +194,31 @@ function partyTsplLabel(d, cartonNo, total) {
     'DIRECTION 1',
     'REFERENCE 0,0',
     'CLS',
-    `BOX ${X0},16,${X1},${yEnd},3`,
-    `BAR ${XR},16,3,${yEnd - 16}`,
+    `BOX ${X0},${yTop},${X1},${yEnd},2`,
+    `BAR ${XR},${yTop},2,${yEnd - yTop}`,
   ];
-  [['CONSIGNOR', 'consignor_name', 'consignor_address', 16, ['CARTON NO', 'BOX NO:'], `${cartonNo}/${total}`],
-    ['CONSIGNEE', 'consignee_name', 'consignee_address', yTop2, ['TOTAL NO OF', 'CARTON'], String(total)]]
-    .forEach(([cap, nameKey, addrKey, y, right, big]) => {
-      if (y > 16) lines.push(`BAR ${X0},${y},${X1 - X0},3`);
-      lines.push(`TEXT 32,${y + 10},"1",0,1,1,"${cap}"`);
-      lines.push(`TEXT 32,${y + 32},"3",0,1,1,"${t(nameKey)}"`);
-      lines.push(`BLOCK 32,${y + 64},696,104,"2",0,1,1,4,0,"${addr(addrKey)}"`);
-      lines.push(`TEXT ${XR + 16},${y + 52},"3",0,1,1,"${right[0]}"`);
-      lines.push(`TEXT ${XR + 16},${y + 88},"3",0,1,1,"${right[1]}"`);
-      lines.push(`TEXT ${XR + 210},${y + 56},"5",0,1,1,"${big}"`);
+  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `/${total}`, XR + 330],
+    ['CONSIGNEE', 'consignee_name', 'consignee_address', yTop2, ['TOTAL NO OF', 'CARTOON'], String(total), XR + 232]]
+    .forEach(([cap, nameKey, addrKey, y, right, big, bigX]) => {
+      if (y > yTop) lines.push(`BAR ${X0},${y},${X1 - X0},2`);
+      lines.push(`TEXT ${XL},${y + 8},"1",0,1,1,"${cap}"`);
+      lines.push(`TEXT ${XL},${y + 26},"3",0,1,1,"${t(nameKey)}"`);
+      lines.push(`BLOCK ${XL},${y + 60},${XR - XL - 14},84,"2",0,1,1,6,0,"${addr(addrKey)}"`);
+      lines.push(`TEXT ${XV},${y + 50},"3",0,1,1,"${right[0]}"`);
+      lines.push(`TEXT ${XV},${y + 80},"3",0,1,1,"${right[1]}"`);
+      lines.push(`TEXT ${bigX},${y + 50},"5",0,1,1,"${big}"`);
     });
-  lines.push(`BAR ${X0},${yInv},${X1 - X0},3`);
-  lines.push(`TEXT 32,${yInv + 18},"3",0,1,1,"Invoice No."`);
-  lines.push(`TEXT 260,${yInv + 18},"3",0,1,1,"${t('invoice_no')}"`);
-  lines.push(`TEXT ${XR + 16},${yInv + 18},"3",0,1,1,"INVOICE DATE"`);
-  lines.push(`TEXT ${XR + 240},${yInv + 18},"3",0,1,1,"${t('invoice_date')}"`);
+  lines.push(`BAR ${X0},${yInv},${X1 - X0},2`);
+  lines.push(`TEXT ${XL},${yInv + 9},"2",0,1,1,"Invoice No."`);
+  lines.push(`TEXT ${X0 + 304},${yInv + 9},"2",0,1,1,"${t('invoice_no')}"`);
+  lines.push(`TEXT ${XV},${yInv + 9},"2",0,1,1,"INVOICE DATE"`);
+  lines.push(`TEXT ${XR + 232},${yInv + 9},"2",0,1,1,"${t('invoice_date')}"`);
   rows.forEach(([name, key], i) => {
     const y = yRows + rowH * i;
-    lines.push(`BAR ${X0},${y},${X1 - X0},3`);
-    lines.push(`TEXT 32,${y + 12},"3",0,1,1,"${name}"`);
+    lines.push(`BAR ${X0},${y},${X1 - X0},2`);
+    lines.push(`TEXT ${XL},${y + 11},"3",0,1,1,"${name}"`);
     // long article names: the smaller font fits ~35 letters in the value column
-    lines.push(`TEXT ${XR + 16},${y + 12},"${String(d[key] || '').length > 26 ? '2' : '3'}",0,1,1,"${t(key)}"`);
+    lines.push(`TEXT ${XV},${y + 11},"${String(d[key] || '').length > 26 ? '2' : '3'}",0,1,1,"${t(key)}"`);
   });
   lines.push('PRINT 1,1');
   return lines.join('\r\n') + '\r\n';
