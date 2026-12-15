@@ -5,6 +5,7 @@ const multer = require('multer');
 const { allowedExtension, syncableUploadExtension, PRIVATE_UPLOAD_DIRS } = require('../src/app/uploadSafety');
 const { ensureUniqueIndex } = require('../src/db/indexUtils');
 const { sendServerError } = require('../src/app/httpErrors');
+const { safeKeyEqual } = require('../src/utils/safeKeyEqual');
 
 const router = express.Router();
 
@@ -129,7 +130,7 @@ function syncPullHeaders() {
 // configured (API_KEY empty), so an unset key can never authenticate — and a
 // caller sending an empty/missing key never matches.
 function syncKeyValid(provided) {
-    return Boolean(API_KEY) && provided === API_KEY;
+    return safeKeyEqual(provided, API_KEY);
 }
 
 const SYNC_ALL = [
@@ -205,6 +206,7 @@ const SYNC_ALL = [
     'billing_barcode_master',
     'billing_barcode_prints',
     'billing_barcode_settings',
+    'billing_barcode_parties',
     'one_page_report_manual',
     'or_jr_report',
     'orders',
@@ -317,7 +319,12 @@ const LOCAL_NO_PUSH_TABLES = ['users', 'roles', 'user_factories', 'erp_jr_status
 // Who may use which factory goes with users: MAIN decides. MAIN also ignores it from a LOCAL
 // on an older version, whose outbox re-sent old access on every cycle (so access removed on
 // MAIN came back) and whose user ids can mean somebody else on MAIN.
-const MAIN_IGNORES_FROM_LOCAL = new Set(['user_factories']);
+//
+// Logins and roles are authored on MAIN only (LOCAL_NO_PUSH_TABLES), so no LOCAL ever sends
+// them. MAIN must still refuse them itself: every factory server holds the shared sync key,
+// and without this a key taken from one factory PC could push a users/roles row (a new
+// superadmin, a changed password hash) or a deletion straight into MAIN.
+const MAIN_IGNORES_FROM_LOCAL = new Set(['user_factories', 'users', 'roles', 'vendor_users']);
 
 const CONFLICT_KEYS = {
     users: 'id',
@@ -532,6 +539,8 @@ const CONFLICT_KEYS = {
     billing_barcode_master: 'barcode_no, po_no',
     billing_barcode_prints: 'sync_id',
     billing_barcode_settings: 'key',
+    // Parties (consignor / consignee per party) by name; a party cannot be renamed.
+    billing_barcode_parties: 'party_name',
     // One Page Report (src/modules/onePageReport): typed fields per factory per day, both ways.
     one_page_report_manual: 'factory_id, report_date',
     order_completion_history: 'factory_id, order_no, action_type, changed_at',
@@ -777,7 +786,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-10: it_team (MAIN-only, id) + it_tickets / it_ticket_events (sync_id, both ways).
 // 2026-12-13: visitor management copy on LOCAL: vm_settings/gates/people/approvers/blocklist
 //             (MAIN-only), vm_visits / vm_visit_events (sync_id) / vm_visit_photos, both ways.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-13-visitors-v29';
+// 2026-12-15: billing_barcode_parties (party_name), both ways; party columns on billing_barcode_master/_prints.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-15-billing-parties-v30';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed
