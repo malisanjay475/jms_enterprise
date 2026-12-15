@@ -33,15 +33,21 @@
         .bb-label td.item { font-size: 17pt; white-space: normal; }
         .bb-label td.no { font-size: 26pt; }
 
-        /* Party label: consignor / consignee blocks with carton no and total on the right */
-        .bb-label.pf tr { height: 5.6mm; } .bb-label.pf tr.t { height: 22mm; } .bb-label.pf tr.v { height: 7mm; }
-        .bb-label.pf td { font-size: 10.5pt; padding: 0 2mm !important; }
-        .bb-label.pf td.ad { white-space: normal; vertical-align: top; padding-top: 1mm !important; }
-        .bb-label.pf .cap { font-size: 0.55em; }
-        .bb-label.pf .nm { font-size: 1.05em; margin: 0.5mm 0 1mm; }
-        .bb-label.pf .adr { font-size: 0.9em; line-height: 1.25; }
-        .bb-label.pf .cnw { display: flex; align-items: center; justify-content: space-between; gap: 2mm; }
-        .bb-label.pf .cnw b { font-size: 2.1em; }
+        /* Party label: copy of the customer's sample (Baazar Style Retail). Same margins as the
+           sample (4 mm sides, 3.7 mm top, 9 mm bottom), narrow Arial, carton no left blank ("/4"). */
+        .bb-label.pf { padding: 3.7mm 4mm 9mm 4mm; font-family: 'Arial Narrow', Arial, Helvetica, sans-serif; }
+        .bb-label.pf table { border-width: 0.3mm; }
+        .bb-label.pf td { border-width: 0.25mm; font-size: 9.5pt; padding: 0 1.5mm !important; }
+        .bb-label.pf tr { height: 5.6mm; } .bb-label.pf tr.t { height: 18.8mm; } .bb-label.pf tr.v { height: 4.6mm; }
+        .bb-label.pf td.ad { white-space: normal; vertical-align: top; padding-top: 0.8mm !important; }
+        .bb-label.pf .cap { font-size: 0.55em; letter-spacing: 0.02em; }
+        .bb-label.pf .cap.sm { font-size: 0.45em; }
+        .bb-label.pf .nm { font-size: 1.05em; margin: 0.6mm 0 0.8mm; }
+        .bb-label.pf .adr { font-size: 0.95em; line-height: 1.3; }
+        .bb-label.pf .cnw { position: relative; height: 100%; display: flex; align-items: center; }
+        .bb-label.pf .cnw b { position: absolute; top: 50%; transform: translateY(-50%); font-size: 2em; }
+        .bb-label.pf .inv { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; }
+        .bb-label.pf .ivd { display: grid; grid-template-columns: 52% 1fr; align-items: center; }
         .bb-party-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #dbeafe; border-radius: 6px; padding: 1px 6px; }
 
         #printArea { display: none; }
@@ -90,7 +96,7 @@
                                 <input id="inTo" type="number" min="1" class="form-control" style="width:90px" placeholder="all">
                             </div>
                         </div>
-                        <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N. Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
+                        <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N (party labels print /N with the carton no blank, like the customer sample). Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
                         <div class="bb-row">
                             <button class="btn btn-primary" id="btnBrowserPrint" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
@@ -134,16 +140,19 @@
         let current = null;
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-        /* Party label (consignor / consignee / invoice): fixed data from the master, invoice + PO typed here */
+        /* Party label (consignor / consignee / invoice): fixed data from the master, invoice + PO typed here.
+           Laid out like the customer's sample: carton no is left blank ("/4", written by hand),
+           no line between Invoice No. and its number. */
         function partyLabelHtml(d, n, total) {
             const lines = s => String(s || '').split('\n').map(esc).join('<br>');
-            const block = (cap, name, addr, right, big) => '<tr class="t"><td colspan="2" class="ad"><div class="cap">' + cap + '</div><div class="nm">'
-                + esc(name) + '</div><div class="adr">' + lines(addr) + '</div></td><td><div class="cnw"><span>' + right + '</span><b>' + big + '</b></div></td></tr>';
+            const block = (cap, capCls, name, addr, right, big, bigLeft) => '<tr class="t"><td colspan="2" class="ad"><div class="cap' + capCls + '">' + cap + '</div><div class="nm">'
+                + esc(name) + '</div><div class="adr">' + lines(addr) + '</div></td><td><div class="cnw"><span>' + right + '</span><b style="left:' + bigLeft + '">' + big + '</b></div></td></tr>';
             const r = (k, v) => '<tr><td colspan="2">' + k + '</td><td>' + esc(v) + '</td></tr>';
-            return '<div class="bb-label pf"><table><colgroup><col style="width:22%"><col style="width:40%"><col style="width:38%"></colgroup>'
-                + block('CONSIGNOR', d.consignor_name, d.consignor_address, 'CARTON NO<br>BOX NO:', n + '/' + total)
-                + block('CONSIGNEE', d.consignee_name, d.consignee_address, 'TOTAL NO OF<br>CARTON', total)
-                + '<tr class="v"><td>Invoice No.</td><td>' + esc(d.invoice_no) + '</td><td><div class="cnw"><span>INVOICE DATE</span><span>' + esc(d.invoice_date) + '</span></div></td></tr>'
+            return '<div class="bb-label pf"><table><colgroup><col style="width:22%"><col style="width:38.7%"><col style="width:39.3%"></colgroup>'
+                + block('CONSIGNOR', '', d.consignor_name, d.consignor_address, 'CARTOON NO<br>BOX NO:', '/' + total, '74%')
+                + block('CONSIGNEE', ' sm', d.consignee_name, d.consignee_address, 'TOTAL NO OF<br>CARTOON', total, '52%')
+                + '<tr class="v"><td colspan="2"><div class="inv"><span>Invoice No.</span><span>' + esc(d.invoice_no) + '</span></div></td>'
+                + '<td><div class="ivd"><span>INVOICE DATE</span><span>' + esc(d.invoice_date) + '</span></div></td></tr>'
                 + r('PO_NO', d.po_no) + r('ARTICLE', d.item_name) + r('EAN_NO', d.barcode_no) + r('ARTICLE_DESC', d.article_desc)
                 + r('CASE LOT', d.pack_qty) + r('INNER_PACK', d.inner_pack) + r('COLORS', d.colors) + r('MRP', d.mrp)
                 + '</table></div>';
