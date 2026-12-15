@@ -103,7 +103,12 @@ const GUARDED_ROUTES = [
   { method: 'POST', path: /^\/api\/assembly\/(lines|plan)\/?$/, need: 'session' },
   { method: 'DELETE', path: /^\/api\/assembly\/(lines|plan)\/[^/]+\/?$/, need: 'session' },
   { method: 'POST', path: /^\/api\/planning\/(stop|restore|restore-plan|reseq|balance|auto-assign-p1)\/?$/, need: 'session' },
-  { method: 'DELETE', path: /^\/api\/planning\/priority\/[^/]+\/?$/, need: 'session' }
+  { method: 'DELETE', path: /^\/api\/planning\/priority\/[^/]+\/?$/, need: 'session' },
+  // Diagnostic dumps (OR status, extra qty, DPR rows, ids, JC keys/links). No page calls
+  // them; they are for an admin chasing a data problem, not for anyone on the internet.
+  { method: 'GET', path: /^\/api\/debug(\/|$)/, need: 'admin' },
+  { method: 'GET', path: /^\/api\/dpr\/debug\/?$/, need: 'admin' },
+  { method: 'GET', path: /^\/api\/planning\/debug-jc-link\/?$/, need: 'admin' }
 ];
 
 // Express routes case-insensitively by default and answers HEAD with the GET handler,
