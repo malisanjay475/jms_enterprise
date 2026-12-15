@@ -60,11 +60,12 @@
         @keyframes p { 50% { opacity: .3; } }
         @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
     </style>
+    <link rel="stylesheet" href="/assets/visitor-workspace.css?v=1">
 </head>
 
-<body>
-    <div class="top"><div class="f" id="fac">Visitor Registration</div><div class="g" id="gate">&nbsp;</div></div>
-    <main>
+<body class="arrival">
+    <div class="top"><div class="brandLine">JMS OCEAN · VISITOR ACCESS</div><div class="f" id="fac">Visitor Registration</div><div class="g" id="gate">&nbsp;</div></div>
+    <main><div class="progressLine"><span>1 &nbsp; Mobile</span><span>2 &nbsp; Details</span><span>3 &nbsp; Visit status</span></div>
         <!-- 1. mobile -->
         <section class="card" id="sMobile" hidden>
             <h1>Welcome</h1>
@@ -72,7 +73,7 @@
             <label for="mMobile">Mobile number</label>
             <input id="mMobile" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="10-digit mobile">
             <div class="err" id="mErr" hidden></div>
-            <button class="pri" id="mNext">Next</button>
+            <button class="pri" id="mNext">Continue →</button>
         </section>
 
         <!-- 2. form -->
