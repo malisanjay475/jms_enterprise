@@ -19,6 +19,7 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var root = null, meta = null, view = 'mine', rows = null, names = {}, waitingN = 0, query = '', openRef = null, qTimer = null, seq = 0;
+  var allRange = '30', allFrom = '', allTo = ''; // All visitors: chip, or a day / month picked on a graph
 
   function css() {
     if (document.getElementById('jvm-css')) return;
@@ -53,6 +54,13 @@
       '#jvm .btn.ol{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px var(--bd)}#jvm .btn.rd{background:transparent;color:var(--rd);box-shadow:inset 0 0 0 1px var(--bd)}',
       '#jvm .btn.tx{background:transparent;color:var(--rd)}#jvm .btn.gr{background:var(--gr)}#jvm .btn:disabled{opacity:.5;cursor:default}',
       '#jvm .empty{padding:28px 20px;color:var(--mu);text-align:center}#jvm .err{padding:24px;color:var(--rd)}',
+      '#jvm.dash .list{flex:1 1 auto!important;max-width:none}#jvm.dash .det{display:none!important}#jvm.dash .fab{display:none}',
+      '#jvm .chips{display:flex;gap:6px;padding:8px 12px 0;overflow-x:auto}#jvm .chips button{flex:none;border:1px solid var(--bd);background:var(--card);color:inherit;border-radius:16px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}',
+      '#jvm .chips button.on{background:var(--gr);border-color:var(--gr);color:#fff}#jvm .rng{padding:6px 14px 0;font-size:12.5px;color:var(--mu)}',
+      '#jvm .dsh{padding:12px 12px 24px;max-width:980px;margin:0 auto}#jvm .dsh h4{margin:14px 2px 6px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}',
+      '#jvm .tls{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}#jvm .tl{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px}',
+      '#jvm .tl b{display:block;font-size:24px;font-weight:800;color:var(--gr);font-variant-numeric:tabular-nums}#jvm .tl span{font-size:12.5px;font-weight:600}#jvm .tl small{display:block;color:var(--mu);font-size:11.5px}',
+      '#jvm .chc{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px;margin-top:10px;overflow-x:auto}#jvm .chc h5{margin:0 0 2px;font-size:14px}#jvm .chc .mu{margin-top:4px}',
       '#jvm .bar{height:3px;background:linear-gradient(90deg,transparent,var(--gr),transparent);background-size:200% 100%;animation:jvmbar 1s linear infinite}',
       '@keyframes jvmbar{from{background-position:200% 0}to{background-position:-200% 0}}',
       '#jvm .fab{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:18px;border:0;background:var(--gr);color:#fff;font-size:26px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;z-index:2}',
@@ -80,7 +88,17 @@
       '#jvm-dlg label{display:block;font-size:12px;opacity:.75;margin:8px 0 4px}',
       '#jvm-dlg textarea{width:100%;box-sizing:border-box;border:1px solid #d1d7db;background:transparent;color:inherit;border-radius:10px;padding:8px;font:inherit;font-size:16px;min-height:70px}',
       '#jvm-dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#jvm-dlg .row button{border:0;border-radius:18px;padding:8px 16px;cursor:pointer;font:inherit;font-weight:600;background:transparent;color:inherit}',
-      '#jvm-dlg .row .go{background:#15803d;color:#fff}#jvm-dlg .row .go.red{background:#b91c1c}#jvm-dlg .msg{color:#b91c1c;font-size:12.5px;min-height:16px;margin-top:6px}',
+      '#jvm-dlg .row .go{background:#15803d;color:#fff}#jvm-dlg .row .go.red{background:#b91c1c}#jvm-dlg .row .go.or{background:#c2410c}#jvm-dlg .row .go:disabled{opacity:.45;cursor:default}#jvm-dlg .msg{color:#b91c1c;font-size:12.5px;min-height:16px;margin-top:6px}',
+      '#jvm-dlg .box.wide{max-width:460px;max-height:92vh;overflow:auto}#jvm-dlg .mu{opacity:.7;font-size:12.5px;margin:0 0 6px}',
+      '#jvm-dlg .stp{font-weight:700;font-size:14px;margin:12px 0 6px;display:flex;gap:8px;align-items:center}#jvm-dlg .stp .n{width:22px;height:22px;border-radius:50%;background:#111b21;color:#fff;display:grid;place-items:center;font-size:12px}',
+      'html.jc-dark #jvm-dlg .stp .n{background:#e9edef;color:#111b21}#jvm-dlg .ok2{color:#15803d}',
+      '#jvm-dlg .hc{display:flex;align-items:center;gap:12px}#jvm-dlg .hc button{width:46px;height:46px;border-radius:14px;border:1px solid #d1d7db;background:transparent;color:inherit;font-size:24px;font-weight:700;cursor:pointer}',
+      '#jvm-dlg .hc output{min-width:44px;text-align:center;font-size:28px;font-weight:800}',
+      '#jvm-dlg .pg{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}#jvm-dlg .pg button{height:48px;border-radius:12px;border:1.5px solid #d1d7db;background:transparent;color:inherit;font-size:18px;font-weight:800;cursor:pointer;position:relative}',
+      '#jvm-dlg .pg button.on{background:#4f46e5;border-color:#4f46e5;color:#fff}#jvm-dlg .pg button:disabled{opacity:.35;border-style:dashed;cursor:not-allowed}',
+      '#jvm .pc,#jvm-dlg .pc{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 5px;border-radius:7px;background:#4f46e5;color:#fff;font-weight:800;font-size:13px;margin-right:4px}',
+      '#jvm-dlg .pc.lg{min-width:46px;height:46px;font-size:20px;border-radius:11px}',
+      '#jvm .btn.ci{background:#15803d}#jvm .btn.co{background:#c2410c}#jvm .btn.ap{background:#15803d}',
       '#jvm-zoom{position:fixed;inset:0;z-index:2147481600;background:rgba(0,0,0,.85);display:grid;place-items:center;cursor:zoom-out}#jvm-zoom img{max-width:94vw;max-height:94vh;border-radius:10px}',
       '#jvm-toast{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147481700;background:#111b21;color:#fff;padding:10px 18px;border-radius:20px;font:14px system-ui,-apple-system,sans-serif;max-width:90vw}',
       '.jc-bub .jvm-link{display:block;width:fit-content;margin-top:6px;color:#027eb5;font-weight:600;cursor:pointer;text-decoration:none}',
@@ -155,6 +173,18 @@
     if (v.blocked) h += pill(long ? 'Mobile on blocklist' : 'Blocklist', '#dc2626');
     return h;
   }
+  function passChips(list, lg) {
+    return (list || []).map(function (n) { return '<span class="pc' + (lg ? ' lg' : '') + '">' + esc(n) + '</span>'; }).join('');
+  }
+  /** The buttons a person may press, said plainly. */
+  function actButtons(v, ref) {
+    var c = v.can || {}, h = '', ps = v.passes || [];
+    if (c.approve) h += '<button class="btn ap" data-a="act" data-x="approve" data-ref="' + ref + '">✓ Approve</button>';
+    if (c.reject) h += '<button class="btn rd" data-a="act" data-x="reject" data-ref="' + ref + '">✕ Reject</button>';
+    if (c.checkin) h += '<button class="btn ci" data-a="act" data-x="checkin" data-ref="' + ref + '">→ Check in · give pass</button>';
+    if (c.checkout) h += '<button class="btn co" data-a="act" data-x="checkout" data-ref="' + ref + '">← Check out' + (ps.length ? ' · take pass ' + esc(ps.join(', ')) : '') + '</button>';
+    return h;
+  }
   function initials(n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase() || '?'; }
   function passUrl(v) { if (!v.pass_path) return null; return /^https?:/i.test(v.pass_path) ? v.pass_path : location.origin + v.pass_path; }
   function shareText(v, url) {
@@ -195,6 +225,8 @@
     if (a === 'close') { if (root.classList.contains('one') && window.innerWidth < 900) showList(); else close(); }
     else if (a === 'reload') { loadList(); if (openRef) openVisit(openRef); }
     else if (a === 'tab') { view = t.getAttribute('data-v'); query = ''; rows = null; renderTabs(); loadList(); }
+    else if (a === 'rng') { allRange = t.getAttribute('data-v'); allFrom = allTo = ''; rows = null; loadList(); }
+    else if (a === 'bar') { pickBar(t.getAttribute('data-key')); }
     else if (a === 'open') openVisit(ref);
     else if (a === 'act') { e.stopPropagation(); act(findRow(ref) || (detail && detail.visit), t.getAttribute('data-x')); }
     else if (a === 'book') bookForm();
@@ -206,11 +238,16 @@
 
   function canBook() { return !!(meta && meta.me && meta.me.book_factories && meta.me.book_factories.length); }
   function tabs() {
-    var me = meta && meta.me, t = [['mine', 'My visitors'], ['approvals', 'Approvals' + (waitingN ? ' (' + waitingN + ')' : '')]];
-    if (me && (me.is_security || me.is_approver || me.is_admin)) t.push(['register', 'Today']);
+    var me = (meta && meta.me) || {}, t = [['mine', 'My visitors']];
+    // Approvals: only people who decide visits (approvers, visitor admins), or when something waits for them (a walk-in for the host)
+    if (me.is_approver || me.is_admin || waitingN) t.push(['approvals', 'Approvals' + (waitingN ? ' (' + waitingN + ')' : '')]);
+    if (me.is_security || me.is_approver || me.is_admin) t.push(['register', 'Today']);
+    // Super Admin, Admin, CFO, visitor admins and the "All visitors (view only)" list
+    if (me.sees_all) t.push(['dash', 'Dashboard'], ['all', 'All visitors']);
     return t;
   }
   function renderTabs() {
+    root.classList.toggle('dash', view === 'dash');
     var el = root.querySelector('.tabs');
     el.innerHTML = tabs().map(function (x) {
       return '<button role="tab" data-a="tab" data-v="' + x[0] + '" class="' + (x[0] === view ? 'on' : '') + '" aria-selected="' + (x[0] === view) + '">' + esc(x[1]) + '</button>';
@@ -225,11 +262,28 @@
   }
 
   // ---------- list ----------
+  function allDates() {
+    var t = today();
+    if (allFrom) return [allFrom, allTo || allFrom];
+    if (allRange === 'today') return [t, t];
+    if (allRange === '7') return [addDays(t, -6), t];
+    if (allRange === 'month') { var me0 = new Date(+t.slice(0, 4), +t.slice(5, 7), 0); return [t.slice(0, 8) + '01', ymdOf(me0)]; } // whole month: bookings ahead too
+    if (allRange === 'last') { var d = new Date(t.slice(0, 8) + '01T00:00:00'); d.setDate(0); var e = ymdOf(d); return [e.slice(0, 8) + '01', e]; }
+    return [addDays(t, -29), t];
+  }
   function loadList() {
     if (!root || !meta) return;
+    if (view === 'dash') return loadDash();
     var my = ++seq, el = $l();
-    var head = view === 'register'
-      ? '<div class="srch"><input type="search" placeholder="Search name, mobile, company, VIS…" value="' + esc(query) + '" aria-label="Search today\'s visitors"></div>' : '';
+    var chips = '';
+    if (view === 'all') {
+      var dd = allDates();
+      chips = '<div class="chips">' + [['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['last', 'Last month']].map(function (c) {
+        return '<button data-a="rng" data-v="' + c[0] + '" class="' + (!allFrom && allRange === c[0] ? 'on' : '') + '">' + c[1] + '</button>';
+      }).join('') + '</div><div class="rng">' + esc(dayLabel(dd[0]) + (dd[1] !== dd[0] ? ' – ' + dayLabel(dd[1]) : '')) + '</div>';
+    }
+    var head = view === 'register' || view === 'all'
+      ? chips + '<div class="srch"><input type="search" placeholder="Search name, mobile, company, VIS…" value="' + esc(query) + '" aria-label="Search visitors"></div>' : '';
     if (rows == null || !el.querySelector('.srch')) el.innerHTML = head + '<div class="bar"></div>';
     var inp = el.querySelector('.srch input');
     if (inp && !inp._jvm) {
@@ -241,6 +295,7 @@
     }
     var t = today();
     var url = API + '/visits?view=' + enc(view) + (view === 'register' ? '&from=' + t + '&to=' + t + '&q=' + enc(query.trim()) : '');
+    if (view === 'all') { var ad = allDates(); url = API + '/visits?view=all&from=' + ad[0] + '&to=' + ad[1] + '&q=' + enc(query.trim()); }
     req('GET', url).then(function (d) {
       if (!root || my !== seq) return;
       rows = d.rows || [];
@@ -263,13 +318,14 @@
   }
   function renderList(err) {
     var el = $l(), srch = el.querySelector('.srch');
-    Array.prototype.slice.call(el.children).forEach(function (c) { if (c !== srch) c.remove(); });
+    // keep the search box and the All visitors date chips; replace the rest
+    Array.prototype.slice.call(el.children).forEach(function (c) { if (c !== srch && !c.classList.contains('chips') && !c.classList.contains('rng')) c.remove(); });
     var box = document.createElement('div');
     if (err) box.innerHTML = '<div class="err">' + esc(err) + '</div>';
     else if (!rows.length) {
       box.innerHTML = '<div class="empty">' + esc(view === 'mine'
         ? (canBook() ? 'No visitors in the last 30 days. Tap + to book a visit.' : 'No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here.')
-        : view === 'approvals' ? 'Nobody is waiting for your approval. ✅' : 'No visitors today yet.') + '</div>';
+        : view === 'approvals' ? 'Nobody is waiting for your approval. ✅' : view === 'all' ? 'No visitors in this period.' : 'No visitors today yet.') + '</div>';
     } else {
       box.innerHTML = rows.map(function (v) {
         var c = v.can || {};
@@ -279,13 +335,11 @@
         var line4 = whenText(v) + (v.checkin_at ? ' · in ' + t12(v.checkin_at) : '') + (v.checkout_at ? ' · out ' + t12(v.checkout_at) : '') +
           (v.people_count > 1 ? ' · ' + v.people_count + ' people' : '');
         var acts = '';
-        if (c.approve) acts += '<button class="btn" data-a="act" data-x="approve" data-ref="' + esc(v.visit_no) + '">Approve</button>';
-        if (c.reject) acts += '<button class="btn rd" data-a="act" data-x="reject" data-ref="' + esc(v.visit_no) + '">Reject</button>';
-        if (c.checkin) acts += '<button class="btn" data-a="act" data-x="checkin" data-ref="' + esc(v.visit_no) + '">Check in</button>';
-        if (c.checkout) acts += '<button class="btn ol" data-a="act" data-x="checkout" data-ref="' + esc(v.visit_no) + '">Check out</button>';
+        acts += actButtons(v, esc(v.visit_no));
         return '<div class="it" data-a="open" data-ref="' + esc(v.visit_no) + '" tabindex="0">' +
           '<div class="r1"><div style="flex:1;min-width:0"><div class="nm">' + esc(v.visitor_name) + '</div>' +
-          '<div class="mu">' + esc(line2) + '</div><div class="one-l">' + esc(line3) + '</div><div class="mu">' + esc(line4) + '</div></div>' +
+          '<div class="mu">' + esc(line2) + '</div><div class="one-l">' + esc(line3) + '</div><div class="mu">' + esc(line4) + '</div>' +
+          (v.status === 'inside' && (v.passes || []).length ? '<div style="margin-top:4px" title="Visitor pass">' + passChips(v.passes) + '</div>' : '') + '</div>' +
           '<div class="pills">' + statusPills(v) + '</div></div>' + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
       }).join('');
     }
@@ -295,6 +349,38 @@
   function markSel() {
     if (!root) return;
     Array.prototype.forEach.call(root.querySelectorAll('.it'), function (n) { n.classList.toggle('sel', n.getAttribute('data-ref') === openRef); });
+  }
+
+  // ---------- dashboard (Super Admin, Admin, CFO, visitor admins) ----------
+  function loadDash() {
+    var my = ++seq, el = $l();
+    el.innerHTML = '<div class="bar"></div>';
+    req('GET', API + '/stats').then(function (r) {
+      if (!root || my !== seq || view !== 'dash') return;
+      var t = r.today, mo = r.month, C = window.VisitorCharts;
+      var tile = function (v, l, s) { return '<div class="tl"><b>' + esc(v) + '</b><span>' + esc(l) + '</span>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</div>'; };
+      var p = mo.month.split('-');
+      var chart = function (title, items, hint) {
+        return '<div class="chc"><h5>' + esc(title) + '</h5>' + (C ? C.legend() + C.bars(items) : '') + '<div class="mu">' + esc(hint) + '</div></div>';
+      };
+      var td = new Date(t.day + 'T00:00:00');
+      el.innerHTML = '<div class="dsh"><h4>Today · ' + esc(DOW[td.getDay()] + ', ' + td.getDate() + ' ' + MON[td.getMonth()]) + '</h4><div class="tls">' +
+        tile(t.came, 'Came in today', t.people + ' people') + tile(t.inside, 'Inside now') + tile(t.left, 'Left today') +
+        tile(t.expected, 'Expected', 'approved, not come yet') + tile(t.waiting, 'Waiting approval') + tile(t.visits, 'Visits for today', t.rejected ? t.rejected + ' rejected' : '') +
+        '</div><h4>This month · ' + MON[+p[1] - 1] + ' ' + p[0] + '</h4><div class="tls">' + tile(mo.came, 'Came in', mo.people + ' people') + tile(mo.visits, 'Visits') + '</div>' +
+        (C ? chart('Day-wise · last 30 days', C.dayItems(r.days), 'Tap a day to see its visitors.') + chart('Month-wise · last 12 months', C.monthItems(r.months), 'Tap a month to see its visitors.') : '') +
+        '</div>';
+      Array.prototype.forEach.call(el.querySelectorAll('.vc-bar[data-key]'), function (g) { g.setAttribute('data-a', 'bar'); });
+    }).catch(function (e) { if (root && my === seq) el.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
+  }
+  /* a day or month bar opens All visitors for it */
+  function pickBar(k) {
+    if (!k) return;
+    if (k.length === 7) {
+      var y = +k.slice(0, 4), m = +k.slice(5, 7);
+      allFrom = k + '-01'; allTo = ymdOf(new Date(y, m, 0)); // whole month, as the graph counts it
+    } else { allFrom = allTo = k; }
+    view = 'all'; query = ''; rows = null; renderTabs(); loadList();
   }
 
   // ---------- one visit ----------
@@ -338,14 +424,12 @@
       ['ID', v.id_type ? v.id_type + ' ••' + (v.id_last4 || '') : ''],
       ['Decided', v.decided_at ? stamp(v.decided_at) + ' by ' + nm(v.decided_by, nmap) + (v.decided_note ? ' · ' + v.decided_note : '') : ''],
       ['Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by, nmap) : ''],
-      ['Checked out', v.checkout_at ? t12(v.checkout_at) : ''], ['Note', v.note]
+      ['Checked out', v.checkout_at ? t12(v.checkout_at) : ''],
+      ['Visitor pass', (v.passes || []).length ? v.passes.join(', ') + (v.status === 'inside' ? '' : ' (returned)') : ''], ['Note', v.note]
     ].filter(function (x) { return x[1]; });
     var ref = esc(v.visit_no);
     var acts = '';
-    if (c.approve) acts += '<button class="btn" data-a="act" data-x="approve" data-ref="' + ref + '">Approve</button>';
-    if (c.reject) acts += '<button class="btn rd" data-a="act" data-x="reject" data-ref="' + ref + '">Reject</button>';
-    if (c.checkin) acts += '<button class="btn" data-a="act" data-x="checkin" data-ref="' + ref + '">Check in</button>';
-    if (c.checkout) acts += '<button class="btn ol" data-a="act" data-x="checkout" data-ref="' + ref + '">Check out</button>';
+    acts += actButtons(v, ref);
     if (v.mobile) acts += '<a class="btn ol" href="tel:' + esc(String(v.mobile).replace(/[^\d+]/g, '')) + '"><i class="bi bi-telephone"></i> Call</a>';
     if (c.cancel) acts += '<button class="btn tx" data-a="act" data-x="cancel" data-ref="' + ref + '">Cancel visit</button>';
     var url = c.share ? passUrl(v) : null;
@@ -385,6 +469,8 @@
   // ---------- approve / reject / cancel / check-in / check-out ----------
   function act(v, action, after) {
     if (!v) return;
+    if (action === 'checkin') return checkin(v, after);
+    if (action === 'checkout') return checkout(v, after);
     var needNote = action === 'approve' && v.can && v.can.note_required;
     var title = { approve: 'Approve ' + v.visitor_name + '?', reject: 'Reject ' + v.visitor_name + '?', cancel: 'Cancel this visit?', checkin: 'Check in ' + v.visitor_name + '?', checkout: 'Check out ' + v.visitor_name + '?' }[action];
     var label = needNote && v.blocked ? 'Why you allow this visitor *' : needNote ? 'How it was confirmed *' : action === 'reject' ? 'Reason (the host is told)' : 'Note (optional)';
@@ -415,6 +501,103 @@
     });
     document.body.appendChild(bg);
     bg.querySelector('textarea').focus();
+  }
+
+  function doneAct(v, action, after, text) {
+    if (after) after();
+    toast(text);
+    loadList();
+    if (openRef === v.visit_no) openVisit(v.visit_no);
+  }
+  function dialog(html) {
+    var bg = document.createElement('div');
+    bg.id = 'jvm-dlg';
+    bg.innerHTML = '<div class="box wide" role="dialog" aria-modal="true">' + html + '</div>';
+    function shut() { bg.remove(); document.removeEventListener('keydown', escKey, true); }
+    function escKey(e) { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }
+    document.addEventListener('keydown', escKey, true);
+    bg.addEventListener('click', function (e) {
+      if (e.target === bg || (e.target.closest('[data-k]') && e.target.closest('[data-k]').getAttribute('data-k') === 'no')) shut();
+    });
+    document.body.appendChild(bg);
+    bg.shut = shut;
+    return bg;
+  }
+  // check in: how many came, and one numbered visitor pass for each person
+  function checkin(v, after) {
+    req('GET', API + '/visits/' + enc(v.visit_no) + '/passes').then(function (p) {
+      var total = p.total || 0, by = {}, head = Math.max(1, p.people || 1), sel = [];
+      (p.used || []).forEach(function (u) { by[u.no] = u; });
+      var free = total - (p.used || []).length;
+      var grid = '';
+      for (var i = 1; i <= total; i++) {
+        grid += by[i] ? '<button type="button" disabled title="' + esc(by[i].visitor_name) + '">' + i + '</button>' : '<button type="button" data-no="' + i + '">' + i + '</button>';
+      }
+      var bg = dialog('<h3>→ Check in ' + esc(v.visitor_name) + '</h3>' +
+        (v.blocked ? '<p class="blk">⚠ This mobile is on the visitor blocklist' + (v.block_reason ? ': ' + esc(v.block_reason) : '') + '. Check with the host first.</p>' : '') +
+        '<div class="stp"><span class="n">1</span> How many people came in?</div>' +
+        '<div class="hc"><button type="button" data-h="-1" aria-label="One less">−</button><output>' + head + '</output><button type="button" data-h="1" aria-label="One more">+</button>' +
+        (p.people > 1 ? '<span class="mu">Booked for ' + p.people + '</span>' : '') + '</div>' +
+        (total ? '<div class="stp"><span class="n">2</span> Tap the pass number you give each person <span class="pk"></span></div>' +
+          '<p class="mu">' + free + ' of ' + total + ' passes free · faded = with someone inside</p><div class="pg">' + grid + '</div>' : '') +
+        '<div class="msg"></div><div class="row"><button type="button" data-k="no">Back</button><button type="button" class="go" data-k="go"></button></div>');
+      function draw() {
+        bg.querySelector('output').textContent = head;
+        bg.querySelectorAll('.pg [data-no]').forEach(function (b) { b.classList.toggle('on', sel.indexOf(+b.getAttribute('data-no')) >= 0); });
+        var ok = !total || sel.length === head;
+        var pk = bg.querySelector('.pk');
+        if (pk) { pk.textContent = '· ' + sel.length + ' of ' + head; pk.className = 'pk' + (ok ? ' ok2' : ''); }
+        var go = bg.querySelector('[data-k="go"]');
+        go.disabled = !ok;
+        go.textContent = !total ? 'Check in' : ok ? 'Check in · pass ' + sel.join(', ') : 'Pick ' + (head - sel.length) + ' more pass' + (head - sel.length > 1 ? 'es' : '');
+      }
+      bg.addEventListener('click', function (e) {
+        var h = e.target.closest('[data-h]');
+        if (h) {
+          var n = head + (+h.getAttribute('data-h'));
+          // the free-pass limit only stops +: the guard can always bring a big booking down to who really came
+          if (n >= 1 && n <= 50 && (n < head || !total || n <= free)) { head = n; if (sel.length > head) sel = sel.slice(0, head); draw(); }
+          else if (total && n > free) bg.querySelector('.msg').textContent = 'Only ' + free + ' passes are free.';
+          return;
+        }
+        var b = e.target.closest('.pg [data-no]');
+        if (b) {
+          var no = +b.getAttribute('data-no');
+          bg.querySelector('.msg').textContent = '';
+          if (sel.indexOf(no) >= 0) sel = sel.filter(function (x) { return x !== no; });
+          else if (sel.length < head) sel = sel.concat([no]).sort(function (x, y) { return x - y; });
+          else if (head === 1) sel = [no];
+          else bg.querySelector('.msg').textContent = head + ' passes picked. Tap one to free it, or + for one more person.';
+          draw();
+          return;
+        }
+        var go = e.target.closest('[data-k="go"]');
+        if (!go || go.disabled) return;
+        go.disabled = true;
+        req('POST', API + '/visits/' + enc(v.visit_no) + '/action', { action: 'checkin', people: head, passes: sel }).then(function () {
+          bg.shut();
+          doneAct(v, 'checkin', after, sel.length ? 'Checked in · pass ' + sel.join(', ') : 'Checked in');
+        }).catch(function (e2) { go.disabled = false; bg.querySelector('.msg').textContent = e2.message; });
+      });
+      draw();
+    }).catch(function (e) { toast(e.message); });
+  }
+  function checkout(v, after) {
+    var back = v.passes || [];
+    var bg = dialog('<h3>← Check out ' + esc(v.visitor_name) + '</h3>' +
+      '<p class="mu">' + esc(v.visit_no) + (v.checkin_at ? ' · in since ' + esc(t12(v.checkin_at)) : '') + (v.people_count > 1 ? ' · ' + v.people_count + ' people' : '') + '</p>' +
+      (back.length ? '<div class="stp">Take back ' + (back.length > 1 ? 'these ' + back.length + ' visitor passes' : 'this visitor pass') + '</div><div>' + passChips(back, true) + '</div>'
+        : '<p class="mu">No visitor pass was given at check-in.</p>') +
+      '<div class="msg"></div><div class="row"><button type="button" data-k="no">Back</button><button type="button" class="go or" data-k="go">' + (back.length ? 'Passes collected · check out' : 'Check out') + '</button></div>');
+    bg.addEventListener('click', function (e) {
+      var go = e.target.closest('[data-k="go"]');
+      if (!go || go.disabled) return;
+      go.disabled = true;
+      req('POST', API + '/visits/' + enc(v.visit_no) + '/action', { action: 'checkout' }).then(function () {
+        bg.shut();
+        doneAct(v, 'checkout', after, back.length ? 'Checked out · pass ' + back.join(', ') + ' back' : 'Checked out');
+      }).catch(function (e2) { go.disabled = false; bg.querySelector('.msg').textContent = e2.message; });
+    });
   }
 
   // ---------- book a visit ----------
