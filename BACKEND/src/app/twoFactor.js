@@ -82,7 +82,10 @@ function issuerName(env = process.env) {
 
 async function encryptionKey(pool) {
   if (process.env.TWOFA_SECRET_KEY) {
-    return crypto.createHmac('sha256', process.env.TWOFA_SECRET_KEY).update('jms-totp-secret-v1').digest();
+    return crypto
+      .createHmac('sha256', process.env.TWOFA_SECRET_KEY)
+      .update('jms-totp-secret-v1')
+      .digest();
   }
   return auth.deriveKey(pool, 'jms-totp-secret-v1');
 }
@@ -306,7 +309,9 @@ function sendError(res, err, where) {
 function registerTwoFactorRoutes(app, { pool, finishLogin }) {
   const requireSession = (req, res, next) => {
     if (!req.auth || req.auth.scope === 'chat') {
-      return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Please log in again.' });
+      return res
+        .status(401)
+        .json({ ok: false, code: 'AUTH_REQUIRED', error: 'Please log in again.' });
     }
     if (!twofaActive()) {
       return res.status(400).json({
@@ -356,7 +361,11 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
       if (!check.ok) {
         lockout.recordLoginFailure(pending.sub, req.ip);
         logEvent(pool, req, user, 'login_2fa_failed', check.method || null);
-        return res.json({ ok: false, twofa_required: true, error: 'That code is not valid. Try again.' });
+        return res.json({
+          ok: false,
+          twofa_required: true,
+          error: 'That code is not valid. Try again.',
+        });
       }
       lockout.clearLoginFailures(pending.sub, req.ip);
       res.clearCookie(PENDING_COOKIE, pendingCookieOptions(req));
@@ -398,7 +407,9 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
       const user = await loadAccountUser(pool, req.auth.id);
       if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
       if (user.totp_enabled) {
-        return res.status(409).json({ ok: false, error: 'Two-factor login is already on. Turn it off first.' });
+        return res
+          .status(409)
+          .json({ ok: false, error: 'Two-factor login is already on. Turn it off first.' });
       }
       const secret = totp.generateSecret();
       await pool.query(
@@ -422,13 +433,18 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
     try {
       const user = await loadAccountUser(pool, req.auth.id);
       if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
-      if (user.totp_enabled) return res.status(409).json({ ok: false, error: 'Two-factor login is already on.' });
-      if (!user.totp_secret) return res.status(400).json({ ok: false, error: 'Start the setup first.' });
+      if (user.totp_enabled)
+        return res.status(409).json({ ok: false, error: 'Two-factor login is already on.' });
+      if (!user.totp_secret)
+        return res.status(400).json({ ok: false, error: 'Start the setup first.' });
       const lockMsg = lockout.checkBruteForce(user.username, req.ip);
       if (lockMsg) return res.status(429).json({ ok: false, error: lockMsg });
       if (!(await checkTotp(pool, user, req.body?.code))) {
         lockout.recordLoginFailure(user.username, req.ip);
-        return res.json({ ok: false, error: 'That code is not valid. Check the time on your phone and try again.' });
+        return res.json({
+          ok: false,
+          error: 'That code is not valid. Check the time on your phone and try again.',
+        });
       }
       lockout.clearLoginFailures(user.username, req.ip);
       await pool.query(
@@ -455,9 +471,17 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
     }
     const password = String(req.body?.password || '');
     const passOk =
-      password && String(user.password || '').startsWith('$2') && (await bcrypt.compare(password, user.password));
+      password &&
+      String(user.password || '').startsWith('$2') &&
+      (await bcrypt.compare(password, user.password));
     const codeOk =
-      passOk && (await checkSecondFactor(pool, user, { code: req.body?.code, recoveryCode: req.body?.recovery_code })).ok;
+      passOk &&
+      (
+        await checkSecondFactor(pool, user, {
+          code: req.body?.code,
+          recoveryCode: req.body?.recovery_code,
+        })
+      ).ok;
     if (!passOk || !codeOk) {
       lockout.recordLoginFailure(user.username, req.ip);
       res.json({ ok: false, error: passOk ? 'That code is not valid.' : 'Wrong password.' });
@@ -485,7 +509,8 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
     try {
       const user = await loadAccountUser(pool, req.auth.id, { withPassword: true });
       if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
-      if (!user.totp_enabled) return res.status(400).json({ ok: false, error: 'Two-factor login is off.' });
+      if (!user.totp_enabled)
+        return res.status(400).json({ ok: false, error: 'Two-factor login is off.' });
       if (!(await checkPasswordAndCode(req, res, user))) return undefined;
       const codes = await replaceRecoveryCodes(pool, user.id);
       logEvent(pool, req, user, '2fa_recovery_codes_renewed', null);
@@ -501,13 +526,16 @@ function registerTwoFactorRoutes(app, { pool, finishLogin }) {
   app.post('/api/admin/2fa/reset', async (req, res) => {
     try {
       if (!auth.isSuperadmin(req.auth) || req.auth.twofaEnrollOnly) {
-        return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'This action needs Superadmin.' });
+        return res
+          .status(403)
+          .json({ ok: false, code: 'FORBIDDEN', error: 'This action needs Superadmin.' });
       }
       const username = String(req.body?.username || '').trim();
       if (!username) return res.status(400).json({ ok: false, error: 'username is required' });
-      const r = await pool.query(`SELECT id, username, role_code FROM users WHERE username = $1 LIMIT 1`, [
-        username,
-      ]);
+      const r = await pool.query(
+        `SELECT id, username, role_code FROM users WHERE username = $1 LIMIT 1`,
+        [username]
+      );
       const target = r.rows[0];
       if (!target) return res.status(404).json({ ok: false, error: 'User not found' });
       await clearTwofa(pool, target.id);

@@ -259,7 +259,8 @@ function registerRoutes(app, deps) {
       ok: true,
       authenticated: Boolean(req.auth),
       username: req.auth ? req.auth.username : null,
-      twofa_enroll_required: Boolean(req.auth && req.auth.twofaEnrollOnly)
+      // Only with a 2FA enrollment-only session (TWOFA_REQUIRED_ROLES).
+      ...(req.auth && req.auth.twofaEnrollOnly ? { twofa_enroll_required: true } : {})
     });
   });
 

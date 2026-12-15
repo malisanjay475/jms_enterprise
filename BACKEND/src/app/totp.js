@@ -6,6 +6,7 @@
 // Secrets are exchanged as base32 text (RFC 4648, no padding) inside an otpauth:// URI.
 
 const crypto = require('crypto');
+const { URLSearchParams } = require('url');
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const DEFAULTS = { step: 30, digits: 6, algorithm: 'sha1' };
@@ -121,7 +122,8 @@ const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 function generateRecoveryCode() {
   let s = '';
-  for (let i = 0; i < 10; i += 1) s += RECOVERY_ALPHABET[crypto.randomInt(RECOVERY_ALPHABET.length)];
+  for (let i = 0; i < 10; i += 1)
+    s += RECOVERY_ALPHABET[crypto.randomInt(RECOVERY_ALPHABET.length)];
   return `${s.slice(0, 5)}-${s.slice(5)}`;
 }
 
