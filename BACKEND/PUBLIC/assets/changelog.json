@@ -11,10 +11,10 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.271.0",
+  "latest": "1.273.0",
   "versions": [
     {
-      "version": "1.271.0",
+      "version": "1.273.0",
       "date": "2026-12-15",
       "title": "Billing Barcode: party labels with consignor, consignee and invoice",
       "modules": [
@@ -31,6 +31,28 @@
             }
           ]
         }
+      ]
+    },
+    {
+      "version": "1.272.0",
+      "date": "2026-12-15",
+      "title": "A new look for visitor management",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "Check today’s visits alongside your approval queue and open a visitor record in one click." },
+          { "type": "improvement", "text": "Browse the redesigned register, dashboard, reports and settings, with clearer booking, gate and registration screens." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.271.0",
+      "date": "2026-12-15",
+      "title": "Visitor management and full visit history",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "In All visitors, filter visits across dates and factories, open visitor history and export all matching visits to Excel." },
+          { "type": "feat", "text": "Use Inside now to see who is on site and print a muster list that includes overnight visitors." }
+        ] }
       ]
     },
     {

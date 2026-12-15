@@ -128,18 +128,19 @@
         @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar .clock { font-size: 16px; } .tile b { font-size: 26px; } .bar, .scan, .tiles, .list { padding-left: 12px; padding-right: 12px; } }
     </style>
+    <link rel="stylesheet" href="/assets/visitor-workspace.css?v=1">
 </head>
 
-<body>
+<body class="gateDesk">
     <div class="bar">
-        <h1><i class="bi bi-shield-check"></i> Gate</h1>
+        <h1><i class="bi bi-shield-check"></i> Visitor gate</h1>
         <select id="fac" aria-label="Factory" hidden></select>
         <span id="facName"></span>
         <button class="lnk" id="bQr"><i class="bi bi-qr-code"></i> Gate QR</button>
         <a href="/visitors.html"><i class="bi bi-people"></i> Visitors page</a>
         <span class="clock" id="clock"></span>
     </div>
-    <div class="scan">
+    <div class="scan"><div class="scanLabel">Find a visit <small>Scan a pass or search manually</small></div>
         <div class="in"><i class="bi bi-upc-scan"></i><input id="scanIn" placeholder="Scan the visitor's QR pass, or type VIS number / mobile" autocomplete="off" aria-label="Scan pass"></div>
         <button class="btn pri" id="bFind"><i class="bi bi-search"></i> Find</button>
         <button class="btn" id="bCam"><i class="bi bi-camera"></i> Camera</button>
