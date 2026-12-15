@@ -16,6 +16,9 @@
         .bm-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         #tplText { font-family: Consolas, monospace; font-size: 12px; min-height: 260px; width: 100%; }
         table td, table th { white-space: nowrap; }
+        td.bm-addr { white-space: pre-line; font-size: 12px; color: #475569; min-width: 220px; }
+        .bm-party-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #dbeafe; border-radius: 6px; padding: 1px 6px; }
+        textarea.form-control { min-height: 64px; }
     </style>
 </head>
 
@@ -32,17 +35,34 @@
             </div>
         </div>
 
+        <div class="card" style="margin-bottom:16px">
+            <div class="bm-row" style="justify-content:space-between;margin-bottom:6px">
+                <h3 style="margin:0">Parties</h3>
+                <button class="btn btn-primary" onclick="openParty()">+ Add Party</button>
+            </div>
+            <div class="bm-hint" style="margin-bottom:10px">
+                A party prints its own label: Consignor and Consignee are fixed here, the article details are fixed in the rows below
+                (choose the party in the row). Invoice No, Invoice Date, PO No and the cartons are typed on the Billing Barcode page at print time.
+            </div>
+            <div style="overflow:auto">
+                <table>
+                    <thead><tr><th>Party Name</th><th>Consignor</th><th>Consignee</th><th>Articles</th><th></th></tr></thead>
+                    <tbody id="partyBody"><tr><td colspan="5">Loading...</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="card">
             <div class="bm-row" style="justify-content:space-between;margin-bottom:10px">
-                <input id="inSearch" class="form-control" style="max-width:320px" placeholder="Search barcode, item, PO, client...">
+                <input id="inSearch" class="form-control" style="max-width:320px" placeholder="Search barcode, item, PO, client, party...">
                 <span class="bm-hint" id="count"></span>
             </div>
             <div style="overflow:auto">
                 <table>
                     <thead>
-                        <tr><th>S.no</th><th>Client Name</th><th>Vendor Name</th><th>PO No.</th><th>ASN No.</th><th>Item Name</th><th>Barcode No.</th><th>MRP</th><th>Pack Qty.</th><th></th></tr>
+                        <tr><th>S.no</th><th>Client / Party</th><th>Vendor Name</th><th>PO No.</th><th>ASN No.</th><th>Item / Article</th><th>Barcode / EAN No.</th><th>MRP</th><th>Pack Qty. / Case Lot</th><th>Article Desc</th><th>Inner Pack</th><th>Colors</th><th></th></tr>
                     </thead>
-                    <tbody id="body"><tr><td colspan="10">Loading...</td></tr></tbody>
+                    <tbody id="body"><tr><td colspan="13">Loading...</td></tr></tbody>
                 </table>
             </div>
         </div>
@@ -53,6 +73,7 @@
                 Leave empty to use the built-in 150 x 100 mm (landscape) layout. To use your own TSC design, paste its PRN (TSPL) text here and put these fields where the data goes:
                 <code>{CLIENT} {VENDOR} {PO_NO} {ASN_NO} {ITEM} {BARCODE} {MRP} {PACK_QTY} {CARTON_NO} {TOTAL_CARTONS} {CARTON}</code>
                 ({CARTON} = 1/136). The template is repeated once per carton, so it should print one label (PRINT 1,1).
+                Party labels always use their own built-in layout.
             </div>
             <textarea id="tplText" class="form-control" spellcheck="false"></textarea>
             <div class="bm-row" style="margin-top:8px">
@@ -67,21 +88,43 @@
         <div class="modal-content" style="max-width:640px">
             <h3 style="margin-top:0" id="modalTitle">Add Row</h3>
             <input type="hidden" id="f_id">
-            <div class="form-group"><label class="form-label">Client Name</label><input id="f_client_name" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Label Format / Party</label>
+                <select id="f_party_name" class="form-control" onchange="applyFormat()"></select></div>
+            <div class="form-group fmt-metro"><label class="form-label">Client Name</label><input id="f_client_name" class="form-control"></div>
             <div class="bm-grid2">
-                <div class="form-group"><label class="form-label">Vendor Name</label><input id="f_vendor_name" class="form-control"></div>
-                <div class="form-group"><label class="form-label">PO No.</label><input id="f_po_no" class="form-control"></div>
-                <div class="form-group"><label class="form-label">ASN No.</label><input id="f_asn_no" class="form-control"></div>
-                <div class="form-group"><label class="form-label">Barcode No. *</label><input id="f_barcode_no" class="form-control"></div>
+                <div class="form-group fmt-metro"><label class="form-label">Vendor Name</label><input id="f_vendor_name" class="form-control"></div>
+                <div class="form-group fmt-metro"><label class="form-label">PO No.</label><input id="f_po_no" class="form-control"></div>
+                <div class="form-group fmt-metro"><label class="form-label">ASN No.</label><input id="f_asn_no" class="form-control"></div>
+                <div class="form-group"><label class="form-label" id="l_barcode_no">Barcode No. *</label><input id="f_barcode_no" class="form-control"></div>
             </div>
-            <div class="form-group"><label class="form-label">Item Name</label><input id="f_item_name" class="form-control"></div>
+            <div class="form-group"><label class="form-label" id="l_item_name">Item Name</label><input id="f_item_name" class="form-control"></div>
+            <div class="form-group fmt-party"><label class="form-label">Article Desc</label><input id="f_article_desc" class="form-control" placeholder="PLASTIC ARTICLES"></div>
             <div class="bm-grid2">
                 <div class="form-group"><label class="form-label">MRP</label><input id="f_mrp" class="form-control" placeholder="RS. 237"></div>
-                <div class="form-group"><label class="form-label">Pack Qty.</label><input id="f_pack_qty" class="form-control" placeholder="24 PCS"></div>
+                <div class="form-group"><label class="form-label" id="l_pack_qty">Pack Qty.</label><input id="f_pack_qty" class="form-control" placeholder="24 PCS"></div>
+                <div class="form-group fmt-party"><label class="form-label">Inner Pack</label><input id="f_inner_pack" class="form-control" placeholder="NO INNER"></div>
+                <div class="form-group fmt-party"><label class="form-label">Colors</label><input id="f_colors" class="form-control" placeholder="MIX"></div>
             </div>
+            <div class="bm-hint fmt-party">PO No, Invoice No and Invoice Date are typed on the Billing Barcode page for each print.</div>
             <div class="bm-row" style="justify-content:flex-end;margin-top:10px">
-                <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-outline" onclick="closeModal('rowModal')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveRow()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="partyModal">
+        <div class="modal-content" style="max-width:640px">
+            <h3 style="margin-top:0" id="partyTitle">Add Party</h3>
+            <div class="form-group"><label class="form-label">Party Name * <span class="bm-hint">(cannot be changed later)</span></label>
+                <input id="p_party_name" class="form-control" placeholder="BAAZAR STYLE RETAIL"></div>
+            <div class="form-group"><label class="form-label">Consignor (name)</label><input id="p_consignor_name" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Consignor Address</label><textarea id="p_consignor_address" class="form-control" rows="2"></textarea></div>
+            <div class="form-group"><label class="form-label">Consignee (name) *</label><input id="p_consignee_name" class="form-control"></div>
+            <div class="form-group"><label class="form-label">Consignee Address</label><textarea id="p_consignee_address" class="form-control" rows="2"></textarea></div>
+            <div class="bm-row" style="justify-content:flex-end;margin-top:10px">
+                <button class="btn btn-outline" onclick="closeModal('partyModal')">Cancel</button>
+                <button class="btn btn-primary" onclick="saveParty()">Save</button>
             </div>
         </div>
     </div>
@@ -91,53 +134,120 @@
         JPSMS.auth.requireAuth();
         JPSMS.renderShell('bill_master');
 
-        const FIELDS = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty'];
-        const HEADERS = ['Client Name', 'Vendor Name', 'Po No.', 'ASN No.', 'ITEM NAME', 'BARCODE NO.', 'MRP', 'PACK QTY.'];
+        const FIELDS = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty', 'party_name', 'article_desc', 'inner_pack', 'colors'];
+        const PARTY_FIELDS = ['party_name', 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address'];
+        const HEADERS = ['Client Name', 'Vendor Name', 'Po No.', 'ASN No.', 'ITEM NAME', 'BARCODE NO.', 'MRP', 'PACK QTY.', 'PARTY', 'ARTICLE_DESC', 'INNER_PACK', 'COLORS'];
+        /* Consignor of a new party: the last party's consignor (it is usually us) */
+        const DEFAULT_CONSIGNOR = { name: 'JOYO PLASTICS', address: 'SURVEY NO. 79/1A , 82 AND 83, VILLAGE DUNGRA, VAPI,\nVALSAD-GUJARAT-396193' };
         let list = [];
+        let parties = [];
+        let partyEdit = false;
         let sample = '';
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const showModal = id => { const m = document.getElementById(id); m.classList.add('active'); m.style.display = 'flex'; };
+        function closeModal(id) { const m = document.getElementById(id); m.classList.remove('active'); m.style.display = 'none'; }
 
         async function load() {
             const q = document.getElementById('inSearch').value.trim();
             const res = await JPSMS.api.request('/billing-barcode/master' + (q ? '?q=' + encodeURIComponent(q) : ''), { skipLoader: true });
             list = res.data || [];
             document.getElementById('count').textContent = `${list.length} row(s)`;
+            const cell = (r, f) => {
+                if (f === 'barcode_no') return '<b>' + esc(r[f]) + '</b>';
+                if (f === 'client_name' && r.party_name) return '<span class="bm-party-tag">' + esc(r.party_name) + '</span>';
+                return esc(r[f]);
+            };
+            const SHOW = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty', 'article_desc', 'inner_pack', 'colors'];
             document.getElementById('body').innerHTML = list.length ? list.map((r, i) => `<tr>
-                <td>${i + 1}</td>${FIELDS.map(f => `<td>${f === 'barcode_no' ? '<b>' + esc(r[f]) + '</b>' : esc(r[f])}</td>`).join('')}
+                <td>${i + 1}</td>${SHOW.map(f => `<td>${cell(r, f)}</td>`).join('')}
                 <td><a class="btn btn-sm btn-outline" title="Print" href="billing_barcode.html?barcode=${encodeURIComponent(r.barcode_no)}"><i class="bi bi-printer"></i></a>
                     <button class="btn btn-sm btn-outline" title="Edit" onclick="openModal(${i})"><i class="bi bi-pencil"></i></button>
                     <button class="btn btn-sm btn-outline" title="Remove" onclick="removeRow(${r.id})"><i class="bi bi-trash"></i></button></td>
-            </tr>`).join('') : '<tr><td colspan="10" class="bm-hint">No rows yet - add one or upload the Excel sheet</td></tr>';
+            </tr>`).join('') : '<tr><td colspan="13" class="bm-hint">No rows yet - add one or upload the Excel sheet</td></tr>';
+        }
+
+        /* ---- Parties ---- */
+        async function loadParties() {
+            const res = await JPSMS.api.request('/billing-barcode/parties', { skipLoader: true });
+            parties = res.data || [];
+            document.getElementById('partyBody').innerHTML = parties.length ? parties.map((p, i) => `<tr>
+                <td><b>${esc(p.party_name)}</b></td>
+                <td class="bm-addr"><b>${esc(p.consignor_name)}</b>\n${esc(p.consignor_address)}</td>
+                <td class="bm-addr"><b>${esc(p.consignee_name)}</b>\n${esc(p.consignee_address)}</td>
+                <td>${p.articles}</td>
+                <td><button class="btn btn-sm btn-outline" title="Edit" onclick="openParty(${i})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-outline" title="Remove" onclick="removeParty(${i})"><i class="bi bi-trash"></i></button></td>
+            </tr>`).join('') : '<tr><td colspan="5" class="bm-hint">No parties yet - add one to print its own label</td></tr>';
+        }
+        function openParty(i) {
+            partyEdit = i != null;
+            const last = parties[parties.length - 1];
+            const p = partyEdit ? parties[i] : {
+                consignor_name: last ? last.consignor_name : DEFAULT_CONSIGNOR.name,
+                consignor_address: last ? last.consignor_address : DEFAULT_CONSIGNOR.address };
+            document.getElementById('partyTitle').textContent = partyEdit ? 'Edit Party' : 'Add Party';
+            PARTY_FIELDS.forEach(f => { document.getElementById('p_' + f).value = p[f] || ''; });
+            document.getElementById('p_party_name').readOnly = partyEdit;
+            showModal('partyModal');
+        }
+        async function saveParty() {
+            const body = {};
+            PARTY_FIELDS.forEach(f => { body[f] = document.getElementById('p_' + f).value; });
+            if (!body.party_name.trim()) return JPSMS.toast('Party Name is required', 'error');
+            if (!body.consignee_name.trim()) return JPSMS.toast('Consignee name is required', 'error');
+            if (!partyEdit && parties.some(p => p.party_name.toLowerCase() === body.party_name.trim().toLowerCase())
+                && !confirm('This party is already in the list. Overwrite its consignor / consignee?')) return;
+            await JPSMS.api.post('/billing-barcode/parties', body);
+            JPSMS.toast('Party saved', 'success');
+            closeModal('partyModal'); loadParties();
+        }
+        async function removeParty(i) {
+            const p = parties[i];
+            if (!confirm(`Remove party ${p.party_name}?`)) return;
+            await JPSMS.api.post('/billing-barcode/parties/delete', { party_name: p.party_name });
+            loadParties();
+        }
+
+        /* ---- Rows ---- */
+        function applyFormat() {
+            const party = !!document.getElementById('f_party_name').value;
+            document.querySelectorAll('#rowModal .fmt-metro').forEach(el => { el.style.display = party ? 'none' : ''; });
+            document.querySelectorAll('#rowModal .fmt-party').forEach(el => { el.style.display = party ? '' : 'none'; });
+            document.getElementById('l_barcode_no').textContent = party ? 'EAN No. *' : 'Barcode No. *';
+            document.getElementById('l_item_name').textContent = party ? 'Article' : 'Item Name';
+            document.getElementById('l_pack_qty').textContent = party ? 'Case Lot' : 'Pack Qty.';
+            document.getElementById('f_pack_qty').placeholder = party ? '40 SET' : '24 PCS';
         }
         function openModal(i) {
             const r = i == null ? {} : list[i];
             document.getElementById('modalTitle').textContent = i == null ? 'Add Row' : 'Edit Row';
             document.getElementById('f_id').value = r.id || '';
+            const names = parties.map(p => p.party_name);
+            if (r.party_name && !names.includes(r.party_name)) names.push(r.party_name);
+            document.getElementById('f_party_name').innerHTML = '<option value="">Client format (Client / Vendor / PO / ASN)</option>'
+                + names.map(n => `<option value="${esc(n)}">Party: ${esc(n)}</option>`).join('');
             FIELDS.forEach(f => { document.getElementById('f_' + f).value = r[f] || ''; });
-            document.getElementById('rowModal').classList.add('active');
-            document.getElementById('rowModal').style.display = 'flex';
-        }
-        function closeModal() {
-            document.getElementById('rowModal').classList.remove('active');
-            document.getElementById('rowModal').style.display = 'none';
+            applyFormat();
+            showModal('rowModal');
         }
         async function saveRow() {
             const body = { id: document.getElementById('f_id').value || null };
             FIELDS.forEach(f => { body[f] = document.getElementById('f_' + f).value; });
-            if (!body.barcode_no.trim()) return JPSMS.toast('Barcode No is required', 'error');
+            if (!body.barcode_no.trim()) return JPSMS.toast(body.party_name ? 'EAN No is required' : 'Barcode No is required', 'error');
             await JPSMS.api.post('/billing-barcode/master', body);
             JPSMS.toast('Saved', 'success');
-            closeModal(); load();
+            closeModal('rowModal'); load(); loadParties();
         }
         async function removeRow(id) {
             if (!confirm('Remove this row from the master? (print history is kept)')) return;
             await JPSMS.api.post('/billing-barcode/master/delete', { id });
-            load();
+            load(); loadParties();
         }
 
         function downloadTemplate() {
             const ws = XLSX.utils.aoa_to_sheet([['S.no', ...HEADERS, 'NO. OF CARTOON'],
-                [1, 'METRO RETAIL (P) LIMITED', 'JOYO PLASTICS (4285)', 'MRPL/PO/003636/26-27', '', 'H C STAND JOYO FILO ORGANIZER', 'R382804', 'RS. 237', '24 PCS', '']]);
+                [1, 'METRO RETAIL (P) LIMITED', 'JOYO PLASTICS (4285)', 'MRPL/PO/003636/26-27', '', 'H C STAND JOYO FILO ORGANIZER', 'R382804', 'RS. 237', '24 PCS', '', '', '', '', ''],
+                [2, '', '', '', '', 'FRESHERWARE CONTAINER 2 PCS SE', '8904098939124', '275', '40 SET', 'BAAZAR STYLE RETAIL', 'PLASTIC ARTICLES', 'NO INNER', 'MIX', '']]);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Billing Master');
             XLSX.writeFile(wb, 'Billing_Printing_Master_Format.xlsx');
@@ -145,8 +255,11 @@
         /* Match a sheet header to a field however it is spelt: "Po No." / "PO NO" / "po_no" */
         const keyOf = h => String(h || '').toLowerCase().replace(/[^a-z]/g, '');
         const HEADER_MAP = { clientname: 'client_name', client: 'client_name', vendorname: 'vendor_name', vendor: 'vendor_name',
-            pono: 'po_no', ponumber: 'po_no', asnno: 'asn_no', asn: 'asn_no', itemname: 'item_name', item: 'item_name',
-            barcodeno: 'barcode_no', barcode: 'barcode_no', mrp: 'mrp', packqty: 'pack_qty', packquantity: 'pack_qty' };
+            pono: 'po_no', ponumber: 'po_no', asnno: 'asn_no', asn: 'asn_no', itemname: 'item_name', item: 'item_name', article: 'item_name',
+            barcodeno: 'barcode_no', barcode: 'barcode_no', eanno: 'barcode_no', ean: 'barcode_no', mrp: 'mrp',
+            packqty: 'pack_qty', packquantity: 'pack_qty', caselot: 'pack_qty',
+            party: 'party_name', partyname: 'party_name', articledesc: 'article_desc', articledescription: 'article_desc',
+            innerpack: 'inner_pack', colors: 'colors', colours: 'colors', color: 'colors', colour: 'colors' };
         document.getElementById('fileIn').addEventListener('change', async e => {
             const file = e.target.files[0]; e.target.value = '';
             if (!file) return;
@@ -154,7 +267,7 @@
                 const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
                 const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
                 const hIdx = aoa.findIndex(r => r.some(c => HEADER_MAP[keyOf(c)] === 'barcode_no'));
-                if (hIdx < 0) return JPSMS.toast('No "BARCODE NO." column found in the sheet', 'error');
+                if (hIdx < 0) return JPSMS.toast('No "BARCODE NO." or "EAN_NO" column found in the sheet', 'error');
                 const cols = aoa[hIdx].map(c => HEADER_MAP[keyOf(c)] || null);
                 const rows = aoa.slice(hIdx + 1).map(r => {
                     const o = {}; cols.forEach((f, i) => { if (f) o[f] = r[i]; }); return o;
@@ -162,8 +275,9 @@
                 if (!rows.length) return JPSMS.toast('No rows with a Barcode No in the sheet', 'error');
                 if (!confirm(`Import ${rows.length} row(s)? Rows with the same Barcode No + PO No are updated.`)) return;
                 const res = await JPSMS.api.post('/billing-barcode/master/import', { rows });
-                JPSMS.toast(`Imported ${res.saved} row(s)` + (res.skipped ? `, skipped ${res.skipped}` : ''), 'success');
-                load();
+                const unknown = (res.unknown_parties || []).length ? ` (party not in the list: ${res.unknown_parties.join(', ')} - add it first)` : '';
+                JPSMS.toast(`Imported ${res.saved} row(s)` + (res.skipped ? `, skipped ${res.skipped}${unknown}` : ''), res.skipped ? 'warning' : 'success');
+                load(); loadParties();
             } catch (err) { JPSMS.toast('Could not read the file: ' + err.message, 'error'); }
         });
 
@@ -179,7 +293,7 @@
         }
 
         let t; document.getElementById('inSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
-        load(); loadTpl();
+        load(); loadParties(); loadTpl();
     </script>
 </body>
 
