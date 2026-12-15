@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.273.0",
+  "latest": "1.273.1",
   "versions": [
+    {
+      "version": "1.273.1",
+      "date": "2026-12-15",
+      "title": "Party label looks exactly like the customer sample",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The party carton label (Baazar Style Retail) now matches the customer sample: CARTOON NO / BOX NO with the carton number left blank (/4), TOTAL NO OF CARTOON, the same margins, narrow font and invoice row."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.273.0",
       "date": "2026-12-15",
