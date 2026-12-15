@@ -11,8 +11,36 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.273.1",
+  "latest": "1.274.0",
   "versions": [
+    {
+      "version": "1.274.0",
+      "date": "2026-12-15",
+      "title": "Factory Transfers: part plans keep the rest, and send any job to any factory",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "When the receiving factory plans less than it was sent, the rest now stays with them as a new accepted transfer. They can put it on another machine or give it back; it no longer goes back to the sending factory without a word."
+            },
+            {
+              "type": "feature",
+              "text": "New user right 'Send any job to any factory' (Users > Edit > Factory Transfer Rights). Users with it can send a mould to any active factory, even one whose Mould Master does not have it. Superadmin always has it."
+            },
+            {
+              "type": "improvement",
+              "text": "A transfer to a factory without the mould is marked on both sides. Its plan takes cycle time, cavity and weight from the sending factory's Mould Master for the Job Card, QC job setup and the DPR daily report."
+            },
+            {
+              "type": "improvement",
+              "text": "Factory Transfers page: users with the new right can tick 'All moulds (any factory)' to list every mould of their open orders."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.273.1",
       "date": "2026-12-15",

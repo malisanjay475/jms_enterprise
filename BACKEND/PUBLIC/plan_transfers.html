@@ -121,6 +121,7 @@
                 <div class="search"><i class="bi bi-search"></i><input id="q" type="search" placeholder="Order, mould, product or client" aria-label="Search"></div>
                 <select id="fto" aria-label="Other factory"><option value="">Any other factory</option></select>
                 <label class="chk"><input type="checkbox" id="onlyBal" checked> Only with balance</label>
+                <label class="chk" id="allWrap" style="display:none" title="You can send any job to any factory: also list the moulds no other factory has"><input type="checkbox" id="allMoulds"> All moulds (any factory)</label>
             </div>
             <div class="list" id="list"><div class="empty">Loading moulds…</div></div>
         </section>
@@ -203,6 +204,7 @@
                     <div class="num"><span class="lbl">Balance</span>${balTxt}</div>
                     <div class="also"><span class="lbl">Also in</span><div class="chips">
                         ${(r.also_in || []).map((f) => `<span class="chip" title="Their Mould Master: ${esc(f.mouldNumber)}">${esc(f.factoryName)} <small>${esc(f.mouldNumber)}</small></span>`).join('')}
+                        ${(r.also_in || []).length ? '' : '<span class="chip" title="No other factory has this mould in its Mould Master. You can still send it to any factory.">No other factory</span>'}
                         ${Number(r.sent_qty) > 0 ? `<span class="chip ${Number(r.open_count) > 0 ? 'open' : 'sent'}" title="${Number(r.open_count) > 0 ? 'Waiting for the other factory' : 'Planned at the other factory'}"><i class="bi bi-send-check"></i> ${n0(r.sent_qty)} sent</span>` : ''}
                     </div></div>
                     <div class="act"><button class="send" data-send="${i}" ${sendOk ? '' : `disabled title="${esc(why)}"`}><i class="bi bi-send"></i> Send</button></div>
@@ -215,7 +217,7 @@
                 const orders = new Set(S.rows.map((r) => r.order_no));
                 const sentOpen = S.rows.filter((r) => Number(r.open_count) > 0).length;
                 $('kpis').innerHTML = [
-                    ['bi-boxes', S.rows.length, 'Moulds also in another factory'],
+                    ['bi-boxes', S.rows.length, S.all ? 'Moulds of open orders' : 'Moulds also in another factory'],
                     ['bi-receipt', orders.size, 'Open orders'],
                     ['bi-hourglass-split', sentOpen, 'Sent, waiting for them']
                 ].map(([ic, v, l]) => `<div class="kpi"><span class="ic"><i class="bi ${ic}"></i></span><div><div class="v">${n0(v)}</div><div class="l">${l}</div></div></div>`).join('');
@@ -244,13 +246,16 @@
             async function load() {
                 $('list').innerHTML = '<div class="empty">Loading moulds…</div>';
                 let res;
-                try { res = await api('/plan-transfers/moulds'); } catch (e) {
+                try { res = await api('/plan-transfers/moulds' + ($('allMoulds').checked ? '?all=1' : '')); } catch (e) {
                     $('list').innerHTML = `<div class="empty">${esc(e.message || 'Could not load')}</div>`;
                     return;
                 }
                 S.rows = res.data || [];
                 S.canSend = !!res.can_send;
                 S.mainOnly = !!res.main_only;
+                S.all = !!res.all;
+                // "Send any job to any factory" right: offer the list of every mould
+                $('allWrap').style.display = res.can_send_any ? '' : 'none';
                 S.details.clear();
                 S.shown = PAGE;
                 $('msg').innerHTML = res.need_factory ? '<div class="note">Select one factory at the top of the page to see its moulds.</div>'
@@ -299,6 +304,7 @@
                 $('q').oninput = () => { clearTimeout(t); t = setTimeout(() => { S.shown = PAGE; render(); }, 200); };
                 $('fto').onchange = () => { S.shown = PAGE; render(); };
                 $('onlyBal').onchange = () => { S.shown = PAGE; render(); };
+                $('allMoulds').onchange = () => load();
                 $('list').addEventListener('click', (e) => {
                     const b = e.target.closest('[data-send]');
                     if (b && !b.disabled) send(S.rows[Number(b.dataset.send)]);

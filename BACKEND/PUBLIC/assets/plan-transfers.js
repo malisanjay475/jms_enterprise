@@ -3,6 +3,9 @@
  * A factory sends part of an order's qty to another factory whose Mould Master has
  * the mould. The other factory accepts (or rejects with a reason) and assigns one of
  * its own machines, which creates a normal plan tagged "Transfer from <factory>".
+ * A plan smaller than the transfer splits it; the rest stays with that factory.
+ * Users with "Send any job to any factory" (users.html rights) also see every
+ * active factory that lacks the mould (data.can_send_any / data.all_factories).
  *
  *  - PlanTransfers.decorateMouldCard(cardEl, group, order)  Create Plan mould cards:
  *      "Also in" badge, Send button, and the transfers already sent for that mould.
@@ -137,20 +140,22 @@
     codes.forEach((c) => (data.locations?.[c] || []).forEach((f) => factories.set(f.factoryId, f.factoryName)));
     const families = new Set(codes.map(famKey));
     const transfers = (data.transfers || []).filter((t) => families.has(famKey(t.mould_no)));
-    if (!factories.size && !transfers.length) return;
+    const anyOk = !!(data.can_send_any && (data.all_factories || []).length);
+    if (!factories.size && !transfers.length && !anyOk) return;
 
     const fid = Number(localStorage.getItem('jpsms_factory_id')) || null;
     const balance = Math.max(0, ...rows.map((r) => Number(r.familyRemainingQty ?? r.remainingQty) || 0));
     const strip = document.createElement('div');
     strip.className = 'pt-strip';
+    const canSendHere = data.can_send && (factories.size || anyOk);
     strip.innerHTML = `
       <div class="pt-strip-top">
         <div class="pt-where">${factories.size
           ? `<i class="bi bi-geo-alt-fill"></i> Also in: <b>${[...factories.values()].map(esc).join(', ')}</b>`
           : '<i class="bi bi-arrow-left-right"></i> Factory transfers'}</div>
-        ${factories.size && data.can_send
-          ? `<button type="button" class="pt-send" ${balance > 0 ? '' : 'disabled title="No balance left to send"'}><i class="bi bi-send"></i> Send to factory</button>`
-          : (factories.size && data.main_only ? '<span class="mini muted">Send from the main site</span>' : '')}
+        ${canSendHere
+          ? `<button type="button" class="pt-send" ${balance > 0 ? '' : 'disabled title="No balance left to send"'}><i class="bi bi-send"></i> ${factories.size ? 'Send to factory' : 'Send to any factory'}</button>`
+          : ((factories.size || anyOk) && data.main_only ? '<span class="mini muted">Send from the main site</span>' : '')}
       </div>
       ${transfers.length ? `<div class="pt-chips">${transfers.map((t) => transferLine(t, Number(t.from_factory_id) === fid ? 'sent' : 'incoming')).join('')}</div>` : ''}`;
     const sendBtn = strip.querySelector('.pt-send');
@@ -165,8 +170,16 @@
   }
 
   function openSend(order, rows, data, onDone) {
+    // "Send any job to any factory" right: every active factory, those with the mould first.
+    const anyFactories = data.can_send_any ? (data.all_factories || []) : [];
     const options = rows
-      .map((r) => ({ row: r, code: r.mould_no || r.item_code, list: data.locations?.[r.mould_no || r.item_code] || [] }))
+      .map((r) => {
+        const code = r.mould_no || r.item_code;
+        const has = data.locations?.[code] || [];
+        const hasIds = new Set(has.map((f) => Number(f.factoryId)));
+        const extra = anyFactories.filter((f) => !hasIds.has(Number(f.factoryId))).map((f) => ({ ...f, missing: true }));
+        return { row: r, code, list: has.concat(extra) };
+      })
       .filter((o) => o.code && o.list.length);
     if (!options.length) return say('No other factory has this mould', 'error');
     const m = modal(`
@@ -179,6 +192,7 @@
           <select id="ptMould">${options.map((o, i) => `<option value="${i}">${esc(o.code)}${o.row.mould_name ? ' - ' + esc(o.row.mould_name) : ''}</option>`).join('')}</select>
         </label>
         <label>Send to factory <select id="ptFactory"></select></label>
+        <div class="pt-warn" id="ptMissing" style="display:none"></div>
         <label>Qty to send <input id="ptQty" type="number" min="1" step="1" inputmode="numeric"></label>
         <div class="pt-info" id="ptBal"></div>
         <div id="ptCols"></div>
@@ -231,9 +245,25 @@
       $('ptQty').readOnly = true;
       sumColours();
     };
+    const showMissing = () => {
+      const o = options[Number($('ptMould').value) || 0];
+      const f = o.list.find((x) => String(x.factoryId) === String($('ptFactory').value));
+      const box = $('ptMissing');
+      box.style.display = f && f.missing ? '' : 'none';
+      box.innerHTML = f && f.missing
+        ? `<b>${esc(f.factoryName)}</b> does not have this mould in its Mould Master. They will see a warning; the plan takes cycle time, cavity and weight from your Mould Master.`
+        : '';
+    };
     const fill = () => {
       const o = options[Number($('ptMould').value) || 0];
-      $('ptFactory').innerHTML = o.list.map((f) => `<option value="${f.factoryId}">${esc(f.factoryName)} (master: ${esc(f.mouldNumber)})</option>`).join('');
+      const has = o.list.filter((f) => !f.missing);
+      const miss = o.list.filter((f) => f.missing);
+      const opt = (f) => `<option value="${f.factoryId}">${esc(f.factoryName)}${f.missing ? '' : ` (master: ${esc(f.mouldNumber)})`}</option>`;
+      $('ptFactory').innerHTML = miss.length
+        ? (has.length ? `<optgroup label="Has the mould">${has.map(opt).join('')}</optgroup>` : '')
+          + `<optgroup label="No mould in their master">${miss.map(opt).join('')}</optgroup>`
+        : has.map(opt).join('');
+      showMissing();
       const bal = Math.max(0, Number(o.row.familyRemainingQty ?? o.row.remainingQty) || 0);
       $('ptQty').value = bal || '';
       $('ptQty').max = bal || '';
@@ -241,6 +271,7 @@
       loadColours(o, bal);
     };
     $('ptMould').onchange = fill;
+    $('ptFactory').onchange = showMissing;
     fill();
     $('ptGo').onclick = async () => {
       const o = options[Number($('ptMould').value) || 0];
@@ -354,6 +385,11 @@
     const cols = coloursOf(t);
     if (cols.length) lines.push(`Colours: ${cols.map((c) => `${esc(c.colourName)} <b>${fmt(c.planQty)}</b>`).join(' · ')}`);
     if (t.note) lines.push(`Note: ${esc(t.note)}`);
+    if (t.mould_missing && (st === 'WAITING' || st === 'ACCEPTED')) {
+      lines.push(`<span style="color:#b45309"><i class="bi bi-exclamation-triangle"></i> ${incoming
+        ? 'This mould is not in your Mould Master. The plan takes cycle time, cavity and weight from the sending factory.'
+        : `${esc(t.to_factory_name || 'They')} do not have this mould in their Mould Master.`}</span>`);
+    }
     if (st === 'REJECTED') lines.push(`<span style="color:#b91c1c">Rejected by ${esc(t.decided_by || '-')}: ${esc(t.reject_reason || '')}</span>`);
     if (st === 'ACCEPTED') lines.push(`Accepted by ${esc(t.decided_by || '-')} on ${esc(when(t.decided_at))}`);
     if (st === 'PLANNED') {
@@ -432,7 +468,8 @@
       <div class="pt-form">
         <div class="pt-info">Order <b>${esc(t.order_no)}</b> from <b>${esc(t.from_factory_name || '-')}</b><br>
           Mould <b>${esc(t.mould_no)}</b>${t.mould_name ? ' - ' + esc(t.mould_name) : ''} · ${fmt(t.qty)} pcs<br>
-          Your Mould Master: primary <b>${esc(mould.primary_machine || '-')}</b>, secondary <b>${esc(mould.secondary_machine || '-')}</b></div>
+          ${res.mould_missing ? '' : `Your Mould Master: primary <b>${esc(mould.primary_machine || '-')}</b>, secondary <b>${esc(mould.secondary_machine || '-')}</b>`}</div>
+        ${res.mould_missing ? '<div class="pt-warn"><i class="bi bi-exclamation-triangle"></i> This mould is not in your Mould Master, so no machine is suggested. The plan takes cycle time, cavity and weight from the sending factory.</div>' : ''}
         ${machines.length ? '' : '<div class="pt-warn">No active moulding machines found in your machine master.</div>'}
         <label>Machine
           <select id="ptMac">
@@ -442,11 +479,22 @@
         </label>
         <label>Start <input id="ptStart" type="datetime-local" value="${now.toISOString().slice(0, 16)}"></label>
         <label>Plan qty <input id="ptPQty" type="number" min="1" max="${esc(t.qty)}" value="${esc(Number(t.qty))}"></label>
+        <div class="pt-info" id="ptRest" style="display:none"></div>
         ${coloursOf(t).length ? `<div class="pt-info">Colours sent: ${coloursOf(t).map((c) => `${esc(c.colourName)} <b>${fmt(c.planQty)}</b>`).join(' · ')}<br><small>They go on the plan. A smaller plan qty shares them in the same ratio.</small></div>` : ''}
         <div class="pt-info">The plan goes on your board with the tag <b>Transfer from ${esc(t.from_factory_name || '-')}</b>, and follows the normal job card approval.</div>
         <div class="pt-foot"><button class="pt-btn" data-pt-close>Close</button><button class="pt-btn go" id="ptSave" ${machines.length ? '' : 'disabled'}><i class="bi bi-check2"></i> Create plan</button></div>
       </div>`, { small: true });
     const $ = (id) => m.el.querySelector('#' + id);
+    // A smaller plan qty splits the transfer: the rest stays with this factory.
+    const showRest = () => {
+      const q = Number($('ptPQty').value);
+      const rest = Number(t.qty) - q;
+      const box = $('ptRest');
+      const on = q > 0 && rest > 0;
+      box.style.display = on ? '' : 'none';
+      box.innerHTML = on ? `The other <b>${fmt(rest)} pcs</b> stay with you as a new accepted transfer. Assign another machine to them later, or give them back.` : '';
+    };
+    $('ptPQty').addEventListener('input', showRest);
     $('ptSave').onclick = async () => {
       const machine = $('ptMac').value;
       const mc = machines.find((x) => x.machine === machine) || {};
@@ -477,7 +525,8 @@
           startDate: start
         }]);
         if (!out || out.ok === false) throw new Error((out && out.error) || 'Could not create the plan');
-        say(`Plan ${(out.planIds || [])[0] || ''} created on ${machine}`, 'success');
+        const rest = Number(t.qty) - qty;
+        say(`Plan ${(out.planIds || [])[0] || ''} created on ${machine}${rest > 0 ? `. ${fmt(rest)} pcs stay with you as a new transfer.` : ''}`, 'success');
         m.close();
         renderPanel();
         if (typeof g.loadMachines === 'function') g.loadMachines();
