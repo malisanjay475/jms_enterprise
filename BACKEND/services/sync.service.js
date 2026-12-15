@@ -206,6 +206,7 @@ const SYNC_ALL = [
     'billing_barcode_master',
     'billing_barcode_prints',
     'billing_barcode_settings',
+    'billing_barcode_parties',
     'one_page_report_manual',
     'or_jr_report',
     'orders',
@@ -538,6 +539,8 @@ const CONFLICT_KEYS = {
     billing_barcode_master: 'barcode_no, po_no',
     billing_barcode_prints: 'sync_id',
     billing_barcode_settings: 'key',
+    // Parties (consignor / consignee per party) by name; a party cannot be renamed.
+    billing_barcode_parties: 'party_name',
     // One Page Report (src/modules/onePageReport): typed fields per factory per day, both ways.
     one_page_report_manual: 'factory_id, report_date',
     order_completion_history: 'factory_id, order_no, action_type, changed_at',
@@ -783,7 +786,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-10: it_team (MAIN-only, id) + it_tickets / it_ticket_events (sync_id, both ways).
 // 2026-12-13: visitor management copy on LOCAL: vm_settings/gates/people/approvers/blocklist
 //             (MAIN-only), vm_visits / vm_visit_events (sync_id) / vm_visit_photos, both ways.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-13-visitors-v29';
+// 2026-12-15: billing_barcode_parties (party_name), both ways; party columns on billing_barcode_master/_prints.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-15-billing-parties-v30';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed

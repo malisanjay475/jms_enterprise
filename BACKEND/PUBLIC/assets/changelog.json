@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.270.2",
+  "latest": "1.271.0",
   "versions": [
+    {
+      "version": "1.271.0",
+      "date": "2026-12-15",
+      "title": "Billing Barcode: party labels with consignor, consignee and invoice",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "feature",
+              "text": "Billing Printing Master has a new Parties list: add a party once with its Consignor and Consignee, then add its articles (Article, EAN No, Article Desc, Case Lot, Inner Pack, Colors, MRP)."
+            },
+            {
+              "type": "feature",
+              "text": "On Billing Barcode, enter the EAN No of a party article, type the Invoice No, Invoice Date and PO No, and print the party carton label with carton no 1/N and the total no of cartons."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.270.2",
       "date": "2026-12-15",
