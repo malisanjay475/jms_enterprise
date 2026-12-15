@@ -298,8 +298,10 @@ object Api {
     // ---- Visitors (gate visitors: book, approve, today at the gate) ----
     private fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
     suspend fun vmMe(): VmMeReply = get("/api/chat/visitors/me")
-    suspend fun vmVisits(view: String, from: String = "", to: String = "", status: String = "", q: String = ""): VmListReply =
-        get("/api/chat/visitors/visits?view=${enc(view)}&from=${enc(from)}&to=${enc(to)}&status=${enc(status)}&q=${enc(q)}")
+    suspend fun vmVisits(view: String, from: String = "", to: String = "", status: String = "", q: String = "",
+                         page: Int = 1, history: Boolean = false, factory: Int? = null): VmListReply =
+        get("/api/chat/visitors/visits?view=${enc(view)}&from=${enc(from)}&to=${enc(to)}&status=${enc(status)}&q=${enc(q)}" +
+            if (view == "all") "&page=$page&size=25&history=${if (history) 1 else 0}&factory=${factory ?: ""}" else "")
     suspend fun vmVisit(ref: String): VmDetailReply = get("/api/chat/visitors/visits/${enc(ref)}")
     suspend fun vmStats(): VmStatsReply = get("/api/chat/visitors/stats")
     suspend fun vmPhoto(ref: String): String? = get<VmPhotoReply>("/api/chat/visitors/visits/${enc(ref)}/photo").photo

@@ -661,12 +661,16 @@ data class VmVisit(
     val can: VmCan = VmCan(),
     /** /visit.html?p=… when this person may share the visitor's link */
     val pass_path: String? = null,
+    val repeat_visit: Boolean = false, val duplicate_inside: Boolean = false,
     /** numbered physical visitor passes given at check-in (one per person) */
     val passes: List<Int> = emptyList()
 )
 
 @Serializable
-data class VmListReply(val rows: List<VmVisit> = emptyList(), val names: Map<String, String> = emptyMap())
+data class VmCounts(val total: Int = 0, val inside: Int = 0, val waiting: Int = 0, val overdue_count: Int = 0)
+
+@Serializable
+data class VmListReply(val counts: VmCounts? = null, val rows: List<VmVisit> = emptyList(), val names: Map<String, String> = emptyMap())
 
 @Serializable
 data class VmEvent(

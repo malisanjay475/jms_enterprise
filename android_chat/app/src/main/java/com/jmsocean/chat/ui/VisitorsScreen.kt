@@ -8,6 +8,12 @@ import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.jmsocean.chat.data.VmCounts
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -411,12 +417,16 @@ private fun ActionDialog(v: VmVisit, action: String, onDone: () -> Unit, onClose
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> Unit) {
-    val ctx = LocalContext.current
     var meta by remember { mutableStateOf<VmMeReply?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var sel by remember { mutableStateOf("mine") }
     var rows by remember { mutableStateOf<List<VmVisit>?>(null) }
     // All visitors: a range chip, or a day / month picked on a dashboard graph
+    var page by remember { mutableStateOf(1) }
+    var status by remember { mutableStateOf("") }
+    var site by remember { mutableStateOf<Int?>(null) }
+    var counts by remember { mutableStateOf<VmCounts?>(null) }
+    var listError by remember { mutableStateOf<String?>(null) }
     var allRange by remember { mutableStateOf("30") }
     var allPick by remember { mutableStateOf<Pair<String, String>?>(null) }
     var names by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -445,16 +455,28 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
             else -> t.minusDays(29).toString() to t.toString()
         }
     }
-    LaunchedEffect(view, reload, meta, query, allDates) {
+    LaunchedEffect(view, reload, meta, query, allDates, page, status, site, allRange) {
         if (meta == null || view == "dash") return@LaunchedEffect
         val searchable = view == "register" || view == "all"
+        listError = null
+        rows = null
         if (searchable && query.isNotEmpty()) delay(350)
-        if (rows == null || !searchable || query.isEmpty()) rows = null
         val today = istToday().toString()
         val (f, t) = when (view) { "register" -> today to today; "all" -> allDates; else -> "" to "" }
-        runCatching { Api.vmVisits(view, from = f, to = t, q = if (searchable) query.trim() else "") }
-            .onSuccess { rows = it.rows; names = names + it.names; if (view == "approvals") waiting = it.rows.size }
-            .onFailure { rows = emptyList(); Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
+        runCatching { Api.vmVisits(view, from = f, to = t, q = if (searchable) query.trim() else "",
+            status = if (view == "all") status else "", page = page, history = allPick == null && allRange == "history", factory = site) }
+            .onSuccess {
+                if (view == "all" && page > 1 && it.rows.isEmpty()) { page = 1; return@onSuccess }
+                rows = it.rows
+                counts = it.counts
+                names = names + it.names
+                if (view == "approvals") waiting = it.rows.size
+            }
+            .onFailure {
+                if (it is CancellationException) throw it
+                listError = it.message ?: "Unable to load visits"
+                rows = emptyList()
+            }
     }
     LaunchedEffect(meta, reload) {
         if (meta != null) runCatching { Api.vmVisits("approvals") }.onSuccess { waiting = it.rows.size }
@@ -465,9 +487,9 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                title = { Text("🪪 Visitors", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Visitor management", fontWeight = FontWeight.Bold, fontSize = 19.sp) },
                 actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, "Refresh") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0A355D), titleContentColor = Color.White,
                     navigationIconContentColor = Color.White, actionIconContentColor = Color.White)
             )
         },
@@ -478,43 +500,84 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (failed != null) { Text(failed ?: "", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error); return@Column }
             ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == view }.coerceAtLeast(0), edgePadding = 8.dp) {
-                tabs.forEach { t -> Tab(selected = view == t.first, onClick = { sel = t.first; rows = null; query = "" }, text = { Text(t.second) }) }
+                tabs.forEach { t -> Tab(selected = view == t.first, onClick = { if (view != t.first) { sel = t.first; rows = null; query = ""; page = 1 } }, text = { Text(t.second) }) }
             }
             if (view == "dash") {
-                VisitorDashboard(reload) { from, to -> allPick = from to to; sel = "all"; rows = null; query = "" }
+                VisitorDashboard(reload) { from, to -> allPick = from to to; sel = "all"; rows = null; query = ""; page = 1; status = ""; site = null }
                 return@Column
             }
             if (view == "all") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("today" to "Today", "7" to "7 days", "30" to "30 days", "month" to "This month", "last" to "Last month").forEach { (k, l) ->
-                        FilterChip(selected = allPick == null && allRange == k, onClick = { allRange = k; allPick = null; rows = null }, label = { Text(l) })
+                    listOf("today" to "Today", "7" to "7 days", "30" to "30 days", "month" to "This month", "last" to "Last month", "history" to "All history").forEach { (k, l) ->
+                        FilterChip(selected = allPick == null && allRange == k, onClick = { allRange = k; allPick = null; page = 1 }, label = { Text(l) })
                     }
                 }
-                Text(rangeText(allDates), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("" to "All statuses", "inside" to "Inside", "waiting" to "Waiting", "approved" to "Approved",
+                        "overdue" to "Overstay", "passes" to "Holding passes", "left" to "Left", "rejected" to "Rejected").forEach { (key, label) ->
+                        FilterChip(selected = status == key, onClick = { status = key; page = 1 }, label = { Text(label) })
+                    }
+                    val factories = meta?.factories.orEmpty().filter { me?.all_factories?.contains(it.id) == true }
+                    if (factories.size > 1) {
+                        FilterChip(selected = site == null, onClick = { site = null; page = 1 }, label = { Text("All factories") })
+                        factories.forEach { f ->
+                            FilterChip(selected = site == f.id, onClick = { site = f.id; page = 1 }, label = { Text(f.name) })
+                        }
+                    }
+                }
+                Text(if (allRange == "history" && allPick == null) "All visit dates" else rangeText(allDates), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
             }
-            if (view == "register" || view == "all") OutlinedTextField(value = query, onValueChange = { query = it.take(60) }, singleLine = true,
+            if (view == "register" || view == "all") OutlinedTextField(value = query, onValueChange = { query = it.take(60); page = 1 }, singleLine = true,
                 placeholder = { Text("Search name, mobile, company, VIS…") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
             val list = rows
+            val totals = counts
+            if (view == "all" && list != null && totals != null && listError == null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(Color(0xFF103F63), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("Matches" to totals.total, "Inside" to totals.inside, "Waiting" to totals.waiting, "Overstay" to totals.overdue_count).forEach { (label, n) ->
+                        Column { Text("$n", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text(label, color = Color(0xFFBEE8FD), fontSize = 11.sp) }
+                    }
+                }
+                if (totals.total > 25) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page-- }, enabled = page > 1) { Text("Previous") }
+                    Text("Page $page of ${(totals.total + 24) / 25}", fontSize = 12.sp)
+                    TextButton(onClick = { page++ }, enabled = page * 25 < totals.total) { Text("Next") }
+                }
+            }
             when {
+                listError != null -> Text(listError.orEmpty(), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error)
                 meta == null || list == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = Green)
-                list.isEmpty() -> Text(
+                list.isEmpty() -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), RoundedCornerShape(20.dp)).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (view == "approvals") "You're all caught up" else "No matching visits", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
                     when (view) {
                         "mine" -> if (canBook) "No visitors in the last 30 days. Tap + to book a visit." else "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
-                        "approvals" -> "Nobody is waiting for your approval. ✅"
+                        "approvals" -> "No requests need your decision."
                         "all" -> "No visitors in this period."
                         else -> "No visitors today yet."
                     }, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp)) {
+                    OutlinedButton(onClick = { reload++ }) { Text("Check again") }
+                }
+                else -> LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 90.dp)) {
                     items(list, key = { it.id }) { v ->
-                        Column(Modifier.fillMaxWidth().clickable { onOpen(v.visit_no) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                            .clickable { onOpen(v.visit_no) }.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
+                                Avatar(v.visitor_name.ifBlank { "?" }, 36.dp)
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(v.visitor_name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                                     Text(listOf(v.visit_no, v.company.ifBlank { null }, if (v.kind == "walkin") "Walk-in" else null).filterNotNull().joinToString(" · "),
                                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(listOf(v.purpose, v.department, "Meeting ${v.host_name.ifBlank { nm(v.host_username) }}").filter { it.isNotBlank() }.joinToString(" · "),
-                                        fontSize = 13.sp, maxLines = 1)
+                                        fontSize = 13.sp, maxLines = 3)
                                     Text(whenText(v) + (v.checkin_at?.let { " · in ${t12(it)}" } ?: "") + (v.checkout_at?.let { " · out ${t12(it)}" } ?: "") +
                                         (if (v.people_count > 1) " · ${v.people_count} people" else ""),
                                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -525,10 +588,13 @@ fun VisitorsScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onBook: () -> U
                                     if (v.blocked) Pill("Blocklist", Color(0xFFDC2626))
                                 }
                             }
+                            val location = listOf(v.factory_name, v.gate_name).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (location.isNotBlank()) Text(location, Modifier.padding(top = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (v.duplicate_inside) Pill("Duplicate inside", Color(0xFFDC2626))
+                            if (v.repeat_visit) Pill("Repeat visit", MaterialTheme.colorScheme.primary)
                             if (v.status == "inside" && v.passes.isNotEmpty()) PassChips(v.passes, Modifier.padding(top = 6.dp))
                             ActButtons(v, Modifier.padding(top = 8.dp)) { acting = v to it }
                         }
-                        HorizontalDivider()
                     }
                 }
             }
@@ -559,7 +625,7 @@ fun VisitScreen(ref: String, onBack: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Text(d?.visit?.visit_no ?: ref, fontWeight = FontWeight.SemiBold) },
             actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Default.Refresh, "Refresh") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White,
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0A355D), titleContentColor = Color.White,
                 navigationIconContentColor = Color.White, actionIconContentColor = Color.White)
         )
     }) body@{ pad ->
@@ -570,7 +636,7 @@ fun VisitScreen(ref: String, onBack: () -> Unit) {
         fun nm(u: String?) = u?.let { if (it == "visitor") "visitor" else if (it == "system") "System" else r.names[it] ?: it } ?: ""
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), RoundedCornerShape(18.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     val p = photo
                     if (p != null) Image(p, "Visitor photo", Modifier.size(72.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                     else Avatar(v.visitor_name.ifBlank { "?" }, 72.dp)
@@ -695,7 +761,7 @@ fun VisitBookScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
         TopAppBar(
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             title = { Text("Book a visit", fontWeight = FontWeight.SemiBold) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = headerColor(), titleContentColor = Color.White, navigationIconContentColor = Color.White)
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0A355D), titleContentColor = Color.White, navigationIconContentColor = Color.White)
         )
     }) { pad ->
         val m = meta
@@ -801,8 +867,8 @@ fun VisitBookScreen(onBack: () -> Unit, onDone: (String) -> Unit) {
 // ---------------- dashboard (Super Admin, Admin, CFO, visitor admins) ----------------
 
 private val MON3 = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-private val BAR_VISITS = Color(0xFF93C5FD)
-private val BAR_CAME = Color(0xFF2563EB)
+private val BAR_VISITS = Color(0xFF397BD7)
+private val BAR_CAME = Color(0xFF009D90)
 
 private fun rangeText(r: Pair<String, String>): String {
     val f = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
@@ -817,32 +883,43 @@ private data class BarItem(val key: String, val label: String, val visits: Int, 
 @Composable
 private fun BarChart(items: List<BarItem>, onTap: (String) -> Unit) {
     val max = (items.maxOfOrNull { maxOf(it.visits, it.came) } ?: 0).coerceAtLeast(1)
-    val every = maxOf(1, (items.size + 7) / 8)
-    Row(Modifier.fillMaxWidth().height(140.dp), verticalAlignment = Alignment.Bottom) {
-        items.forEach { b ->
-            Row(Modifier.weight(1f).fillMaxHeight().clickable { onTap(b.key) }.padding(horizontal = 1.dp),
-                verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
-                Box(Modifier.weight(1f).fillMaxHeight(b.visits.toFloat() / max).background(BAR_VISITS, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
-                Box(Modifier.weight(1f).fillMaxHeight(b.came.toFloat() / max).background(BAR_CAME, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
+    val scroll = rememberScrollState()
+    val peak = items.maxByOrNull { it.came }
+    LaunchedEffect(items, scroll.maxValue) {
+        if (scroll.maxValue != Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
+    }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .35f), RoundedCornerShape(18.dp)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).background(BAR_VISITS, CircleShape))
+            Text("  Visits ${items.sumOf { it.visits }}     ", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Box(Modifier.size(10.dp).background(BAR_CAME, CircleShape))
+            Text("  Arrivals ${items.sumOf { it.came }}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(vertical = 10.dp)) {
+            items.forEach { b ->
+                Column(Modifier.width(54.dp).semantics { contentDescription = "${b.key}, ${b.visits} visits, ${b.came} arrivals" }
+                    .clickable { onTap(b.key) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${b.visits} / ${b.came}", fontSize = 10.sp, maxLines = 1)
+                    Row(Modifier.height(110.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                        listOf(b.visits to BAR_VISITS, b.came to BAR_CAME).forEach { (n, tone) ->
+                            Box(Modifier.width(15.dp).fillMaxHeight(n.toFloat() / max)
+                                .background(Brush.verticalGradient(listOf(tone.copy(alpha=.72f), tone)), RoundedCornerShape(topStart=5.dp,topEnd=5.dp)))
+                        }
+                    }
+                    HorizontalDivider()
+                    Text(b.label, fontSize = 11.sp, maxLines = 1)
+                }
             }
         }
-    }
-    Row(Modifier.fillMaxWidth()) {
-        items.forEachIndexed { i, b ->
-            Text(if (i % every == 0 || i == items.size - 1) b.label else "", Modifier.weight(1f), fontSize = 9.sp, maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).background(BAR_VISITS, RoundedCornerShape(2.dp))); Text(" Visits   ", fontSize = 12.sp)
-        Box(Modifier.size(10.dp).background(BAR_CAME, RoundedCornerShape(2.dp))); Text(" Came in · top $max", fontSize = 12.sp)
+        Text(if (peak != null && peak.came > 0) "Peak arrivals · ${peak.key} · ${peak.came}" else "No arrivals recorded",
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
 private fun StatTile(value: Int, label: String, sub: String = "", modifier: Modifier = Modifier) {
     Column(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(12.dp)) {
-        Text("$value", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00A884))
+        Text("$value", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (sub.isNotBlank()) Text(sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -879,13 +956,13 @@ private fun VisitorDashboard(reload: Int, onPick: (String, String) -> Unit) {
         val mp = r.month.month.split("-")
         DashHead("This month · ${MON3.getOrElse((mp.getOrNull(1)?.toIntOrNull() ?: 1) - 1) { "" }} ${mp.getOrElse(0) { "" }}")
         TilePair { StatTile(r.month.came, "Came in", "${r.month.people} people", Modifier.weight(1f)); StatTile(r.month.visits, "Visits", modifier = Modifier.weight(1f)) }
-        DashHead("Day-wise · last 30 days")
+        DashHead("Daily traffic · last 30 days")
         BarChart(r.days.map { d ->
             val x = runCatching { LocalDate.parse(d.day) }.getOrNull()
             BarItem(d.day, x?.let { if (it.dayOfMonth == 1 || d == r.days.first()) "${it.dayOfMonth} ${MON3[it.monthValue - 1]}" else "${it.dayOfMonth}" } ?: d.day, d.visits, d.came)
         }) { k -> onPick(k, k) }
         Text("Tap a day to see its visitors.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DashHead("Month-wise · last 12 months")
+        DashHead("Monthly traffic · last 12 months")
         BarChart(r.months.map { m ->
             val p = m.month.split("-")
             val mi = (p.getOrNull(1)?.toIntOrNull() ?: 1) - 1
