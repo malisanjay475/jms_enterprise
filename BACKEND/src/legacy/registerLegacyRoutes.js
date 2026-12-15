@@ -37936,7 +37936,7 @@ app.post('/api/logout-all', async (req, res) => {
     // Every session issued before the cutoff is now revoked. Give the calling device a
     // fresh one stamped at the cutoff so it stays logged in.
     if (isSelf) {
-      await authSessions.issueSession(pool, req, res, { id: req.auth.id, username: req.auth.username }, cutoffMs + 1)
+      await authSessions.issueSession(pool, req, res, { id: req.auth.id, username: req.auth.username, role_code: req.auth.role }, cutoffMs + 1)
         .catch((err) => console.warn('[Auth] session re-issue after logout-all failed:', err.message));
     }
     // Caller bumps its local login_at past this cutoff to stay logged in.
