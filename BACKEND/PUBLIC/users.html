@@ -617,6 +617,13 @@
                         { id: 'data_wipe', label: 'Wipe / Reset Data' },
                         { id: 'log_clear', label: 'Clear Logs' }
                     ]
+                },
+                {
+                    // Planning Board > Factory Transfers: tick any box on the row to allow
+                    // sending a job to a factory whose Mould Master does not have the mould.
+                    id: 'transfer_rights', label: 'Factory Transfer Rights', icon: 'bi-arrow-left-right', items: [
+                        { id: 'transfer_any', label: 'Send any job to any factory (tick any box)' }
+                    ]
                 }
             ]);
 

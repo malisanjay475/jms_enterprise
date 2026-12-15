@@ -10,6 +10,14 @@
  *   WAITING  -> REJECTED
  *   WAITING / ACCEPTED -> CANCELLED (by the sending factory)
  *
+ * Planning less than the transferred qty splits the transfer: this one becomes
+ * PLANNED for the planned qty and a new ACCEPTED transfer (parent_transfer_id) holds
+ * the rest for the same factory, which can plan it on another machine or give it back.
+ *
+ * Normally a factory can only be sent a mould its Mould Master has. Users with the
+ * "Send any job to any factory" right (users.permissions.transfer_any, superadmin
+ * always) may send to any active factory; such a transfer is flagged mould_missing.
+ *
  * While WAITING or ACCEPTED the qty is reserved in the sending factory's order
  * balance. Once PLANNED the plan itself counts (plan_board rows of the order count
  * across factories), so the reservation stops.
@@ -45,6 +53,21 @@ function canManageTransfers(user) {
   const codes = [normRole(user.role_code), normRole(user.role_label)].filter(Boolean);
   return codes.some((c) => c === 'superadmin' || c === 'admin' || c === 'planner'
     || c.includes('ppc') || c.includes('planning'));
+}
+
+/* Any of the permission table's action boxes on the "Send any job to any factory" row
+   (users.html stores { transfer_any: { view|add|edit|print|delete: true } }), or a flat
+   flag. Superadmin always. */
+function canSendAnyFactory(user) {
+  if (!user) return false;
+  if (isSuperadmin(user)) return true;
+  let p = user.permissions;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { p = null; } }
+  if (!p || typeof p !== 'object') return false;
+  const v = p.transfer_any;
+  if (v === true) return true;
+  if (v && typeof v === 'object') return Object.values(v).some((x) => x === true);
+  return !!(p.transfer_rights && typeof p.transfer_rights === 'object' && p.transfer_rights.transfer_any === true);
 }
 
 function isSuperadmin(user) {
@@ -178,6 +201,34 @@ function scaleColourSplit(colours, transferQty, planQty) {
   return out.filter((c) => c.planQty > 0);
 }
 
+/**
+ * Planning `planQty` of a transfer of `transfer.qty`. When the plan is smaller the
+ * transfer is split: { plannedQty, plannedColours, restQty, restColours }. restQty is
+ * 0 (and restColours []) when the whole qty is planned. The rest colours are what is
+ * left of each sent colour after the planned share.
+ */
+function splitTransferForPlan(transfer, planQty) {
+  const total = Number(transfer && transfer.qty);
+  const want = Number(planQty);
+  if (!(total > 0)) throw new PlanTransferError('The transfer has no qty.');
+  if (!(want > 0) || want > total) throw new PlanTransferError(`Plan qty must be between 1 and the transferred qty ${total}.`);
+  let colours = transfer.colour_details;
+  if (typeof colours === 'string') { try { colours = JSON.parse(colours); } catch (_) { colours = []; } }
+  colours = Array.isArray(colours) ? colours : [];
+  const plannedColours = scaleColourSplit(colours, total, want);
+  const restQty = Math.round((total - want) * 1000) / 1000;
+  if (!(restQty > 0)) return { plannedQty: want, plannedColours, restQty: 0, restColours: [] };
+  const keyOf = (c) => `${String(c.colourName || '').toUpperCase()}|${String(c.itemCode || '').toUpperCase()}`;
+  const planned = new Map(plannedColours.map((c) => [keyOf(c), Number(c.planQty) || 0]));
+  const restColours = colours
+    .map((c) => {
+      const q = (Number(c.planQty) || 0) - (planned.get(keyOf(c)) || 0);
+      return { ...c, planQty: q, batchQty: q };
+    })
+    .filter((c) => c.planQty > 0);
+  return { plannedQty: want, plannedColours, restQty, restColours };
+}
+
 /* Plan payload for /api/planning/create built from an accepted transfer. */
 function buildPlanFromTransfer(transfer, { machine, plant, building, line, startDate, planQty } = {}) {
   const qty = planQty == null || planQty === '' ? Number(transfer.qty) : toQty(planQty);
@@ -211,11 +262,13 @@ module.exports = {
   RESERVING_STATUSES,
   PlanTransferError,
   canManageTransfers,
+  canSendAnyFactory,
   isSuperadmin,
   mouldFamilyKey,
   validateSendRequest,
   assertTransition,
   normaliseColourSplit,
   scaleColourSplit,
+  splitTransferForPlan,
   buildPlanFromTransfer
 };

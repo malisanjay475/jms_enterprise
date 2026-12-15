@@ -5557,6 +5557,12 @@ async function initializeLegacyRuntime() {
             CREATE INDEX IF NOT EXISTS idx_plan_transfers_from ON plan_transfers (from_factory_id, status);
             ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS plan_removed_at TIMESTAMPTZ;
             ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS plan_removed_note TEXT;
+            -- A plan smaller than the transfer splits it: the rest becomes a new ACCEPTED
+            -- transfer pointing at the one it came from.
+            ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS parent_transfer_id INTEGER;
+            -- Sent with the "Send any job to any factory" right to a factory whose Mould
+            -- Master does not have the mould.
+            ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS mould_missing BOOLEAN DEFAULT false;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS mould_code VARCHAR(255);
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS our_code TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS batch_no INTEGER;
@@ -15390,6 +15396,7 @@ app.post('/api/planning/create', async (req, res) => {
       // sequence were checked when the transfer was sent; here the plan qty is bounded
       // by the transferred qty instead.
       let transfer = null;
+      let transferSplit = null;
       if (p.transferId != null && p.transferId !== '') {
         const transferUser = (await client.query(
           `SELECT u.username, u.role_code, r.label AS role_label
@@ -15407,12 +15414,11 @@ app.post('/api/planning/create', async (req, res) => {
         if (!transferPlanQty || transferPlanQty > Number(transfer.qty)) {
           throw new Error(`Plan qty must be between 1 and the transferred qty ${Number(transfer.qty)}.`);
         }
-        // The colour split chosen by the sending factory goes on the plan (scaled to a part plan).
-        let sentColours = transfer.colour_details;
-        if (typeof sentColours === 'string') { try { sentColours = JSON.parse(sentColours); } catch (_) { sentColours = []; } }
-        if (Array.isArray(sentColours) && sentColours.length) {
-          p.colourDetails = planTransfer.scaleColourSplit(sentColours, transfer.qty, transferPlanQty);
-        }
+        // The colour split chosen by the sending factory goes on the plan (scaled to a part
+        // plan). A part plan splits the transfer: the rest stays held for this factory as a
+        // new ACCEPTED transfer (created below, after the plan row).
+        transferSplit = planTransfer.splitTransferForPlan(transfer, transferPlanQty);
+        if (transferSplit.plannedColours.length) p.colourDetails = transferSplit.plannedColours;
       }
 
       if (p.orderNo && !transfer) {
@@ -15501,13 +15507,35 @@ app.post('/api/planning/create', async (req, res) => {
       );
 
       if (transfer) {
+        const split = transferSplit || planTransfer.splitTransferForPlan(transfer, transfer.qty);
         await client.query(
           `UPDATE plan_transfers
               SET status = 'PLANNED', plan_id = $2, plan_row_id = $3, planned_machine = $4,
-                  planned_by = $5, planned_at = NOW(), updated_at = NOW()
+                  planned_by = $5, planned_at = NOW(), updated_at = NOW(),
+                  qty = $6, colour_details = $7::jsonb
             WHERE id = $1`,
-          [transfer.id, reservedPlanId, ins.rows[0].id, p.machine, requestUsername]
+          [transfer.id, reservedPlanId, ins.rows[0].id, p.machine, requestUsername,
+            split.plannedQty, JSON.stringify(split.plannedColours)]
         );
+        // Part plan: the rest stays held for this factory as a new accepted transfer,
+        // so it can go on another machine or be given back (never silently released).
+        if (split.restQty > 0) {
+          const restNote = `Rest of transfer #${transfer.id}: ${split.plannedQty} planned on ${p.machine} (${reservedPlanId})`
+            + (transfer.note ? ` · ${transfer.note}` : '');
+          await client.query(
+            `INSERT INTO plan_transfers
+               (order_no, mould_no, mould_name, item_code, item_name, client_name, qty, colour_details,
+                from_factory_id, to_factory_id, status, note, requested_by, requested_at,
+                decided_by, decided_at, parent_transfer_id, mould_missing, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, 'ACCEPTED', $11, $12, $13,
+                     $14, NOW(), $15, $16, NOW())`,
+            [transfer.order_no, transfer.mould_no, transfer.mould_name, transfer.item_code,
+              transfer.item_name, transfer.client_name, split.restQty, JSON.stringify(split.restColours),
+              transfer.from_factory_id, transfer.to_factory_id, restNote.slice(0, 500),
+              transfer.requested_by, transfer.requested_at || new Date(),
+              transfer.decided_by || requestUsername, transfer.id, transfer.mould_missing === true]
+          );
+        }
       }
 
       results.push(ins.rows[0].id);
@@ -15568,10 +15596,20 @@ async function loadTransferUser(req, { verified = false } = {}) {
   const username = (req.auth && req.auth.username) || (verified ? null : getRequestUsername(req));
   if (!username) return null;
   const rows = await q(
-    `SELECT u.id, u.username, u.role_code, r.label AS role_label
+    `SELECT u.id, u.username, u.role_code, u.permissions, r.label AS role_label
        FROM users u LEFT JOIN roles r ON r.code = u.role_code
       WHERE u.username = $1 LIMIT 1`, [username]);
   return rows[0] || null;
+}
+
+/* Every active factory except `excludeFactoryId` (for "Send any job to any factory"). */
+async function listOtherFactories(queryFn, excludeFactoryId) {
+  const res = await queryFn(
+    `SELECT id, name FROM factories
+      WHERE COALESCE(is_active, true) = true AND ($1::int IS NULL OR id <> $1)
+      ORDER BY name`, [excludeFactoryId || null]);
+  const rows = Array.isArray(res) ? res : (res.rows || []);
+  return rows.map((f) => ({ factoryId: Number(f.id), factoryName: f.name }));
 }
 
 /* Signed-in planner who may work in `factoryId`; sends the error reply and returns null otherwise. */
@@ -15692,9 +15730,14 @@ app.get('/api/plan-transfers/order/:orderNo', async (req, res) => {
         WHERE TRIM(t.order_no) = TRIM($1)
           AND ($2::int IS NULL OR t.from_factory_id = $2 OR t.to_factory_id = $2)
         ORDER BY t.requested_at DESC, t.id DESC`, [orderNo, factoryId]);
+    const canSend = !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user);
+    const canSendAny = canSend && planTransfer.canSendAnyFactory(user);
     res.json({
       ok: true,
-      can_send: !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user),
+      can_send: canSend,
+      can_send_any: canSendAny,
+      // every active factory, for the "Send any job to any factory" right
+      all_factories: canSendAny ? await listOtherFactories(q, factoryId) : [],
       main_only: isLocalServerForTransfers(),
       locations,
       transfers
@@ -15707,12 +15750,19 @@ app.get('/api/plan-transfers/order/:orderNo', async (req, res) => {
 // Master (same family: '1542 - Body' = '1542 - Body 2'), with the qty already sent.
 // The balance per mould comes from /api/planning/orders/:orderNo/details (same as
 // Create Plan), loaded by the page row by row.
+// ?all=1 (users with "Send any job to any factory"): every mould of the open orders,
+// also the ones no other factory has.
 app.get('/api/plan-transfers/moulds', async (req, res) => {
   try {
     const factoryId = getFactoryId(req);
     const user = await loadTransferUser(req);
+    const canSend = !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user);
+    const canSendAny = canSend && planTransfer.canSendAnyFactory(user);
+    const allMoulds = canSendAny && ['1', 'true', 'yes'].includes(String(req.query.all || '').toLowerCase());
     const base = {
-      can_send: !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user),
+      can_send: canSend,
+      can_send_any: canSendAny,
+      all: allMoulds,
       main_only: isLocalServerForTransfers()
     };
     if (!factoryId) return res.json({ ok: true, data: [], need_factory: true, ...base });
@@ -15770,18 +15820,19 @@ app.get('/api/plan-transfers/moulds', async (req, res) => {
        SELECT ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
               oo.client_name, oo.order_item, oo.priority, oo.created_at,
               COALESCE(st.sent_qty, 0) AS sent_qty, COALESCE(st.open_count, 0) AS open_count,
-              json_agg(json_build_object('factoryId', ot.factory_id, 'factoryName', ot.factory_name,
+              COALESCE(json_agg(json_build_object('factoryId', ot.factory_id, 'factoryName', ot.factory_name,
                                          'mouldNumber', ot.mould_number)
-                       ORDER BY ot.factory_name) AS also_in
+                       ORDER BY ot.factory_name) FILTER (WHERE ot.factory_id IS NOT NULL), '[]'::json) AS also_in
          FROM ms
          JOIN open_orders oo ON oo.order_no = ms.order_no
-         JOIN other ot ON ot.family = ms.family
+         LEFT JOIN other ot ON ot.family = ms.family
          LEFT JOIN sent st ON st.order_no = ms.order_no AND st.family = ms.family
+        WHERE ($2::boolean OR ot.factory_id IS NOT NULL)
         GROUP BY ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
                  oo.client_name, oo.order_item, oo.priority, oo.created_at, st.sent_qty, st.open_count
         ORDER BY CASE LOWER(COALESCE(oo.priority, 'normal')) WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
                  oo.created_at NULLS LAST, ms.order_no, ms.mould_no
-        LIMIT 3000`, [factoryId]);
+        LIMIT 3000`, [factoryId, allMoulds]);
     res.json({ ok: true, data: rows, ...base });
   } catch (e) { sendTransferError(res, e, 'plan-transfers/moulds'); }
 });
@@ -15810,22 +15861,32 @@ app.post('/api/plan-transfers', async (req, res) => {
       fromFactoryId, toFactoryId: body.toFactoryId, orderNo, mouldNo: row.mould_no, qty: body.qty, remainingQty
     });
     const byFamily = await findMouldFactories(client.query.bind(client), [row.mould_no], fromFactoryId);
-    const target = (byFamily.get(planTransfer.mouldFamilyKey(row.mould_no)) || []).find((f) => f.factoryId === input.toFactoryId);
-    if (!target) throw new planTransfer.PlanTransferError('The chosen factory does not have this mould in its Mould Master.');
+    let target = (byFamily.get(planTransfer.mouldFamilyKey(row.mould_no)) || []).find((f) => f.factoryId === input.toFactoryId);
+    let mouldMissing = false;
+    if (!target) {
+      // "Send any job to any factory" right: any active factory, flagged mould_missing.
+      if (!planTransfer.canSendAnyFactory(user)) {
+        throw new planTransfer.PlanTransferError('The chosen factory does not have this mould in its Mould Master.');
+      }
+      target = (await listOtherFactories(client.query.bind(client), input.fromFactoryId))
+        .find((f) => f.factoryId === input.toFactoryId);
+      if (!target) throw new planTransfer.PlanTransferError('The chosen factory is not active.');
+      mouldMissing = true;
+    }
     const colours = planTransfer.normaliseColourSplit(body.colourDetails, input.qty);
     const ins = await client.query(
       `INSERT INTO plan_transfers
          (order_no, mould_no, mould_name, item_code, item_name, client_name, qty, colour_details,
-          from_factory_id, to_factory_id, status, note, requested_by, requested_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $12::jsonb, $8, $9, 'WAITING', $10, $11, NOW(), NOW())
+          from_factory_id, to_factory_id, status, note, requested_by, requested_at, updated_at, mould_missing)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $12::jsonb, $8, $9, 'WAITING', $10, $11, NOW(), NOW(), $13)
        RETURNING id`,
       [input.orderNo, input.mouldNo, row.mould_name || null, row.item_code || input.mouldNo,
         row.product_name || null, row.client_name || null, input.qty,
         input.fromFactoryId, input.toFactoryId, String(body.note || '').trim().slice(0, 500) || null, user.username,
-        JSON.stringify(colours)]
+        JSON.stringify(colours), mouldMissing]
     );
     await client.query('COMMIT');
-    res.json({ ok: true, id: ins.rows[0].id, toFactoryName: target.factoryName });
+    res.json({ ok: true, id: ins.rows[0].id, toFactoryName: target.factoryName, mouldMissing });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     sendTransferError(res, e, 'plan-transfers/send');
@@ -15924,7 +15985,9 @@ app.get('/api/plan-transfers/:id/machines', async (req, res) => {
     ]);
     const order = makeMachineOrder(machines);
     machines.sort((a, b) => order(a.machine, b.machine));
-    res.json({ ok: true, transfer, machines, mould: mould[0] || null, factory: factory[0] || null });
+    // mould_missing: this factory's Mould Master still has no row for the mould (the plan
+    // then takes cycle time / cavity / weight from the sending factory's master).
+    res.json({ ok: true, transfer, machines, mould: mould[0] || null, mould_missing: !mould[0], factory: factory[0] || null });
   } catch (e) { sendTransferError(res, e, 'plan-transfers/machines'); }
 });
 
@@ -20073,13 +20136,16 @@ app.get('/api/planning/job-card-print', async (req, res) => {
             sfg_bag_size,
             operator_activities
           FROM moulds mm
-          WHERE ($4::int IS NULL OR mm.factory_id = $4 OR mm.factory_id IS NULL)
+          -- Factory Transfer plan: the sending factory's master when this one has no row
+          WHERE ($4::int IS NULL OR mm.factory_id = $4 OR mm.factory_id IS NULL OR mm.factory_id = pb.source_factory_id)
             AND (
               TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, ''))
               OR TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.item_code, ''))
               OR regexp_replace(TRIM(COALESCE(mm.mould_number, '')), '\\s+\\d+$', '') = regexp_replace(TRIM(COALESCE(pb.mould_code, '')), '\\s+\\d+$', '')
             )
-          ORDER BY CASE WHEN TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, '')) THEN 0 ELSE 1 END
+          ORDER BY CASE WHEN pb.source_factory_id IS NOT NULL AND mm.factory_id IS NOT DISTINCT FROM pb.source_factory_id
+                          AND mm.factory_id IS DISTINCT FROM pb.factory_id THEN 1 ELSE 0 END,
+                   CASE WHEN TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, '')) THEN 0 ELSE 1 END
           LIMIT 1
         ) m ON true
         WHERE TRIM(COALESCE(pb.order_no, '')) = TRIM($1)
@@ -20293,7 +20359,9 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         m.std_wt_kg AS part_weight,
         m.runner_weight
       FROM moulds m
-      WHERE ($3::int IS NULL OR m.factory_id = $3 OR m.factory_id IS NULL)
+      -- $4 = the sending factory of a Factory Transfer plan: its master is used when
+      -- this factory has no row for the mould.
+      WHERE ($3::int IS NULL OR m.factory_id = $3 OR m.factory_id IS NULL OR m.factory_id = $4::int)
         AND (
           TRIM(COALESCE(m.mould_number, '')) = TRIM($1)
           OR TRIM(COALESCE(m.mould_number, '')) = TRIM($2)
@@ -20301,12 +20369,14 @@ app.get('/api/planning/job-card-print', async (req, res) => {
           OR regexp_replace(TRIM(COALESCE(m.mould_number, '')), '\\s+\\d+$', '') = regexp_replace(TRIM($1), '\\s+\\d+$', '')
         )
       ORDER BY
+        CASE WHEN $4::int IS NOT NULL AND m.factory_id IS NOT DISTINCT FROM $4::int THEN 1 ELSE 0 END,
         CASE WHEN TRIM(COALESCE(m.mould_number, '')) = TRIM($1) THEN 0 ELSE 1 END,
         CASE WHEN TRIM(COALESCE(m.mould_name, '')) = TRIM($2) THEN 0 ELSE 1 END,
         m.id DESC
       LIMIT 1
       `,
-      [mouldLookupNo, mouldLookupName, factoryId]
+      [mouldLookupNo, mouldLookupName, factoryId,
+        (jcFactoryId && Number(jcFactoryId) !== Number(factoryId)) ? Number(jcFactoryId) : null]
     ) : [];
     const planHeader = linkedPlan ? {
       machine_name: linkedPlan.machine || '',
@@ -32131,8 +32201,13 @@ app.get('/api/reports/dpr-daily', async (req, res) => {
       -- master rows can NEVER fan out and multiply the quantities.
       LEFT JOIN LATERAL (
         SELECT pcs_per_hour, std_wt_kg FROM moulds mm
-        WHERE mm.mould_number = h.mould_no AND (mm.factory_id = h.factory_id OR mm.factory_id IS NULL)
-        ORDER BY (mm.factory_id = h.factory_id) DESC NULLS LAST, mm.id DESC LIMIT 1
+        WHERE mm.mould_number = h.mould_no
+          AND (mm.factory_id = h.factory_id OR mm.factory_id IS NULL
+               -- Factory Transfer plan: the sending factory's master when this one has no row
+               OR mm.factory_id = (SELECT xp.source_factory_id FROM plan_board xp
+                                    WHERE xp.plan_id = h.plan_id AND xp.factory_id = h.factory_id
+                                      AND xp.source_factory_id IS NOT NULL LIMIT 1))
+        ORDER BY (mm.factory_id = h.factory_id) DESC NULLS LAST, (mm.factory_id IS NULL) DESC, mm.id DESC LIMIT 1
       ) m ON true
       LEFT JOIN LATERAL (
         SELECT article_act FROM std_actual sa0
@@ -34337,6 +34412,8 @@ app.get('/api/qc/job-setup', async (req, res) => {
       // names (article_weight/std_weight/no_of_cavity) hold stale values and must
       // NOT be read here, or the Supervisor app shows a wrong STD Weight.
       // Match by mould_number OR mould_name so a coded plan still resolves.
+      // Factory Transfer plan of this mould on this machine: the sending factory's master
+      // is used when this factory has none.
       const mouldRows = await q(
         `SELECT
            std_wt_kg   AS std_weight,
@@ -34346,11 +34423,17 @@ app.get('/api/qc/job-setup', async (req, res) => {
          FROM moulds
          WHERE (LOWER(TRIM(mould_name)) = LOWER(TRIM($1))
                 OR LOWER(TRIM(mould_number)) = LOWER(TRIM($1)))
-           AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
-         ORDER BY (LOWER(TRIM(mould_number)) = LOWER(TRIM($1))) DESC,
+           AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL
+                OR factory_id IN (SELECT xp.source_factory_id FROM plan_board xp
+                                   WHERE xp.factory_id = $2 AND xp.source_factory_id IS NOT NULL
+                                     AND ($3::text = '' OR TRIM(xp.machine) = TRIM($3::text))
+                                     AND (LOWER(TRIM(xp.mould_name)) = LOWER(TRIM($1))
+                                          OR LOWER(TRIM(COALESCE(xp.mould_code, ''))) = LOWER(TRIM($1)))))
+         ORDER BY ($2::int IS NOT NULL AND factory_id IS DISTINCT FROM $2 AND factory_id IS NOT NULL) ASC,
+                  (LOWER(TRIM(mould_number)) = LOWER(TRIM($1))) DESC,
                   std_wt_kg IS NULL ASC
          LIMIT 1`,
-        [mould_name, factoryId]
+        [mould_name, factoryId, String(machine || '')]
       );
       if (mouldRows.length) std = { std_weight: mouldRows[0].std_weight, std_cycle_time: mouldRows[0].std_cycle_time, std_cavity: mouldRows[0].std_cavity, std_runner_weight: mouldRows[0].std_runner_weight };
     }
