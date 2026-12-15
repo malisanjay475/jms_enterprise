@@ -6846,6 +6846,114 @@ async function initializeLegacyRuntime() {
 
 // Brute-force protection for /api/login and the QC APK publish form: see src/app/loginLockout.js.
 
+// Everything after the user has proved who they are (password, or a passkey via
+// src/modules/passkeys): MAIN geofence, app access, factories, shift, activity log,
+// session cookie and the login response. Sends the response itself; returns true when
+// the user is now logged in, false when the login was refused (403 already sent).
+// `method` is recorded in user_activity_log.page ('passkey'; null for a password).
+async function completeVerifiedLogin(u, req, res, { requestedApp = '', method = 'password' } = {}) {
+  // MAIN-server geofence: a non-global user may only log in from inside the factory.
+  // LOCAL servers skip this entirely — factory-floor login is unchanged.
+  if (String(process.env.SERVER_TYPE || '').toUpperCase() === 'MAIN') {
+    const geo = {
+      lat: req.body?.geo_lat,
+      lng: req.body?.geo_lng,
+      acc: req.body?.geo_acc
+    };
+    const fence = await enforceLoginGeofence(u, geo);
+    if (!fence.allowed) {
+      const _ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+      q(
+        `INSERT INTO user_activity_log (username, role_code, app_id, action, page, device_type, ip_address, user_agent, factory_id, session_id, created_at)
+         VALUES ($1,$2,$3,'login_geoblock',$4,$5,$6,$7,$8,$9,NOW())`,
+        [u.username, u.role_code || '', requestedApp || 'web', fence.detail || 'blocked',
+         /mobile|android|iphone|ipad/i.test(String(req.headers['user-agent'] || '')) ? 'mobile' : 'desktop',
+         _ip, String(req.headers['user-agent'] || '').slice(0, 500),
+         String(req.body?.factory_id || ''), String(req.body?.session_id || '')]
+      ).catch(() => {});
+      res.status(403).json({ ok: false, error: fence.error, geoblock: true });
+      return false;
+    }
+  }
+
+  if (requestedApp) {
+    const roleCode = String(u.role_code || '').toLowerCase();
+    const isAdminLikeLogin = roleCode === 'admin' || roleCode === 'superadmin';
+    const permissions = (u.permissions && typeof u.permissions === 'object') ? u.permissions : {};
+    const appAccess = permissions.__apps || permissions.app_access || null;
+    if (appAccess && typeof appAccess === 'object' && !Array.isArray(appAccess) && !isAdminLikeLogin) {
+      if (appAccess[requestedApp] !== true) {
+        res.status(403).json({
+          ok: false,
+          error: 'You do not have access to this app. Contact Superadmin.'
+        });
+        return false;
+      }
+    }
+  }
+
+  // Fetch Allowed Factories
+  const factoryAccess = await getAccessibleFactoriesForUser(u);
+  const factories = factoryAccess.factories;
+  u.can_select_all_factories = factoryAccess.canSelectAllFactories;
+  // Tell the client whether this box serves every factory's data (full replication armed).
+  // On a normal LOCAL box only the home factory has data; with full replication the login
+  // factory picker's other-unit choices actually work. (fullReplicationActive is hoisted.)
+  u.full_replication = fullReplicationActive();
+
+  // Don't send password back
+  delete u.password;
+
+  // Calc Current Shift/Date (Server Time)
+  const now = new Date();
+  const h = now.getHours();
+  // Logic: Day 08:00 - 20:00, Night 20:00 - 08:00
+  // If < 08, it's Night of Previous Date
+  let shift = 'Day';
+  let shiftDate = new Date(now);
+
+  if (h >= 8 && h < 20) {
+    shift = 'Day';
+  } else {
+    shift = 'Night';
+    if (h < 8) {
+      // e.g. 2 AM on 25th -> Night of 24th
+      shiftDate.setDate(shiftDate.getDate() - 1);
+    }
+    // If h >= 20, it's Night of Today (25th), so date is correct
+  }
+  const yyyy = shiftDate.getFullYear();
+  const mm = String(shiftDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(shiftDate.getDate()).padStart(2, '0');
+  const dateStr = `${yyyy}-${mm}-${dd}`;
+
+  u.shift = shift;
+  u.shiftDate = dateStr;
+
+  // Log login event (non-blocking — never delay login response)
+  const _loginIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+  const _loginUa = String(req.headers['user-agent'] || '');
+  const _loginDevice = /mobile|android|iphone|ipad/i.test(_loginUa) ? 'mobile' : 'desktop';
+  const _loginAppId = requestedApp || 'web';
+  q(
+    `INSERT INTO user_activity_log (username, role_code, app_id, action, page, device_type, ip_address, user_agent, factory_id, session_id, created_at)
+     VALUES ($1,$2,$3,'login',$4,$5,$6,$7,$8,$9,NOW())`,
+    [u.username, u.role_code || '', _loginAppId, method === 'password' ? null : method, _loginDevice, _loginIp, _loginUa.slice(0, 500), String(req.body?.factory_id || ''), String(req.body?.session_id || '')]
+  ).catch(() => {});
+
+  // Server-verified session (HttpOnly cookie) — see src/app/auth.js. A failure to
+  // issue it must not block login: the legacy identity still works outside the
+  // hard-locked admin routes.
+  await authSessions.issueSession(pool, req, res, u)
+    .catch((err) => console.warn('[Auth] session cookie not issued:', err.message));
+
+  // Return user info + factories list
+  res.json({ ok: true, data: u, factories, can_select_all_factories: factoryAccess.canSelectAllFactories });
+  return true;
+}
+// For src/modules/passkeys (registered before this file runs, so it looks this up per request).
+app.locals.completeVerifiedLogin = completeVerifiedLogin;
+
 /* ============================================================
    LOGIN (Modified for Multi-Factory)
 ============================================================ */
@@ -6898,108 +7006,14 @@ app.post('/api/login', async (req, res) => {
     }
     _clearLoginFailures(username, req.ip);
 
-    // MAIN-server geofence: a non-global user may only log in from inside the factory.
-    // LOCAL servers skip this entirely — factory-floor login is unchanged.
-    if (String(process.env.SERVER_TYPE || '').toUpperCase() === 'MAIN') {
-      const geo = {
-        lat: req.body?.geo_lat,
-        lng: req.body?.geo_lng,
-        acc: req.body?.geo_acc
-      };
-      const fence = await enforceLoginGeofence(u, geo);
-      if (!fence.allowed) {
-        const _ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-        q(
-          `INSERT INTO user_activity_log (username, role_code, app_id, action, page, device_type, ip_address, user_agent, factory_id, session_id, created_at)
-           VALUES ($1,$2,$3,'login_geoblock',$4,$5,$6,$7,$8,$9,NOW())`,
-          [u.username, u.role_code || '', requestedApp || 'web', fence.detail || 'blocked',
-           /mobile|android|iphone|ipad/i.test(String(req.headers['user-agent'] || '')) ? 'mobile' : 'desktop',
-           _ip, String(req.headers['user-agent'] || '').slice(0, 500),
-           String(req.body?.factory_id || ''), String(req.body?.session_id || '')]
-        ).catch(() => {});
-        return res.status(403).json({ ok: false, error: fence.error, geoblock: true });
-      }
-    }
+    const loggedIn = await completeVerifiedLogin(u, req, res, { requestedApp, method: 'password' });
 
-    if (requestedApp) {
-      const roleCode = String(u.role_code || '').toLowerCase();
-      const isAdminLikeLogin = roleCode === 'admin' || roleCode === 'superadmin';
-      const permissions = (u.permissions && typeof u.permissions === 'object') ? u.permissions : {};
-      const appAccess = permissions.__apps || permissions.app_access || null;
-      if (appAccess && typeof appAccess === 'object' && !Array.isArray(appAccess) && !isAdminLikeLogin) {
-        if (appAccess[requestedApp] !== true) {
-          return res.status(403).json({
-            ok: false,
-            error: 'You do not have access to this app. Contact Superadmin.'
-          });
-        }
-      }
-    }
-
-    // 3. Auto-Rehash if needed (non-blocking — don't delay login response)
-    if (needsRehash) {
+    // Auto-Rehash if needed (non-blocking — don't delay login response)
+    if (loggedIn && needsRehash) {
       bcrypt.hash(password, 12).then(hash =>
         q('UPDATE users SET password=$1 WHERE username=$2', [hash, u.username])
       ).catch(() => {});
     }
-
-    // 4. Fetch Allowed Factories
-    const factoryAccess = await getAccessibleFactoriesForUser(u);
-    const factories = factoryAccess.factories;
-    u.can_select_all_factories = factoryAccess.canSelectAllFactories;
-    // Tell the client whether this box serves every factory's data (full replication armed).
-    // On a normal LOCAL box only the home factory has data; with full replication the login
-    // factory picker's other-unit choices actually work. (fullReplicationActive is hoisted.)
-    u.full_replication = fullReplicationActive();
-
-    // Don't send password back
-    delete u.password;
-
-    // Calc Current Shift/Date (Server Time)
-    const now = new Date();
-    const h = now.getHours();
-    // Logic: Day 08:00 - 20:00, Night 20:00 - 08:00
-    // If < 08, it's Night of Previous Date
-    let shift = 'Day';
-    let shiftDate = new Date(now);
-
-    if (h >= 8 && h < 20) {
-      shift = 'Day';
-    } else {
-      shift = 'Night';
-      if (h < 8) {
-        // e.g. 2 AM on 25th -> Night of 24th
-        shiftDate.setDate(shiftDate.getDate() - 1);
-      }
-      // If h >= 20, it's Night of Today (25th), so date is correct
-    }
-    const yyyy = shiftDate.getFullYear();
-    const mm = String(shiftDate.getMonth() + 1).padStart(2, '0');
-    const dd = String(shiftDate.getDate()).padStart(2, '0');
-    const dateStr = `${yyyy}-${mm}-${dd}`;
-
-    u.shift = shift;
-    u.shiftDate = dateStr;
-
-    // Log login event (non-blocking — never delay login response)
-    const _loginIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-    const _loginUa = String(req.headers['user-agent'] || '');
-    const _loginDevice = /mobile|android|iphone|ipad/i.test(_loginUa) ? 'mobile' : 'desktop';
-    const _loginAppId = requestedApp || 'web';
-    q(
-      `INSERT INTO user_activity_log (username, role_code, app_id, action, page, device_type, ip_address, user_agent, factory_id, session_id, created_at)
-       VALUES ($1,$2,$3,'login',$4,$5,$6,$7,$8,$9,NOW())`,
-      [u.username, u.role_code || '', _loginAppId, null, _loginDevice, _loginIp, _loginUa.slice(0, 500), String(req.body?.factory_id || ''), String(req.body?.session_id || '')]
-    ).catch(() => {});
-
-    // Server-verified session (HttpOnly cookie) — see src/app/auth.js. A failure to
-    // issue it must not block login: the legacy identity still works outside the
-    // hard-locked admin routes.
-    await authSessions.issueSession(pool, req, res, u)
-      .catch((err) => console.warn('[Auth] session cookie not issued:', err.message));
-
-    // Return user info + factories list
-    res.json({ ok: true, data: u, factories, can_select_all_factories: factoryAccess.canSelectAllFactories });
 
   } catch (e) {
     console.error('login error', e);
