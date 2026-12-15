@@ -1189,6 +1189,7 @@ const createPrecompressedStatic = require('../app/precompressedStatic');
 const { cacheControlForAsset } = require('../app/staticCachePolicy');
 const uploadsProxyCache = require('../app/uploadsProxyCache');
 const authSessions = require('../app/auth');
+const twoFactor = require('../app/twoFactor');
 const { ensureUniqueIndex } = require('../db/indexUtils');
 const { validateDprQuantities } = require('../app/dprValidation');
 const { dprSlotKey, withDprSlotLock } = require('../app/dprSlotLock');
@@ -4882,6 +4883,24 @@ async function bootstrapFreshCoreTables() {
   `);
   // "Log out from all other devices": sessions whose login predates this timestamp are revoked.
   await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS logout_all_after TIMESTAMPTZ`);
+  // Two-factor login (src/app/twoFactor.js). totp_secret is AES-GCM encrypted; these
+  // columns are stripped from the users rows sync sends to LOCAL servers. Recovery codes
+  // are bcrypt hashes, one row each, and are not a sync table. Rollback: the feature can
+  // be switched off with TWOFA_DISABLED=1; the columns/table are additive and unused then.
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT`);
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE`);
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled_at TIMESTAMPTZ`);
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT`);
+  await q(`
+    CREATE TABLE IF NOT EXISTS user_totp_recovery_codes (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await q(`CREATE INDEX IF NOT EXISTS idx_user_totp_recovery_codes_user ON user_totp_recovery_codes (user_id)`);
 
   await q(`
     CREATE TABLE IF NOT EXISTS user_factories (
@@ -6860,7 +6879,8 @@ app.post('/api/login', async (req, res) => {
 
     // 1. Fetch User
     const rows = await q(
-      `SELECT id, username, password, line, role_code, permissions, global_access
+      `SELECT id, username, password, line, role_code, permissions, global_access,
+              COALESCE(totp_enabled, FALSE) AS totp_enabled
          FROM users
         WHERE username = $1
           AND COALESCE(is_active, TRUE) = TRUE
@@ -6895,7 +6915,10 @@ app.post('/api/login', async (req, res) => {
       _recordLoginFailure(username, req.ip);
       return res.json({ ok: false, error: 'Invalid username or password' });
     }
-    _clearLoginFailures(username, req.ip);
+    // With 2FA on, the failure count is only cleared once the code is right too, so a
+    // known password doesn't reset the count of wrong codes.
+    const needsSecondFactor = u.totp_enabled === true && twoFactor.twofaActive();
+    if (!needsSecondFactor) _clearLoginFailures(username, req.ip);
 
     // MAIN-server geofence: a non-global user may only log in from inside the factory.
     // LOCAL servers skip this entirely — factory-floor login is unchanged.
@@ -6942,6 +6965,23 @@ app.post('/api/login', async (req, res) => {
       ).catch(() => {});
     }
 
+    // Two-factor login (src/app/twoFactor.js): with 2FA on, this answers
+    // { twofa_required } and the session is issued by POST /api/login/2fa after the code.
+    if (await twoFactor.startSecondFactor(pool, req, res, u, { requestedApp })) return;
+    const enrollOnly = twoFactor.enrollmentRequired(u);
+    return finishLogin(twoFactor.publicUser(u), req, res, { requestedApp, enrollOnly });
+
+  } catch (e) {
+    console.error('login error', e);
+    sendServerError(res, e);
+  }
+});
+
+// The end of a successful login (after the password, and the 2FA code when on): session
+// cookie, factory list, shift, activity log. `enrollOnly`: the user's role must use 2FA
+// and has none yet, so the session only opens the 2FA setup (TWOFA_REQUIRED_ROLES).
+async function finishLogin(u, req, res, { requestedApp = '', enrollOnly = false } = {}) {
+  try {
     // 4. Fetch Allowed Factories
     const factoryAccess = await getAccessibleFactoriesForUser(u);
     const factories = factoryAccess.factories;
@@ -6994,17 +7034,31 @@ app.post('/api/login', async (req, res) => {
     // Server-verified session (HttpOnly cookie) — see src/app/auth.js. A failure to
     // issue it must not block login: the legacy identity still works outside the
     // hard-locked admin routes.
-    await authSessions.issueSession(pool, req, res, u)
-      .catch((err) => console.warn('[Auth] session cookie not issued:', err.message));
+    if (enrollOnly) {
+      // Must succeed: falling back to the legacy identity would skip the enrollment.
+      await authSessions.issueEnrollOnlySession(pool, req, res, u);
+    } else {
+      await authSessions.issueSession(pool, req, res, u)
+        .catch((err) => console.warn('[Auth] session cookie not issued:', err.message));
+    }
 
     // Return user info + factories list
-    res.json({ ok: true, data: u, factories, can_select_all_factories: factoryAccess.canSelectAllFactories });
+    res.json({
+      ok: true,
+      data: u,
+      factories,
+      can_select_all_factories: factoryAccess.canSelectAllFactories,
+      ...(enrollOnly ? { twofa_enroll_required: true } : {})
+    });
 
   } catch (e) {
     console.error('login error', e);
     sendServerError(res, e);
   }
-});
+}
+
+// Two-factor login: POST /api/login/2fa, /api/account/2fa/*, /api/admin/2fa/reset.
+twoFactor.registerTwoFactorRoutes(app, { pool, finishLogin });
 
 // POST /api/logout — ends this device's server session (clears the HttpOnly cookie,
 // which page JavaScript cannot remove itself).
