@@ -11,8 +11,19 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.270.0",
+  "latest": "1.271.0",
   "versions": [
+    {
+      "version": "1.271.0",
+      "date": "2026-12-15",
+      "title": "Visitor management and full visit history",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "In All visitors, filter visits across dates and factories, open visitor history and export all matching visits to Excel." },
+          { "type": "feat", "text": "Use Inside now to see who is on site and print a muster list that includes overnight visitors." }
+        ] }
+      ]
+    },
     {
       "version": "1.270.0",
       "date": "2026-12-15",

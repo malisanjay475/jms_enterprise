@@ -8,6 +8,7 @@
     <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/visitor-directory.css?v=1">
     <style>
         :root { --line: #e2e8f0; --ink: #0f172a; --mute: #56637a; --acc: #2563eb; }
         .vm { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 4px 10px 24px; color: var(--ink); font-size: 13px; }
@@ -110,7 +111,7 @@
     <div class="vm" id="vm">
         <div class="hd">
             <div>
-                <h1><i class="bi bi-person-badge"></i> Visitors</h1>
+                <h1><i class="bi bi-person-badge"></i> Visitor Management</h1>
                 <div class="sub" id="sub">Book visitors, approve them and see who is coming.</div>
             </div>
             <div class="tools">
@@ -132,6 +133,7 @@
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="/assets/visitor-badge.js?v=2"></script>
     <script src="/assets/visitor-charts.js?v=1"></script>
+    <script src="/assets/visitor-directory.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -160,6 +162,8 @@
                 if (m.admin_factories.length) t.push({ k: 'settings', l: 'Settings', i: 'bi-gear' });
                 return t;
             }
+            const directory = VisitorDirectory({ $, esc, api, toast, S, t12, openVisit, exportXls });
+            let listRequest = 0;
             function renderTabs() {
                 $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l}${t.k === 'approvals' && S.approvals ? ` <b>${S.approvals}</b>` : ''}</button>`).join('');
             }
@@ -170,6 +174,7 @@
                     S.allInit = true;
                     if (S.f.from === S.meta.today && S.f.to === S.meta.today) { const d = new Date(S.meta.today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 29); S.f.from = d.toISOString().slice(0, 10); }
                 }
+                directory.stop();
                 S.tab = tab;
                 if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
                 renderTabs();
@@ -194,6 +199,8 @@
                 if ($('bXls')) $('bXls').onclick = exportXls;
             }
             async function load(keepFocus) {
+                const request = ++listRequest;
+                if (S.tab === 'all') return directory.load(keepFocus);
                 if (S.tab === 'settings') return loadSettings();
                 if (S.tab === 'reports') return loadReports();
                 if (S.tab === 'dashboard') return keepFocus ? loadDashboard(true) : loadDashboard();
@@ -203,10 +210,11 @@
                 if (S.tab !== 'approvals') ['from', 'to', 'status', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
                 try {
                     const r = await api('/visits?' + qs.toString());
+                    if (request !== listRequest) return;
                     S.rows = r.rows; Object.assign(S.names, r.names || {});
                     if (S.tab === 'approvals') { S.approvals = r.rows.length; renderTabs(); }
                     renderList();
-                } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+                } catch (e) { if (request === listRequest && $('list')) $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
             function renderList() {
                 const rows = S.rows;
@@ -232,21 +240,21 @@
             });
             $('view').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id); } });
 
-            async function exportXls() {
+            async function exportXls(records, label) {
                 if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-                const data = S.rows.map(r => ({
-                    'Visit no': r.visit_no, Factory: r.factory_name, Date: r.visit_date, Status: r.status_label, Type: r.kind === 'booked' ? 'Booked' : 'Walk-in',
+                const data = (Array.isArray(records) ? records : S.rows).map(r => ({
+                    'Visit no': r.visit_no, Factory: r.factory_name, Gate: r.gate_name, Date: r.visit_date, Status: r.status_label, Type: r.kind === 'booked' ? 'Booked' : 'Walk-in',
                     Visitor: r.visitor_name, Mobile: r.mobile, Company: r.company, 'Coming from': r.coming_from, Purpose: r.purpose, Department: r.department,
                     Host: r.host_name || r.host_username || '', People: r.people_count, Vehicle: r.vehicle_no, Items: r.items, 'ID': r.id_type ? `${r.id_type} ••${r.id_last4}` : '',
                     'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Visitor pass': (r.passes || []).join(', '), 'Booked by': r.created_by
                 }));
                 const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, 'Visitors');
-                XLSX.writeFile(wb, `visitors_${S.f.from || S.meta.today}_${S.f.to || S.f.from || S.meta.today}.xlsx`);
+                XLSX.writeFile(wb, `visitors_${label || [S.f.from, S.f.to].join('_')}.xlsx`);
             }
 
             /* ---------- modal helpers ---------- */
-            function modal(html, wide) { $('md').style.maxWidth = wide ? '820px' : ''; $('md').innerHTML = html; $('ovl').classList.add('on'); }
+            function modal(html, wide) { $('ovl').classList.remove('profile'); $('md').style.maxWidth = wide ? '820px' : ''; $('md').innerHTML = html; $('ovl').classList.add('on'); }
             function close() { $('ovl').classList.remove('on'); }
             $('ovl').addEventListener('click', e => { if (e.target === $('ovl') || e.target.closest('[data-close]')) close(); });
             document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
@@ -304,9 +312,13 @@
                         <div class="foot"><button class="btn" data-close>Close</button></div>`, true);
                     $('md').querySelectorAll('[data-a2]').forEach(b => { b.onclick = () => act(v.id, b.dataset.a2); });
                     bindShare(v);
+                    $('ovl').classList.add('profile');
+                    if (S.meta.me.all_factories.includes(v.factory_id) && v.mobile) directory.history(v);
+                    const portrait = $('dPh');
+                    portrait.onclick = () => portrait.classList.toggle('zoom');
                     let photo = null;
                     if ($('dBadge')) $('dBadge').onclick = () => window.VisitorBadge && VisitorBadge.print(v, { photo, host: v.host_name || nm(v.host_username), factory: v.factory_name });
-                    if (v.has_photo) api('/visits/' + v.id + '/photo').then(p => { if (p.photo && $('dPh')) { photo = p.photo; $('dPh').src = p.photo; $('dPh').hidden = false; } }).catch(() => { });
+                    if (v.has_photo) api('/visits/' + v.id + '/photo').then(p => { if (p.photo && $('dPh') === portrait) { photo = p.photo; $('dPh').src = p.photo; $('dPh').hidden = false; } }).catch(() => { });
                 } catch (_) { }
             }
             function shareHtml(v) {
@@ -590,7 +602,7 @@
                         const k = g.dataset.key;
                         let from = k, to = k;
                         if (k.length === 7) { const [y, m] = k.split('-').map(Number); from = k + '-01'; to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
-                        S.allInit = true; S.f.from = from; S.f.to = to; S.f.status = ''; S.f.q = ''; S.factory = factory || null;
+                        directory.reset(); S.allInit = true; S.f.from = from; S.f.to = to; S.f.status = ''; S.f.q = ''; S.factory = factory || null;
                         go('all');
                     });
                 });
@@ -618,6 +630,7 @@
                             ${tile(mo.came, 'Came in', `${mo.people} people`)}${tile(mo.visits, 'Visits')}</div>
                         <div class="card"><h3>Day-wise · last 30 days</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.dayItems(r.days))}</div><div class="hint">Came in = by the day they checked in. Click a day to see its visitors.</div></div>
                         <div class="card"><h3>Month-wise · last 12 months</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.monthItems(r.months))}</div><div class="hint">Click a month to see its visitors.</div></div>`;
+                    if (r.comparison?.length > 1) $('dBody').insertAdjacentHTML('beforeend', `<div class="card"><h3>Factories today</h3><table class="g"><tr><th>Factory</th><th>Arrived</th><th>Inside now</th><th>Waiting</th></tr>${r.comparison.map(f => `<tr><td>${esc(f.name)}</td><td>${f.today.came}</td><td>${f.today.inside}</td><td>${f.today.waiting}</td></tr>`).join('')}</table></div>`);
                     bindChartClicks($('dBody'), S.dFac ? +S.dFac : null);
                 } catch (e) { if ($('dBody')) $('dBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
@@ -669,7 +682,7 @@
                         $('srvNote').innerHTML = `<b><i class="bi bi-hdd-network"></i> Factory server copy.</b> For use while the internet is down: book, approve, check in and out here; it all reaches the main server by sync.${last ? ` Last sync ${esc(ist(last))}.` : ''} Settings are changed on the main server only.`;
                         $('srvNote').hidden = false;
                     }
-                    $('sub').textContent = m.is_admin ? 'Visitor admin: bookings, approvals, register and gate settings.' : m.is_security ? 'Security: today\'s visitors are on the gate screen.' : m.is_booker ? 'Book visitors, follow their approval and share their pass.' : 'Visitors who come to meet you, and your approvals.';
+                    $('sub').textContent = m.is_admin ? 'Visitor admin: bookings, approvals, register and gate settings.' : m.is_security ? 'Security: today\'s visitors are on the gate screen.' : m.sees_all ? 'View visits, check occupancy and review reports.' : m.is_booker ? 'Book visitors, follow their approval and share their pass.' : 'Visitors who come to meet you, and your approvals.';
                     try {
                         const roles = [m.admin_factories.length && 'admin', m.security_factories.length && 'security', m.book_factories.length && 'booker', m.is_approver && 'approver'].filter(Boolean).join(',');
                         if (roles) localStorage.setItem('jms_vm_role', roles); else localStorage.removeItem('jms_vm_role');
@@ -678,7 +691,7 @@
                     try { const a = await api('/visits?view=approvals'); S.approvals = a.rows.length; } catch (_) { }
                 } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 const h = (location.hash || '').slice(1);
-                if (h === 'book') { go('mine'); openBook(); } else go(h || (S.approvals ? 'approvals' : 'mine'));
+                if (h === 'book') { go('mine'); openBook(); } else go(h || (S.approvals ? 'approvals' : S.meta.me.sees_all ? 'all' : 'mine'));
                 const v = new URLSearchParams(location.search).get('v');
                 if (v) openVisit(v);
             }
