@@ -36160,8 +36160,12 @@ app.post('/api/assembly/activate', async (req, res) => {
   try {
     const { table_id, plan_id } = req.body;
     if (!table_id || !plan_id) return res.status(400).json({ ok: false, error: 'table_id and plan_id required' });
+    // With a table code (Production Scanning, one card per table) only the plans on that
+    // table stop running; without one the whole station's running plan does, as before.
+    const table = String(req.body.table || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20) || null;
     await q(`UPDATE assembly_plans SET status = 'PLANNED', updated_at = NOW()
-             WHERE table_id = $1 AND id <> $2 AND UPPER(status) = 'RUNNING'`, [table_id, plan_id]);
+             WHERE table_id = $1 AND id <> $2 AND UPPER(status) = 'RUNNING'
+               AND ($3::text IS NULL OR UPPER(COALESCE(tables, '')) ~ ('(^|[[:space:],;])' || $3 || '($|[[:space:],;])'))`, [table_id, plan_id, table]);
     await q(`UPDATE assembly_plans SET status = 'RUNNING', updated_at = NOW() WHERE id = $1`, [plan_id]);
     res.json({ ok: true });
   } catch (e) {
