@@ -2754,23 +2754,6 @@ function _invalidateFactoryCache(username) {
   if (username) _factoryScopeCache.delete(username);
 }
 
-// ── Throttle guard for idempotent self-heal blocks ─────────────────────────
-// Some hot endpoints (e.g. /api/planning/board) run a series of idempotent
-// data-normalisation UPDATEs on every request. Those only have real work to do
-// right after an import/sync; running them on every load just adds latency.
-// shouldRunSelfHeal(key, ms) returns true at most once per `ms` window per
-// process, so the heavy block runs occasionally instead of every request.
-// The SELECTs that follow already COALESCE/strip dirty values inline, so a
-// short skip window never changes what the user sees.
-const _selfHealLast = new Map(); // key → last-run epoch ms
-function shouldRunSelfHeal(key, ms = 60000) {
-  const now = Date.now();
-  const last = _selfHealLast.get(key) || 0;
-  if (now - last < ms) return false;
-  _selfHealLast.set(key, now);
-  return true;
-}
-
 // ── Generic short-TTL read cache for read-mostly list endpoints ────────────
 // Keyed by namespace + a key derived from the effective query (factory/line/etc).
 // Writes that change the underlying data call ttlCacheClear(namespace) so the
@@ -2798,6 +2781,30 @@ function ttlCacheClear(ns) { _ttlCaches.delete(ns); }
 // Change-aware response cache (src/app/changeAwareCache.js): reuses a finished
 // answer only while its source tables are unchanged. Used by /api/orders/pending.
 const changeAwareCache = require('../app/changeAwareCache').createChangeAwareCache((sql) => q(sql));
+
+// Cached JSON bodies are kept as { text, gzip } so a cache hit does not re-gzip the
+// same multi-MB answer on every request (the compression middleware used to spend
+// ~30-60 ms of CPU per /api/orders/pending hit for ~3.4 MB). Clients that accept
+// gzip get the stored buffer with Content-Encoding: gzip (the compression middleware
+// skips responses that already carry an encoding); others get the plain text.
+const _zlibForCache = require('zlib');
+function buildCachedJsonBody(text) {
+  return new Promise((resolve) => {
+    _zlibForCache.gzip(Buffer.from(text, 'utf8'), { level: 6 }, (err, gz) => {
+      resolve({ text, gzip: err ? null : gz });
+    });
+  });
+}
+function sendCachedJsonBody(req, res, body) {
+  const text = typeof body === 'string' ? body : body.text;
+  const gz = typeof body === 'string' ? null : body.gzip;
+  res.vary('Accept-Encoding');
+  if (gz && /\bgzip\b/i.test(String(req.headers['accept-encoding'] || '')) && req.acceptsEncodings('gzip') === 'gzip') {
+    res.set('Content-Encoding', 'gzip');
+    return res.type('application/json').send(gz);
+  }
+  return res.type('application/json').send(text);
+}
 
 // ── Boot schema-heal version ───────────────────────────────────────────────
 // Stamp recorded in server_config after a successful boot data-heal. The one-time
@@ -6612,6 +6619,11 @@ async function initializeLegacyRuntime() {
     // board/machine-wise WHERE exactly, so the planner can use it) restricts the scan to
     // just the live rows and keeps board load flat as history grows. Speeds LOCAL + MAIN.
     await qIdx(`CREATE INDEX IF NOT EXISTS idx_plan_board_active ON plan_board(factory_id) WHERE status NOT IN ('COMPLETED', 'REJECTED');`);
+    // Production Completion Report (/api/planning/completed): newest COMPLETED plans of a
+    // factory (or of all factories) with a LIMIT, read in order from these indexes.
+    // Also in migration 020.
+    await qIdx(`CREATE INDEX IF NOT EXISTS idx_plan_board_completed_factory_at ON plan_board(factory_id, completed_at DESC) WHERE status = 'COMPLETED';`);
+    await qIdx(`CREATE INDEX IF NOT EXISTS idx_plan_board_completed_at ON plan_board(completed_at DESC) WHERE status = 'COMPLETED';`);
     // Supervisor perf: /api/dpr/recent (fired per machine as the supervisor grid opens) and
     // the machine-wise / machine-date-history reports look up dpr_hourly by machine (+ date).
     // No (machine, dpr_date) index existed, so each per-machine read scanned by date alone.
@@ -12588,190 +12600,297 @@ const JC_BY_BATCH_OR_DPR_SQL = `
                        AND NULLIF(TRIM(d.jobcard_no), '') IS NOT NULL
                      GROUP BY TRIM(d.jobcard_no) ORDER BY SUM(COALESCE(d.good_qty, 0)) DESC LIMIT 1) THEN 2`;
 
+// Same ranking as JC_BY_BATCH_OR_DPR_SQL, for the planning board. The "job card the
+// DPR booked the most pieces on" subquery depends only on the plan, but inside the
+// ORDER BY it re-ran the dpr_hourly GROUP BY once per candidate or_jr_report row of
+// every plan. The board computes it ONCE per plan in a lateral aliased dprTopJc
+// (PLAN_TOP_DPR_JC_LATERAL_SQL, joined before the rpt lateral) and compares here.
+// Identical result: no DPR job card -> NULL -> the WHEN is false, as before.
+const JC_BY_BATCH_OR_TOPJC_SQL = JC_BY_BATCH_OR_DPR_SQL.slice(
+  0, JC_BY_BATCH_OR_DPR_SQL.indexOf('             WHEN NULLIF(TRIM(pb.plan_id)')
+) + `             WHEN NULLIF(TRIM(pb.plan_id), '') IS NOT NULL
+                  AND TRIM(rpt.job_card_no) = dprTopJc.jc THEN 2`;
+const PLAN_TOP_DPR_JC_LATERAL_SQL = `
+      LEFT JOIN LATERAL (
+         SELECT TRIM(d.jobcard_no) AS jc FROM dpr_hourly d
+          WHERE NULLIF(TRIM(pb.plan_id), '') IS NOT NULL
+            AND d.plan_id = TRIM(pb.plan_id) AND d.is_deleted IS NOT TRUE
+            AND NULLIF(TRIM(d.jobcard_no), '') IS NOT NULL
+          GROUP BY TRIM(d.jobcard_no) ORDER BY SUM(COALESCE(d.good_qty, 0)) DESC LIMIT 1
+      ) dprTopJc ON true`;
+
+// ── Planning board self-heal (background) ──────────────────────────────────
+// Idempotent data-normalisation UPDATEs over plan_board, machines and moulds. They
+// only have real work right after an import/sync, so they no longer run inside
+// GET /api/planning/board (that put ~9 full-table UPDATEs on the request path every
+// 5 min per worker). Instead: a background timer on ONE PM2 worker (instance 0, same
+// rule as ERP AutoSync) every PLAN_BOARD_SELF_HEAL_INTERVAL_MS, plus a debounced run
+// after machine imports and ERP auto-sync. A session advisory lock keeps two
+// processes/containers (e.g. during a deploy swap) from running it at once. The board
+// SELECT still COALESCEs/strips not-yet-healed values inline.
+// Rollback: restore the block at the top of GET /api/planning/board (git history).
+const PLAN_BOARD_SELF_HEAL_LOCK_KEY = 0x4a4d5342; // 'JMSB' — arbitrary, app-unique
+const PLAN_BOARD_SELF_HEAL_INTERVAL_MS = Math.max(
+  60000,
+  Number(process.env.PLAN_BOARD_SELF_HEAL_INTERVAL_MS) || 12 * 60 * 1000
+);
+let _planBoardSelfHealRunning = false;
+let _planBoardSelfHealDebounce = null;
+
+async function runPlanBoardSelfHeal(exec) {
+  // Self-heal 1 (factory-scoped): Normalise plan_board.machine to the exact value stored
+  // in the machines master for the SAME factory. This covers:
+  //   a) Legacy prefix codes like "E -L1>HYD-350-1"  → "HYD-350-1"
+  //   b) Case/whitespace drift like "hyd-350-1"        → "HYD-350-1"
+  // The factory_id constraint prevents cross-factory contamination: a machine named
+  // "OMEGA-150-3" in factory 2 must never overwrite a plan that belongs to factory 1.
+  await exec(`
+    UPDATE plan_board pb
+       SET machine    = m.machine,
+           updated_at = NOW()
+      FROM machines m
+     WHERE (
+             -- prefix-style: strip "BUILDING -L{n}>" and match the rest
+             (pb.machine LIKE '%>%'
+              AND TRIM(LOWER(SPLIT_PART(pb.machine, '>', 2))) = TRIM(LOWER(m.machine)))
+             OR
+             -- plain code: case / whitespace drift only
+             (pb.machine NOT LIKE '%>%'
+              AND TRIM(LOWER(pb.machine)) = TRIM(LOWER(m.machine)))
+           )
+       AND pb.machine <> m.machine
+       AND (
+             m.factory_id = pb.factory_id          -- same factory
+             OR m.factory_id IS NULL                -- global machine (no factory assigned)
+             OR pb.factory_id IS NULL               -- plan has no factory yet
+           )
+  `);
+
+  // Self-heal M1: Fix machines master — strip "BUILDING -L{n}>" prefix from machine code
+  // and extract building/line into the dedicated columns.
+  // Example: "B -L1>HYD-350-1" → machine="HYD-350-1", building="B", line="1"
+  // Guard 1: skip rows where the stripped code already exists for the same factory
+  //          (avoids unique-constraint violation when a clean entry already exists).
+  // Guard 2: skip rows where ANOTHER prefixed machine in the same factory strips to the
+  //          same base code ("B -L1>HYD-350-1" AND "E -L1>HYD-350-1" would both become
+  //          "HYD-350-1" — neither passes the NOT EXISTS check, so neither is updated in
+  //          that batch, preventing the intra-batch unique-constraint crash).
+  try {
+    await exec(`
+      UPDATE machines src
+         SET machine  = TRIM(SPLIT_PART(src.machine, '>', 2)),
+             building = CASE
+                          WHEN src.building IS NULL OR TRIM(src.building) = ''
+                          THEN TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1))
+                          ELSE src.building
+                        END,
+             line     = CASE
+                          WHEN src.line IS NULL OR TRIM(src.line) = ''
+                          THEN TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 2), '>', 1))
+                          ELSE src.line
+                        END
+       WHERE src.machine LIKE '%>%'
+         AND TRIM(SPLIT_PART(src.machine, '>', 2)) <> ''
+         -- Guard 1: no existing clean machine with that name in same factory
+         AND NOT EXISTS (
+               SELECT 1 FROM machines dup
+                WHERE TRIM(LOWER(dup.machine)) = TRIM(LOWER(SPLIT_PART(src.machine, '>', 2)))
+                  AND dup.id <> src.id
+                  AND (dup.factory_id IS NOT DISTINCT FROM src.factory_id)
+             )
+         -- Guard 2: no sibling prefixed machine in same factory strips to the same base code
+         AND NOT EXISTS (
+               SELECT 1 FROM machines sib
+                WHERE sib.machine LIKE '%>%'
+                  AND TRIM(LOWER(SPLIT_PART(sib.machine, '>', 2))) = TRIM(LOWER(SPLIT_PART(src.machine, '>', 2)))
+                  AND sib.id <> src.id
+                  AND (sib.factory_id IS NOT DISTINCT FROM src.factory_id)
+             )
+    `);
+  } catch (e) { console.warn('[self-heal M1] machines prefix strip skipped:', e.message); }
+
+  // Self-heal M1c: For prefixed machines that cannot be stripped (because sibling machines
+  // share the same base code), still extract building/line from the prefix into the
+  // dedicated columns so they appear under the correct group on the planning board.
+  try {
+    await exec(`
+      UPDATE machines src
+         SET building = TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1)),
+             line     = TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 2), '>', 1))
+       WHERE src.machine LIKE '%>%'
+         AND TRIM(SPLIT_PART(src.machine, '>', 2)) <> ''
+         AND (src.building IS NULL OR TRIM(src.building) = ''
+              OR src.line    IS NULL OR TRIM(src.line)    = '')
+         AND TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1)) <> ''
+         -- only rows whose building/line would actually change (no no-op rewrites)
+         AND (src.building IS DISTINCT FROM TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1))
+              OR src.line IS DISTINCT FROM TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 2), '>', 1)))
+    `);
+  } catch (e) { console.warn('[self-heal M1c] building/line extract skipped:', e.message); }
+
+  // Self-heal M1b: If machines.machine is already clean but building/line are still empty,
+  // recover building and line from plan_board history — some plans may still carry the old
+  // prefix code and that prefix encodes the building/line we need.
+  try {
+    await exec(`
+      UPDATE machines m
+         SET building = extracted.bld,
+             line     = extracted.ln
+        FROM (
+          SELECT DISTINCT ON (TRIM(LOWER(SPLIT_PART(machine, '>', 2))))
+            TRIM(LOWER(SPLIT_PART(machine, '>', 2)))                           AS machine_key,
+            TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 1), ' ', 1))             AS bld,
+            TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 2), '>', 1))             AS ln
+          FROM plan_board
+          WHERE machine LIKE '%>%'
+            AND TRIM(SPLIT_PART(machine, '>', 2)) <> ''
+            AND TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 1), ' ', 1)) <> ''
+          ORDER BY TRIM(LOWER(SPLIT_PART(machine, '>', 2))), updated_at DESC NULLS LAST
+        ) extracted
+       WHERE TRIM(LOWER(m.machine)) = extracted.machine_key
+         AND (m.building IS NULL OR TRIM(m.building) = ''
+              OR m.line IS NULL OR TRIM(m.line) = '')
+         -- only rows whose building/line would actually change (no no-op rewrites)
+         AND (m.building IS DISTINCT FROM extracted.bld OR m.line IS DISTINCT FROM extracted.ln)
+    `);
+  } catch (e) { console.warn('[self-heal M1b] building/line recovery skipped:', e.message); }
+
+  // Self-heal M2: Fix moulds.primary_machine (strip prefix)
+  // GUARD: only strip if the resulting clean machine code actually exists in the
+  // machines master. This prevents stripping "B -L1>HYD-350-1" to "HYD-350-1" when
+  // the machines table only stores the full prefixed form (sibling machines).
+  try {
+    await exec(`
+      UPDATE moulds mo
+         SET primary_machine = TRIM(SPLIT_PART(primary_machine, '>', 2))
+       WHERE primary_machine LIKE '%>%'
+         AND TRIM(SPLIT_PART(primary_machine, '>', 2)) <> ''
+         AND EXISTS (
+               SELECT 1 FROM machines mac
+                WHERE TRIM(LOWER(mac.machine)) = TRIM(LOWER(SPLIT_PART(mo.primary_machine, '>', 2)))
+             )
+    `);
+  } catch (e) { console.warn('[self-heal M2]', e.message); }
+
+  // Self-heal M3: Fix moulds.secondary_machine for single-value entries (no comma)
+  // Same guard: only strip when the clean machine exists in the master.
+  try {
+    await exec(`
+      UPDATE moulds mo
+         SET secondary_machine = TRIM(SPLIT_PART(secondary_machine, '>', 2))
+       WHERE secondary_machine LIKE '%>%'
+         AND secondary_machine NOT LIKE '%,%'
+         AND TRIM(SPLIT_PART(secondary_machine, '>', 2)) <> ''
+         AND EXISTS (
+               SELECT 1 FROM machines mac
+                WHERE TRIM(LOWER(mac.machine)) = TRIM(LOWER(SPLIT_PART(mo.secondary_machine, '>', 2)))
+             )
+    `);
+  } catch (e) { console.warn('[self-heal M3]', e.message); }
+
+  // Self-heal M3b: Fix comma-separated secondary_machine (run programmatically)
+  try {
+    const mouldRows = await exec(`SELECT id, secondary_machine FROM moulds WHERE secondary_machine LIKE '%>%' AND secondary_machine LIKE '%,%'`);
+    for (const mRow of mouldRows) {
+      const fixed = (mRow.secondary_machine || '').split(',')
+        .map(s => { const t = s.trim(); return t.includes('>') ? t.split('>').pop().trim() : t; })
+        .join(', ');
+      if (fixed !== mRow.secondary_machine) {
+        await exec(`UPDATE moulds SET secondary_machine = $1 WHERE id = $2`, [fixed, mRow.id]);
+      }
+    }
+  } catch (_) { /* non-critical */ }
+
+  // Self-heal S0 REMOVED — it was re-assigning plan machines from mould primary_machine
+  // even when plans already had valid machine assignments, causing data corruption.
+  // Plans keep whatever machine they were saved with; only explicit user edits change it.
+
+  // Self-heal 2: if any machine of a factory has >1 RUNNING plan, keep only the most-recently-updated one
+  await exec(`
+    UPDATE plan_board SET status = 'Stopped', updated_at = NOW()
+    WHERE id IN (
+      SELECT id FROM (
+        SELECT id,
+               ROW_NUMBER() OVER (PARTITION BY TRIM(UPPER(machine)), COALESCE(factory_id, 0) ORDER BY updated_at DESC, id DESC) AS rn
+        FROM plan_board
+        WHERE UPPER(status) = 'RUNNING'
+      ) ranked
+      WHERE rn > 1
+    )
+  `);
+}
+
+// Runs the self-heal once on a dedicated connection holding a session advisory lock.
+// Returns false (without doing anything) when another run holds the lock.
+async function runPlanBoardSelfHealLocked(reason = 'timer') {
+  if (_planBoardSelfHealRunning) return false;
+  _planBoardSelfHealRunning = true;
+  let client;
+  let locked = false;
+  try {
+    client = await pool.connect();
+    const lk = await client.query('SELECT pg_try_advisory_lock($1) AS ok', [PLAN_BOARD_SELF_HEAL_LOCK_KEY]);
+    locked = Boolean(lk.rows[0] && lk.rows[0].ok);
+    if (!locked) return false;
+    const startedAt = Date.now();
+    await runPlanBoardSelfHeal((text, params) => client.query(text, params).then((r) => r.rows));
+    const ms = Date.now() - startedAt;
+    if (ms > 2000) console.log(`[PlanBoard self-heal] ${reason} run took ${ms} ms`);
+    return true;
+  } catch (e) {
+    console.warn('[PlanBoard self-heal] failed:', (e && e.message) || e);
+    return false;
+  } finally {
+    if (client) {
+      if (locked) {
+        try { await client.query('SELECT pg_advisory_unlock($1)', [PLAN_BOARD_SELF_HEAL_LOCK_KEY]); } catch (_) { /* released with the session */ }
+      }
+      client.release();
+    }
+    _planBoardSelfHealRunning = false;
+  }
+}
+
+// Debounced trigger for write paths that can introduce dirty machine/mould codes
+// (imports, sync). Coalesces bursts into one run ~5 s after the last call.
+function requestPlanBoardSelfHeal(reason = 'write') {
+  if (process.env.NODE_ENV === 'test' && process.env.PLAN_BOARD_SELF_HEAL_IN_TEST !== '1') return;
+  if (_planBoardSelfHealDebounce) clearTimeout(_planBoardSelfHealDebounce);
+  _planBoardSelfHealDebounce = setTimeout(() => {
+    _planBoardSelfHealDebounce = null;
+    runPlanBoardSelfHealLocked(reason).catch(() => {});
+  }, 5000);
+  if (_planBoardSelfHealDebounce.unref) _planBoardSelfHealDebounce.unref();
+}
+
+function startPlanBoardSelfHealScheduler() {
+  if (process.env.NODE_ENV === 'test') return;
+  // ONE PM2 worker only (NODE_APP_INSTANCE '0', or unset under plain `node` on LOCAL).
+  const inst = process.env.NODE_APP_INSTANCE;
+  if (!(inst === undefined || inst === '' || inst === '0')) return;
+  const scheduleNext = (delayMs) => {
+    const t = setTimeout(async () => {
+      try {
+        await runPlanBoardSelfHealLocked('timer');
+      } catch (_) {
+        // never throws; keep the chain alive regardless.
+      } finally {
+        scheduleNext(PLAN_BOARD_SELF_HEAL_INTERVAL_MS);
+      }
+    }, delayMs);
+    if (t.unref) t.unref();
+  };
+  // First run shortly after boot (lets DB init / migrations finish first).
+  scheduleNext(90 * 1000);
+}
+startPlanBoardSelfHealScheduler();
+
 app.get('/api/planning/board', async (req, res) => {
   try {
-    // The self-heal block below is a set of idempotent data-normalisation UPDATEs.
-    // They only have real work right after an import/sync, yet they used to run on
-    // EVERY board load (~9 write queries). Throttle to at most once per 5 min per
-    // process; the SELECT further down COALESCEs/strips any not-yet-healed values
-    // inline, so a skip window is invisible to the user.
-    if (shouldRunSelfHeal('planning/board', 300000)) { // was 60000 — widened to 5 min so the ~9 heavy normalisation UPDATEs spike the board far less often (the SELECT below COALESCEs/strips inline, so a longer skip window stays invisible)
-    // Self-heal 1 (factory-scoped): Normalise plan_board.machine to the exact value stored
-    // in the machines master for the SAME factory. This covers:
-    //   a) Legacy prefix codes like "E -L1>HYD-350-1"  → "HYD-350-1"
-    //   b) Case/whitespace drift like "hyd-350-1"        → "HYD-350-1"
-    // The factory_id constraint prevents cross-factory contamination: a machine named
-    // "OMEGA-150-3" in factory 2 must never overwrite a plan that belongs to factory 1.
-    await q(`
-      UPDATE plan_board pb
-         SET machine    = m.machine,
-             updated_at = NOW()
-        FROM machines m
-       WHERE (
-               -- prefix-style: strip "BUILDING -L{n}>" and match the rest
-               (pb.machine LIKE '%>%'
-                AND TRIM(LOWER(SPLIT_PART(pb.machine, '>', 2))) = TRIM(LOWER(m.machine)))
-               OR
-               -- plain code: case / whitespace drift only
-               (pb.machine NOT LIKE '%>%'
-                AND TRIM(LOWER(pb.machine)) = TRIM(LOWER(m.machine)))
-             )
-         AND pb.machine <> m.machine
-         AND (
-               m.factory_id = pb.factory_id          -- same factory
-               OR m.factory_id IS NULL                -- global machine (no factory assigned)
-               OR pb.factory_id IS NULL               -- plan has no factory yet
-             )
-    `);
-
-    // Self-heal M1: Fix machines master — strip "BUILDING -L{n}>" prefix from machine code
-    // and extract building/line into the dedicated columns.
-    // Example: "B -L1>HYD-350-1" → machine="HYD-350-1", building="B", line="1"
-    // Guard 1: skip rows where the stripped code already exists for the same factory
-    //          (avoids unique-constraint violation when a clean entry already exists).
-    // Guard 2: skip rows where ANOTHER prefixed machine in the same factory strips to the
-    //          same base code ("B -L1>HYD-350-1" AND "E -L1>HYD-350-1" would both become
-    //          "HYD-350-1" — neither passes the NOT EXISTS check, so neither is updated in
-    //          that batch, preventing the intra-batch unique-constraint crash).
-    try {
-      await q(`
-        UPDATE machines src
-           SET machine  = TRIM(SPLIT_PART(src.machine, '>', 2)),
-               building = CASE
-                            WHEN src.building IS NULL OR TRIM(src.building) = ''
-                            THEN TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1))
-                            ELSE src.building
-                          END,
-               line     = CASE
-                            WHEN src.line IS NULL OR TRIM(src.line) = ''
-                            THEN TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 2), '>', 1))
-                            ELSE src.line
-                          END
-         WHERE src.machine LIKE '%>%'
-           AND TRIM(SPLIT_PART(src.machine, '>', 2)) <> ''
-           -- Guard 1: no existing clean machine with that name in same factory
-           AND NOT EXISTS (
-                 SELECT 1 FROM machines dup
-                  WHERE TRIM(LOWER(dup.machine)) = TRIM(LOWER(SPLIT_PART(src.machine, '>', 2)))
-                    AND dup.id <> src.id
-                    AND (dup.factory_id IS NOT DISTINCT FROM src.factory_id)
-               )
-           -- Guard 2: no sibling prefixed machine in same factory strips to the same base code
-           AND NOT EXISTS (
-                 SELECT 1 FROM machines sib
-                  WHERE sib.machine LIKE '%>%'
-                    AND TRIM(LOWER(SPLIT_PART(sib.machine, '>', 2))) = TRIM(LOWER(SPLIT_PART(src.machine, '>', 2)))
-                    AND sib.id <> src.id
-                    AND (sib.factory_id IS NOT DISTINCT FROM src.factory_id)
-               )
-      `);
-    } catch (e) { console.warn('[self-heal M1] machines prefix strip skipped:', e.message); }
-
-    // Self-heal M1c: For prefixed machines that cannot be stripped (because sibling machines
-    // share the same base code), still extract building/line from the prefix into the
-    // dedicated columns so they appear under the correct group on the planning board.
-    try {
-      await q(`
-        UPDATE machines src
-           SET building = TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1)),
-               line     = TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 2), '>', 1))
-         WHERE src.machine LIKE '%>%'
-           AND TRIM(SPLIT_PART(src.machine, '>', 2)) <> ''
-           AND (src.building IS NULL OR TRIM(src.building) = ''
-                OR src.line    IS NULL OR TRIM(src.line)    = '')
-           AND TRIM(SPLIT_PART(SPLIT_PART(src.machine, '-L', 1), ' ', 1)) <> ''
-      `);
-    } catch (e) { console.warn('[self-heal M1c] building/line extract skipped:', e.message); }
-
-    // Self-heal M1b: If machines.machine is already clean but building/line are still empty,
-    // recover building and line from plan_board history — some plans may still carry the old
-    // prefix code and that prefix encodes the building/line we need.
-    try {
-      await q(`
-        UPDATE machines m
-           SET building = extracted.bld,
-               line     = extracted.ln
-          FROM (
-            SELECT DISTINCT ON (TRIM(LOWER(SPLIT_PART(machine, '>', 2))))
-              TRIM(LOWER(SPLIT_PART(machine, '>', 2)))                           AS machine_key,
-              TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 1), ' ', 1))             AS bld,
-              TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 2), '>', 1))             AS ln
-            FROM plan_board
-            WHERE machine LIKE '%>%'
-              AND TRIM(SPLIT_PART(machine, '>', 2)) <> ''
-              AND TRIM(SPLIT_PART(SPLIT_PART(machine, '-L', 1), ' ', 1)) <> ''
-            ORDER BY TRIM(LOWER(SPLIT_PART(machine, '>', 2))), updated_at DESC NULLS LAST
-          ) extracted
-         WHERE TRIM(LOWER(m.machine)) = extracted.machine_key
-           AND (m.building IS NULL OR TRIM(m.building) = ''
-                OR m.line IS NULL OR TRIM(m.line) = '')
-      `);
-    } catch (e) { console.warn('[self-heal M1b] building/line recovery skipped:', e.message); }
-
-    // Self-heal M2: Fix moulds.primary_machine (strip prefix)
-    // GUARD: only strip if the resulting clean machine code actually exists in the
-    // machines master. This prevents stripping "B -L1>HYD-350-1" to "HYD-350-1" when
-    // the machines table only stores the full prefixed form (sibling machines).
-    try {
-      await q(`
-        UPDATE moulds mo
-           SET primary_machine = TRIM(SPLIT_PART(primary_machine, '>', 2))
-         WHERE primary_machine LIKE '%>%'
-           AND TRIM(SPLIT_PART(primary_machine, '>', 2)) <> ''
-           AND EXISTS (
-                 SELECT 1 FROM machines mac
-                  WHERE TRIM(LOWER(mac.machine)) = TRIM(LOWER(SPLIT_PART(mo.primary_machine, '>', 2)))
-               )
-      `);
-    } catch (e) { console.warn('[self-heal M2]', e.message); }
-
-    // Self-heal M3: Fix moulds.secondary_machine for single-value entries (no comma)
-    // Same guard: only strip when the clean machine exists in the master.
-    try {
-      await q(`
-        UPDATE moulds mo
-           SET secondary_machine = TRIM(SPLIT_PART(secondary_machine, '>', 2))
-         WHERE secondary_machine LIKE '%>%'
-           AND secondary_machine NOT LIKE '%,%'
-           AND TRIM(SPLIT_PART(secondary_machine, '>', 2)) <> ''
-           AND EXISTS (
-                 SELECT 1 FROM machines mac
-                  WHERE TRIM(LOWER(mac.machine)) = TRIM(LOWER(SPLIT_PART(mo.secondary_machine, '>', 2)))
-               )
-      `);
-    } catch (e) { console.warn('[self-heal M3]', e.message); }
-
-    // Self-heal M3b: Fix comma-separated secondary_machine (run programmatically)
-    try {
-      const mouldRows = await q(`SELECT id, secondary_machine FROM moulds WHERE secondary_machine LIKE '%>%' AND secondary_machine LIKE '%,%'`);
-      for (const mRow of mouldRows) {
-        const fixed = (mRow.secondary_machine || '').split(',')
-          .map(s => { const t = s.trim(); return t.includes('>') ? t.split('>').pop().trim() : t; })
-          .join(', ');
-        if (fixed !== mRow.secondary_machine) {
-          await q(`UPDATE moulds SET secondary_machine = $1 WHERE id = $2`, [fixed, mRow.id]);
-        }
-      }
-    } catch (_) { /* non-critical */ }
-
-    // Self-heal S0 REMOVED — it was re-assigning plan machines from mould primary_machine
-    // even when plans already had valid machine assignments, causing data corruption.
-    // Plans keep whatever machine they were saved with; only explicit user edits change it.
-
-    // Self-heal 2: if any machine of a factory has >1 RUNNING plan, keep only the most-recently-updated one
-    await q(`
-      UPDATE plan_board SET status = 'Stopped', updated_at = NOW()
-      WHERE id IN (
-        SELECT id FROM (
-          SELECT id,
-                 ROW_NUMBER() OVER (PARTITION BY TRIM(UPPER(machine)), COALESCE(factory_id, 0) ORDER BY updated_at DESC, id DESC) AS rn
-          FROM plan_board
-          WHERE UPPER(status) = 'RUNNING'
-        ) ranked
-        WHERE rn > 1
-      )
-    `);
-    } // end throttled self-heal block
+    // The plan_board / machines / moulds self-heal UPDATEs used to run here, inside
+    // the request (throttled to once per 5 min per PM2 worker), which made some board
+    // loads take seconds. They now run in the background — see
+    // startPlanBoardSelfHealScheduler() / runPlanBoardSelfHeal() above.
 
     // [FIX] Factory Isolation
     const factoryId = getFactoryId(req); // Moved up
@@ -12933,6 +13052,7 @@ app.get('/api/planning/board', async (req, res) => {
       -- link time) still wins over this via the COALESCE on the jcNo column above.
       -- Between the two: the plan's batch number (our_code ...-002 = the OR's 2nd job
       -- card by date), then the job card the DPR booked most pieces on for the plan.
+      ${PLAN_TOP_DPR_JC_LATERAL_SQL}
       LEFT JOIN LATERAL (
          SELECT rpt.job_card_no, rpt.or_jr_date, rpt.job_card_date
          FROM or_jr_report rpt
@@ -12944,7 +13064,7 @@ app.get('/api/planning/board', async (req, res) => {
                   AND LOWER(COALESCE(rpt.remarks_all, '')) LIKE '%' || LOWER(TRIM(pb.plan_id)) || '%' THEN 0
              WHEN NULLIF(TRIM(pb.our_code), '') IS NOT NULL
                   AND LOWER(COALESCE(rpt.remarks_all, '')) LIKE '%' || LOWER(TRIM(pb.our_code)) || '%' THEN 0
-             ${JC_BY_BATCH_OR_DPR_SQL}
+             ${JC_BY_BATCH_OR_TOPJC_SQL}
              ELSE 3
            END,
            rpt.id
@@ -18354,13 +18474,34 @@ app.get('/api/planning/completed', async (req, res) => {
       sql += ` ORDER BY updated_at DESC LIMIT $${params.length + 1}`;
       params.push(limit);
       const orders = await q(sql, params);
+      // Per-order details used to be 3 queries PER order (up to 3 x 500). Fetch them
+      // for all listed orders in 3 queries total (ANY($1)) and group in JS — the same
+      // rows, columns and per-order ordering as before.
+      const orderNos = [...new Set(orders.map(o => o.order_no))];
+      const totalsByOrder = new Map();
+      const plansByOrder = new Map();
+      const dropsByOrder = new Map();
+      if (orderNos.length) {
+        const pushTo = (map, key, row) => {
+          const list = map.get(key);
+          if (list) list.push(row); else map.set(key, [row]);
+        };
+        const [rptRows, planRows, dropRows] = await Promise.all([
+          q(`SELECT or_jr_no, COUNT(DISTINCT mould_name):: int as total FROM mould_planning_report WHERE or_jr_no = ANY($1::text[]) GROUP BY or_jr_no`, [orderNos]),
+          q(`SELECT order_no AS __order_no, mould_name, mould_code, machine, plan_qty, status, 'Planned' as type, updated_at as time, 'System' as user_name FROM plan_board WHERE order_no = ANY($1::text[])`, [orderNos]),
+          q(`SELECT order_no AS __order_no, mould_name, mould_no as mould_code, 'N/A' as machine, 0 as plan_qty, 'Dropped' as status, 'Dropped' as type, created_at as time, 'System' as user_name, remarks FROM planning_drops WHERE order_no = ANY($1::text[])`, [orderNos])
+        ]);
+        for (const r of rptRows) totalsByOrder.set(r.or_jr_no, r.total);
+        for (const { __order_no: key, ...row } of planRows) pushTo(plansByOrder, key, row);
+        for (const { __order_no: key, ...row } of dropRows) pushTo(dropsByOrder, key, row);
+      }
       const report = [];
       for (const o of orders) {
         const oNo = o.order_no;
-        const rpt = await q(`SELECT COUNT(DISTINCT mould_name):: int as total FROM mould_planning_report WHERE or_jr_no = $1`, [oNo]);
-        const totalMoulds = (rpt[0] && rpt[0].total) || 0;
-        const plans = await q(`SELECT mould_name, mould_code, machine, plan_qty, status, 'Planned' as type, updated_at as time, 'System' as user_name FROM plan_board WHERE order_no = $1`, [oNo]);
-        const drops = await q(`SELECT mould_name, mould_no as mould_code, 'N/A' as machine, 0 as plan_qty, 'Dropped' as status, 'Dropped' as type, created_at as time, 'System' as user_name, remarks FROM planning_drops WHERE order_no = $1`, [oNo]);
+        const totalMoulds = totalsByOrder.get(oNo) || 0;
+        // Fresh objects per order, as the old per-order queries returned.
+        const plans = (plansByOrder.get(oNo) || []).map(r => ({ ...r }));
+        const drops = (dropsByOrder.get(oNo) || []).map(r => ({ ...r }));
         const details = [...plans, ...drops].sort((a, b) => new Date(a.time) - new Date(b.time));
         report.push({
           header: { orderNo: o.order_no, client: o.client_name, product: o.item_name, totalMoulds: totalMoulds, status: 'Fully Planned', completedAt: o.completed_at },
@@ -18370,8 +18511,22 @@ app.get('/api/planning/completed', async (req, res) => {
       res.json({ ok: true, data: report });
     } else {
       // Flat View: Enhanced for Report
+      // Filter + ORDER BY + LIMIT first (inner query), THEN enrich only the rows that
+      // are returned with the per-plan lookups (DPR produced SUM, START/COMPLETE audit
+      // times). Before, those lateral lookups ran for EVERY completed plan of the
+      // factory before the LIMIT. Same columns, same order, same values: the moulds join
+      // (which can fan a plan out into several rows) and the LIMIT stay exactly where
+      // they were, and the OR-JR job card lookup moves inside only when the search
+      // filter needs it.
+      const ojrLateralSql = (alias) => `
+        LEFT JOIN LATERAL (
+           SELECT job_card_no FROM or_jr_report rpt
+           WHERE TRIM(rpt.or_jr_no) = TRIM(${alias})
+             AND rpt.job_card_no IS NOT NULL AND rpt.job_card_no <> '' LIMIT 1
+        ) ojr ON true`;
+      const searchNeedsJc = Boolean(cleanSearch);
       let sql = `
-        SELECT 
+        SELECT
           pb.id, pb.plan_id AS "planId", pb.plant, pb.machine, pb.seq AS priority,
           pb.order_no AS "orderNo", pb.item_name AS "itemName",
           COALESCE(pb.mould_name, m.mould_name, 'Unknown') AS "mouldName",
@@ -18380,36 +18535,13 @@ app.get('/api/planning/completed', async (req, res) => {
           pb.plan_qty AS "planQty",
           pb.completed_by AS "completedBy", pb.completed_at AS "completedAt",
           pb.remarks AS "remarks",
-          ojr.job_card_no AS "jcNo",
-          COALESCE(dpr.qty, 0) AS "producedQty",
+          ${searchNeedsJc ? 'ojr.job_card_no' : 'NULL::text'} AS "jcNo",
           m.cycle_time AS "stdCycle", m.no_of_cav AS "stdCav",
-          audit_start.created_at AS "actualStart",
-          audit_end.created_at AS "actualEnd"
+          pb.factory_id AS __factory_id
         FROM plan_board pb
         LEFT JOIN orders o ON o.order_no = pb.order_no
         LEFT JOIN moulds m ON (m.mould_name = pb.mould_name OR m.mould_number = pb.mould_code)
-        LEFT JOIN LATERAL (
-           SELECT job_card_no FROM or_jr_report rpt 
-           WHERE TRIM(rpt.or_jr_no) = TRIM(pb.order_no) 
-             AND rpt.job_card_no IS NOT NULL AND rpt.job_card_no <> '' LIMIT 1
-        ) ojr ON true
-        LEFT JOIN LATERAL (
-           SELECT SUM(good_qty) as qty FROM dpr_hourly dh
-           WHERE (dh.plan_id = pb.plan_id OR dh.plan_id = pb.id::TEXT)
-             -- Factory-scope: plan_id repeats across factories (KAN-127).
-             AND (dh.factory_id = pb.factory_id OR dh.factory_id IS NULL OR pb.factory_id IS NULL)
-             AND (dh.is_deleted IS NULL OR dh.is_deleted = false)
-        ) dpr ON true
-        LEFT JOIN LATERAL (
-           SELECT created_at FROM plan_audit_logs 
-           WHERE plan_id = pb.id AND action = 'START' 
-           ORDER BY created_at ASC LIMIT 1
-        ) audit_start ON true
-        LEFT JOIN LATERAL (
-           SELECT created_at FROM plan_audit_logs 
-           WHERE plan_id = pb.id AND action = 'COMPLETE' 
-           ORDER BY created_at DESC LIMIT 1
-        ) audit_end ON true
+        ${searchNeedsJc ? ojrLateralSql('pb.order_no') : ''}
         WHERE pb.status = 'COMPLETED'
       `;
       const params = [];
@@ -18436,6 +18568,40 @@ app.get('/api/planning/completed', async (req, res) => {
 
       sql += ` ORDER BY pb.completed_at DESC LIMIT $${params.length + 1}`;
       params.push(limit);
+
+      sql = `
+        SELECT
+          lim.id, lim."planId", lim.plant, lim.machine, lim.priority,
+          lim."orderNo", lim."itemName", lim."mouldName", lim."mouldCode", lim."clientName",
+          lim."planQty", lim."completedBy", lim."completedAt", lim."remarks",
+          ${searchNeedsJc ? 'lim."jcNo"' : 'ojr.job_card_no'} AS "jcNo",
+          COALESCE(dpr.qty, 0) AS "producedQty",
+          lim."stdCycle", lim."stdCav",
+          audit_start.created_at AS "actualStart",
+          audit_end.created_at AS "actualEnd"
+        FROM (
+          SELECT page.*, ROW_NUMBER() OVER () AS __rn FROM (${sql}) page
+        ) lim
+        ${searchNeedsJc ? '' : ojrLateralSql('lim."orderNo"')}
+        LEFT JOIN LATERAL (
+           SELECT SUM(good_qty) as qty FROM dpr_hourly dh
+           WHERE (dh.plan_id = lim."planId" OR dh.plan_id = lim.id::TEXT)
+             -- Factory-scope: plan_id repeats across factories (KAN-127).
+             AND (dh.factory_id = lim.__factory_id OR dh.factory_id IS NULL OR lim.__factory_id IS NULL)
+             AND (dh.is_deleted IS NULL OR dh.is_deleted = false)
+        ) dpr ON true
+        LEFT JOIN LATERAL (
+           SELECT created_at FROM plan_audit_logs
+           WHERE plan_id = lim.id AND action = 'START'
+           ORDER BY created_at ASC LIMIT 1
+        ) audit_start ON true
+        LEFT JOIN LATERAL (
+           SELECT created_at FROM plan_audit_logs
+           WHERE plan_id = lim.id AND action = 'COMPLETE'
+           ORDER BY created_at DESC LIMIT 1
+        ) audit_end ON true
+        ORDER BY lim.__rn
+      `;
 
       const rows = await q(sql, params);
       
@@ -23232,6 +23398,7 @@ async function runErpAutoSyncCycle(trigger = 'auto') {
     return summary;
   } finally {
     _erpAutoSyncRunning = false;
+    requestPlanBoardSelfHeal('erp-autosync');
   }
 }
 
@@ -27863,7 +28030,7 @@ app.get('/api/orders/pending', async (req, res) => {
     const pendingCacheKey = `ordersPending:${factoryId ?? 'all'}`;
     const pendingSig = await changeAwareCache.signature(['orders', 'or_jr_report']);
     const pendingCached = changeAwareCache.get(pendingCacheKey, pendingSig);
-    if (pendingCached) return res.type('application/json').send(pendingCached);
+    if (pendingCached) return sendCachedJsonBody(req, res, pendingCached);
     const params = [];
     if (factoryId) {
       // 'o' is orders table. Check if 'o' has factory_id or 'r' has it.
@@ -27894,8 +28061,9 @@ app.get('/api/orders/pending', async (req, res) => {
       return new Date(a.created_at || 0) - new Date(b.created_at || 0);
     });
     const pendingText = JSON.stringify({ ok: true, data: rows });
-    changeAwareCache.set(pendingCacheKey, pendingSig, pendingText);
-    res.type('application/json').send(pendingText);
+    const pendingBody = await buildCachedJsonBody(pendingText);
+    changeAwareCache.set(pendingCacheKey, pendingSig, pendingBody);
+    sendCachedJsonBody(req, res, pendingBody);
   } catch (e) {
     console.error(e);
     res.status(500).json({ ok: false, data: [] });
@@ -28301,6 +28469,7 @@ app.post('/api/upload/machines-confirm', async (req, res) => {
       }
 
       await client.query('COMMIT');
+      requestPlanBoardSelfHeal('machines-import'); // normalise plan/mould machine codes against the new master
       res.json({ ok: true, counts });
     } catch (e) {
       await client.query('ROLLBACK');
@@ -38116,6 +38285,8 @@ function getLanUrls(port, protocol = 'http') {
 
 // HTTP server is started only after DB init completes (see async IIFE above).
 
-  return { initializeLegacyRuntime };
+  // runPlanBoardSelfHeal: exposed for tests (and ops scripts) to run the background
+  // plan_board/machines/moulds normalisation once, under its advisory lock.
+  return { initializeLegacyRuntime, runPlanBoardSelfHeal: runPlanBoardSelfHealLocked };
 };
 
