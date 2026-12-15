@@ -246,3 +246,61 @@ describe('factory LOCAL copy', () => {
     expect(inside[0].to).toEqual(['ravi']); // not the guard who did it
   });
 });
+
+describe('all visitors + dashboard', () => {
+  const mk = (role, people = []) => core.makeActor({ username: 'u', role, people });
+  test('only Super Admin, Admin, CFO, visitor admins and the view-only list see all visitors', () => {
+    expect(mk('superadmin').anySeesAll).toBe(true);
+    expect(mk('admin').anySeesAll).toBe(true);
+    expect(mk('cfo').anySeesAll).toBe(true);
+    expect(mk('unit_cfo').anySeesAll).toBe(true);
+    expect(mk('operator').anySeesAll).toBe(false);
+    expect(mk('cfox').anySeesAll).toBe(false);
+    const viewer = mk('operator', [{ kind: 'viewer', factory_id: 2 }]);
+    expect(viewer.seesAll(2)).toBe(true);
+    expect(viewer.seesAll(1)).toBe(false);
+    expect(core.canSee(viewer, { factory_id: 2, department: 'x' })).toBe(true);
+    expect(core.canDecide(viewer, { factory_id: 2, department: 'x', status: 'pending', kind: 'walkin' })).toBe(false);
+    expect(core.canSee(mk('operator'), { factory_id: 2, department: 'x' })).toBe(false);
+  });
+  test('dashboard counts today, 30 days and 12 months', () => {
+    const s = core.buildStats([
+      { visit_date: '2026-12-13', status: 'inside', kind: 'walkin', people_count: 2, checkin_at: '2026-12-13T05:00:00Z' },
+      { visit_date: '2026-12-13', status: 'pending', kind: 'walkin' },
+      { visit_date: '2026-12-13', status: 'approved', kind: 'booked' },
+      { visit_date: '2026-11-02', status: 'left', kind: 'booked', checkin_at: '2026-11-02T06:00:00Z', checkout_at: '2026-11-02T08:00:00Z' }
+    ], '2026-12-13');
+    expect(s.today).toMatchObject({ visits: 3, came: 1, people: 2, inside: 1, waiting: 1, expected: 1 });
+    expect(s.days).toHaveLength(30);
+    expect(s.days[29]).toMatchObject({ day: '2026-12-13', visits: 3, came: 1 });
+    expect(s.months).toHaveLength(12);
+    expect(s.months[10]).toMatchObject({ month: '2026-11', visits: 1, came: 1 });
+    expect(s.month).toMatchObject({ month: '2026-12', visits: 3, came: 1 });
+  });
+  test('left today counts overnight visitors who went out today', () => {
+    const s = core.buildStats([
+      { visit_date: '2026-12-12', status: 'left', kind: 'booked', checkin_at: '2026-12-12T12:00:00Z', checkout_at: '2026-12-13T04:00:00Z' },
+      { visit_date: '2026-12-13', status: 'left', kind: 'walkin', checkin_at: '2026-12-13T05:00:00Z', checkout_at: '2026-12-13T07:00:00Z' },
+      { visit_date: '2026-12-11', status: 'left', kind: 'booked', checkin_at: '2026-12-11T05:00:00Z', checkout_at: '2026-12-11T07:00:00Z' }
+    ], '2026-12-13');
+    expect(s.today).toMatchObject({ came: 1, left: 2 });
+  });
+});
+
+describe('physical visitor passes', () => {
+  test('pass numbers are read from text or a list', () => {
+    expect(core.parsePasses('3, 7 3')).toEqual([3, 7]);
+    expect(core.parsePasses([12, '4'])).toEqual([4, 12]);
+    expect(core.parsePasses('')).toEqual([]);
+    expect(core.parsePasses('2, x')).toBeNull();
+    expect(core.parsePasses([0])).toBeNull();
+  });
+  test('one free pass per person, inside the gate range', () => {
+    expect(core.passProblem([3, 7], 2, 20, [])).toBeNull();
+    expect(core.passProblem([3], 2, 20, [])).toMatch(/Give 2 visitor passes/);
+    expect(core.passProblem([3, 7], 1, 20, [])).toMatch(/Give 1 visitor pass/);
+    expect(core.passProblem([21], 1, 20, [])).toMatch(/1 to 20/);
+    expect(core.passProblem([7], 1, 20, [7, 9])).toMatch(/Pass 7 is with a visitor/);
+    expect(core.passProblem([], 3, 0, [])).toBeNull(); // passes switched off
+  });
+});

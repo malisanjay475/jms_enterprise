@@ -26,6 +26,9 @@
  *   vm_visit_photos  the visitor's photo, one row per visit (kept apart so status changes
  *                    do not send the photo again on every sync).
  *   vm_blocklist     mobile numbers the guard must be warned about.
+ *   Physical passes  each factory has `pass_count` numbered visitor cards (default 20, 0 = off).
+ *                    At check-in the guard gives one card per person; `vm_visits.pass_nos`
+ *                    keeps the numbers ("3,7"). A card is in use while its visit is inside.
  *   vm_secret        one random secret: daily gate codes and the host codes in the public form.
  */
 
@@ -252,6 +255,9 @@ function ensureSchema(pool) {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS uq_vm_blocklist ON vm_blocklist (mobile);
       ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS print_badge BOOLEAN NOT NULL DEFAULT FALSE;
+      -- numbered physical visitor passes handed out at check-in
+      ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS pass_count INTEGER NOT NULL DEFAULT 20;
+      ALTER TABLE vm_visits ADD COLUMN IF NOT EXISTS pass_nos TEXT NOT NULL DEFAULT '';
       -- factory LOCAL copy (sync)
       ALTER TABLE vm_settings ADD COLUMN IF NOT EXISTS local_url TEXT NOT NULL DEFAULT '';
       ALTER TABLE vm_blocklist ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
@@ -322,6 +328,7 @@ async function settingsOf(db, factoryId) {
     security_can_approve: s ? s.security_can_approve : false,
     escalate_min: s ? s.escalate_min : 10,
     print_badge: s ? !!s.print_badge : false,
+    pass_count: s && s.pass_count != null ? Number(s.pass_count) : 20,
     local_url: s && s.local_url ? s.local_url : '',
     rules: s && s.rules ? s.rules : DEFAULT_RULES
   };
@@ -358,6 +365,11 @@ function makeActor({ username, role, factory_id = null, people = [], approverOf 
   a.anyAdmin = jmsAdmin || people.some((p) => p.kind === 'admin');
   a.anySecurity = a.anyAdmin || people.some((p) => p.kind === 'security');
   a.isApprover = approverOf.length > 0;
+  // All visitors + dashboard: JMS Super Admin / Admin, a CFO role, visitor admins, or the "All visitors (view only)" list
+  const cfo = /(^|[^a-z])cfo([^a-z]|$)/.test(role);
+  a.seesAll = (f) => jmsAdmin || cfo || has('admin', f) || has('viewer', f);
+  a.anySeesAll = jmsAdmin || cfo || people.some((p) => p.kind === 'admin' || p.kind === 'viewer');
+  a.allFactoriesView = jmsAdmin || cfo || people.some((p) => (p.kind === 'admin' || p.kind === 'viewer') && p.factory_id == null);
   a.isBooker = a.anyAdmin || a.isApprover || people.some((p) => p.kind === 'booker');
   a.canBookFor = (f) => a.isAdmin(f) || approverOf.some((r) => Number(r.factory_id) === Number(f)) || has('booker', f);
   return a;
@@ -366,7 +378,7 @@ function makeActor({ username, role, factory_id = null, people = [], approverOf 
 const mine = (a, v) => lower(v.host_username) === lower(a.username) || lower(v.created_by) === lower(a.username);
 
 function canSee(a, v) {
-  return mine(a, v) || a.isSecurity(v.factory_id) || a.approves(v.factory_id, v.department);
+  return mine(a, v) || a.isSecurity(v.factory_id) || a.approves(v.factory_id, v.department) || (!!a.seesAll && a.seesAll(v.factory_id));
 }
 
 /**
@@ -400,6 +412,36 @@ function allowed(a, v, settings = {}, now = Date.now()) {
     checkout: guard && v.status === 'inside',
     share: v.kind === 'booked' && ['booked', 'approved'].includes(v.status) && day >= today && (mine(a, v) || a.isAdmin(v.factory_id) || guard)
   };
+}
+
+/** Pass numbers from "3, 7" / [3, 7] / "3 7": sorted, no repeats. Bad input gives null. */
+function parsePasses(input) {
+  const list = Array.isArray(input) ? input : String(input == null ? '' : input).split(/[\s,;]+/);
+  const out = [];
+  for (const x of list) {
+    if (x === '' || x == null) continue;
+    const n = Number(x);
+    if (!Number.isInteger(n) || n < 1 || n > 999) return null;
+    if (!out.includes(n)) out.push(n);
+  }
+  return out.sort((p, q) => p - q);
+}
+
+/**
+ * Check the passes the guard gives at check-in. `inUse` = numbers held by visitors inside.
+ * Returns an error text, or null when fine.
+ */
+function passProblem(passes, headcount, total, inUse = []) {
+  if (!total) return null;
+  if (!passes) return 'Pass numbers must be whole numbers';
+  if (passes.length !== headcount) {
+    return headcount === 1 ? 'Give 1 visitor pass' : `Give ${headcount} visitor passes, one for each person (${passes.length} picked)`;
+  }
+  const wrong = passes.filter((n) => n > total);
+  if (wrong.length) return `This gate has passes 1 to ${total} only (not ${wrong.join(', ')})`;
+  const busy = passes.filter((n) => inUse.includes(n));
+  if (busy.length) return `Pass ${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} with a visitor still inside`;
+  return null;
 }
 
 /**
@@ -538,6 +580,56 @@ function overstayMinutes(v, now = Date.now()) {
  * totals, per day, per department, per host, arrivals per hour, overstays, frequent companies.
  * "Wait" = minutes from a walk-in's form to the decision (booked visits are decided before the day).
  */
+/**
+ * Dashboard numbers (pure). rows: visits of the last ~13 months with visit_date, status,
+ * kind, people_count, checkin_at, checkout_at. Visitors who came are counted by the day
+ * they checked in (IST); visits by the day they were for.
+ */
+function buildStats(rows, today) {
+  const t = String(today);
+  const came = (v) => !!v.checkin_at;
+  const inDay = (v) => (v.checkin_at ? istDay(v.checkin_at) : null);
+  const people = (list) => list.reduce((s, v) => s + (Number(v.people_count) || 1), 0);
+  const todays = rows.filter((v) => dayStr(v.visit_date) === t);
+  const cameToday = rows.filter((v) => inDay(v) === t);
+  const day = (d) => {
+    const list = rows.filter((v) => dayStr(v.visit_date) === d);
+    const c = rows.filter((v) => inDay(v) === d);
+    return { day: d, visits: list.length, came: c.length, people: people(c) };
+  };
+  const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const days = [];
+  for (let i = 29; i >= 0; i--) days.push(day(addDays(t, -i)));
+  const months = [];
+  const [y, m] = t.split('-').map(Number);
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1));
+    const key = d.toISOString().slice(0, 7);
+    const list = rows.filter((v) => dayStr(v.visit_date).slice(0, 7) === key);
+    const c = rows.filter((v) => came(v) && inDay(v).slice(0, 7) === key);
+    months.push({ month: key, visits: list.length, came: c.length, people: people(c) });
+  }
+  const monthKey = t.slice(0, 7);
+  const thisMonth = months[months.length - 1];
+  return {
+    today: {
+      day: t,
+      visits: todays.length,
+      came: cameToday.length,
+      people: people(cameToday),
+      inside: rows.filter((v) => v.status === 'inside').length,
+      waiting: rows.filter((v) => WAITING.includes(v.status) && dayStr(v.visit_date) >= t).length,
+      expected: todays.filter((v) => v.status === 'approved' && !v.checkin_at).length,
+      // everyone who went out today, also those who came in on an earlier day
+      left: rows.filter((v) => v.checkout_at && istDay(v.checkout_at) === t).length,
+      rejected: todays.filter((v) => v.status === 'rejected').length
+    },
+    month: { month: monthKey, visits: thisMonth.visits, came: thisMonth.came, people: thisMonth.people },
+    days,
+    months
+  };
+}
+
 function buildReport(rows, now = Date.now()) {
   const came = (v) => !!v.checkin_at;
   const wait = (v) => (v.kind === 'walkin' && v.decided_at ? minutesBetween(v.created_at, v.decided_at) : null);
@@ -594,7 +686,7 @@ function buildReport(rows, now = Date.now()) {
 }
 
 module.exports = {
-  buildReport, overstayMinutes,
+  buildReport, buildStats, overstayMinutes, parsePasses, passProblem,
   STATUSES, STATUS_LABEL, WAITING, PURPOSES, ID_TYPES, MAX_PHOTO_CHARS, DEFAULT_RULES, DAY_RE, TIME_RE, TOKEN_RE,
   isLocal, localFactoryId, visitNoFrom, savePhoto, photoOf, mainUrl, syncState, cleanLocalUrl, clean, cleanText, lower, normalizeMobile, istToday, istNow, dayStr, overstay,
   newPassToken, tokenFromScan, getSecret, dailyCode, dailyCodeOk, hostKey, hostFromKey,
