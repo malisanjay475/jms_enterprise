@@ -44,3 +44,9 @@ Verify the viewer's factory scope, approvals, photos, next page, filtered export
 overnight muster list and reports after deployment. Roll back the page, assets
 and visitor route changes together and restart the application. No data rollback
 is required.
+
+Daily traffic pairs the blue visit line with teal arrival bars. Short periods
+and monthly comparisons use paired bars. Hover or focus a period for counts,
+then click or press Enter to open the directory by visit date. Dashboard arrivals
+use check-in dates. Reports count arrivals among visits in the selected period.
+Visit type and the five busiest departments use the selected report filters.

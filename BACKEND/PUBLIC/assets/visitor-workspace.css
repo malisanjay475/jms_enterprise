@@ -5,7 +5,7 @@
 }
 .visitorApp .vm { padding:8px 14px 44px; font-size:14px; container-type:inline-size }
 .vm .hd {
-    background:radial-gradient(circle at 76% -160%,transparent 48%,#ffffff0d 48.2%,transparent 48.5%),
+    background:url('/assets/visitor-skyline.svg') 56% bottom / auto 98% no-repeat,
       linear-gradient(112deg,#092b52 10%,#074c76 70%,#086c80);
     padding:23px 26px; border-radius:18px; color:white; margin:0 0 14px;
 }
@@ -39,8 +39,8 @@
 .vm #rowCount { border-radius:20px; color:#145f94; background:#e4f3ff; padding:3px 9px; font-size:13px; vertical-align:middle }
 .vm #updated,.vm .recent small,.vm .recent p { color:var(--mute); font-size:12px }
 .vm .queue .bar:not(:empty) { padding-bottom:15px; border-bottom:1px solid #e7eef5 }
-.vm .zero { text-align:center; padding:60px 12px 66px; background:radial-gradient(ellipse at 50% 35%,#f1fafb,white 68%) }
-.vm .zeroArt { margin:10px auto 28px; display:grid; place-items:center; font-size:38px; width:82px; height:82px; background:#d9f6ef; color:#087662; border-radius:50%; box-shadow:0 0 0 10px #ecfbf7,0 0 0 11px #d3f3eb }
+.vm .zero { text-align:center; padding:22px 12px 36px; background:radial-gradient(ellipse at 50% 35%,#f1fafb,white 68%) }
+.vm .zeroArt { width:216px; height:auto; display:block; margin:0 auto 12px }
 .vm .zero h3 { font-size:22px; margin:0 }
 .vm .zero p { color:var(--mute); max-width:335px; line-height:1.6; margin:8px auto 20px }
 .vm #todayPanel { overflow:hidden }
@@ -73,9 +73,9 @@
 .vm .vd #results td { border-top-color:#e1eaf2 }
 .vm .vd .bar .btn:is(#insideNow,#upcoming,#excel,#muster) { color:#075c97 }
 .vm #view .tiles { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px }
-.vm .tile { padding:17px; border-top:3px solid #5095d0 }
-.vm .tile:nth-child(3n+2) { border-top-color:#11a18d }
-.vm .tile:nth-child(3n+3) { border-top-color:#8876d7 }
+.vm .tile { padding:17px; --tone:#146fa9 }
+.vm .tile:nth-child(3n+2) { --tone:#00826d }
+.vm .tile:nth-child(3n+3) { --tone:#7450b6 }
 .vm .tile b { font-size:26px; margin-bottom:5px }
 .vm .tile span { font-size:13px }
 .vm .dsh-h { margin:18px 0 10px }
@@ -143,3 +143,75 @@
     .gateDesk .scanLabel { display:none }
     .arrival .card { padding:18px }
 }
+.vm .queueLinks,.vm #queueBreakdown:not(:empty) { display:flex; gap:10px; flex-wrap:wrap; padding-top:14px; border-top:1px solid #e0eaf2 }
+.vm .queueLinks button { display:flex; flex:1 1 155px; gap:12px; align-items:center; text-align:left; border:1px solid #dae7f1; background:#f9fcff; padding:15px 12px; border-radius:13px; font-weight:700; color:#143c5d; cursor:pointer }
+.vm .queueLinks button:hover { background:#edf7ff; border-color:#76bced }
+.vm .queueLinks i:first-child,.vm .tile i { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; font-size:18px; color:var(--tone,#1269a9); background:color-mix(in srgb,currentColor 10%,white) }
+.vm .queueLinks i:last-child { margin-left:auto; color:#6d869d }
+.vm .queueLinks small { font-weight:400; display:block; margin-top:3px; color:var(--mute) }
+.vm .queueLinks button:nth-child(2) { --tone:#007f75 }
+.vm .queueLinks button:nth-child(3) { --tone:#7251bd }
+.vm .autoNote { margin-left:auto; font-size:12px; color:#536f87 }
+.vm #queueBreakdown:not(:empty) { padding:4px 0 16px; border:0 }
+.vm #queueBreakdown span { display:flex; align-items:center; gap:9px; background:#f1f7fc; padding:9px 14px; border-radius:9px; color:#41627d; font-size:13px }
+.vm #queueBreakdown b { color:#0c3a61; font-size:15px }
+.vm .tile { position:relative }
+.vm .tile i { float:right; margin:0 0 4px 6px }
+.vm .tiles .tile b { color:var(--ink); margin:6px 0 3px; font:bold 30px/1.1 Outfit,system-ui }
+.vm .tile small { clear:both; font-size:12px }
+.vm #dBody .tiles { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.vm #rBody .tiles { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.vm .monthSummary { display:flex; gap:14px 26px; flex-wrap:wrap; align-items:center; padding:14px 18px; margin:16px 0; border:1px solid #ccdeed; border-radius:12px; background:#edf6ff; color:#45617b }
+.vm .monthSummary strong { margin-right:auto; color:#144d7f }
+.vm .monthSummary b { font-size:17px; color:var(--ink) }
+.vm .trendGrid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px }
+.vm .trend:only-child { grid-column:1/-1 }
+.vm .plotLegend { display:flex; align-items:center; gap:22px; font-size:13px; color:var(--mute) }
+.vm .plotLegend b { color:var(--ink); font-size:16px; margin-left:3px }
+.vm .plotLegend span:before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:3px; background:#2369cd }
+.vm .plotLegend span+span:before { background:#049e91 }
+.vm .plotScroll { overflow-x:auto; padding:24px 18px 36px 43px }
+.vm .plot { display:flex; position:relative; height:208px; background:repeating-linear-gradient(to bottom,#e4ecf3 0 1px,transparent 1px 25%); border-bottom:1px solid #c1d1e1 }
+.vm .plot svg,.vm .scale { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.vm .scale span,.vm .tick { font-size:11px; color:#537089; position:absolute; font-variant-numeric:tabular-nums; white-space:nowrap }
+.vm .scale span { right:calc(100% + 9px); transform:translateY(-50%) }
+.vm .tick { top:calc(100% + 8px); left:50%; transform:translateX(-50%) }
+.vm .plot .vc-bar { flex:1; position:relative; border:0; padding:0; min-width:0; background:none; cursor:pointer; border-radius:6px }
+.vm .plotPair { display:flex; width:78%; max-width:58px; height:100%; align-items:flex-end; justify-content:center; gap:3px; margin:auto }
+.vm .plotPair i { width:46%; background:linear-gradient(#4086e6,#2369cd); border-radius:5px 5px 0 0 }
+.vm .plotPair i+i { background:linear-gradient(#26b6a6,#008f86) }
+.vm .area .plotPair i:first-child { display:none }
+.vm .area .plotPair i+i { width:64%; max-width:24px }
+.vm .plot .vc-bar:is(:hover,:focus-visible) { background:#075f9f12; box-shadow:inset 0 -3px #287bd3 }
+.vm .trend output { display:block; padding:11px 13px; background:#edf6ff; color:#164e7d; font-size:13px; font-weight:650; border-radius:10px }
+.vm .trend .hint { margin:9px 0 0; font-size:12px }
+.vm .hb { margin:10px 0 }
+.vm .hb i { background:linear-gradient(90deg,#2470c4,#1ab6ab); border-radius:0 8px 8px 0 }
+@container (max-width:1150px) {
+    .vm #dBody .tiles { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .vm .trendGrid { grid-template-columns:minmax(0,1fr); gap:0 }
+    .vm .hd { background:linear-gradient(112deg,#092b52,#086c80) }
+}
+@container (max-width:760px) {
+    .vm #dBody .tiles,.vm #rBody .tiles { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .vm .tile { padding:12px }
+    .vm .tile i { width:26px; height:26px; font-size:14px }
+    .vm .plot { height:170px }
+    .vm .autoNote { margin-left:0 }
+    .vm .monthSummary strong { width:100% }
+    .vm .queueLinks button { flex-basis:100%; padding:10px }
+}
+
+.vm .visitMix,.vm .factoryMeter { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
+.vm .visitMix { justify-content:center; padding:12px }
+.vm .visitMix .plotLegend { flex-direction:column; align-items:flex-start }
+.vm .ring { width:140px; height:140px; border-radius:50%; background:conic-gradient(#2369cd var(--walk),var(--rest) 0); display:grid; place-items:center }
+.vm .ring strong { display:grid; place-content:center; width:108px; height:108px; border-radius:50%; background:white; font-size:28px; text-align:center }
+.vm .ring small { display:block; color:var(--mute); font-size:12px }
+.vm .rankLine { display:grid; grid-template-columns:minmax(80px,32%) 1fr minmax(32px,auto); gap:12px; align-items:center; padding:8px 0; font-size:13px }
+.vm meter { width:100%; height:16px; border:0; background:none }
+.vm .factoryMeter meter { width:clamp(60px,15vw,260px) }
+.vm meter::-webkit-meter-bar { background:#e7eff8; border:0; border-radius:10px }
+.vm meter::-webkit-meter-optimum-value { background:linear-gradient(90deg,#1665c0,#20b7ac); border-radius:10px }
+.vm .trendGrid .card { align-self:stretch }
+.vm #rBody .two:has(.visitMix) { align-items:stretch }
