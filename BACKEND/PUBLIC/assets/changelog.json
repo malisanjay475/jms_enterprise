@@ -11,8 +11,19 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.270.0",
+  "latest": "1.270.1",
   "versions": [
+    {
+      "version": "1.270.1",
+      "date": "2026-12-15",
+      "title": "Security hardening",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "security", "text": "Factory servers can no longer change user logins or roles on the main server through data sync. Logins and roles are managed on the main server only." },
+          { "type": "security", "text": "Diagnostic pages are now available to Admins only." }
+        ] }
+      ]
+    },
     {
       "version": "1.270.0",
       "date": "2026-12-15",

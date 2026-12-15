@@ -11,6 +11,13 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.270.1] - 2026-12-15
+
+### Security
+- MAIN's sync API (`/api/sync/push`, `/api/sync/push-deletions`) ignores `users`, `roles` and `vendor_users` rows and deletions, like `user_factories`. These tables are authored on MAIN only; LOCALs never send them.
+- Sync, device and machine-ingest keys are compared in constant time (`src/utils/safeKeyEqual.js`).
+- `/api/debug/*`, `/api/dpr/debug` and `/api/planning/debug-jc-link` need an Admin session (`routeGuards.js`). No page calls them.
+
 ## [1.268.2] - 2026-12-14
 
 ### Fixed
