@@ -229,6 +229,9 @@ function buildApp(db) {
   const { auth, guards, twoFactor, lockout } = loadModules();
   const { pool } = db;
   const app = express();
+  // Rate-limited like the real app (registerCoreMiddleware), generously so tests never hit it.
+  const { rateLimit } = require('express-rate-limit');
+  app.use(rateLimit({ windowMs: 60 * 1000, limit: 10000 }));
   app.use(express.json());
   app.use('/api', auth.createAuthMiddleware(pool));
   app.use('/api', twoFactor.enrollOnlyGate);
