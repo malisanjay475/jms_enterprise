@@ -11,8 +11,19 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.271.0",
+  "latest": "1.272.0",
   "versions": [
+    {
+      "version": "1.272.0",
+      "date": "2026-12-15",
+      "title": "A new look for visitor management",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "Check today’s visits alongside your approval queue and open a visitor record in one click." },
+          { "type": "improvement", "text": "Browse the redesigned register, dashboard, reports and settings, with clearer booking, gate and registration screens." }
+        ] }
+      ]
+    },
     {
       "version": "1.271.0",
       "date": "2026-12-15",

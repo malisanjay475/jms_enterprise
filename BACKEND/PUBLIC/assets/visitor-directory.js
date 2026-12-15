@@ -116,9 +116,9 @@ function VisitorDirectory({ $, esc, api, toast, S, t12, openVisit, exportXls }) 
         };
     }
 
-    async function load(quiet) {
+    async function load(quiet, initial = false) {
         if (quiet && busy) return;
-        if (!filters) filters={...S.f,factory:S.factory || ''};
+        if (!filters) filters={...S.f,from:initial ? day(-29) : S.f.from,factory:S.factory || ''};
         if (!$('results')) controls();
         const id=++generation;
         busy=true;

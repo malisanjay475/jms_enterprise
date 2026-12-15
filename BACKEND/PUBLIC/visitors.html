@@ -105,13 +105,15 @@
         .warn { background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin-top: 8px; }
         @media (max-width: 640px) { .vr { grid-template-columns: 1fr; } .vr .rt { justify-content: flex-start; } .dtop { flex-direction: column; } }
     </style>
+    <link rel="stylesheet" href="/assets/visitor-workspace.css?v=1">
 </head>
 
-<body>
+<body class="visitorApp">
     <div class="vm" id="vm">
         <div class="hd">
             <div>
-                <h1><i class="bi bi-person-badge"></i> Visitor Management</h1>
+                <div class="brandLine"><i class="bi bi-person-badge"></i> VISITOR MANAGEMENT <span id="pageDate"></span></div>
+                <h1 id="pageTitle">Visitors</h1>
                 <div class="sub" id="sub">Book visitors, approve them and see who is coming.</div>
             </div>
             <div class="tools">
@@ -133,7 +135,9 @@
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="/assets/visitor-badge.js?v=2"></script>
     <script src="/assets/visitor-charts.js?v=1"></script>
-    <script src="/assets/visitor-directory.js?v=1"></script>
+    <script src="/assets/visitor-trends.js?v=1"></script>
+    <script src="/assets/visitor-workspace.js?v=1"></script>
+    <script src="/assets/visitor-directory.js?v=2"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -163,48 +167,54 @@
                 return t;
             }
             const directory = VisitorDirectory({ $, esc, api, toast, S, t12, openVisit, exportXls });
+            const workspace = visitorWorkspace({ $, S, esc, api, openVisit, go, t12 });
             let listRequest = 0;
             function renderTabs() {
-                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l}${t.k === 'approvals' && S.approvals ? ` <b>${S.approvals}</b>` : ''}</button>`).join('');
+                $('tabs').innerHTML = tabsDef().map(t => `<button data-tab="${t.k}" aria-pressed="${S.tab === t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l}${t.k === 'approvals' && S.approvals ? ` <b>${S.approvals}</b>` : ''}</button>`).join('');
             }
             $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
-            function go(tab) {
+            function go(tab, resetDirectory = false) {
+                if (resetDirectory) { directory.reset(); S.directoryOpened = true; }
                 if (!tabsDef().some(t => t.k === tab)) tab = 'mine';
-                if (tab === 'all' && !S.allInit) {
-                    S.allInit = true;
-                    if (S.f.from === S.meta.today && S.f.to === S.meta.today) { const d = new Date(S.meta.today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 29); S.f.from = d.toISOString().slice(0, 10); }
-                }
                 directory.stop();
+                clearTimeout(S.searchTimer);
                 S.tab = tab;
+                workspace.heading(tab);
                 if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
                 renderTabs();
+                const tabs = $('tabs'), selected = tabs.querySelector('.on');
+                if (selected) tabs.scrollLeft = selected.getBoundingClientRect().left - tabs.getBoundingClientRect().left + tabs.scrollLeft - (tabs.clientWidth - selected.offsetWidth) / 2;
                 load();
             }
 
             /* ---------- lists ---------- */
             function filterBar() {
                 const facs = S.meta.factories;
-                const fac = facs.length > 1 ? `<select class="inp" id="fFac"><option value="">All factories</option>${facs.map(f => `<option value="${f.id}" ${S.factory == f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : '';
-                if (S.tab === 'approvals') return `<div class="bar">${fac}</div>`;
+                const fac = facs.length > 1 ? `<select class="inp" id="fFac" aria-label="Factory"><option value="">All factories</option>${facs.map(f => `<option value="${f.id}" ${S.factory == f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : '';
+                if (S.tab === 'approvals') return `<div class="bar">${fac}<span class="autoNote"><i class="bi bi-arrow-repeat"></i> Refreshes every 30 seconds</span></div>`;
                 return `<div class="bar">${fac}
                     <input class="inp" type="date" id="fFrom" value="${esc(S.f.from)}" aria-label="From"> <input class="inp" type="date" id="fTo" value="${esc(S.f.to)}" aria-label="To">
-                    <select class="inp" id="fSt"><option value="">All statuses</option>${S.meta.statuses.map(s => `<option value="${s.code}" ${S.f.status === s.code ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
-                    <input class="inp" id="fQ" placeholder="Search name, mobile, company, VIS…" value="${esc(S.f.q)}" style="flex:1 1 200px">
+                    <select class="inp" id="fSt" aria-label="Visit status"><option value="">All statuses</option>${S.meta.statuses.map(s => `<option value="${s.code}" ${S.f.status === s.code ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
+                    <input class="inp" id="fQ" aria-label="Search visits" placeholder="Search name, mobile, company, VIS…" value="${esc(S.f.q)}" style="flex:1 1 200px">
                     ${S.tab === 'register' || S.tab === 'all' ? '<button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button>' : ''}</div>`;
             }
             function bindFilters() {
                 const on = (id, k, ev = 'change') => { const el = $(id); if (el) el.addEventListener(ev, () => { if (k === 'factory') S.factory = el.value || null; else S.f[k] = el.value; load(); }); };
                 on('fFac', 'factory'); on('fFrom', 'from'); on('fTo', 'to'); on('fSt', 'status');
-                let qt; const q = $('fQ'); if (q) q.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { S.f.q = q.value; load(true); }, 350); });
+                const q = $('fQ'); if (q) q.addEventListener('input', () => { clearTimeout(S.searchTimer); S.searchTimer = setTimeout(() => { S.f.q = q.value; load(true); }, 350); });
                 if ($('bXls')) $('bXls').onclick = exportXls;
             }
             async function load(keepFocus) {
                 const request = ++listRequest;
-                if (S.tab === 'all') return directory.load(keepFocus);
+                if (S.tab === 'all') {
+                    const initial = !S.directoryOpened && S.f.from === S.meta.today && S.f.to === S.meta.today;
+                    S.directoryOpened = true;
+                    return directory.load(keepFocus, initial);
+                }
                 if (S.tab === 'settings') return loadSettings();
                 if (S.tab === 'reports') return loadReports();
                 if (S.tab === 'dashboard') return keepFocus ? loadDashboard(true) : loadDashboard();
-                if (!keepFocus) { $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>'; bindFilters(); }
+                if (!keepFocus) { $('view').innerHTML = workspace.listShell(filterBar()); bindFilters(); }
                 const qs = new URLSearchParams({ view: S.tab });
                 if (S.factory) qs.set('factory', S.factory);
                 if (S.tab !== 'approvals') ['from', 'to', 'status', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
@@ -214,20 +224,24 @@
                     S.rows = r.rows; Object.assign(S.names, r.names || {});
                     if (S.tab === 'approvals') { S.approvals = r.rows.length; renderTabs(); }
                     renderList();
+                    workspace.update();
                 } catch (e) { if (request === listRequest && $('list')) $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
             function renderList() {
                 const rows = S.rows;
                 if (!rows.length) {
-                    $('list').innerHTML = `<div class="empty">${{ mine: 'No visitors for you in this period. Book one with “Book a visit”.', approvals: 'Nothing waiting for your approval.', register: 'No visits in this period.', all: 'No visits in this period.' }[S.tab] || 'Nothing here.'}</div>`;
+                    $('list').innerHTML = workspace.empty();
                     return;
                 }
                 $('list').innerHTML = rows.map(r => `<div class="vr ${esc(r.status)}" data-id="${r.id}" tabindex="0">
-                    <div><div class="t1">${esc(r.visitor_name)} <span class="no">${esc(r.visit_no)}</span>
+                    <div class="visitIdentity"><span class="initial">${esc(r.visitor_name.charAt(0))}</span><div><div class="t1">${esc(r.visitor_name)} <span class="no">${esc(r.visit_no)}</span>
                         ${r.blocked ? '<span class="badge b-red">Blocklist</span>' : ''}${r.overstay ? '<span class="badge b-red">Overstay</span>' : ''}</div>
                         <div class="t2"><span>${esc(r.company || 'No company')}</span><span><i class="bi bi-telephone"></i> ${esc(r.mobile)}</span>
                         <span>${esc(r.purpose)} · ${esc(r.department)}</span><span>Host: ${esc(r.host_name || nm(r.host_username) || '-')}</span>
-                        ${S.meta.factories.length > 1 ? `<span>${esc(r.factory_name)}</span>` : ''}</div></div>
+                        ${S.meta.factories.length > 1 ? `<span>${esc(r.factory_name)}</span>` : ''}
+                        ${r.checkin_at ? `<span>In ${esc(t12(r.checkin_at))}</span>` : ''}
+                        ${r.checkout_at ? `<span>Out ${esc(t12(r.checkout_at))}</span>` : ''}
+                        ${r.passes?.length ? `<span>Pass ${esc(r.passes.join(', '))}</span>` : ''}</div></div></div>
                     <div class="rt"><span class="badge b-grey">${esc(dayLbl(r.visit_date))}${r.time_from ? ' ' + esc(r.time_from) : ''}</span>
                         <span class="badge s-${esc(r.status)}">${esc(r.status_label)}</span>
                         ${r.can.approve ? `<button class="btn sm ok" data-a="approve" data-id="${r.id}">Approve</button><button class="btn sm danger" data-a="reject" data-id="${r.id}">Reject</button>` : ''}
@@ -238,7 +252,7 @@
                 const s = e.target.closest('[data-share]'); if (s) { e.stopPropagation(); const r = S.rows.find(x => x.id === +s.dataset.share); return shareBox(r); }
                 const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id);
             });
-            $('view').addEventListener('keydown', e => { if (e.key === 'Enter') { const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id); } });
+            $('view').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('button')) { const v = e.target.closest('.vr[data-id]'); if (v) openVisit(v.dataset.id); } });
 
             async function exportXls(records, label) {
                 if (!window.XLSX) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
@@ -417,14 +431,14 @@
                 const m = S.meta, facs = m.factories.filter(f => m.me.book_factories.includes(f.id));
                 if (!facs.length) return toast('You are not a booker. Ask a visitor admin to add you.', 'error');
                 const f0 = facs.find(f => f.id === m.default_factory) || facs[0];
-                modal(`<h2>Book a visit</h2><div style="color:var(--mute)">${m.me.is_approver || m.me.is_admin ? 'Visits you book for your own department are approved at once.' : 'The department approver gets it in JMS Chat.'}</div>
+                modal(`<h2><i class="bi bi-calendar-plus"></i> Book a visit</h2><div style="color:var(--mute)">${m.me.is_approver || m.me.is_admin ? 'Visits you book for your own department are approved at once.' : 'The department approver gets it in JMS Chat.'}</div>
                     <div class="row">${facs.length > 1 ? `<div class="fld"><label for="bFac">Factory</label><select class="inp" id="bFac">${facs.map(f => `<option value="${f.id}" ${f.id === f0.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>` : ''}
                         <div class="fld"><label for="bDept">Department *</label><select class="inp" id="bDept"></select></div></div>
-                    <div class="row"><div class="fld"><label for="bName">Visitor name *</label><input class="inp" id="bName" maxlength="80"></div>
+                    <h3 class="formGroup">Visitor details</h3><div class="row"><div class="fld"><label for="bName">Visitor name *</label><input class="inp" id="bName" maxlength="80"></div>
                         <div class="fld"><label for="bMob">Visitor mobile *</label><input class="inp" id="bMob" inputmode="numeric" maxlength="14"></div></div>
                     <div class="row"><div class="fld"><label for="bCo">Company</label><input class="inp" id="bCo" maxlength="100"></div>
                         <div class="fld"><label for="bFrom">Coming from</label><input class="inp" id="bFrom" maxlength="100"></div></div>
-                    <div class="row"><div class="fld"><label for="bPur">Purpose</label><select class="inp" id="bPur">${m.purposes.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
+                    <h3 class="formGroup">Visit details</h3><div class="row"><div class="fld"><label for="bPur">Purpose</label><select class="inp" id="bPur">${m.purposes.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
                         <div class="fld"><label for="bHost">Host (who they meet)</label><input class="inp" id="bHost" list="userList" value="${esc(m.me.username)}"></div></div>
                     <div class="row"><div class="fld"><label for="bDay">Date *</label><input class="inp" type="date" id="bDay" min="${m.today}" value="${m.today}"></div>
                         <div class="fld"><label for="bT1">From</label><input class="inp" type="time" id="bT1"></div>
@@ -463,8 +477,10 @@
                 if (!S.set || !facs.some(f => f.id === S.set)) S.set = (facs.find(f => f.id === S.meta.default_factory) || facs[0]).id;
                 $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="sFac">${facs.map(f => `<option value="${f.id}" ${f.id === S.set ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc(facs[0].name)}</b>`}</div><div id="sBody"><div class="empty">Loading…</div></div>`;
                 if ($('sFac')) $('sFac').onchange = () => { S.set = +$('sFac').value; loadSettings(); };
+                const panel = $('sBody');
                 let r;
-                try { r = await api('/settings?factory=' + S.set); } catch (e) { $('sBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                try { r = await api('/settings?factory=' + S.set); } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                if (!panel.isConnected) return;
                 Object.assign(S.names, r.names || {});
                 const s = r.settings, f = S.set;
                 const kindL = { booker: 'Bookers', security: 'Security (gate)', admin: 'Visitor admins', viewer: 'All visitors (view only)' };
@@ -506,6 +522,7 @@
                     $('sBody').insertAdjacentHTML('afterbegin', '<div class="srvnote">This is the factory server: you can see the settings here, but change them on the main JMS server. Changes reach this server by sync.</div>');
                     $('sBody').querySelectorAll('button, input, textarea, select').forEach(el => { el.disabled = true; });
                 }
+                workspace.sections($('sBody'));
                 const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
                 $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
                 $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, pass_count: $('oPass').value, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
@@ -546,16 +563,22 @@
                 $('rFrom').onchange = () => { R.from = $('rFrom').value; reload(); };
                 $('rTo').onchange = () => { R.to = $('rTo').value; reload(); };
                 $('view').querySelectorAll('[data-rr]').forEach(b => { b.onclick = () => { [R.from, R.to] = repRange(b.dataset.rr); reload(); }; });
+                const panel = $('rBody');
+                $('rXls').disabled = true;
                 $('rXls').onclick = exportReport;
                 try {
-                    S.report = await api(`/reports?factory=${R.factory}&from=${R.from}&to=${R.to}`);
-                    renderReport(S.report);
-                } catch (e) { $('rBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+                    const report = await api(`/reports?factory=${R.factory}&from=${R.from}&to=${R.to}`);
+                    if (!panel.isConnected) return;
+                    S.report = report;
+                    renderReport(report);
+                    workspace.sections(panel);
+                    $('rXls').disabled = false;
+                } catch (e) { panel.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
             function renderReport(r) {
                 const t = r.totals;
                 if (!t.visits) { $('rBody').innerHTML = '<div class="empty">No visits in this period.</div>'; return; }
-                const tile = (v, l, s) => `<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`;
+                const tile = workspace.tiles('calendar2-week box-arrow-in-right hourglass-split clock x-circle calendar-x arrow-up-right-circle exclamation-triangle'.split(' '));
                 const sumCols = '<th class="n">Visits</th><th class="n">Came</th><th class="n">People</th><th class="n">Walk-in</th><th class="n">Booked</th><th class="n">Rejected</th><th class="n">No-show</th><th class="n">Avg wait</th><th class="n">Avg inside</th>';
                 const sumTds = x => `<td class="n">${x.visits}</td><td class="n">${x.came}</td><td class="n">${x.people}</td><td class="n">${x.walkins}</td><td class="n">${x.booked}</td><td class="n">${x.rejected}</td><td class="n">${x.no_show}</td><td class="n">${mins(x.avg_wait_min)}</td><td class="n">${mins(x.avg_inside_min)}</td>`;
                 const maxH = Math.max(1, ...r.by_hour.map(h => h.arrivals));
@@ -570,6 +593,16 @@
                         ${tile(t.escalated, 'Sent to department', 'host did not answer in time')}
                         ${tile(t.overstays, 'Overstays')}</div>
                     ${reportCharts(r)}
+                    <div class="two">
+                      <section class="card"><h3>Visit type</h3>
+                        <div class="visitMix"><div class="ring" style="--walk:${t.visits ? 100*t.walkins/t.visits : 0}%;--rest:${t.visits?'#049e91':'#e7eff7'}">
+                            <strong>${t.visits}<small>Visits</small></strong></div>
+                          <div class="plotLegend"><span>Walk-ins <b>${t.walkins}</b></span><span>Booked <b>${t.booked}</b></span></div></div>
+                      </section>
+                      <section class="card"><h3>Busiest departments</h3>
+                        ${[...r.by_department].sort((a,b)=>b.visits-a.visits).slice(0,5).map(x=>`<div class="rankLine"><span>${esc(x.department)}</span><meter min="0" max="${Math.max(1,t.visits)}" value="${x.visits}"></meter><b>${x.visits}</b></div>`).join('') || '<p>No visits in this period.</p>'}
+                      </section>
+                    </div>
                     <div class="card"><h3>By day</h3><div class="tw"><table class="g"><tr><th>Day</th>${sumCols}</tr>${r.by_day.map(x => `<tr><td style="white-space:nowrap">${esc(dLbl(x.day))}</td>${sumTds(x)}</tr>`).join('')}</table></div></div>
                     <div class="card"><h3>By department</h3><div class="hint">Avg wait = minutes a walk-in waited at the gate for the decision.</div><div class="tw"><table class="g"><tr><th>Department</th>${sumCols}<th class="n">Sent on</th></tr>${r.by_department.map(x => `<tr><td><b>${esc(x.department)}</b></td>${sumTds(x)}<td class="n">${x.escalated}</td></tr>`).join('')}</table></div></div>
                     <div class="two"><div class="card"><h3>Arrivals by hour</h3>${r.by_hour.length ? r.by_hour.map(h => `<div class="hb"><span>${hh(h.hour)}</span><i style="width:${Math.round(h.arrivals / maxH * 100)}%"></i><b>${h.arrivals}</b></div>`).join('') : '<div class="hint">Nobody checked in.</div>'}</div>
@@ -591,18 +624,19 @@
                 }
                 const mm = {}; days.forEach(d => { const k = d.day.slice(0, 7); mm[k] = mm[k] || { month: k, visits: 0, came: 0 }; mm[k].visits += d.visits; mm[k].came += d.came; });
                 const months = Object.values(mm);
-                return `<div class="card"><h3>Day-wise</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.dayItems(days))}</div><div class="hint">Click a day to see its visitors.</div></div>
-                    ${months.length > 1 ? `<div class="card"><h3>Month-wise</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.monthItems(months))}</div></div>` : ''}`;
+                return `<div class="trendGrid">${visitorTrend(VisitorCharts.dayItems(days),'Daily traffic')}
+                    ${months.length>1 ? visitorTrend(VisitorCharts.monthItems(months),'Monthly traffic',true) : ''}</div>`;
             }
             /* a click on a day / month bar opens All visitors for it */
             function bindChartClicks(box, factory) {
+                bindVisitorTrends(box);
                 box.querySelectorAll('.vc-bar[data-key]').forEach(g => {
                     if (!g.dataset.key || !S.meta.me.sees_all) return;
                     g.addEventListener('click', () => {
                         const k = g.dataset.key;
                         let from = k, to = k;
                         if (k.length === 7) { const [y, m] = k.split('-').map(Number); from = k + '-01'; to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
-                        directory.reset(); S.allInit = true; S.f.from = from; S.f.to = to; S.f.status = ''; S.f.q = ''; S.factory = factory || null;
+                        directory.reset(); S.directoryOpened = true; S.f.from = from; S.f.to = to; S.f.status = ''; S.f.q = ''; S.factory = factory || null;
                         go('all');
                     });
                 });
@@ -614,10 +648,11 @@
                 if (!quiet) $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="dFac"><option value="">All factories</option>${facs.map(f => `<option value="${f.id}" ${S.dFac == f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc((facs[0] || {}).name || '')}</b>`}</div><div id="dBody"><div class="empty">Loading…</div></div>`;
                 if ($('dFac')) $('dFac').onchange = () => { S.dFac = $('dFac').value || null; loadDashboard(); };
                 try {
+                    const panel = $('dBody');
                     const r = await api('/stats' + (S.dFac ? '?factory=' + S.dFac : ''));
-                    if (S.tab !== 'dashboard') return;
+                    if (S.tab !== 'dashboard' || !panel.isConnected || (quiet && panel.querySelector('.trend:is(:hover,:focus-within)'))) return;
                     const t = r.today, mo = r.month;
-                    const tile = (v, l, s) => `<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`;
+                    const tile = workspace.tiles('box-arrow-in-right person-check box-arrow-right calendar2-check hourglass-split calendar2-week'.split(' '));
                     const MON = VisitorCharts.MON, [yy, mm] = mo.month.split('-');
                     $('dBody').innerHTML = `<div class="dsh-h">Today · ${esc(dLbl(t.day))}</div><div class="tiles today">
                             ${tile(t.came, 'Came in today', `${t.people} people`)}
@@ -626,11 +661,11 @@
                             ${tile(t.expected, 'Expected', 'approved, not come yet')}
                             ${tile(t.waiting, 'Waiting approval')}
                             ${tile(t.visits, 'Visits for today', t.rejected ? `${t.rejected} rejected` : '')}</div>
-                        <div class="dsh-h">This month · ${MON[+mm - 1]} ${yy}</div><div class="tiles">
-                            ${tile(mo.came, 'Came in', `${mo.people} people`)}${tile(mo.visits, 'Visits')}</div>
-                        <div class="card"><h3>Day-wise · last 30 days</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.dayItems(r.days))}</div><div class="hint">Came in = by the day they checked in. Click a day to see its visitors.</div></div>
-                        <div class="card"><h3>Month-wise · last 12 months</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.monthItems(r.months))}</div><div class="hint">Click a month to see its visitors.</div></div>`;
-                    if (r.comparison?.length > 1) $('dBody').insertAdjacentHTML('beforeend', `<div class="card"><h3>Factories today</h3><table class="g"><tr><th>Factory</th><th>Arrived</th><th>Inside now</th><th>Waiting</th></tr>${r.comparison.map(f => `<tr><td>${esc(f.name)}</td><td>${f.today.came}</td><td>${f.today.inside}</td><td>${f.today.waiting}</td></tr>`).join('')}</table></div>`);
+                        <div class="monthSummary"><strong><i class="bi bi-calendar3"></i> ${MON[+mm - 1]} ${yy}</strong>
+                            <span><b>${mo.visits}</b> visits</span><span><b>${mo.came}</b> arrivals</span><span><b>${mo.people}</b> people</span></div>
+                        <div class="trendGrid">${visitorTrend(VisitorCharts.dayItems(r.days),'Daily traffic · last 30 days')}
+                            ${visitorTrend(VisitorCharts.monthItems(r.months),'Monthly traffic · last 12 months',true)}</div>`;
+                    if (r.comparison?.length > 1) $('dBody').insertAdjacentHTML('beforeend', `<div class="card"><h3>Factories today</h3><div class="tw"><table class="g"><tr><th>Factory</th><th>Arrived</th><th>Inside now</th><th>Waiting</th></tr>${r.comparison.map(f => `<tr><td>${esc(f.name)}</td><td><div class="factoryMeter"><meter min="0" max="${Math.max(t.came,1)}" value="${f.today.came}"></meter>${f.today.came}</div></td><td>${f.today.inside}</td><td>${f.today.waiting}</td></tr>`).join('')}</table></div></div>`);
                     bindChartClicks($('dBody'), S.dFac ? +S.dFac : null);
                 } catch (e) { if ($('dBody')) $('dBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
