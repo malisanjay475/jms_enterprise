@@ -1,0 +1,145 @@
+/* Visitor pages only. The main application shell owns navigation and scrolling. */
+.visitorApp .vm,.visitorApp .ovl,.arrival,.gateDesk {
+    --ink:#112d49; --mute:#567089; --line:#d9e4ee; --acc:#086eae;
+    --paper:0 3px 12px #193c5c08,0 1px 2px #193c5c06;
+}
+.visitorApp .vm { padding:8px 14px 44px; font-size:14px; container-type:inline-size }
+.vm .hd {
+    background:radial-gradient(circle at 76% -160%,transparent 48%,#ffffff0d 48.2%,transparent 48.5%),
+      linear-gradient(112deg,#092b52 10%,#074c76 70%,#086c80);
+    padding:23px 26px; border-radius:18px; color:white; margin:0 0 14px;
+}
+.vm .brandLine,.arrival .brandLine { font-size:11px; font-weight:750; letter-spacing:1.6px; color:#9be4ed }
+.vm #pageDate { margin-left:12px; border-left:1px solid #ffffff50; padding-left:14px; font-weight:500; color:#deeffc; letter-spacing:.2px }
+.visitorApp #vm #pageTitle { font-size:clamp(25px,2.2vw,32px); color:white !important; margin:8px 0 4px; line-height:1.18 }
+.vm .hd .sub { color:#d9edf9; font-size:13px }
+.vm .btn,.visitorApp .ovl .btn { padding:9px 14px; border-radius:9px; min-height:37px; justify-content:center }
+.vm .btn.sm { min-height:31px; padding:6px 10px }
+.vm .btn.pri,.visitorApp .ovl .btn.pri,.arrival .pri,.gateDesk .btn.pri { background:#075f9f; border-color:#075f9f; color:white }
+.vm .tools .btn { background:#ffffff12; border-color:#ffffff52; color:white }
+.vm .tools .btn:hover { background:#ffffff28 }
+.vm .tools .pri,.vm .tools .pri:hover { color:#08364c; background:#9ef1dd; border-color:transparent }
+.vm .tabs { background:white; padding:6px; gap:4px; box-shadow:var(--paper); border:1px solid var(--line); border-radius:14px; margin-bottom:18px }
+.vm .tabs button { flex:1 0 auto; justify-content:center; margin:0; padding:12px 13px; border:0; border-radius:9px; color:#405c74 }
+.vm .tabs button:hover,.sectionLinks button:hover { background:#edf6fc }
+.vm .tabs button.on { color:#075c97; background:#e1f1ff; box-shadow:inset 0 0 0 1px #cde7fc }
+.vm .tabs i { font-size:16px }
+.vm .card,.vm .queue,.vm #todayPanel,.vm .tile,.vm .vd #results:not(.cards),.vm #view>.bar {
+    background:white; box-shadow:var(--paper); border:1px solid var(--line); border-radius:16px; min-width:0;
+}
+.vm .card,.vm .queue,.vm #view>.bar { padding:18px }
+.vm #view>.bar { margin-bottom:16px }
+.vm .inp,.visitorApp .ovl .inp { min-height:38px; border:1px solid #cbdbe8; background:#fbfdff; border-radius:9px; max-width:100% }
+.vm .bar { gap:9px }
+.vm .workGrid { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
+.vm[data-page=approvals] .workGrid { grid-template-columns:minmax(0,1fr) minmax(330px,31%); align-items:start }
+.vm .queueTop,.vm .todayHead { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.vm .queueTop { margin-bottom:16px; justify-content:space-between }
+.vm .queueTop h2,.vm .todayHead,.vm .card h3,.vm .dsh-h { margin:0; font:700 18px/1.4 Outfit,system-ui,sans-serif; color:var(--ink) }
+.vm #rowCount { border-radius:20px; color:#145f94; background:#e4f3ff; padding:3px 9px; font-size:13px; vertical-align:middle }
+.vm #updated,.vm .recent small,.vm .recent p { color:var(--mute); font-size:12px }
+.vm .queue .bar:not(:empty) { padding-bottom:15px; border-bottom:1px solid #e7eef5 }
+.vm .zero { text-align:center; padding:60px 12px 66px; background:radial-gradient(ellipse at 50% 35%,#f1fafb,white 68%) }
+.vm .zeroArt { margin:10px auto 28px; display:grid; place-items:center; font-size:38px; width:82px; height:82px; background:#d9f6ef; color:#087662; border-radius:50%; box-shadow:0 0 0 10px #ecfbf7,0 0 0 11px #d3f3eb }
+.vm .zero h3 { font-size:22px; margin:0 }
+.vm .zero p { color:var(--mute); max-width:335px; line-height:1.6; margin:8px auto 20px }
+.vm #todayPanel { overflow:hidden }
+.vm #todayPanel:empty { display:none }
+.vm .todayHead { padding:19px 18px 12px }
+.vm .todayHead i { color:#087e89 }
+.vm .dayMetrics { background:#eff6fb; display:flex; margin:4px 16px 18px; padding:15px 0; border-radius:12px }
+.vm .dayMetrics div { text-align:center; flex:1; font-size:12px; color:var(--mute) }
+.vm .dayMetrics div+div { border-left:1px solid #d1dfeb }
+.vm .dayMetrics b { display:block; font-size:23px; color:#134872 }
+.vm .dayMetrics div:nth-child(2) b { color:#007764 }
+.vm .recent { padding:0 17px 9px }
+.vm .recent h3,.visitorApp .formGroup { color:var(--mute); font-size:11px; letter-spacing:1.1px; text-transform:uppercase; margin:16px 0 5px }
+.vm .recent button { border:0; background:white; border-top:1px solid #e8eff6; padding:13px 0; color:var(--ink); font-weight:700; font-size:13px; cursor:pointer; text-align:left; width:100%; display:flex; gap:10px; align-items:center }
+.vm .recent button:hover { color:#0065ae; background:#f7fbff }
+.vm .recent small { display:block; font-weight:400; margin-top:3px }
+.vm .recent .badge { margin-left:auto; white-space:normal; text-align:center }
+.vm .recent .jump { color:#066ba7; justify-content:center }
+.vm .initial { flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:#e5f2ff; color:#155f99; font-size:16px; font-weight:700 }
+.vm .visitIdentity { display:flex; align-items:center; gap:12px; min-width:0 }
+.vm .vr { padding:16px 14px; grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere }
+.vm .vr .t1 { font-size:15px; margin-bottom:6px }
+.vm .vr .t2 { line-height:1.55 }
+.vm .vr .rt { max-width:360px }
+.vm .vr.inside { border-left-color:#0b9b7e }
+.vm .vr.approved { border-left-color:#198ada }
+.vm .vd #metrics button { padding:15px; box-shadow:var(--paper) }
+.vm .vd #metrics strong { font-size:28px }
+.vm .vd #results th { background:#e9f2fa; padding:14px 10px }
+.vm .vd #results td { border-top-color:#e1eaf2 }
+.vm .vd .bar .btn:is(#insideNow,#upcoming,#excel,#muster) { color:#075c97 }
+.vm #view .tiles { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px }
+.vm .tile { padding:17px; border-top:3px solid #5095d0 }
+.vm .tile:nth-child(3n+2) { border-top-color:#11a18d }
+.vm .tile:nth-child(3n+3) { border-top-color:#8876d7 }
+.vm .tile b { font-size:26px; margin-bottom:5px }
+.vm .tile span { font-size:13px }
+.vm .dsh-h { margin:18px 0 10px }
+.vm .card { margin-bottom:16px; scroll-margin-top:18px }
+.vm .card h3 { margin-bottom:10px }
+.vm .card .hint { color:var(--mute); line-height:1.6; margin-bottom:14px }
+.vm table.g :is(td,th) { padding:11px; font-size:13px }
+.vm table.g th { background:#edf5fb }
+.vm table.g tr:hover td { background:#f6fbff }
+.vm .two { gap:16px; align-items:start }
+.vm .sectionLinks { display:flex; gap:7px; flex-wrap:wrap; margin:0 0 14px }
+.vm .sectionLinks button { border:1px solid #cbddec; color:#19557d; padding:8px 12px; background:#fafdff; font-size:12px; font-weight:600; border-radius:20px; cursor:pointer }
+.visitorApp .ovl .md,.gateDesk .md { padding:24px; box-shadow:0 24px 72px #0a243940 }
+.visitorApp .ovl .md h2 { font-size:23px; margin-bottom:8px }
+.visitorApp .formGroup { padding-top:14px; border-top:1px solid var(--line); color:#086097 }
+.visitorApp .ovl .foot { padding-top:14px; border-top:1px solid var(--line) }
+.visitorApp .ovl .meta { background:#f2f7fc; padding:16px; border-radius:12px }
+.vm :is(.recent,.card,.queue,.tile,.dayMetrics) { overflow-wrap:anywhere }
+@container (max-width:1050px) {
+    .vm .tabs { flex-wrap:nowrap; overflow-x:auto }
+    .vm .vr { grid-template-columns:1fr }
+    .vm .vr .rt { justify-content:flex-start; max-width:none }
+    .vm .two { grid-template-columns:minmax(0,1fr) }
+}
+@container (max-width:800px) {
+    .vm[data-page=approvals] .workGrid { grid-template-columns:minmax(0,1fr) }
+    .vm .zero { padding:30px 8px }
+    .vm .hd { padding:17px }
+    .vm #pageDate { display:none }
+    .vm .queue,.vm .card,.vm #view>.bar { padding:13px }
+    .vm .sectionLinks { flex-wrap:nowrap; overflow-x:auto }
+    .vm .sectionLinks button { white-space:nowrap }
+    .vm .queue .bar .inp { min-width:0; flex:1 1 140px }
+    .vm .visitIdentity { align-items:flex-start }
+    .vm .tools .btn { padding:8px 10px; font-size:12px }
+    .vm .tabs button { padding:10px }
+    .vm .vr .t2 { display:grid; gap:2px }
+}
+.gateDesk,.arrival { background:#edf4fa }
+.gateDesk .bar,.arrival .top { background:linear-gradient(112deg,#092b52,#06647a); color:white }
+.gateDesk .bar { padding:16px 22px }
+.gateDesk .scan { padding:20px 22px; box-shadow:var(--paper) }
+.gateDesk .scanLabel { font-size:18px; font-weight:750; margin-right:12px }
+.gateDesk .scanLabel small { display:block; font-size:12px; color:var(--mute); font-weight:500 }
+.gateDesk .v,.gateDesk .tile { box-shadow:var(--paper); border-radius:14px }
+.gateDesk .tile.on { background:#e2f1ff; border-color:#1674b2 }
+.gateDesk .sec { color:var(--ink); font-size:18px }
+.gateDesk .v .ph { border-radius:14px }
+.arrival .top { padding:28px max(20px,calc(50% - 264px)) 52px }
+.arrival .top .f { margin-top:9px; font-size:25px }
+.arrival main { margin-top:-30px }
+.arrival .card,.arrival .st { border-radius:18px; box-shadow:var(--paper); padding:24px }
+.arrival .progressLine { display:flex; gap:5px; padding:6px; background:white; border-radius:13px; box-shadow:var(--paper); margin-bottom:14px }
+.arrival .progressLine span { flex:1; text-align:center; padding:9px 2px; border-radius:9px; font-size:13px; color:var(--mute); font-weight:600 }
+.arrival main:has(#sMobile:not([hidden])) .progressLine span:first-child,
+.arrival main:has(#sForm:not([hidden])) .progressLine span:nth-child(2),
+.arrival main:has(#sStatus:not([hidden])) .progressLine span:last-child { color:#075b87; background:#dff2ff }
+.arrival main:has(#sError:not([hidden])) .progressLine { display:none }
+.arrival .pri { min-height:50px; border-radius:12px }
+.arrival :is(input,select,textarea):focus-visible { outline:3px solid #8ecbf4 }
+@media(max-width:660px) {
+    .visitorApp .vm { padding:4px 4px 35px }
+    .visitorApp .ovl .md { padding:16px }
+    .gateDesk .scan,.gateDesk .bar { padding:12px }
+    .gateDesk .scanLabel { display:none }
+    .arrival .card { padding:18px }
+}
