@@ -301,11 +301,16 @@ object Api {
     suspend fun vmVisits(view: String, from: String = "", to: String = "", status: String = "", q: String = ""): VmListReply =
         get("/api/chat/visitors/visits?view=${enc(view)}&from=${enc(from)}&to=${enc(to)}&status=${enc(status)}&q=${enc(q)}")
     suspend fun vmVisit(ref: String): VmDetailReply = get("/api/chat/visitors/visits/${enc(ref)}")
+    suspend fun vmStats(): VmStatsReply = get("/api/chat/visitors/stats")
     suspend fun vmPhoto(ref: String): String? = get<VmPhotoReply>("/api/chat/visitors/visits/${enc(ref)}/photo").photo
     suspend fun vmAction(ref: String, action: String, note: String = "") {
         call("POST", "/api/chat/visitors/visits/${enc(ref)}/action", jsonBody("action" to action, "note" to note.ifBlank { null }))
     }
     suspend fun vmUsers(q: String): VmUsersReply = get("/api/chat/visitors/users?q=${enc(q)}")
+    suspend fun vmPasses(ref: String): VmPassesReply = get("/api/chat/visitors/visits/${enc(ref)}/passes")
+    suspend fun vmCheckin(ref: String, people: Int, passes: List<Int>) {
+        call("POST", "/api/chat/visitors/visits/${enc(ref)}/action", jsonBody("action" to "checkin", "people" to people, "passes" to passes))
+    }
     suspend fun vmBook(vararg kv: Pair<String, Any?>): VmBooked =
         json.decodeFromString<VmBookReply>(call("POST", "/api/chat/visitors/visits", jsonBody(*kv))).visit
 

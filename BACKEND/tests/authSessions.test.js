@@ -346,3 +346,61 @@ describe('chat app session (chat-only scope)', () => {
     expect(res.body.auth).toMatchObject({ username: 'alice', scope: 'full' });
   });
 });
+
+describe('session lifetime by role', () => {
+  const origAdminTtl = process.env.AUTH_ADMIN_SESSION_TTL_HOURS;
+  afterEach(() => {
+    if (origAdminTtl === undefined) delete process.env.AUTH_ADMIN_SESSION_TTL_HOURS;
+    else process.env.AUTH_ADMIN_SESSION_TTL_HOURS = origAdminTtl;
+  });
+
+  function tokenLifetimeHours(cookie) {
+    const payload = jwt.decode(cookie.split('=')[1]);
+    return (payload.exp - payload.iat) / 3600;
+  }
+
+  it('admin and superadmin sessions last 12 hours, everyone else 7 days', async () => {
+    delete process.env.AUTH_ADMIN_SESSION_TTL_HOURS;
+    const mods = loadModules();
+    const app = buildApp(makePool(), mods);
+
+    expect(tokenLifetimeHours(await sessionCookieFor(app, 'admin1'))).toBe(12);
+    expect(tokenLifetimeHours(await sessionCookieFor(app, 'root'))).toBe(12);
+    expect(tokenLifetimeHours(await sessionCookieFor(app, 'alice'))).toBe(7 * 24);
+    expect(tokenLifetimeHours(await sessionCookieFor(app, 'hr'))).toBe(7 * 24);
+
+    const res = await request(app).post('/api/login-as/admin1');
+    const cookie = res.headers['set-cookie'].find((c) => c.startsWith('jms_session='));
+    expect(cookie).toMatch(/Max-Age=43200/);
+  });
+
+  it('AUTH_ADMIN_SESSION_TTL_HOURS changes the admin lifetime (rollback: 168)', async () => {
+    process.env.AUTH_ADMIN_SESSION_TTL_HOURS = '168';
+    const mods = loadModules();
+    const app = buildApp(makePool(), mods);
+
+    expect(tokenLifetimeHours(await sessionCookieFor(app, 'admin1'))).toBe(168);
+  });
+
+  it('refreshes an admin cookie after 6 hours; a 7-hour-old operator cookie is not refreshed yet', async () => {
+    delete process.env.AUTH_ADMIN_SESSION_TTL_HOURS;
+    const mods = loadModules();
+    const pool = makePool();
+    const app = buildApp(pool, mods);
+    const key = await mods.auth.__test.getSigningKey(pool);
+    const sevenHoursAgo = Date.now() - 7 * 3600 * 1000;
+    const oldCookie = (user, uid, ttlHours) =>
+      `jms_session=${jwt.sign({ typ: 'session', sub: user, uid, sat: sevenHoursAgo }, key, {
+        algorithm: 'HS256',
+        expiresIn: ttlHours * 3600
+      })}`;
+
+    const admin = await request(app).get('/api/whoami').set('Cookie', oldCookie('admin1', 2, 12));
+    expect(admin.body.auth).toMatchObject({ username: 'admin1' });
+    expect((admin.headers['set-cookie'] || []).some((c) => c.startsWith('jms_session=') && /Max-Age=43200/.test(c))).toBe(true);
+
+    const op = await request(app).get('/api/whoami').set('Cookie', oldCookie('alice', 1, 168));
+    expect(op.body.auth).toMatchObject({ username: 'alice' });
+    expect(op.headers['set-cookie']).toBeUndefined();
+  });
+});

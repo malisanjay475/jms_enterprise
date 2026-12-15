@@ -39,7 +39,17 @@ function readPositiveIntEnv(name, fallback) {
 // 7 days, sliding: a session used after half its life gets a fresh cookie, so an
 // active user is never logged out mid-shift, while an idle device expires.
 const SESSION_TTL_MS = readPositiveIntEnv('AUTH_SESSION_TTL_HOURS', 7 * 24) * 3600 * 1000;
-const REFRESH_AFTER_MS = Math.floor(SESSION_TTL_MS / 2);
+// Admin and superadmin sessions can do the most damage if a device is lost or left
+// logged in, so they expire sooner (still sliding: active use keeps them alive).
+// Rollback: AUTH_ADMIN_SESSION_TTL_HOURS=168 restores the old 7 days.
+const ADMIN_SESSION_TTL_MS = readPositiveIntEnv('AUTH_ADMIN_SESSION_TTL_HOURS', 12) * 3600 * 1000;
+const PRIVILEGED_ROLES = new Set(['admin', 'superadmin']);
+
+/** Web-session lifetime for this user: shorter for admin/superadmin. */
+function sessionTtlMsFor(user) {
+  const role = String(user?.role_code || '').toLowerCase();
+  return PRIVILEGED_ROLES.has(role) ? Math.min(ADMIN_SESSION_TTL_MS, SESSION_TTL_MS) : SESSION_TTL_MS;
+}
 // Deactivation / "log out other devices" take effect within this window.
 const USER_CACHE_MS = 30 * 1000;
 
@@ -141,8 +151,9 @@ async function signSession(pool, user, issuedAtMs = Date.now(), typ = TOKEN_TYPE
 }
 
 async function issueSession(pool, req, res, user, issuedAtMs) {
-  const token = await signSession(pool, user, issuedAtMs);
-  res.cookie(COOKIE_NAME, token, cookieOptions(req, SESSION_TTL_MS));
+  const ttlMs = sessionTtlMsFor(user);
+  const token = await signSession(pool, user, issuedAtMs, TOKEN_TYPE, {}, ttlMs);
+  res.cookie(COOKIE_NAME, token, cookieOptions(req, ttlMs));
   return token;
 }
 
@@ -266,7 +277,10 @@ function createAuthMiddleware(pool) {
         req.body.session.username = user.username;
       }
 
-      if (found.fromCookie && !payload.lim && Date.now() - issuedAt > REFRESH_AFTER_MS) {
+      // Refresh after half the session's life (half of this user's lifetime for web
+      // sessions; chat-app sessions keep the standard lifetime).
+      const refreshAfterMs = Math.floor((chatToken ? SESSION_TTL_MS : sessionTtlMsFor(user)) / 2);
+      if (found.fromCookie && !payload.lim && Date.now() - issuedAt > refreshAfterMs) {
         const reissue = found.chatCookie ? issueChatSession : issueSession;
         await reissue(pool, req, res, user, undefined, found.chatCookie ? payload.did : undefined).catch(() => {});
       }
@@ -314,6 +328,7 @@ function canManageUsers(auth) {
 module.exports = {
   COOKIE_NAME,
   SESSION_TTL_MS,
+  sessionTtlMsFor,
   createAuthMiddleware,
   issueSession,
   issueEnrollOnlySession,
@@ -333,6 +348,7 @@ module.exports = {
   hasDataWipe,
   canManageUsers,
   __test: {
+    getSigningKey,
     resetForTests() {
       secretPromise = null;
       userCache.clear();

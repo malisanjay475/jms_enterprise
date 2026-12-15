@@ -96,6 +96,10 @@
         table.g td.n, table.g th.n { text-align: right; font-variant-numeric: tabular-nums; }
         .hb { display: grid; grid-template-columns: 52px 1fr 36px; gap: 6px; align-items: center; font-size: 12px; margin: 3px 0; }
         .hb i { display: block; height: 12px; background: #2563eb; border-radius: 3px; min-width: 2px; }
+        .chart { overflow-x: auto; color: var(--ink); }
+        .chart .vc-bar:hover rect:not([fill="transparent"]) { opacity: .8; }
+        .tiles.today .tile b { color: #1d4ed8; }
+        .dsh-h { font-size: 13px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 6px; }
         .srvnote { background: #fff6db; color: #6b4a00; border: 1px solid #f1d58a; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
         .warn { background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; margin-top: 8px; }
         @media (max-width: 640px) { .vr { grid-template-columns: 1fr; } .vr .rt { justify-content: flex-start; } .dtop { flex-direction: column; } }
@@ -126,7 +130,8 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="/assets/visitor-badge.js?v=1"></script>
+    <script src="/assets/visitor-badge.js?v=2"></script>
+    <script src="/assets/visitor-charts.js?v=1"></script>
     <script>
         (function () {
             const $ = id => document.getElementById(id);
@@ -145,9 +150,14 @@
 
             /* ---------- tabs ---------- */
             function tabsDef() {
-                const m = S.meta.me, t = [{ k: 'mine', l: 'My visitors', i: 'bi-person-lines-fill' }, { k: 'approvals', l: 'Approvals', i: 'bi-check2-square' }];
+                const m = S.meta.me, t = [{ k: 'mine', l: 'My visitors', i: 'bi-person-lines-fill' }];
+                // Approvals only for people who decide visits (approvers, visitor admins), or when something waits for them (a walk-in for the host)
+                if (m.is_approver || m.is_admin || S.approvals) t.push({ k: 'approvals', l: 'Approvals', i: 'bi-check2-square' });
                 if (m.is_security || m.is_approver) t.push({ k: 'register', l: 'Register', i: 'bi-journal-text' });
-                if (m.admin_factories.length) t.push({ k: 'reports', l: 'Reports', i: 'bi-bar-chart-line' }, { k: 'settings', l: 'Settings', i: 'bi-gear' });
+                // Super Admin, Admin, CFO, visitor admins and the "All visitors (view only)" list
+                if (m.sees_all) t.push({ k: 'dashboard', l: 'Dashboard', i: 'bi-speedometer2' }, { k: 'all', l: 'All visitors', i: 'bi-people' });
+                if ((m.all_factories || []).length) t.push({ k: 'reports', l: 'Reports', i: 'bi-bar-chart-line' });
+                if (m.admin_factories.length) t.push({ k: 'settings', l: 'Settings', i: 'bi-gear' });
                 return t;
             }
             function renderTabs() {
@@ -156,6 +166,10 @@
             $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
             function go(tab) {
                 if (!tabsDef().some(t => t.k === tab)) tab = 'mine';
+                if (tab === 'all' && !S.allInit) {
+                    S.allInit = true;
+                    if (S.f.from === S.meta.today && S.f.to === S.meta.today) { const d = new Date(S.meta.today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 29); S.f.from = d.toISOString().slice(0, 10); }
+                }
                 S.tab = tab;
                 if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
                 renderTabs();
@@ -171,7 +185,7 @@
                     <input class="inp" type="date" id="fFrom" value="${esc(S.f.from)}" aria-label="From"> <input class="inp" type="date" id="fTo" value="${esc(S.f.to)}" aria-label="To">
                     <select class="inp" id="fSt"><option value="">All statuses</option>${S.meta.statuses.map(s => `<option value="${s.code}" ${S.f.status === s.code ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
                     <input class="inp" id="fQ" placeholder="Search name, mobile, company, VIS…" value="${esc(S.f.q)}" style="flex:1 1 200px">
-                    ${S.tab === 'register' ? '<button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button>' : ''}</div>`;
+                    ${S.tab === 'register' || S.tab === 'all' ? '<button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button>' : ''}</div>`;
             }
             function bindFilters() {
                 const on = (id, k, ev = 'change') => { const el = $(id); if (el) el.addEventListener(ev, () => { if (k === 'factory') S.factory = el.value || null; else S.f[k] = el.value; load(); }); };
@@ -182,6 +196,7 @@
             async function load(keepFocus) {
                 if (S.tab === 'settings') return loadSettings();
                 if (S.tab === 'reports') return loadReports();
+                if (S.tab === 'dashboard') return keepFocus ? loadDashboard(true) : loadDashboard();
                 if (!keepFocus) { $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>'; bindFilters(); }
                 const qs = new URLSearchParams({ view: S.tab });
                 if (S.factory) qs.set('factory', S.factory);
@@ -196,7 +211,7 @@
             function renderList() {
                 const rows = S.rows;
                 if (!rows.length) {
-                    $('list').innerHTML = `<div class="empty">${{ mine: 'No visitors for you in this period. Book one with “Book a visit”.', approvals: 'Nothing waiting for your approval.', register: 'No visits in this period.' }[S.tab] || 'Nothing here.'}</div>`;
+                    $('list').innerHTML = `<div class="empty">${{ mine: 'No visitors for you in this period. Book one with “Book a visit”.', approvals: 'Nothing waiting for your approval.', register: 'No visits in this period.', all: 'No visits in this period.' }[S.tab] || 'Nothing here.'}</div>`;
                     return;
                 }
                 $('list').innerHTML = rows.map(r => `<div class="vr ${esc(r.status)}" data-id="${r.id}" tabindex="0">
@@ -223,7 +238,7 @@
                     'Visit no': r.visit_no, Factory: r.factory_name, Date: r.visit_date, Status: r.status_label, Type: r.kind === 'booked' ? 'Booked' : 'Walk-in',
                     Visitor: r.visitor_name, Mobile: r.mobile, Company: r.company, 'Coming from': r.coming_from, Purpose: r.purpose, Department: r.department,
                     Host: r.host_name || r.host_username || '', People: r.people_count, Vehicle: r.vehicle_no, Items: r.items, 'ID': r.id_type ? `${r.id_type} ••${r.id_last4}` : '',
-                    'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Booked by': r.created_by
+                    'Approved by': r.decided_by || '', 'Check-in': t12(r.checkin_at), 'Check-out': t12(r.checkout_at), 'Visitor pass': (r.passes || []).join(', '), 'Booked by': r.created_by
                 }));
                 const ws = XLSX.utils.json_to_sheet(data), wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, 'Visitors');
@@ -279,7 +294,7 @@
                         <div class="meta">${cell('Mobile', v.mobile)}${cell('Company', v.company)}${cell('Coming from', v.coming_from)}${cell('Purpose', v.purpose)}
                         ${cell('Department', v.department)}${cell('Host', v.host_name || nm(v.host_username))}${cell('Date', dayLbl(v.visit_date) + (v.time_from ? ' ' + v.time_from + (v.time_to ? '–' + v.time_to : '') : ''))}
                         ${cell('People', v.people_count > 1 ? String(v.people_count) : '')}${cell('Vehicle', v.vehicle_no)}${cell('Items', v.items)}${cell('ID', v.id_type ? v.id_type + ' ••' + v.id_last4 : '')}
-                        ${cell('Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by) : '')}${cell('Checked out', v.checkout_at ? t12(v.checkout_at) : '')}</div>
+                        ${cell('Checked in', v.checkin_at ? t12(v.checkin_at) + ' by ' + nm(v.checkin_by) : '')}${cell('Checked out', v.checkout_at ? t12(v.checkout_at) : '')}${cell('Visitor pass', (v.passes || []).join(', ') + ((v.passes || []).length && v.status !== 'inside' ? ' (returned)' : ''))}</div>
                         ${v.note ? `<div style="white-space:pre-wrap;color:var(--mute)">Note: ${esc(v.note)}</div>` : ''}
                         ${v.can.share && v.pass_path ? shareHtml(v) : ''}
                         <div class="acts">${v.can.approve ? `<button class="btn ok" data-a2="approve">Approve</button><button class="btn danger" data-a2="reject">Reject</button>` : ''}
@@ -440,8 +455,8 @@
                 try { r = await api('/settings?factory=' + S.set); } catch (e) { $('sBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 Object.assign(S.names, r.names || {});
                 const s = r.settings, f = S.set;
-                const kindL = { booker: 'Bookers', security: 'Security (gate)', admin: 'Visitor admins' };
-                const kindH = { booker: 'Can book visits from the web and the JMS Chat app.', security: 'Use the gate screen: check visitors in and out.', admin: 'Change these settings; approve any visit of this factory.' };
+                const kindL = { booker: 'Bookers', security: 'Security (gate)', admin: 'Visitor admins', viewer: 'All visitors (view only)' };
+                const kindH = { booker: 'Can book visits from the web and the JMS Chat app.', security: 'Use the gate screen: check visitors in and out.', admin: 'Change these settings; approve any visit of this factory.', viewer: 'See every visitor, the dashboard and reports, without approving (e.g. CFO). Super Admin, Admin and any CFO role see them already.' };
                 const depts = {};
                 r.approvers.forEach(a => { (depts[a.department] = depts[a.department] || []).push(a); });
                 $('sBody').innerHTML = `
@@ -457,6 +472,8 @@
                         <label class="chk"><input type="checkbox" id="oSec" ${s.security_can_approve ? 'checked' : ''}> Security may approve when the host cannot be reached (note required)</label>
                         <label class="chk"><input type="checkbox" id="oBadge" ${s.print_badge ? 'checked' : ''}> Print a visitor badge at check-in (gate screen)</label>
                         <div class="fld"><label for="oLocal">Factory server address (the gate screen offers it when the main server cannot be reached)</label><input class="inp" id="oLocal" placeholder="http://192.168.1.173:3001" value="${esc(s.local_url || '')}"></div>
+                        <div class="fld"><label for="oPass">Numbered visitor passes at the gate (0 = do not use)</label><input class="inp" type="number" id="oPass" min="0" max="200" value="${s.pass_count == null ? 20 : s.pass_count}" style="max-width:120px">
+                            <div class="hint">At check-in the guard gives one numbered pass to each person and takes them back at check-out.</div></div>
                         <div class="fld"><label for="oEsc">Minutes before a walk-in also goes to the department approvers</label><input class="inp" type="number" id="oEsc" min="2" max="240" value="${s.escalate_min}" style="max-width:120px"></div>
                         <div class="fld"><label for="oRules">Gate rules (one per line, the visitor accepts them)</label><textarea class="inp" id="oRules" rows="5">${esc(s.rules)}</textarea></div>
                         <div class="foot" style="margin-top:8px"><button class="btn pri" id="oSave">Save</button></div></div>
@@ -466,20 +483,20 @@
                         <div class="row" style="margin-top:8px"><input class="inp" id="aDept" placeholder="Department" list="deptList" autocomplete="off"><datalist id="deptList">${Object.keys(depts).map(d => `<option value="${esc(d)}">`).join('')}</datalist>
                             <input class="inp" id="aUser" placeholder="Username" list="userList"><select class="inp" id="aLvl" style="flex:0 0 120px"><option value="main">Main</option><option value="backup">Backup</option></select>
                             <button class="btn pri" id="aAdd" style="flex:0 0 auto">Add</button></div></div>
-                    <div class="two">${['booker', 'security', 'admin'].map(k => `<div class="card"><h3>${kindL[k]}</h3><div class="hint">${kindH[k]}</div>
+                    <div class="two">${['booker', 'security', 'admin', 'viewer'].map(k => `<div class="card"><h3>${kindL[k]}</h3><div class="hint">${kindH[k]}</div>
                         <div>${r.people.filter(p => p.kind === k).map(p => `<span class="badge b-grey" style="margin:2px">${esc(nm(p.username))}${p.factory_id == null ? ' (all factories)' : ''} <button class="btn sm" style="padding:0 4px;border:0;background:none" data-rmp="${p.id}" aria-label="Remove">✕</button></span>`).join('') || '<span style="color:var(--mute)">Nobody yet.</span>'}</div>
                         <div class="row" style="margin-top:8px"><input class="inp" id="p_${k}" placeholder="Username" list="userList"><button class="btn pri" data-addp="${k}" style="flex:0 0 auto">Add</button></div></div>`).join('')}
                     <div class="card"><h3>Blocklist</h3><div class="hint">The guard and approvers see a red warning for these mobile numbers (all factories).</div>
                         <div class="tw"><table class="g"><tr><th>Mobile</th><th>Reason</th><th></th></tr>${r.blocklist.map(b => `<tr><td>${esc(b.mobile)}</td><td>${esc(b.reason)}</td><td><button class="btn sm danger" data-rmb="${b.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="3">Empty.</td></tr>'}</table></div>
                         <div class="row" style="margin-top:8px"><input class="inp" id="blMob" placeholder="Mobile" inputmode="numeric" autocomplete="off"><input class="inp" id="blWhy" placeholder="Reason"><button class="btn pri" id="blAdd" style="flex:0 0 auto">Add</button></div></div></div>`;
-                ['aUser', 'p_booker', 'p_security', 'p_admin'].forEach(id => staffPicker($(id)));
+                ['aUser', 'p_booker', 'p_security', 'p_admin', 'p_viewer'].forEach(id => staffPicker($(id)));
                 if (!r.editable) {
                     $('sBody').insertAdjacentHTML('afterbegin', '<div class="srvnote">This is the factory server: you can see the settings here, but change them on the main JMS server. Changes reach this server by sync.</div>');
                     $('sBody').querySelectorAll('button, input, textarea, select').forEach(el => { el.disabled = true; });
                 }
                 const run = async (p) => { try { await p; toast('Saved', 'success'); loadSettings(); } catch (_) { } };
                 $('gAdd').onclick = () => run(post('/gates', { factory_id: f, name: $('gName').value }));
-                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
+                $('oSave').onclick = () => run(post('/settings', { factory_id: f, photo_required: $('oPhoto').checked, id_required: $('oId').checked, security_can_approve: $('oSec').checked, print_badge: $('oBadge').checked, pass_count: $('oPass').value, local_url: $('oLocal').value.trim(), escalate_min: $('oEsc').value, rules: $('oRules').value }));
                 $('aAdd').onclick = () => run(post('/approvers', { factory_id: f, department: $('aDept').value, username: $('aUser').value, level: $('aLvl').value }));
                 $('blAdd').onclick = () => run(post('/blocklist', { mobile: $('blMob').value, reason: $('blWhy').value }));
                 $('sBody').querySelectorAll('[data-addp]').forEach(b => { b.onclick = () => run(post('/people', { factory_id: f, kind: b.dataset.addp, username: $('p_' + b.dataset.addp).value })); });
@@ -499,17 +516,18 @@
                 if (k === 'today') return [t, t];
                 if (k === '7') { const a = new Date(d); a.setUTCDate(a.getUTCDate() - 6); return [iso(a), t]; }
                 if (k === 'month') return [t.slice(0, 8) + '01', t];
+                if (k === 'year') return [iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 11, 1))), t];
                 const a = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)), b = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0));
                 return [iso(a), iso(b)];
             }
             async function loadReports() {
-                const facs = S.meta.factories.filter(f => S.meta.me.admin_factories.includes(f.id));
+                const facs = S.meta.factories.filter(f => (S.meta.me.all_factories || S.meta.me.admin_factories).includes(f.id));
                 const R = S.rep;
                 if (!R.factory || !facs.some(f => f.id === R.factory)) R.factory = (facs.find(f => f.id === S.meta.default_factory) || facs[0]).id;
                 if (!R.from) [R.from, R.to] = repRange('month');
                 $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="rFac">${facs.map(f => `<option value="${f.id}" ${f.id === R.factory ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc(facs[0].name)}</b>`}
                     <input class="inp" type="date" id="rFrom" value="${esc(R.from)}" aria-label="From"> <input class="inp" type="date" id="rTo" value="${esc(R.to)}" aria-label="To">
-                    ${[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month']].map(([k, l]) => `<button class="btn sm" data-rr="${k}">${l}</button>`).join('')}
+                    ${[['today', 'Today'], ['7', 'Last 7 days'], ['month', 'This month'], ['last', 'Last month'], ['year', 'Last 12 months']].map(([k, l]) => `<button class="btn sm" data-rr="${k}">${l}</button>`).join('')}
                     <button class="btn" id="rXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="rBody"><div class="empty">Loading…</div></div>`;
                 const reload = () => loadReports();
                 if ($('rFac')) $('rFac').onchange = () => { R.factory = +$('rFac').value; reload(); };
@@ -539,6 +557,7 @@
                         ${tile(t.no_show, 'Did not come / expired')}
                         ${tile(t.escalated, 'Sent to department', 'host did not answer in time')}
                         ${tile(t.overstays, 'Overstays')}</div>
+                    ${reportCharts(r)}
                     <div class="card"><h3>By day</h3><div class="tw"><table class="g"><tr><th>Day</th>${sumCols}</tr>${r.by_day.map(x => `<tr><td style="white-space:nowrap">${esc(dLbl(x.day))}</td>${sumTds(x)}</tr>`).join('')}</table></div></div>
                     <div class="card"><h3>By department</h3><div class="hint">Avg wait = minutes a walk-in waited at the gate for the decision.</div><div class="tw"><table class="g"><tr><th>Department</th>${sumCols}<th class="n">Sent on</th></tr>${r.by_department.map(x => `<tr><td><b>${esc(x.department)}</b></td>${sumTds(x)}<td class="n">${x.escalated}</td></tr>`).join('')}</table></div></div>
                     <div class="two"><div class="card"><h3>Arrivals by hour</h3>${r.by_hour.length ? r.by_hour.map(h => `<div class="hb"><span>${hh(h.hour)}</span><i style="width:${Math.round(h.arrivals / maxH * 100)}%"></i><b>${h.arrivals}</b></div>`).join('') : '<div class="hint">Nobody checked in.</div>'}</div>
@@ -547,6 +566,60 @@
                     <div class="card"><h3>Overstays</h3><div class="hint">Stayed past their booked end time, or past the day when no end time was given.</div><div class="tw"><table class="g"><tr><th>Visit</th><th>Visitor</th><th>Department / host</th><th>Day</th><th>In</th><th>Out</th><th class="n">Over by</th></tr>
                         ${r.overstays.map(o => `<tr><td style="white-space:nowrap"><a href="#" data-ov="${esc(o.visit_no)}">${esc(o.visit_no)}</a></td><td>${esc(o.visitor_name)}${o.company ? `<div class="hint" style="margin:0">${esc(o.company)}</div>` : ''}</td><td>${esc(o.department)} · ${esc(o.host)}</td><td>${esc(dLbl(o.visit_date))}${o.time_to ? ' till ' + esc(o.time_to) : ''}</td><td>${esc(t12(o.checkin_at))}</td><td>${o.still_inside ? '<span class="badge b-red">Still inside</span>' : esc(ist(o.checkout_at))}</td><td class="n">${mins(o.over_min)}</td></tr>`).join('') || '<tr><td colspan="7">No overstays. ✅</td></tr>'}</table></div></div>`;
                 $('rBody').querySelectorAll('[data-ov]').forEach(a => { a.onclick = e => { e.preventDefault(); openVisit(a.dataset.ov); }; });
+                bindChartClicks($('rBody'), r.factory.id);
+            }
+            /* Day-wise (every day of the period) and month-wise graphs for the Reports tab */
+            function reportCharts(r) {
+                if (!window.VisitorCharts) return '';
+                const byDay = {}; r.by_day.forEach(x => { byDay[x.day] = x; });
+                const days = [];
+                for (let d = new Date(r.from + 'T00:00:00Z'), end = new Date(r.to + 'T00:00:00Z'); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+                    const k = d.toISOString().slice(0, 10), x = byDay[k] || {};
+                    days.push({ day: k, visits: x.visits || 0, came: x.came || 0 });
+                }
+                const mm = {}; days.forEach(d => { const k = d.day.slice(0, 7); mm[k] = mm[k] || { month: k, visits: 0, came: 0 }; mm[k].visits += d.visits; mm[k].came += d.came; });
+                const months = Object.values(mm);
+                return `<div class="card"><h3>Day-wise</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.dayItems(days))}</div><div class="hint">Click a day to see its visitors.</div></div>
+                    ${months.length > 1 ? `<div class="card"><h3>Month-wise</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.monthItems(months))}</div></div>` : ''}`;
+            }
+            /* a click on a day / month bar opens All visitors for it */
+            function bindChartClicks(box, factory) {
+                box.querySelectorAll('.vc-bar[data-key]').forEach(g => {
+                    if (!g.dataset.key || !S.meta.me.sees_all) return;
+                    g.addEventListener('click', () => {
+                        const k = g.dataset.key;
+                        let from = k, to = k;
+                        if (k.length === 7) { const [y, m] = k.split('-').map(Number); from = k + '-01'; to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
+                        S.allInit = true; S.f.from = from; S.f.to = to; S.f.status = ''; S.f.q = ''; S.factory = factory || null;
+                        go('all');
+                    });
+                });
+            }
+
+            /* ---------- dashboard (Super Admin, Admin, CFO, visitor admins) ---------- */
+            async function loadDashboard(quiet) {
+                const facs = S.meta.factories.filter(f => (S.meta.me.all_factories || []).includes(f.id));
+                if (!quiet) $('view').innerHTML = `<div class="bar">${facs.length > 1 ? `<select class="inp" id="dFac"><option value="">All factories</option>${facs.map(f => `<option value="${f.id}" ${S.dFac == f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>` : `<b>${esc((facs[0] || {}).name || '')}</b>`}</div><div id="dBody"><div class="empty">Loading…</div></div>`;
+                if ($('dFac')) $('dFac').onchange = () => { S.dFac = $('dFac').value || null; loadDashboard(); };
+                try {
+                    const r = await api('/stats' + (S.dFac ? '?factory=' + S.dFac : ''));
+                    if (S.tab !== 'dashboard') return;
+                    const t = r.today, mo = r.month;
+                    const tile = (v, l, s) => `<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`;
+                    const MON = VisitorCharts.MON, [yy, mm] = mo.month.split('-');
+                    $('dBody').innerHTML = `<div class="dsh-h">Today · ${esc(dLbl(t.day))}</div><div class="tiles today">
+                            ${tile(t.came, 'Came in today', `${t.people} people`)}
+                            ${tile(t.inside, 'Inside now')}
+                            ${tile(t.left, 'Left today')}
+                            ${tile(t.expected, 'Expected', 'approved, not come yet')}
+                            ${tile(t.waiting, 'Waiting approval')}
+                            ${tile(t.visits, 'Visits for today', t.rejected ? `${t.rejected} rejected` : '')}</div>
+                        <div class="dsh-h">This month · ${MON[+mm - 1]} ${yy}</div><div class="tiles">
+                            ${tile(mo.came, 'Came in', `${mo.people} people`)}${tile(mo.visits, 'Visits')}</div>
+                        <div class="card"><h3>Day-wise · last 30 days</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.dayItems(r.days))}</div><div class="hint">Came in = by the day they checked in. Click a day to see its visitors.</div></div>
+                        <div class="card"><h3>Month-wise · last 12 months</h3>${VisitorCharts.legend()}<div class="chart">${VisitorCharts.bars(VisitorCharts.monthItems(r.months))}</div><div class="hint">Click a month to see its visitors.</div></div>`;
+                    bindChartClicks($('dBody'), S.dFac ? +S.dFac : null);
+                } catch (e) { if ($('dBody')) $('dBody').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
             async function exportReport() {
                 const r = S.report; if (!r) return;

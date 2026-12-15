@@ -106,7 +106,17 @@ function registerVisitorRoutes(app, pool) {
     v.coming_from, v.purpose, v.host_username, v.host_name, v.department, v.people_count, v.vehicle_no, v.items, v.id_type,
     v.id_last4, v.has_photo, v.details_done, v.at_gate, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.time_from, v.time_to,
     v.note, v.created_by, v.decided_by, v.decided_at, v.decided_note, v.checkin_at, v.checkin_by, v.checkout_at, v.checkout_by,
-    v.escalated_at, v.blocked, v.created_at, v.updated_at, v.sync_id`;
+    v.escalated_at, v.blocked, v.created_at, v.updated_at, v.sync_id, v.pass_nos`;
+
+  /** Physical pass numbers held now by visitors inside a factory: [{ no, visit_no, visitor_name, visit_id }] */
+  async function passesInUse(db, factoryId) {
+    const { rows } = await db.query(
+      "SELECT id, visit_no, visitor_name, pass_nos FROM vm_visits WHERE factory_id = $1 AND status = 'inside' AND pass_nos <> ''", [factoryId]
+    );
+    const out = [];
+    rows.forEach((r) => (core.parsePasses(r.pass_nos) || []).forEach((no) => out.push({ no, visit_no: r.visit_no, visitor_name: r.visitor_name, visit_id: r.id })));
+    return out.sort((x, y) => x.no - y.no);
+  }
 
   async function settingsMap(factoryIds) {
     const m = {};
@@ -135,6 +145,7 @@ function registerVisitorRoutes(app, pool) {
         factory_name: fac[r.factory_id] || `Factory ${r.factory_id}`,
         gate_name: r.gate_id ? (gm[r.gate_id] || '') : '',
         overstay: core.overstay(r),
+        passes: core.parsePasses(r.pass_nos) || [],
         can
       };
       if (r.blocked) out.block_reason = reasons[r.mobile] != null ? reasons[r.mobile] : '';
@@ -395,7 +406,7 @@ function registerVisitorRoutes(app, pool) {
     const fac = await factoryNames();
     const all = Object.keys(fac).map(Number);
     let ids;
-    if (a.anyAdmin && (a.superadmin || a.role === 'admin' || a.people.some((p) => p.kind === 'admin' && p.factory_id == null))) ids = all;
+    if (a.allFactoriesView) ids = all;
     else {
       ids = new Set();
       a.people.forEach((p) => { if (p.factory_id == null) all.forEach((f) => ids.add(f)); else ids.add(Number(p.factory_id)); });
@@ -416,7 +427,9 @@ function registerVisitorRoutes(app, pool) {
       me: {
         username: a.username, superadmin: a.superadmin,
         is_admin: a.anyAdmin, is_security: a.anySecurity, is_booker: a.isBooker, is_approver: a.isApprover,
+        sees_all: a.anySeesAll,
         admin_factories: factories.filter((f) => a.isAdmin(f.id)).map((f) => f.id),
+        all_factories: factories.filter((f) => a.seesAll(f.id)).map((f) => f.id),
         security_factories: factories.filter((f) => a.isSecurity(f.id)).map((f) => f.id),
         book_factories: factories.filter((f) => a.canBookFor(f.id)).map((f) => f.id)
       },
@@ -434,7 +447,7 @@ function registerVisitorRoutes(app, pool) {
   };
 
   H.list = async (a, q) => {
-    const view = ['mine', 'approvals', 'register'].includes(q.view) ? q.view : 'mine';
+    const view = ['mine', 'approvals', 'register', 'all'].includes(q.view) ? q.view : 'mine';
     const where = [];
     const args = [];
     const arg = (v) => { args.push(v); return `$${args.length}`; };
@@ -446,6 +459,18 @@ function registerVisitorRoutes(app, pool) {
       if (to) where.push(`v.visit_date <= ${arg(to)}::date`);
     } else if (view === 'approvals') {
       where.push("v.status IN ('booked', 'pending')");
+    } else if (view === 'all') {
+      if (!a.anySeesAll) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see all visitors');
+      const t = core.istToday();
+      const f0 = from || new Date(Date.now() - 29 * 86400000 + 330 * 60000).toISOString().slice(0, 10);
+      const t0 = to || t;
+      if (t0 < f0) throw bad('The end date is before the start date');
+      where.push(`v.visit_date BETWEEN ${arg(f0)}::date AND ${arg(t0)}::date`);
+      // a viewer of some factories only: keep to them in SQL, before LIMIT 1000
+      if (!a.allFactoriesView) {
+        const ids = (await myFactories(a)).filter((f) => a.seesAll(f.id)).map((f) => f.id);
+        where.push(`v.factory_id = ANY(${arg(ids)}::int[])`);
+      }
     } else {
       if (!a.anySecurity && !a.isApprover) throw forbidden('Only security, approvers and visitor admins can see the register');
       where.push(`v.visit_date BETWEEN ${arg(from || core.istToday())}::date AND ${arg(to || from || core.istToday())}::date`);
@@ -466,6 +491,7 @@ function registerVisitorRoutes(app, pool) {
     const set = await settingsMap(rows.map((r) => r.factory_id));
     let keep = rows.filter((r) => core.canSee(a, r) || core.canDecide(a, r, set[r.factory_id] || {}));
     if (view === 'approvals') keep = keep.filter((r) => core.canDecide(a, r, set[r.factory_id] || {}));
+    if (view === 'all') keep = keep.filter((r) => a.seesAll(r.factory_id));
     const out = await decorate(a, keep, { withToken: true });
     return { ok: true, view, rows: out, names: await names(out.flatMap((r) => [r.host_username, r.created_by, r.decided_by])) };
   };
@@ -592,18 +618,36 @@ function registerVisitorRoutes(app, pool) {
             if (core.dayStr(v.visit_date) !== core.istToday()) throw bad('This pass is not for today');
             throw forbidden('Only security can check visitors in');
           }
+          // how many really came, and one numbered visitor pass for each of them
+          const head = b.people == null || b.people === '' ? Number(v.people_count) || 1 : parseInt(b.people, 10);
+          if (!Number.isInteger(head) || head < 1 || head > 50) throw bad('Write how many people came in (1 to 50)');
+          let passes = [];
+          if (s.pass_count > 0) {
+            await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`vm_passes_${v.factory_id}`]);
+            passes = core.parsePasses(b.passes);
+            const problem = core.passProblem(passes, head, s.pass_count, (await passesInUse(db, v.factory_id)).map((x) => x.no));
+            if (problem) throw bad(problem);
+          }
           const photo = core.cleanPhoto(b.photo);
           if (photo && photo.error) throw bad(photo.error);
           if (photo) { await core.savePhoto(db, v, photo); set.has_photo = true; }
-          Object.assign(set, { status: 'inside', checkin_at: new Date(), checkin_by: a.username });
-          ev = ['checked_in', { from: v.status, to: 'inside', note }];
+          Object.assign(set, { status: 'inside', checkin_at: new Date(), checkin_by: a.username, people_count: head, pass_nos: passes.join(',') });
+          const said = [
+            passes.length ? `Pass ${passes.join(', ')}` : '',
+            head !== (Number(v.people_count) || 1) ? `${head} people came (booked for ${Number(v.people_count) || 1})` : '',
+            note || ''
+          ].filter(Boolean).join(' · ');
+          ev = ['checked_in', { from: v.status, to: 'inside', note: said || null }];
           break;
         }
-        case 'checkout':
+        case 'checkout': {
           if (!can.checkout) throw bad('This visitor is not inside');
           Object.assign(set, { status: 'left', checkout_at: new Date(), checkout_by: a.username });
-          ev = ['checked_out', { from: v.status, to: 'left', note }];
+          const back = core.parsePasses(v.pass_nos) || [];
+          const said = [back.length ? `Pass ${back.join(', ')} returned` : '', note || ''].filter(Boolean).join(' · ');
+          ev = ['checked_out', { from: v.status, to: 'left', note: said || null }];
           break;
+        }
         default:
           throw bad('Unknown action');
       }
@@ -617,6 +661,14 @@ function registerVisitorRoutes(app, pool) {
     });
     notify.kick();
     return { ok: true, visit: out };
+  };
+
+  /** For the check-in dialog: how many passes, which are with visitors inside, how many people booked. */
+  H.passes = async (a, ref) => {
+    const v = await findVisit(pool, ref);
+    if (!a.isSecurity(v.factory_id)) throw forbidden('Only security can give visitor passes');
+    const s = await core.settingsOf(pool, v.factory_id);
+    return { ok: true, total: s.pass_count, used: await passesInUse(pool, v.factory_id), people: Number(v.people_count) || 1, visit_no: v.visit_no };
   };
 
   // ---------------- gate ----------------
@@ -641,8 +693,11 @@ function registerVisitorRoutes(app, pool) {
     const { rows: gates } = await pool.query('SELECT id, name, code FROM vm_gates WHERE factory_id = $1 AND active ORDER BY id', [f.id]);
     const out = await decorate(a, rows);
     const local = core.isLocal();
+    const used = await passesInUse(pool, f.id);
+    const st = await core.settingsOf(pool, f.id);
     return {
       ok: true, factory: f, factories: list, today,
+      passes: { total: st.pass_count, used },
       server: local ? 'LOCAL' : 'MAIN',
       sync: await core.syncState(pool),
       settings: await core.settingsOf(pool, f.id),
@@ -785,15 +840,18 @@ function registerVisitorRoutes(app, pool) {
     needAdmin(a, f);
     const localUrl = core.cleanLocalUrl(b.local_url);
     if (localUrl === null) throw bad('Write the factory server address like http://192.168.1.173:3001');
+    const passCount = b.pass_count == null || b.pass_count === '' ? 20 : parseInt(b.pass_count, 10);
+    if (!Number.isInteger(passCount) || passCount < 0 || passCount > 200) throw bad('Visitor passes: write how many numbered passes the gate has (0 to 200, 0 = do not use passes)');
     await pool.query(
-      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by, print_badge, local_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO vm_settings (factory_id, photo_required, id_required, security_can_approve, escalate_min, rules, updated_by, print_badge, local_url, pass_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (factory_id) DO UPDATE SET photo_required = EXCLUDED.photo_required, id_required = EXCLUDED.id_required,
          security_can_approve = EXCLUDED.security_can_approve, escalate_min = EXCLUDED.escalate_min, rules = EXCLUDED.rules,
-         print_badge = EXCLUDED.print_badge, local_url = EXCLUDED.local_url, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+         print_badge = EXCLUDED.print_badge, local_url = EXCLUDED.local_url, pass_count = EXCLUDED.pass_count,
+         updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [f, b.photo_required !== false, !!b.id_required, !!b.security_can_approve,
         Math.min(Math.max(parseInt(b.escalate_min, 10) || 10, 2), 240), cleanText(b.rules, 1500) || core.DEFAULT_RULES, a.username,
-        !!b.print_badge, localUrl]
+        !!b.print_badge, localUrl, passCount]
     );
     return { ok: true };
   };
@@ -838,7 +896,7 @@ function registerVisitorRoutes(app, pool) {
     mainOnly();
     const f = parseInt(b.factory_id, 10);
     needAdmin(a, f);
-    if (!['booker', 'security', 'admin'].includes(b.kind)) throw bad('Choose booker, security or admin');
+    if (!['booker', 'security', 'admin', 'viewer'].includes(b.kind)) throw bad('Choose booker, security, admin or all visitors (view only)');
     const all = b.all_factories === true;
     if (all && !a.superadmin && a.role !== 'admin') throw forbidden('Only JMS admins can add someone for every factory');
     const username = await realUser(b.username);
@@ -913,7 +971,7 @@ function registerVisitorRoutes(app, pool) {
   H.reports = async (a, q) => {
     const f = parseInt(q.factory, 10);
     if (!Number.isFinite(f)) throw bad('Choose the factory');
-    if (!a.isAdmin(f)) throw forbidden('Only visitor admins can see visitor reports');
+    if (!a.seesAll(f)) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see visitor reports');
     const today = core.istToday();
     const from = core.DAY_RE.test(q.from || '') ? q.from : today.slice(0, 8) + '01';
     const to = core.DAY_RE.test(q.to || '') ? q.to : today;
@@ -928,6 +986,25 @@ function registerVisitorRoutes(app, pool) {
     );
     const fac = await factoryNames();
     return { ok: true, factory: { id: f, name: fac[f] || `Factory ${f}` }, from, to, ...core.buildReport(rows) };
+  };
+
+  /* Dashboard: today, this month, the last 30 days and the last 12 months (all visitors). */
+  H.stats = async (a, q) => {
+    if (!a.anySeesAll) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see the visitor dashboard');
+    const mine = (await myFactories(a)).filter((f) => a.seesAll(f.id));
+    const want = parseInt(q.factory, 10);
+    const ids = Number.isFinite(want) ? mine.filter((f) => f.id === want).map((f) => f.id) : mine.map((f) => f.id);
+    if (!ids.length) throw forbidden('You cannot see visitors of this factory');
+    const today = core.istToday();
+    const [y, m] = today.split('-').map(Number);
+    const start = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10);
+    const { rows } = await pool.query(
+      `SELECT v.status, v.kind, v.people_count, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.checkin_at, v.checkout_at
+         FROM vm_visits v
+        WHERE v.factory_id = ANY($1::int[]) AND (v.visit_date >= $2::date OR v.status = 'inside' OR v.checkin_at >= $2::date)
+        LIMIT 200000`, [ids, start]
+    );
+    return { ok: true, factories: mine, factory: Number.isFinite(want) ? want : null, ...core.buildStats(rows, today) };
   };
 
   // ---------------- routes ----------------
@@ -949,7 +1026,9 @@ function registerVisitorRoutes(app, pool) {
     app.get(`${base}/visits/:ref`, wrap((a, req) => H.detail(a, req.params.ref)));
     app.get(`${base}/visits/:ref/photo`, wrap((a, req) => H.photo(a, req.params.ref)));
     app.post(`${base}/visits/:ref/action`, wrap((a, req) => H.action(a, req.params.ref, req.body || {})));
+    app.get(`${base}/visits/:ref/passes`, wrap((a, req) => H.passes(a, req.params.ref)));
     app.get(`${base}/users`, wrap((a, req) => H.users(a, req.query || {})));
+    app.get(`${base}/stats`, wrap((a, req) => H.stats(a, req.query || {})));
   }
   app.get('/api/visitors/gate/board', wrap((a, req) => H.board(a, req.query || {})));
   app.post('/api/visitors/gate/scan', wrap((a, req) => H.scan(a, req.body || {})));

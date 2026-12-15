@@ -5,6 +5,7 @@ const multer = require('multer');
 const { allowedExtension, syncableUploadExtension, PRIVATE_UPLOAD_DIRS } = require('../src/app/uploadSafety');
 const { ensureUniqueIndex } = require('../src/db/indexUtils');
 const { sendServerError } = require('../src/app/httpErrors');
+const { safeKeyEqual } = require('../src/utils/safeKeyEqual');
 
 const router = express.Router();
 
@@ -129,7 +130,7 @@ function syncPullHeaders() {
 // configured (API_KEY empty), so an unset key can never authenticate — and a
 // caller sending an empty/missing key never matches.
 function syncKeyValid(provided) {
-    return Boolean(API_KEY) && provided === API_KEY;
+    return safeKeyEqual(provided, API_KEY);
 }
 
 const SYNC_ALL = [
@@ -317,7 +318,12 @@ const LOCAL_NO_PUSH_TABLES = ['users', 'roles', 'user_factories', 'erp_jr_status
 // Who may use which factory goes with users: MAIN decides. MAIN also ignores it from a LOCAL
 // on an older version, whose outbox re-sent old access on every cycle (so access removed on
 // MAIN came back) and whose user ids can mean somebody else on MAIN.
-const MAIN_IGNORES_FROM_LOCAL = new Set(['user_factories']);
+//
+// Logins and roles are authored on MAIN only (LOCAL_NO_PUSH_TABLES), so no LOCAL ever sends
+// them. MAIN must still refuse them itself: every factory server holds the shared sync key,
+// and without this a key taken from one factory PC could push a users/roles row (a new
+// superadmin, a changed password hash) or a deletion straight into MAIN.
+const MAIN_IGNORES_FROM_LOCAL = new Set(['user_factories', 'users', 'roles', 'vendor_users']);
 
 const CONFLICT_KEYS = {
     users: 'id',
