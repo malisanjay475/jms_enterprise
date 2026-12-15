@@ -9,6 +9,7 @@ const helmet = require('helmet');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const morgan = require('morgan');
 const { DailyLogStream } = require('./dailyLogStream');
+const { safeKeyEqual } = require('../utils/safeKeyEqual');
 
 // Request log: one file per day (logs/access-YYYY-MM-DD.log), 14 days kept. The old
 // single access.log grew without limit (3 GB on factory-1).
@@ -89,7 +90,7 @@ function shouldSkipSyncLimiter(req) {
   // GET pulls send the key in the x-sync-api-key header (never in the URL, which is
   // logged); POST pushes send it in the JSON body.
   const key = req.get('x-sync-api-key') || (req.body && req.body.apiKey);
-  return key === SYNC_KEY;
+  return safeKeyEqual(key, SYNC_KEY);
 }
 const syncLimiter = rateLimit({
   windowMs: 60 * 1000,
