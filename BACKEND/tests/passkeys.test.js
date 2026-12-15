@@ -329,7 +329,11 @@ function buildApp(pool, { env = ENV } = {}) {
     res.json({ ok: true, data: user, factories: [], method: options.method });
     return true;
   });
-  app.post('/test/login-as/:id', async (req, res) => {
+  // Test-only sign-in helper. Rate-limited like the real login routes (generously,
+  // so tests never hit it) to keep the pattern consistent.
+  const { rateLimit } = require('express-rate-limit');
+  const testLoginLimiter = rateLimit({ windowMs: 60 * 1000, limit: 10000 });
+  app.post('/test/login-as/:id', testLoginLimiter, async (req, res) => {
     await auth.issueSession(
       pool,
       req,
