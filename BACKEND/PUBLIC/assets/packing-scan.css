@@ -108,6 +108,18 @@
 .sc-lock em { font-style: normal; font-size: .86rem; min-height: 1.2em; }
 .sc-lock .btn { background: #fff; color: #8f1a12; min-height: 44px; padding: 0 22px; font-weight: 700; gap: 8px; }
 
+/* ---------- station heading, idle tables ---------- */
+.sc-group { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 10px 0 -2px; font-size: 1rem; font-weight: 700; color: var(--ink); }
+.sc-group:first-child { margin-top: 0; }
+.sc-group small { font-size: .8rem; font-weight: 500; color: var(--mute); }
+.sc-chip.sc-only { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.sc-card.idle { align-self: start; gap: 6px; background: #f7fafb; border-style: dashed; }
+.sc-card.idle .sc-top h2 { font-size: 1.15rem; color: #48606f; }
+.sc-card.idle .sc-work, .sc-card.idle .sc-log { display: none; }
+.sc-card.idle .sc-none { font-size: .84rem; }
+.sc-stations.list .sc-card.idle { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 16px; }
+.sc-stations.list .sc-card.idle .sc-top { flex: 1; flex-direction: row; align-items: center; }
+
 /* ---------- list ---------- */
 .sc-stations.list { grid-template-columns: minmax(0, 1fr); }
 .sc-stations.list .sc-skel { height: 170px; }

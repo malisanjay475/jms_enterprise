@@ -38,6 +38,14 @@ jobs:
           cache: "npm"
           cache-dependency-path: BACKEND/package-lock.json
 
+      # The Order vs Sales demo (PR #2380) is staging-only: develop keeps it,
+      # main must not. Release branches are cut from develop, so a release PR
+      # to main fails here until the demo is taken out (git show 437f8fdc).
+      - name: Block staging-only Order vs Sales demo on main
+        if: github.base_ref == 'main'
+        shell: bash
+        run: bash scripts/check-no-staging-demo.sh
+
       - name: Install backend dependencies
         working-directory: BACKEND
         run: npm ci
