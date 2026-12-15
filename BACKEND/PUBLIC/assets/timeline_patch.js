@@ -796,8 +796,10 @@
             .replace(/[^a-z0-9]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
     }
     function _eqaCanAllow() {
-        const role = _eqaRole();
-        return EQA_ROLES.includes(role) || role === 'senior_ppc_manager';
+        const byRole = () => { const role = _eqaRole(); return EQA_ROLES.includes(role) || role === 'senior_ppc_manager'; };
+        // Special right "planning.extra_qty" (User Management); the role list is the fallback.
+        const auth = window.JPSMS && window.JPSMS.auth;
+        return (auth && auth.hasRight) ? auth.hasRight('planning.extra_qty', byRole) : byRole();
     }
     // Only Admin / Superadmin may DELETE an allowance (removing it lowers the cap).
     function _eqaCanDelete() {

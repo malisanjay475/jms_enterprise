@@ -461,32 +461,34 @@
         // Who may delete a DPR entry from the Compliance Summary: admin/superadmin
         // plus planner, ppc_ass_manager, ppc_manager, JMS Supervisor. Mirrors the backend gate
         // (canDeleteDprEntry in registerLegacyRoutes.js). The server enforces this too.
-        window.canDeleteDprEntry = () => {
+        // Special right "dpr.delete_entry" (User Management); the role list is the fallback.
+        window.canDeleteDprEntry = () => JPSMS.auth.hasRight ? JPSMS.auth.hasRight('dpr.delete_entry', canDeleteDprEntryByRole) : canDeleteDprEntryByRole();
+        function canDeleteDprEntryByRole() {
             const u = (window.JPSMS && JPSMS.auth && JPSMS.auth.getUser && JPSMS.auth.getUser()) || {};
             const r = String(u.role_code || u.role || '').toLowerCase();
             const adminLike = (JPSMS.auth.isAdminLike ? JPSMS.auth.isAdminLike(u) : (r === 'admin' || r === 'superadmin'));
             const plain = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
             const jmsSupervisor = plain(u.role_code || u.role) === 'jmssupervisor' || plain(u.role_label) === 'jmssupervisor';
             return adminLike || jmsSupervisor || ['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
-        };
+        }
 
         // Who may delete an FPA image in the Compliance Summary job modal:
         // Quality + admin/superadmin. The server enforces this too.
-        window.canDeleteFpaImage = () => {
+        window.canDeleteFpaImage = () => JPSMS.auth.hasRight('quality.delete_fpa_photo', () => {
             const u = (window.JPSMS && JPSMS.auth && JPSMS.auth.getUser && JPSMS.auth.getUser()) || {};
             const r = String(u.role_code || u.role || '').toLowerCase();
             const adminLike = (JPSMS.auth.isAdminLike ? JPSMS.auth.isAdminLike(u) : (r === 'admin' || r === 'superadmin'));
             return adminLike || ['quality', 'quality_manager'].includes(r);
-        };
+        });
 
         // Who may delete a QC app entry (2-hour check, setup half, verification) so QC can
         // re-enter it: QC HOD, Quality Ass. Manager, Quality Executive, admin, superadmin.
         // The server enforces this too.
-        window.canDeleteQcEntry = () => {
+        window.canDeleteQcEntry = () => JPSMS.auth.hasRight('quality.delete_entry', () => {
             const u = (window.JPSMS && JPSMS.auth && JPSMS.auth.getUser && JPSMS.auth.getUser()) || {};
             const r = String(u.role_code || u.role || '').toLowerCase();
             return ['admin', 'superadmin', 'quality', 'quality_ass__manager', 'quality_executive'].includes(r);
-        };
+        });
         window.deleteQcEntry = async (kind, id, what, after) => {
             if (!confirm(`Delete this QC ${what}?\n\nQC can then enter it again in the QC app.`)) return;
             try {
@@ -654,8 +656,10 @@
             const escM = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             function memoUser() { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch (_) { return {}; } }
             function isMouldingRole() {
-                const r = String(memoUser().role_code || '').toLowerCase();
-                return ['moulding_manager', 'moulding_ass_manager', 'admin', 'superadmin'].includes(r);
+                return JPSMS.auth.hasRight('quality.memo_moulding', () => {
+                    const r = String(memoUser().role_code || '').toLowerCase();
+                    return ['moulding_manager', 'moulding_ass_manager', 'admin', 'superadmin'].includes(r);
+                });
             }
             function findMemo(id) {
                 const map = window._dprMemoByMachine || {};

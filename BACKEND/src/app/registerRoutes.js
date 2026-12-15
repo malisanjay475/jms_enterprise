@@ -352,6 +352,9 @@ function registerRoutes(app, deps) {
 
   const { registerHrmsExpenseRoutes } = require('../modules/hrms/hrmsExpense');
   registerHrmsExpenseRoutes(app, pool, { notify: hrms.notify, payroll: hrmsPayroll, exit: hrmsExit });
+  // Access Center: special rights, role templates and page access for User Management.
+  const { registerAccessRoutes } = require('../modules/access/registerAccessRoutes');
+  registerAccessRoutes(app, pool, { isMainServer: () => String(process.env.SERVER_TYPE || '').toUpperCase() !== 'LOCAL' });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

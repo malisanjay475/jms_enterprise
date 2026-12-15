@@ -112,7 +112,13 @@ const GUARDED_ROUTES = [
   { method: 'GET', path: /^\/api\/planning\/debug-jc-link\/?$/, need: 'admin' },
   // Dec-2026 access audit: the HR employee form creates, edits and deletes logins and
   // took the actor from the X-User-Name header. It needs a verified login.
-  { method: '*', path: /^\/api\/hr-performance\/employees(\/|$)/, need: 'session' }
+  { method: '*', path: /^\/api\/hr-performance\/employees(\/|$)/, need: 'session' },
+  // Access Center (User Management): own rights for everyone logged in; the catalog and
+  // report for user managers; role templates for Admins.
+  { method: 'GET', path: /^\/api\/access\/me\/?$/, need: 'session' },
+  { method: 'GET', path: /^\/api\/access\/(catalog|report)\/?$/, need: 'manageUsers' },
+  { method: 'POST', path: /^\/api\/access\/roles\/(save|delete)\/?$/, need: 'admin' },
+  { method: '*', path: /^\/api\/access(\/|$)/, need: 'admin' }
 ];
 
 // Express routes case-insensitively by default and answers HEAD with the GET handler,

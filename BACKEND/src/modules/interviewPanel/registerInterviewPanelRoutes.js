@@ -1,5 +1,6 @@
 'use strict';
 
+const accessEngine = require('../access/accessEngine');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
@@ -9,8 +10,6 @@ const xlsx = require('xlsx');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { getRequestUsername } = require('../../app/requestContext');
 
-const ROLE_ADMIN = new Set(['admin', 'superadmin']);
-const ROLE_HR = new Set(['hr_manager']);
 const SECTION_WEIGHTS = {
   technical: 0.4,
   practical: 0.3,
@@ -736,7 +735,7 @@ module.exports = function registerInterviewPanelRoutes({ app, pool, config = {} 
 
   function isHrLike(user) {
     const role = String(user?.role_code || '').toLowerCase();
-    return ROLE_ADMIN.has(role) || ROLE_HR.has(role);
+    return !!role && accessEngine.hasRight(user, 'hr.manage');
   }
 
   async function requireHrAccess(req, res) {

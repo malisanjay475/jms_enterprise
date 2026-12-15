@@ -13,245 +13,117 @@
     <link rel="stylesheet" href="/assets/app.css?v=12">
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
     <style>
-        #userModal {
-            padding: 16px;
-            align-items: center;
-            justify-content: center;
-        }
+        /* ---------- User Management / Access Center ---------- */
+        .um-tabs { display: flex; gap: 4px; border-bottom: 1px solid #e2e8f0; margin-bottom: 14px; flex-wrap: wrap; }
+        .um-tab { border: 0; background: none; padding: 10px 16px; font-weight: 700; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; font-size: 0.92rem; display: inline-flex; gap: 6px; align-items: center; }
+        .um-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; }
+        .um-pane { display: none; }
+        .um-pane.active { display: block; }
+        .um-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+        .um-toolbar .form-control { width: auto; min-width: 160px; }
+        .um-count { margin-left: auto; color: #64748b; font-size: 0.82rem; font-weight: 600; }
+        .um-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        .um-table th { text-align: left; padding: 8px 10px; background: #f1f5f9; color: #334155; font-weight: 700; position: sticky; top: 0; z-index: 1; }
+        .um-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .um-table tr:hover td { background: #f8fafc; }
+        .um-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: #e2e8f0; color: #334155; white-space: nowrap; }
+        .um-pill.blue { background: #dbeafe; color: #1d4ed8; }
+        .um-pill.green { background: #dcfce7; color: #15803d; }
+        .um-pill.red { background: #fee2e2; color: #b91c1c; }
+        .um-pill.amber { background: #fef3c7; color: #a16207; }
+        .um-pill.purple { background: #ede9fe; color: #6d28d9; }
+        .um-muted { color: #64748b; font-size: 0.78rem; }
+        .um-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 
-        #userModal .modal-content {
-            width: min(1520px, calc(100vw - 32px));
-            max-width: none;
-            height: calc(100vh - 32px);
-            max-height: none;
-            padding: 0;
-            border-radius: 24px;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            background:
-                linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 250, 253, 0.98));
-        }
+        /* editor modal */
+        #userModal, #roleModal { padding: 16px; align-items: center; justify-content: center; }
+        .um-modal { width: min(1400px, calc(100vw - 32px)); max-width: none; height: calc(100vh - 32px); max-height: none; padding: 0 !important; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; background: #fff; }
+        .um-modal-head { padding: 16px 22px; border-bottom: 1px solid #e2e8f0; display: flex; gap: 12px; align-items: center; background: linear-gradient(180deg, #f8fafc, #fff); }
+        .um-modal-head h3 { margin: 0; font-size: 1.15rem; }
+        .um-modal-head .um-muted { margin-top: 2px; }
+        .um-modal-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px 1fr; }
+        .um-side { border-right: 1px solid #e2e8f0; padding: 12px; background: #f8fafc; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+        .um-side button { text-align: left; border: 0; background: none; padding: 10px 12px; border-radius: 10px; font-weight: 700; color: #475569; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+        .um-side button.active { background: #2563eb; color: #fff; }
+        .um-side button .um-n { margin-left: auto; font-size: 0.7rem; background: rgba(15, 23, 42, .08); padding: 1px 7px; border-radius: 999px; }
+        .um-side button.active .um-n { background: rgba(255, 255, 255, .25); }
+        .um-main { overflow-y: auto; padding: 18px 22px; }
+        .um-sec { display: none; }
+        .um-sec.active { display: block; }
+        .um-sec h4 { margin: 0 0 4px; font-size: 1rem; }
+        .um-sec > .um-muted { margin-bottom: 12px; }
+        .um-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .um-box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+        .um-box.dashed { border-style: dashed; background: #f8fafc; }
+        .um-check { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; margin: 6px 0; }
+        .um-check input { width: 17px; height: 17px; }
+        .um-modal-foot { padding: 12px 22px; border-top: 1px solid #e2e8f0; display: flex; gap: 8px; align-items: center; }
+        .um-modal-foot .um-grow { flex: 1; }
+        .um-factories { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+        .um-factories label { display: flex; gap: 8px; align-items: center; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; cursor: pointer; font-weight: 600; }
 
-        .user-modal-header {
-            padding: 24px 28px 18px;
-            border-bottom: 1px solid #dbe7ef;
-            background:
-                radial-gradient(circle at top right, rgba(1, 168, 221, 0.12), transparent 28%),
-                linear-gradient(180deg, #ffffff, #f8fbfd);
-        }
+        /* apps + pages */
+        .um-app { border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+        .um-app-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #f8fafc; }
+        .um-app-head label { display: flex; gap: 8px; align-items: center; font-weight: 700; cursor: pointer; flex: 1; }
+        .um-app-head input { width: 17px; height: 17px; }
+        .um-page { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 6px 12px 6px 38px; border-top: 1px solid #f1f5f9; font-size: 0.86rem; }
+        .um-page .um-file { color: #64748b; font-size: 0.74rem; }
+        .um-tri { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+        .um-tri button { border: 0; background: #fff; padding: 4px 10px; font-size: 0.74rem; font-weight: 700; color: #475569; cursor: pointer; white-space: nowrap; }
+        .um-tri button + button { border-left: 1px solid #cbd5e1; }
+        .um-tri button.on[data-v=""] { background: #e2e8f0; color: #0f172a; }
+        .um-tri button.on[data-v="1"] { background: #16a34a; color: #fff; }
+        .um-tri button.on[data-v="0"] { background: #dc2626; color: #fff; }
+        .um-tri.locked { opacity: .55; pointer-events: none; }
 
-        .user-modal-title {
-            margin: 0;
-            font-size: 1.8rem;
-            color: #12344d;
-            letter-spacing: -0.03em;
-        }
+        /* special rights */
+        .um-right { display: grid; grid-template-columns: 1fr 130px auto; gap: 12px; align-items: center; padding: 9px 12px; border-top: 1px solid #f1f5f9; }
+        .um-right b { font-size: 0.88rem; }
+        .um-right .um-muted { margin-top: 2px; }
+        .um-group-head { padding: 9px 12px; background: #f8fafc; font-weight: 800; color: #0f172a; font-size: 0.86rem; display: flex; justify-content: space-between; }
+        .um-now { font-size: 0.74rem; font-weight: 700; }
 
-        .user-modal-copy {
-            margin: 8px 0 0;
-            color: #688095;
-            font-size: 0.95rem;
-        }
+        /* actions grid */
+        #permTable { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+        #permTable th { position: sticky; top: 0; background: #f1f5f9; z-index: 1; padding: 8px; }
+        #permTable td { padding: 4px 8px; }
 
-        .user-modal-body {
-            flex: 1;
-            min-height: 0;
-            padding: 24px 28px;
-            display: grid;
-            grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
-            gap: 24px;
-            overflow: hidden;
-        }
+        /* report */
+        .um-report-wrap { overflow: auto; max-height: calc(100vh - 260px); border: 1px solid #e2e8f0; border-radius: 12px; }
+        .um-report { border-collapse: collapse; font-size: 0.78rem; }
+        .um-report th, .um-report td { border-bottom: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; padding: 5px 7px; text-align: center; white-space: nowrap; }
+        .um-report thead th { position: sticky; top: 0; background: #f1f5f9; z-index: 2; writing-mode: vertical-rl; transform: rotate(180deg); height: 210px; text-align: left; font-weight: 700; text-transform: none; letter-spacing: 0; }
+        .um-report thead th.um-first { writing-mode: horizontal-tb; transform: none; height: auto; vertical-align: bottom; left: 0; z-index: 3; }
+        .um-report td.um-first { position: sticky; left: 0; background: #fff; text-align: left; font-weight: 700; z-index: 1; }
+        .um-cell { display: inline-block; width: 22px; height: 22px; line-height: 22px; border-radius: 6px; font-weight: 800; }
+        .um-cell.y { background: #dcfce7; color: #15803d; }
+        .um-cell.n { color: #64748b; }
+        .um-cell.y.user, .um-cell.n.user { outline: 2px solid #2563eb; }
+        .um-cell.n.user { background: #fee2e2; color: #b91c1c; }
+        .um-cell.y.role { background: #dbeafe; color: #1d4ed8; }
+        .um-cell.y.superadmin { background: #ede9fe; color: #6d28d9; }
+        .um-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.78rem; color: #475569; align-items: center; }
 
-        .user-modal-left {
-            min-width: 0;
-            overflow-y: auto;
-            padding-right: 6px;
-        }
+        /* roles */
+        .um-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+        .um-role-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; cursor: pointer; background: #fff; }
+        .um-role-card:hover { border-color: #93c5fd; box-shadow: 0 2px 10px rgba(37, 99, 235, .08); }
+        .um-role-card.off { opacity: .6; }
+        .um-role-card .um-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+        .um-role-card b { font-size: 0.95rem; }
+        .um-fixed li { margin: 4px 0; font-size: 0.86rem; }
+        .um-note { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 10px 12px; font-size: 0.84rem; margin-bottom: 12px; }
+        .um-note.warn { background: #fffbeb; border-color: #fde68a; color: #78350f; }
 
-        .user-modal-right {
-            min-width: 0;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .user-panel {
-            background: #fff;
-            border: 1px solid #dce8ef;
-            border-radius: 20px;
-            box-shadow: 0 10px 24px rgba(6, 45, 70, 0.06);
-        }
-
-        .user-panel.form-panel {
-            padding: 22px;
-        }
-
-        .user-panel.perm-panel {
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-            padding: 20px 20px 16px;
-        }
-
-        .user-section-label {
-            margin: 0 0 16px;
-            font-size: 0.82rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #587289;
-        }
-
-        .user-grid-two {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            gap: 14px;
-        }
-
-        .user-grid-two .form-group {
-            margin-bottom: 0;
-        }
-
-        .user-stack {
-            display: grid;
-            gap: 14px;
-        }
-
-        #factoryChecks {
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            max-height: 180px !important;
-            border-radius: 12px !important;
-            padding: 12px !important;
-            background: #fbfdff;
-        }
-
-        #appAccessChecks {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 10px;
-            max-height: 260px;
-            overflow-y: auto;
-            border: 1px solid #dce8ef;
-            border-radius: 14px;
-            padding: 12px;
-            background: linear-gradient(180deg, #fbfdff, #f4fbff);
-        }
-
-        .app-access-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-            padding: 9px;
-            border: 1px solid #e2edf4;
-            border-radius: 12px;
-            background: #fff;
-        }
-
-        .app-access-item input {
-            width: 17px;
-            height: 17px;
-            margin-top: 2px;
-        }
-
-        .app-access-item label {
-            cursor: pointer;
-            font-size: 0.88rem;
-            font-weight: 700;
-            color: #12344d;
-            line-height: 1.25;
-        }
-
-        .app-access-actions {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-
-        .user-perm-toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 14px;
-        }
-
-        .user-perm-note {
-            color: #6a8296;
-            font-size: 0.88rem;
-        }
-
-        .user-perm-table-wrap {
-            flex: 1;
-            min-height: 0;
-            overflow: auto;
-            border: 1px solid #dce8ef;
-            border-radius: 14px;
-            background: #fff;
-        }
-
-        #permTable thead th {
-            position: sticky;
-            top: 0;
-            z-index: 2;
-            background: #eef5f9;
-        }
-
-        .user-modal-footer {
-            padding: 16px 28px 20px;
-            border-top: 1px solid #dbe7ef;
-            background: linear-gradient(180deg, #fbfdff, #f3f8fb);
-            display: flex;
-            justify-content: flex-end;
-            gap: 10px;
-        }
-
-        @media (max-width: 1120px) {
-            .user-modal-body {
-                grid-template-columns: 1fr;
-                overflow-y: auto;
-            }
-
-            .user-modal-left,
-            .user-modal-right {
-                overflow: visible;
-            }
-
-            .user-panel.perm-panel {
-                min-height: 420px;
-            }
-        }
-
-        @media (max-width: 720px) {
-            #userModal {
-                padding: 8px;
-            }
-
-            #userModal .modal-content {
-                width: calc(100vw - 16px);
-                height: calc(100vh - 16px);
-                border-radius: 18px;
-            }
-
-            .user-modal-header,
-            .user-modal-body,
-            .user-modal-footer {
-                padding-left: 16px;
-                padding-right: 16px;
-            }
-
-            .user-grid-two {
-                grid-template-columns: 1fr;
-            }
-
-            #factoryChecks {
-                grid-template-columns: 1fr !important;
-            }
-
-            #appAccessChecks {
-                grid-template-columns: 1fr;
-            }
+        @media (max-width: 900px) {
+            .um-modal-body { grid-template-columns: 1fr; }
+            .um-side { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #e2e8f0; }
+            .um-side button { white-space: nowrap; }
+            .um-grid2 { grid-template-columns: 1fr; }
+            .um-right { grid-template-columns: 1fr; }
+            #userModal, #roleModal { padding: 0; }
+            .um-modal { width: 100vw; height: 100vh; border-radius: 0; }
         }
     </style>
 </head>
@@ -262,142 +134,258 @@
             <div class="page-title">User Management</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap">
                 <a class="btn" href="chat_users.html" style="background:#00a884; color:#fff; text-decoration:none"><i class="bi bi-chat-dots"></i> JMS Chat Users &amp; Requests</a>
-                <button class="btn btn-primary" id="btnAddUser" onclick="openUserModal()">+ Add User</button>
+                <button class="btn btn-primary" id="btnAddUser" onclick="openUserModal()"><i class="bi bi-person-plus"></i> Add User</button>
             </div>
         </div>
 
-        <div class="card">
-            <table id="usersTable">
-                <thead>
-                    <tr>
-                        <th>Username</th>
-                        <th>Role</th>
-                        <th>Line / Scope</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
+        <div class="um-tabs">
+            <button class="um-tab active" data-tab="users" onclick="showTab('users')"><i class="bi bi-people"></i> Users</button>
+            <button class="um-tab" data-tab="roles" onclick="showTab('roles')"><i class="bi bi-person-badge"></i> Roles</button>
+            <button class="um-tab" data-tab="report" onclick="showTab('report')"><i class="bi bi-grid-3x3"></i> Who can do what</button>
+        </div>
+
+        <!-- USERS -->
+        <div class="um-pane active" id="pane-users">
+            <div class="card">
+                <div class="um-toolbar">
+                    <input id="f_search" class="form-control" placeholder="Search name or role…" oninput="renderUsers()">
+                    <select id="f_role" class="form-control" onchange="renderUsers()"><option value="">All roles</option></select>
+                    <select id="f_status" class="form-control" onchange="renderUsers()">
+                        <option value="">Active + inactive</option>
+                        <option value="active">Active only</option>
+                        <option value="inactive">Inactive only</option>
+                    </select>
+                    <span class="um-count" id="usersCount"></span>
+                </div>
+                <div style="overflow-x:auto">
+                    <table class="um-table" id="usersTable">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Factories</th>
+                                <th>Own ticks</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ROLES -->
+        <div class="um-pane" id="pane-roles">
+            <div class="card">
+                <div class="um-note">A role is a <b>template</b>: what you tick here is given to every user with that role, unless the user has their own tick. Superadmin always has everything. Admin has everything unless you untick it here.</div>
+                <div id="rolesLocalNote" class="um-note warn" style="display:none">This is a factory server. Roles are changed on the main server and come here by sync.</div>
+                <div class="um-toolbar">
+                    <input id="f_role_search" class="form-control" placeholder="Search roles…" oninput="renderRoles()">
+                    <button class="btn btn-primary" id="btnNewRole" onclick="openRoleModal(null)"><i class="bi bi-plus-lg"></i> New role</button>
+                    <span class="um-count" id="rolesCount"></span>
+                </div>
+                <div class="um-roles" id="rolesGrid"></div>
+            </div>
+            <div class="card" style="margin-top:12px">
+                <h4 style="margin:0 0 6px">Kept only for Admin / Superadmin</h4>
+                <div class="um-muted" style="margin-bottom:8px">These powers are not given by ticks: they protect the whole system.</div>
+                <ul class="um-fixed" id="fixedList"></ul>
+            </div>
+        </div>
+
+        <!-- REPORT -->
+        <div class="um-pane" id="pane-report">
+            <div class="card">
+                <div class="um-toolbar">
+                    <input id="r_search" class="form-control" placeholder="Search user or role…" oninput="renderReport()">
+                    <select id="r_group" class="form-control" onchange="renderReport()"><option value="">All special rights</option></select>
+                    <label class="um-check" style="margin:0"><input type="checkbox" id="r_active" checked onchange="renderReport()"> Active users only</label>
+                    <button class="btn btn-outline" onclick="exportReport()"><i class="bi bi-file-earmark-excel"></i> Export to Excel</button>
+                    <span class="um-count" id="reportCount"></span>
+                </div>
+                <div class="um-legend" style="margin-bottom:10px">
+                    <span><span class="um-cell y">✓</span> from role default</span>
+                    <span><span class="um-cell y role">✓</span> from role template</span>
+                    <span><span class="um-cell y user">✓</span> / <span class="um-cell n user">✗</span> person's own tick</span>
+                    <span><span class="um-cell y superadmin">✓</span> superadmin</span>
+                    <span><span class="um-cell n">·</span> no</span>
+                </div>
+                <div class="um-report-wrap"><table class="um-report" id="reportTable"></table></div>
+            </div>
         </div>
     </div>
 
-    <!-- Create User Modal -->
+    <!-- USER EDITOR -->
     <div class="modal-overlay" id="userModal">
-        <div class="modal-content">
-            <div class="user-modal-header">
-                <h3 class="user-modal-title">Add/Edit User</h3>
-                <div class="user-modal-copy">Manage login details, role, factory access, and permissions in one full-screen view.</div>
+        <div class="modal-content um-modal">
+            <div class="um-modal-head">
+                <div style="flex:1">
+                    <h3 id="userModalTitle">Add User</h3>
+                    <div class="um-muted" id="userModalSub">Login, role, factories, pages, actions and special rights in one place.</div>
+                </div>
+                <button class="btn btn-outline" onclick="closeUserModal()" title="Close"><i class="bi bi-x-lg"></i></button>
             </div>
-
-            <div class="user-modal-body">
-                <div class="user-modal-left">
-                    <div class="user-panel form-panel">
-                        <div class="user-section-label">User Details</div>
-
-                        <div class="user-stack">
-                            <div class="form-group" style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px">
-                                <label class="form-label" style="display:flex; align-items:center; gap:6px"><i class="bi bi-files"></i> Copy rights from another user</label>
-                                <div style="display:flex; gap:6px">
-                                    <select id="u_copy_from" class="form-control" style="flex:1"><option value="">— Select a user —</option></select>
-                                    <button type="button" class="btn btn-outline" onclick="applyRightsFromUser()" style="white-space:nowrap">Copy</button>
-                                </div>
-                                <div style="font-size:0.72rem; color:#64748b; margin-top:4px">Fills role, permissions, app access &amp; factory access from the chosen user. Review, then Save.</div>
+            <div class="um-modal-body">
+                <div class="um-side" id="userSide">
+                    <button class="active" data-sec="login" onclick="showSec('user','login')"><i class="bi bi-person"></i> Login &amp; role</button>
+                    <button data-sec="factories" onclick="showSec('user','factories')"><i class="bi bi-building"></i> Factories <span class="um-n" id="n_factories">0</span></button>
+                    <button data-sec="pages" onclick="showSec('user','pages')"><i class="bi bi-window-stack"></i> Apps &amp; pages <span class="um-n" id="n_pages">0</span></button>
+                    <button data-sec="actions" onclick="showSec('user','actions')"><i class="bi bi-ui-checks-grid"></i> Actions</button>
+                    <button data-sec="rights" onclick="showSec('user','rights')"><i class="bi bi-stars"></i> Special rights <span class="um-n" id="n_rights">0</span></button>
+                </div>
+                <div class="um-main">
+                    <!-- login -->
+                    <div class="um-sec active" data-sec="login">
+                        <h4>Login &amp; role</h4>
+                        <div class="um-muted">The role gives a starting set of access. Everything you tick on the other tabs is added on top for this person only.</div>
+                        <div class="um-box dashed">
+                            <label class="form-label" style="display:flex; align-items:center; gap:6px"><i class="bi bi-files"></i> Copy access from another user</label>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap">
+                                <select id="u_copy_from" class="form-control" style="flex:1; min-width:200px"><option value="">— Select a user —</option></select>
+                                <button type="button" class="btn btn-outline" onclick="applyRightsFromUser()">Copy</button>
+                                <button type="button" class="btn btn-outline" onclick="resetToRole()" title="Remove this person's own ticks so they get exactly what the role gives"><i class="bi bi-arrow-counterclockwise"></i> Reset to role</button>
                             </div>
-
+                            <div class="um-muted" style="margin-top:4px">Copy fills role, factories, apps, pages, actions and special rights. Review, then Save.</div>
+                        </div>
+                        <div class="um-grid2">
                             <div class="form-group">
                                 <label class="form-label">Username</label>
-                                <input id="u_username" class="form-control">
+                                <input id="u_username" class="form-control" autocomplete="off">
                             </div>
-
-                            <div class="form-group">
+                            <div class="form-group" id="pwdGroup">
                                 <label class="form-label">Password</label>
-                                <input id="u_password" class="form-control">
+                                <input id="u_password" class="form-control" autocomplete="new-password">
                             </div>
-
-                            <div class="user-grid-two">
-                                <div class="form-group">
-                                    <label class="form-label">Role</label>
-                                    <div style="display:flex; gap:5px">
-                                        <select id="u_role" class="form-control" style="flex:1">
-                                            <!-- Dynamic -->
-                                        </select>
-                                        <button class="btn btn-outline" onclick="createRole()" title="Create New Role"
-                                            style="padding:0 10px; font-weight:bold">+</button>
-                                    </div>
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label">Line (Optional)</label>
-                                    <input id="u_line" class="form-control" placeholder="e.g. 1">
-                                </div>
+                            <div class="form-group">
+                                <label class="form-label">Role</label>
+                                <select id="u_role" class="form-control" onchange="onRoleChange()"></select>
+                                <div class="um-muted" id="u_role_desc" style="margin-top:4px"></div>
                             </div>
-
-                            <div class="form-group" style="display:flex; align-items:center; gap:8px; margin-bottom:0">
-                                <input type="checkbox" id="u_global" style="width:18px; height:18px">
-                                <label for="u_global" style="font-weight:600; cursor:pointer">Global Access (Remote Login — factories below still apply)</label>
-                            </div>
-
-                            <div class="form-group" style="display:flex; align-items:center; gap:8px; margin-bottom:0">
-                                <input type="checkbox" id="u_active" style="width:18px; height:18px" checked>
-                                <label for="u_active" style="font-weight:600; cursor:pointer">Active (can log in)</label>
-                            </div>
-
-                            <div class="form-group" style="margin-bottom:0">
-                                <label class="form-label">Assigned Factories</label>
-                                <div id="factoryChecks"
-                                    style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; max-height:100px; overflow-y:auto; border:1px solid #e5e7eb; padding:8px; border-radius:6px">
-                                    <!-- Dynamic -->
-                                </div>
-                            </div>
-
-                            <div class="form-group" style="margin-bottom:0">
-                                <label class="form-label">App Access</label>
-                                <div class="app-access-actions">
-                                    <button type="button" class="btn btn-sm btn-outline" onclick="toggleAllApps(true)">Allow All</button>
-                                    <button type="button" class="btn btn-sm btn-outline" onclick="toggleAllApps(false)">Clear</button>
-                                </div>
-                                <div id="appAccessChecks">
-                                    <!-- Dynamic -->
-                                </div>
+                            <div class="form-group">
+                                <label class="form-label">Line (optional)</label>
+                                <input id="u_line" class="form-control" placeholder="e.g. 1">
                             </div>
                         </div>
+                        <label class="um-check"><input type="checkbox" id="u_active" checked> Active (can log in)</label>
+                        <label class="um-check"><input type="checkbox" id="u_global"> Global access (remote login — factories still apply)</label>
+                        <div class="um-note warn" id="u_admin_note" style="display:none; margin-top:10px"></div>
                     </div>
-                </div>
 
-                <div class="user-modal-right">
-                    <div class="user-panel perm-panel">
-                        <div class="user-perm-toolbar">
-                            <div>
-                                <div class="user-section-label" style="margin-bottom:6px">Permissions</div>
-                                <div class="user-perm-note">Control which modules this user can view, add, edit, print, or delete.</div>
-                            </div>
+                    <!-- factories -->
+                    <div class="um-sec" data-sec="factories">
+                        <h4>Factories</h4>
+                        <div class="um-muted">Which factories this person can open.</div>
+                        <div class="um-factories" id="factoryChecks">Loading…</div>
+                    </div>
+
+                    <!-- apps + pages -->
+                    <div class="um-sec" data-sec="pages">
+                        <h4>Apps &amp; pages</h4>
+                        <div class="um-muted">Tick an app to open all its pages. Use <b>Allow</b> / <b>Block</b> on a single page to override the app tick. Every page of the system is listed here, also pages that are not in the menu.</div>
+                        <div class="um-toolbar">
+                            <input id="p_search" class="form-control" placeholder="Search pages…" oninput="filterPages()">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="toggleAllApps(true)">Tick all apps</button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="toggleAllApps(false)">Clear apps</button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="clearPageTicks()">Clear page overrides</button>
                         </div>
+                        <label class="um-check" id="followRoleAppsWrap" style="display:none"><input type="checkbox" id="u_follow_role_apps" onchange="onFollowRoleApps()"> Use the role's app ticks (no own app ticks)</label>
+                        <div id="pagesBox"></div>
+                    </div>
 
-                        <div class="user-perm-table-wrap">
-                            <table class="table-sm" id="permTable" style="width:100%; border-collapse:collapse; font-size:0.9rem">
-                                <thead style="background:#f3f4f6">
+                    <!-- actions -->
+                    <div class="um-sec" data-sec="actions">
+                        <h4>Actions</h4>
+                        <div class="um-muted">View shows the menu item. Add / Edit / Delete are checked on Masters, Planning and Users. Tick a module row to tick all its items.</div>
+                        <div style="overflow:auto; border:1px solid #e2e8f0; border-radius:12px; max-height:calc(100vh - 260px)">
+                            <table id="permTable">
+                                <thead>
                                     <tr>
-                                        <th style="text-align:left; padding:8px">Feature</th>
-                                        <th style="text-align:center; padding:8px"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="view" onchange="toggleColumn('view', this.checked)" title="Toggle entire View column"> View</label></th>
-                                        <th style="text-align:center; padding:8px"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="add" onchange="toggleColumn('add', this.checked)" title="Toggle entire Add column"> Add</label></th>
-                                        <th style="text-align:center; padding:8px"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="edit" onchange="toggleColumn('edit', this.checked)" title="Toggle entire Edit column"> Edit</label></th>
-                                        <th style="text-align:center; padding:8px"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="print" onchange="toggleColumn('print', this.checked)" title="Toggle entire Print column"> Print</label></th>
-                                        <th style="text-align:center; padding:8px"><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="delete" onchange="toggleColumn('delete', this.checked)" title="Toggle entire Delete column"> Delete</label></th>
+                                        <th style="text-align:left">Feature</th>
+                                        <th><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="view" onchange="toggleColumn('view', this.checked)"> View</label></th>
+                                        <th><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="add" onchange="toggleColumn('add', this.checked)"> Add</label></th>
+                                        <th><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="edit" onchange="toggleColumn('edit', this.checked)"> Edit</label></th>
+                                        <th><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="print" onchange="toggleColumn('print', this.checked)"> Print</label></th>
+                                        <th><label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px"><input type="checkbox" class="perm-col-all" data-t="delete" onchange="toggleColumn('delete', this.checked)"> Delete</label></th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    <!-- Generated by JS -->
-                                </tbody>
+                                <tbody></tbody>
                             </table>
                         </div>
                     </div>
+
+                    <!-- special rights -->
+                    <div class="um-sec" data-sec="rights">
+                        <h4>Special rights</h4>
+                        <div class="um-muted">Powers that used to come only from the role name. <b>Role</b> = follow what the role gives (shown in the middle column). <b>Allow</b> / <b>Deny</b> = this person only.</div>
+                        <div id="rightsBox"></div>
+                    </div>
                 </div>
             </div>
-
-            <div class="user-modal-footer">
+            <div class="um-modal-foot">
+                <span class="um-muted um-grow" id="userFootNote"></span>
                 <button class="btn btn-outline" onclick="closeUserModal()">Cancel</button>
-                <button class="btn btn-primary" onclick="saveUser()">Save</button>
+                <button class="btn btn-primary" onclick="saveUser()"><i class="bi bi-check2"></i> Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROLE EDITOR -->
+    <div class="modal-overlay" id="roleModal">
+        <div class="modal-content um-modal">
+            <div class="um-modal-head">
+                <div style="flex:1">
+                    <h3 id="roleModalTitle">Role</h3>
+                    <div class="um-muted">What every user with this role gets, unless they have their own tick.</div>
+                </div>
+                <button class="btn btn-outline" onclick="closeRoleModal()" title="Close"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="um-modal-body">
+                <div class="um-side" id="roleSide">
+                    <button class="active" data-sec="rinfo" onclick="showSec('role','rinfo')"><i class="bi bi-info-circle"></i> Name</button>
+                    <button data-sec="rpages" onclick="showSec('role','rpages')"><i class="bi bi-window-stack"></i> Apps &amp; pages</button>
+                    <button data-sec="rrights" onclick="showSec('role','rrights')"><i class="bi bi-stars"></i> Special rights</button>
+                </div>
+                <div class="um-main">
+                    <div class="um-sec active" data-sec="rinfo">
+                        <h4>Role name</h4>
+                        <div class="um-muted" id="r_code_note"></div>
+                        <div class="um-grid2">
+                            <div class="form-group">
+                                <label class="form-label">Name</label>
+                                <input id="r_label" class="form-control" placeholder="e.g. Line Manager">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Users with this role</label>
+                                <input id="r_users" class="form-control" disabled>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Description</label>
+                            <input id="r_desc" class="form-control" placeholder="What this role does">
+                        </div>
+                        <label class="um-check"><input type="checkbox" id="r_active" checked> Active (can be given to users)</label>
+                    </div>
+                    <div class="um-sec" data-sec="rpages">
+                        <h4>Apps &amp; pages for this role</h4>
+                        <label class="um-check"><input type="checkbox" id="r_use_apps" onchange="renderRolePages()"> This role decides app access (users without own app ticks get these)</label>
+                        <div class="um-toolbar">
+                            <input id="rp_search" class="form-control" placeholder="Search pages…" oninput="filterRolePages()">
+                        </div>
+                        <div id="rolePagesBox"></div>
+                    </div>
+                    <div class="um-sec" data-sec="rrights">
+                        <h4>Special rights for this role</h4>
+                        <div class="um-muted"><b>Default</b> = the built-in rule (shown in the middle column). <b>Allow</b> / <b>Deny</b> changes it for everyone with this role.</div>
+                        <div id="roleRightsBox"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="um-modal-foot">
+                <button class="btn btn-danger" id="btnDeleteRole" onclick="deleteRole()" style="background:#dc2626; color:#fff; border:none"><i class="bi bi-trash"></i> Delete role</button>
+                <span class="um-grow"></span>
+                <button class="btn btn-outline" onclick="closeRoleModal()">Cancel</button>
+                <button class="btn btn-primary" id="btnSaveRole" onclick="saveRole()"><i class="bi bi-check2"></i> Save role</button>
             </div>
         </div>
     </div>
@@ -406,9 +394,10 @@
     <div class="modal-overlay" id="pwdModal">
         <div class="modal-content">
             <h3 style="margin-top:0">Change Password</h3>
+            <div class="um-muted" id="pwdFor" style="margin-bottom:8px"></div>
             <div class="form-group">
                 <label class="form-label">New Password</label>
-                <input id="p_password" class="form-control">
+                <input id="p_password" class="form-control" autocomplete="new-password">
             </div>
             <div style="display:flex; justify-content:flex-end; gap:10px">
                 <button class="btn btn-outline" onclick="closePwdModal()">Cancel</button>
@@ -419,269 +408,518 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            JPSMS.auth.requireAuth();
-            JPSMS.renderShell('users');
-            if (!JPSMS.auth.can('users', 'add')) {
-                document.getElementById('btnAddUser').style.display = 'none';
-            }
-            // Load roles first so the code→label map exists before the user list renders.
-            loadRoles().then(() => loadUsers()).catch(() => loadUsers());
-            loadFactories();
-            renderAppAccessChecks();
-
-            // Auto-check for admin
-            document.getElementById('u_role').addEventListener('change', (e) => {
-                const val = e.target.value;
-                if (val === 'admin' || val === 'superadmin') {
-                    toggleAllPerms(true);
-                    toggleAllApps(true);
-                    document.getElementById('u_global').checked = true;
-                    // Check all factories? Maybe not automatically
-                }
-            });
-        });
+        const PERMISSION_ACTIONS = ['view', 'add', 'edit', 'print', 'delete'];
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const lower = v => String(v == null ? '' : v).toLowerCase();
+        const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
         let userRowsCache = [];
+        let catalog = { groups: [], rights: [], fixed_actions: [], pages: [], roles: [], main: true };
+        let rolesByCode = {};
+        let factoriesList = [];
         let isEditMode = false;
         let editUserId = null;
         let editOriginalUsername = '';
-        const PERMISSION_ACTIONS = ['view', 'add', 'edit', 'print', 'delete'];
+        let editOriginalPerms = {};
+        // Editor state for page / right overrides: { key: true | false }
+        let userPageTicks = {};
+        let userRightTicks = {};
+        let reportData = null;
 
-        function normalizePermissionMap(perms = {}) {
-            if (JPSMS.auth && JPSMS.auth.normalizePermissions) {
-                return JPSMS.auth.normalizePermissions(perms);
+        const me = () => JPSMS.auth.getUser() || {};
+        const meIsSuperadmin = () => lower(me().role_code) === 'superadmin' || lower(me().username) === 'superadmin';
+        const meIsAdmin = () => meIsSuperadmin() || lower(me().role_code) === 'admin';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            JPSMS.auth.requireAuth();
+            JPSMS.renderShell('users');
+            if (!JPSMS.auth.can('users', 'add')) document.getElementById('btnAddUser').style.display = 'none';
+            Promise.all([loadCatalog(), loadFactories()]).finally(() => loadUsers());
+            const hash = (location.hash || '').replace('#', '');
+            if (['users', 'roles', 'report'].includes(hash)) showTab(hash);
+        });
+
+        /* ==================== TABS ==================== */
+        function showTab(id) {
+            document.querySelectorAll('.um-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+            document.querySelectorAll('.um-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + id));
+            if (history.replaceState) history.replaceState(null, '', '#' + id);
+            if (id === 'roles') renderRoles();
+            if (id === 'report') loadReport();
+        }
+
+        function showSec(which, id) {
+            const side = document.getElementById(which === 'user' ? 'userSide' : 'roleSide');
+            const modal = document.getElementById(which === 'user' ? 'userModal' : 'roleModal');
+            side.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.sec === id));
+            modal.querySelectorAll('.um-sec').forEach(s => s.classList.toggle('active', s.dataset.sec === id));
+        }
+
+        /* ==================== DATA ==================== */
+        async function loadCatalog() {
+            try {
+                const res = await JPSMS.api.get('/access/catalog');
+                catalog = res;
+            } catch (e) {
+                // Older server without the Access Center: fall back to the plain role list.
+                try {
+                    const r = await JPSMS.api.get('/roles');
+                    catalog.roles = (r.data || []).map(x => ({ ...x, permissions: {}, role_rights: {}, user_count: 0, is_active: true }));
+                } catch (_) { /* handled */ }
             }
-            return perms || {};
+            rolesByCode = {};
+            (catalog.roles || []).forEach(r => { rolesByCode[lower(r.code)] = r; });
+            window.__rolesByCode = {};
+            (catalog.roles || []).forEach(r => { window.__rolesByCode[r.code] = r.label || r.code; });
+            fillRoleSelects();
+            document.getElementById('rolesLocalNote').style.display = catalog.main === false ? 'block' : 'none';
+            document.getElementById('btnNewRole').style.display = (catalog.main !== false && meIsAdmin()) ? '' : 'none';
+            document.getElementById('fixedList').innerHTML = (catalog.fixed_actions || []).map(f =>
+                `<li>${esc(f.label)} <span class="um-pill ${f.who === 'superadmin' ? 'purple' : 'blue'}">${f.who === 'superadmin' ? 'Superadmin' : 'Admin + Superadmin'}</span></li>`).join('');
+            const rg = document.getElementById('r_group');
+            rg.innerHTML = '<option value="">All special rights</option>' + (catalog.groups || []).map(g => `<option value="${esc(g.id)}">${esc(g.label)}</option>`).join('');
+        }
+
+        function sortedRoles() {
+            const priority = { superadmin: 0, admin: 1 };
+            return (catalog.roles || []).slice().sort((a, b) => {
+                const ar = priority[a.code] ?? 10, br = priority[b.code] ?? 10;
+                if (ar !== br) return ar - br;
+                return String(a.label || '').localeCompare(String(b.label || ''));
+            });
+        }
+
+        function fillRoleSelects() {
+            const roles = sortedRoles();
+            const sel = document.getElementById('u_role');
+            const keep = sel.value;
+            sel.innerHTML = roles.map(r => {
+                const blocked = (r.code === 'superadmin' && !meIsSuperadmin()) || (r.code === 'admin' && !meIsAdmin());
+                return `<option value="${esc(r.code)}" ${blocked ? 'disabled' : ''}>${esc(r.label || r.code)}${r.is_active === false ? ' (disabled)' : ''}${blocked ? ' — Admin only' : ''}</option>`;
+            }).join('');
+            if (keep) sel.value = keep;
+            const f = document.getElementById('f_role');
+            const fk = f.value;
+            f.innerHTML = '<option value="">All roles</option>' + roles.map(r => `<option value="${esc(r.code)}">${esc(r.label || r.code)}</option>`).join('');
+            f.value = fk;
+        }
+
+        async function loadFactories() {
+            try {
+                const res = await JPSMS.api.get('/factories');
+                factoriesList = res.data || [];
+            } catch (e) { factoriesList = []; }
+            document.getElementById('factoryChecks').innerHTML = factoriesList.length
+                ? factoriesList.map(f => `<label><input type="checkbox" value="${f.id}" class="factory-chk" onchange="updateCounts()"> ${esc(f.name)}</label>`).join('')
+                : '<span class="um-muted">No factories found.</span>';
+        }
+
+        async function loadUsers() {
+            const tbody = document.querySelector('#usersTable tbody');
+            tbody.innerHTML = '<tr><td colspan="6">Loading…</td></tr>';
+            try {
+                const res = await JPSMS.api.get('/users');
+                userRowsCache = res.data || [];
+                renderUsers();
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="6">Error loading users</td></tr>';
+            }
         }
 
         function getCachedUser(userId) {
             return userRowsCache.find(u => Number(u.id) === Number(userId)) || null;
         }
 
-        // Populate the "Copy rights from" dropdown with all other users.
+        function permsOf(u) {
+            if (!u) return {};
+            if (isObj(u.permissions)) return u.permissions;
+            try { return JSON.parse(u.permissions || '{}') || {}; } catch (_) { return {}; }
+        }
+
+        function roleLabel(code) {
+            const r = rolesByCode[lower(code)];
+            return r ? (r.label || r.code) : (code || 'operator');
+        }
+
+        /* ==================== USERS TAB ==================== */
+        function renderUsers() {
+            const q = lower(document.getElementById('f_search').value).trim();
+            const role = document.getElementById('f_role').value;
+            const status = document.getElementById('f_status').value;
+            const canEditUsers = JPSMS.auth.can('users', 'edit');
+            const canDeleteUsers = JPSMS.auth.can('users', 'delete');
+            const rows = userRowsCache.filter(u => {
+                if (role && lower(u.role_code) !== lower(role)) return false;
+                const active = u.is_active !== false;
+                if (status === 'active' && !active) return false;
+                if (status === 'inactive' && active) return false;
+                if (q && !(lower(u.username).includes(q) || lower(roleLabel(u.role_code)).includes(q) || lower(u.role_code).includes(q))) return false;
+                return true;
+            });
+            document.getElementById('usersCount').textContent = `${rows.length} of ${userRowsCache.length} users`;
+            const tbody = document.querySelector('#usersTable tbody');
+            if (!rows.length) { tbody.innerHTML = '<tr><td colspan="6" class="um-muted">No users match.</td></tr>'; return; }
+            tbody.innerHTML = rows.map(u => {
+                const p = permsOf(u);
+                const nRights = isObj(p.__rights) ? Object.keys(p.__rights).length : 0;
+                const nPages = isObj(p.__pages) ? Object.keys(p.__pages).length : 0;
+                const rc = lower(u.role_code);
+                const rolePill = rc === 'superadmin' ? 'purple' : rc === 'admin' ? 'blue' : '';
+                const ticks = [nRights ? `<span class="um-pill amber" title="Special rights set for this person">${nRights} right${nRights > 1 ? 's' : ''}</span>` : '',
+                    nPages ? `<span class="um-pill amber" title="Page overrides for this person">${nPages} page${nPages > 1 ? 's' : ''}</span>` : ''].join(' ');
+                return `<tr>
+                    <td><b>${esc(u.username)}</b>${u.global_access ? ' <i class="bi bi-globe" title="Global access" style="color:#2563eb"></i>' : ''}${u.line && u.line !== 'null' ? `<div class="um-muted">Line ${esc(u.line)}</div>` : ''}</td>
+                    <td><span class="um-pill ${rolePill}">${esc(roleLabel(u.role_code))}</span></td>
+                    <td>${(u.assigned_factories || []).length}</td>
+                    <td>${ticks || '<span class="um-muted">role only</span>'}</td>
+                    <td>${u.is_active !== false ? '<span class="um-pill green">Active</span>' : '<span class="um-pill red">Inactive</span>'}</td>
+                    <td><div class="um-actions">
+                        ${canEditUsers ? `<button class="btn btn-sm btn-outline" onclick="editUserById(${Number(u.id)})"><i class="bi bi-pencil"></i> Edit</button>` : ''}
+                        ${canEditUsers ? `<button class="btn btn-sm btn-outline" onclick="openPwdModalById(${Number(u.id)})"><i class="bi bi-key"></i></button>` : ''}
+                        ${canDeleteUsers ? `<button class="btn btn-sm btn-danger" onclick="deleteUserById(${Number(u.id)})" style="background:#dc2626; color:#fff; border:none"><i class="bi bi-trash"></i></button>` : ''}
+                        ${!canEditUsers && !canDeleteUsers ? '<span class="um-muted">Read only</span>' : ''}
+                    </div></td>
+                </tr>`;
+            }).join('');
+        }
+
+        /* ==================== USER EDITOR ==================== */
+        function currentRoleCode() { return document.getElementById('u_role').value || 'operator'; }
+        function roleIsAdminLike(code) { const c = lower(code); return c === 'admin' || c === 'superadmin'; }
+
+        function openUserModal() {
+            isEditMode = false;
+            editUserId = null;
+            editOriginalUsername = '';
+            editOriginalPerms = {};
+            document.getElementById('userModalTitle').textContent = 'Add User';
+            document.getElementById('userModalSub').textContent = 'Login, role, factories, pages, actions and special rights in one place.';
+            const un = document.getElementById('u_username');
+            un.value = ''; un.disabled = false; un.title = '';
+            document.getElementById('pwdGroup').style.display = '';
+            document.getElementById('u_password').value = '';
+            document.getElementById('u_line').value = '';
+            document.getElementById('u_global').checked = false;
+            document.getElementById('u_active').checked = true;
+            const sel = document.getElementById('u_role');
+            sel.value = rolesByCode.operator ? 'operator' : (sel.options[0] && sel.options[0].value) || '';
+            document.querySelectorAll('.factory-chk').forEach(c => { c.checked = factoriesList.length === 1; });
+            fillEditor({});
+            populateCopyFromDropdown(null);
+            showSec('user', 'login');
+            document.getElementById('userModal').style.display = 'flex';
+        }
+
+        function editUserById(userId) {
+            const user = getCachedUser(userId);
+            if (!user) return JPSMS.toast('User record not found', 'error');
+            isEditMode = true;
+            editUserId = Number(user.id) || null;
+            editOriginalUsername = user.username || '';
+            editOriginalPerms = permsOf(user);
+            document.getElementById('userModalTitle').textContent = 'Edit ' + (user.username || 'user');
+            document.getElementById('userModalSub').textContent = roleLabel(user.role_code) + ' · ' + ((user.assigned_factories || []).length) + ' factories';
+            const un = document.getElementById('u_username');
+            un.value = user.username || '';
+            un.disabled = !meIsSuperadmin();
+            un.title = meIsSuperadmin() ? 'Superadmin: you can change this login name' : 'Only Superadmin can change the username';
+            document.getElementById('pwdGroup').style.display = 'none';
+            const sel = document.getElementById('u_role');
+            if (user.role_code && !rolesByCode[lower(user.role_code)]) sel.add(new Option(user.role_code, user.role_code));
+            sel.value = user.role_code || 'operator';
+            document.getElementById('u_line').value = user.line && user.line !== 'null' ? user.line : '';
+            document.getElementById('u_global').checked = !!user.global_access;
+            document.getElementById('u_active').checked = user.is_active !== false;
+            const fList = (user.assigned_factories || []).map(Number);
+            document.querySelectorAll('.factory-chk').forEach(c => { c.checked = fList.includes(Number(c.value)); });
+            fillEditor(editOriginalPerms, user);
+            populateCopyFromDropdown(editUserId);
+            showSec('user', 'login');
+            document.getElementById('userModal').style.display = 'flex';
+        }
+
+        /** Put a permissions object into every editor section. */
+        function fillEditor(perms, userForApps) {
+            perms = isObj(perms) ? perms : {};
+            userRightTicks = isObj(perms.__rights) ? { ...perms.__rights } : {};
+            userPageTicks = {};
+            if (isObj(perms.__pages)) Object.entries(perms.__pages).forEach(([k, v]) => { if (typeof v === 'boolean') userPageTicks[lower(k)] = v; });
+            const adminLike = roleIsAdminLike(currentRoleCode());
+            renderPermTable(perms);
+            if (adminLike) toggleAllPerms(true);
+            const hasOwnApps = isObj(perms.__apps) && Object.keys(perms.__apps).length > 0;
+            const appMap = hasOwnApps ? perms.__apps
+                : (userForApps && JPSMS.auth.getAppAccessMap ? (JPSMS.auth.getAppAccessMap(userForApps) || {}) : {});
+            document.getElementById('u_follow_role_apps').checked = !hasOwnApps && roleHasApps(currentRoleCode()) && isEditMode;
+            renderPages(adminLike ? null : appMap);
+            if (adminLike) toggleAllApps(true);
+            renderRights();
+            onRoleChange(true);
+        }
+
+        function roleHasApps(code) {
+            const r = rolesByCode[lower(code)];
+            return !!(r && isObj(r.permissions) && isObj(r.permissions.__apps) && Object.keys(r.permissions.__apps).length);
+        }
+
+        function onRoleChange(silent) {
+            const code = currentRoleCode();
+            const r = rolesByCode[lower(code)];
+            document.getElementById('u_role_desc').textContent = r && r.description ? r.description : '';
+            const note = document.getElementById('u_admin_note');
+            if (lower(code) === 'superadmin') {
+                note.style.display = ''; note.textContent = 'Superadmin can do everything. Ticks do not limit a Superadmin.';
+            } else if (lower(code) === 'admin') {
+                note.style.display = ''; note.textContent = 'Admin can do everything except the Superadmin-only list, unless a special right is set to Deny.';
+            } else note.style.display = 'none';
+            document.getElementById('followRoleAppsWrap').style.display = roleHasApps(code) && !roleIsAdminLike(code) ? '' : 'none';
+            if (!silent && roleIsAdminLike(code)) { toggleAllPerms(true); toggleAllApps(true); document.getElementById('u_global').checked = true; }
+            if (document.getElementById('u_follow_role_apps').checked) onFollowRoleApps();
+            renderRights();
+            updateCounts();
+        }
+
+        function onFollowRoleApps() {
+            const follow = document.getElementById('u_follow_role_apps').checked;
+            const r = rolesByCode[lower(currentRoleCode())];
+            if (follow && r && isObj(r.permissions) && isObj(r.permissions.__apps)) {
+                document.querySelectorAll('.app-access-chk').forEach(b => { b.checked = r.permissions.__apps[b.value] === true; });
+            }
+            document.querySelectorAll('.app-access-chk').forEach(b => { b.disabled = follow; });
+            refreshPageHints();
+        }
+
         function populateCopyFromDropdown(excludeId) {
             const sel = document.getElementById('u_copy_from');
-            if (!sel) return;
-            const esc = s => String(s == null ? '' : s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-            const others = (userRowsCache || []).filter(u => Number(u.id) !== Number(excludeId));
+            const others = userRowsCache.filter(u => Number(u.id) !== Number(excludeId))
+                .sort((a, b) => String(a.username).localeCompare(String(b.username)));
             sel.innerHTML = '<option value="">— Select a user —</option>' +
-                others.map(u => `<option value="${u.id}">${esc(u.username)} (${esc(u.role_code || 'operator')})</option>`).join('');
+                others.map(u => `<option value="${Number(u.id)}">${esc(u.username)} (${esc(roleLabel(u.role_code))})</option>`).join('');
             sel.value = '';
         }
 
-        // Copy role + permissions + app access + factory access from a chosen user
-        // into the open form. The admin/superadmin sources show everything checked,
-        // matching how editUserById renders those roles.
         function applyRightsFromUser() {
-            const sel = document.getElementById('u_copy_from');
-            const srcId = sel ? sel.value : '';
-            if (!srcId) { JPSMS.toast('Pick a user to copy rights from', 'error'); return; }
+            const srcId = document.getElementById('u_copy_from').value;
+            if (!srcId) return JPSMS.toast('Pick a user to copy from', 'error');
             const src = getCachedUser(srcId);
-            if (!src) { JPSMS.toast('Source user not found', 'error'); return; }
-
-            // Role
-            if (src.role_code) document.getElementById('u_role').value = src.role_code;
-
-            // Global access
+            if (!src) return JPSMS.toast('User not found', 'error');
+            const sel = document.getElementById('u_role');
+            if (src.role_code) {
+                const opt = Array.from(sel.options).find(o => o.value === src.role_code);
+                if (opt && opt.disabled) return JPSMS.toast('Only an Admin can give the ' + roleLabel(src.role_code) + ' role.', 'error');
+                sel.value = src.role_code;
+            }
             document.getElementById('u_global').checked = !!src.global_access;
+            const fList = (src.assigned_factories || []).map(Number);
+            document.querySelectorAll('.factory-chk').forEach(c => { c.checked = fList.includes(Number(c.value)); });
+            fillEditor(permsOf(src), src);
+            JPSMS.toast('Copied from ' + (src.username || 'user') + '. Review, then Save.');
+        }
 
-            // Factory access
-            const fList = src.assigned_factories || [];
-            document.querySelectorAll('.factory-chk').forEach(c => {
-                c.checked = fList.includes(parseInt(c.value));
+        function resetToRole() {
+            if (!confirm('Remove this person\'s own page overrides and special rights?\n\nThey will get exactly what the role "' + roleLabel(currentRoleCode()) + '" gives. App and action ticks stay as they are.')) return;
+            userRightTicks = {};
+            userPageTicks = {};
+            if (roleHasApps(currentRoleCode())) {
+                document.getElementById('u_follow_role_apps').checked = true;
+                onFollowRoleApps();
+            }
+            renderPages(getAppAccessFromForm());
+            renderRights();
+            updateCounts();
+            JPSMS.toast('Reset to role. Save to keep it.');
+        }
+
+        /* ---------- apps & pages ---------- */
+        function appGroups() {
+            const apps = (JPSMS.auth.getAppConfig ? JPSMS.auth.getAppConfig() : []) || [];
+            const byApp = {};
+            apps.forEach(a => { byApp[a.id] = { app: a, pages: [] }; });
+            const other = { app: { id: '', label: 'Other pages (not in an app)' }, pages: [] };
+            (catalog.pages || []).filter(p => !p.open).forEach(p => {
+                const id = JPSMS.auth.resolveAppIdFromPath ? JPSMS.auth.resolveAppIdFromPath(p.file) : '';
+                (byApp[id] || other).pages.push(p);
             });
-
-            // Permissions + App access
-            const perms = (typeof src.permissions === 'object' && src.permissions) ? src.permissions : {};
-            if (src.role_code === 'admin' || src.role_code === 'superadmin') {
-                renderPermTable({});
-                toggleAllPerms(true);
-                renderAppAccessChecks({});
-                toggleAllApps(true);
-            } else {
-                renderPermTable(perms);
-                const appMap = JPSMS.auth.getAppAccessMap ? JPSMS.auth.getAppAccessMap(src) : null;
-                renderAppAccessChecks(appMap || {});
-            }
-
-            JPSMS.toast('Copied rights from ' + (src.username || 'user') + '. Review, then Save.');
+            return apps.map(a => byApp[a.id]).concat(other.pages.length ? [other] : []);
         }
 
-        async function refreshCurrentSessionAccess(updatedUser) {
-            const currentUser = JPSMS.auth.getUser();
-            if (!currentUser?.username) return false;
-            if (String(currentUser.username).toLowerCase() !== String(updatedUser.username || '').toLowerCase()) return false;
-
-            const nextUser = {
-                ...currentUser,
-                username: updatedUser.username,
-                role_code: updatedUser.role_code,
-                line: updatedUser.line,
-                permissions: updatedUser.permissions,
-                global_access: updatedUser.global_access
-            };
-            localStorage.setItem('user', JSON.stringify(nextUser));
-
-            try {
-                const res = await JPSMS.api.get('/factories');
-                const factories = Array.isArray(res.data) ? res.data : [];
-                const canSelectAll = res.can_select_all_factories === true;
-                const currentFactoryId = localStorage.getItem('jpsms_factory_id');
-                const matchedFactory = factories.find(f => String(f.id) === String(currentFactoryId));
-
-                localStorage.setItem('jpsms_allowed_factories', JSON.stringify(factories));
-                localStorage.setItem('jpsms_can_all_factories', canSelectAll ? 'true' : 'false');
-
-                if (currentFactoryId === 'all' && canSelectAll) {
-                    localStorage.setItem('jpsms_factory_name', 'All Factories');
-                    return true;
-                }
-
-                if (matchedFactory) {
-                    localStorage.setItem('jpsms_factory_id', String(matchedFactory.id));
-                    localStorage.setItem('jpsms_factory_name', matchedFactory.name || '');
-                    return true;
-                }
-
-                if (factories.length === 1) {
-                    localStorage.setItem('jpsms_factory_id', String(factories[0].id));
-                    localStorage.setItem('jpsms_factory_name', factories[0].name || '');
-                    return true;
-                }
-
-                if (canSelectAll) {
-                    localStorage.setItem('jpsms_factory_id', 'all');
-                    localStorage.setItem('jpsms_factory_name', 'All Factories');
-                    return true;
-                }
-
-                if (factories.length > 0) {
-                    localStorage.setItem('jpsms_factory_id', String(factories[0].id));
-                    localStorage.setItem('jpsms_factory_name', factories[0].name || '');
-                    return true;
-                }
-
-                localStorage.removeItem('jpsms_factory_id');
-                localStorage.removeItem('jpsms_factory_name');
-                return true;
-            } catch (err) {
-                console.warn('Failed to refresh current user factory access', err);
-                return false;
-            }
+        function triHtml(cls, key, value, labels, locked) {
+            const v = value === true ? '1' : value === false ? '0' : '';
+            return `<span class="um-tri ${locked ? 'locked' : ''}" data-cls="${cls}" data-key="${esc(key)}">` +
+                [['', labels[0]], ['1', labels[1]], ['0', labels[2]]].map(([val, txt]) =>
+                    `<button type="button" data-v="${val}" class="${v === val ? 'on' : ''}">${txt}</button>`).join('') + '</span>';
         }
 
-        async function loadUsers() {
-            const tbody = document.querySelector('#usersTable tbody');
-            tbody.innerHTML = '<tr><td>Loading...</td></tr>';
-            try {
-                const res = await JPSMS.api.get('/users');
-                const rows = res.data || [];
-                const canEditUsers = JPSMS.auth.can('users', 'edit');
-                const canDeleteUsers = JPSMS.auth.can('users', 'delete');
-                userRowsCache = rows;
-                tbody.innerHTML = rows.map(u => `
-          <tr>
-            <td>
-                ${u.username} 
-                ${u.global_access ? '<i class="bi bi-globe" title="Global Access" style="color:#2563eb; margin-left:4px"></i>' : ''}
-            </td>
-            <td><span class="badge">${(window.__rolesByCode && window.__rolesByCode[u.role_code]) || u.role_code || 'operator'}</span></td>
-            <td>${u.line || '-'}</td>
-            <td>
-                <div>${u.is_active !== false ? 'Active' : 'Inactive'}</div>
-                <div style="font-size:0.75rem; opacity:0.7">${(u.assigned_factories?.length || 0)} Factories</div>
-            </td>
-            <td style="display:flex; gap:5px;">
-                ${(canEditUsers || canDeleteUsers) ? `
-                    ${canEditUsers ? `<button class="btn btn-sm btn-outline" onclick="editUserById(${u.id})">Edit</button>` : ''}
-                    ${canEditUsers ? `<button class="btn btn-sm btn-outline" onclick="openPwdModalById(${u.id})">Pwd</button>` : ''}
-                    ${canDeleteUsers ? `<button class="btn btn-sm btn-danger" onclick="deleteUserById(${u.id})" style="background:#ef4444; color:white; border:none">Del</button>` : ''}
-                ` : '<span style="color:#999;font-size:0.8rem">Read Only</span>'}
-            </td>
-          </tr>
-        `).join('');
-            } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="5">Error loading users</td></tr>';
-            }
+        function renderPages(appMap) {
+            const box = document.getElementById('pagesBox');
+            const adminLike = roleIsAdminLike(currentRoleCode());
+            box.innerHTML = appGroups().map(g => {
+                const a = g.app;
+                const checked = !a.id ? false : (appMap ? appMap[a.id] === true : false);
+                return `<div class="um-app" data-app="${esc(a.id)}">
+                    <div class="um-app-head">
+                        ${a.id ? `<label><input type="checkbox" class="app-access-chk" value="${esc(a.id)}" ${checked ? 'checked' : ''} onchange="refreshPageHints()"> ${esc(a.label)}</label>`
+                        : `<label style="cursor:default">${esc(a.label)}</label>`}
+                        <span class="um-muted">${g.pages.length} page${g.pages.length === 1 ? '' : 's'}</span>
+                    </div>
+                    ${g.pages.map(p => `<div class="um-page" data-search="${esc(lower(p.file + ' ' + p.title + ' ' + a.label))}">
+                        <div>${esc(p.title || p.name)} <span class="um-file">${esc(p.file)}</span> <span class="um-now" data-hint="${esc(p.file)}"></span></div>
+                        ${triHtml('page', p.file, userPageTicks[p.file], ['App decides', 'Allow', 'Block'], adminLike)}
+                    </div>`).join('')}
+                </div>`;
+            }).join('') || '<div class="um-muted">The page list could not be loaded.</div>';
+            bindTri(box, 'page');
+            refreshPageHints();
+            filterPages();
         }
 
+        function bindTri(box, cls) {
+            box.querySelectorAll(`.um-tri[data-cls="${cls}"] button`).forEach(btn => {
+                btn.onclick = () => {
+                    const tri = btn.parentElement;
+                    const key = tri.dataset.key;
+                    const store = cls === 'page' ? userPageTicks : cls === 'right' ? userRightTicks : cls === 'rpage' ? roleEdit.pages : roleEdit.rights;
+                    if (btn.dataset.v === '') delete store[key];
+                    else store[key] = btn.dataset.v === '1';
+                    tri.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+                    if (cls === 'page') refreshPageHints();
+                    if (cls === 'right') renderRights();
+                    if (cls === 'rright') renderRoleRights();
+                    updateCounts();
+                };
+            });
+        }
+
+        function refreshPageHints() {
+            const adminLike = roleIsAdminLike(currentRoleCode());
+            const apps = getAppAccessFromForm();
+            document.querySelectorAll('#pagesBox .um-app').forEach(card => {
+                const appId = card.dataset.app;
+                card.querySelectorAll('[data-hint]').forEach(h => {
+                    const file = h.dataset.hint;
+                    const own = userPageTicks[file];
+                    let yes;
+                    if (adminLike) yes = true;
+                    else if (own !== undefined) yes = own;
+                    else if (appId) yes = apps[appId] === true;
+                    else yes = true; // pages outside every app are not blocked by app ticks
+                    h.textContent = yes ? '· opens' : '· blocked';
+                    h.style.color = yes ? '#15803d' : '#b91c1c';
+                });
+            });
+        }
+
+        function filterPages() {
+            const q = lower(document.getElementById('p_search').value).trim();
+            document.querySelectorAll('#pagesBox .um-app').forEach(card => {
+                let shown = 0;
+                card.querySelectorAll('.um-page').forEach(row => {
+                    const ok = !q || row.dataset.search.includes(q) || lower(card.querySelector('.um-app-head').textContent).includes(q);
+                    row.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                card.style.display = (!q || shown) ? '' : 'none';
+            });
+        }
+
+        function clearPageTicks() { userPageTicks = {}; renderPages(getAppAccessFromForm()); updateCounts(); }
+
+        function getAppAccessFromForm() {
+            const appMap = {};
+            document.querySelectorAll('.app-access-chk').forEach(box => { appMap[box.value] = box.checked === true; });
+            return appMap;
+        }
+
+        function toggleAllApps(state) {
+            document.querySelectorAll('.app-access-chk').forEach(box => { if (!box.disabled) box.checked = state; });
+            refreshPageHints();
+        }
+
+        /* ---------- special rights ---------- */
+        function roleGives(key, code) {
+            const r = rolesByCode[lower(code)];
+            if (lower(code) === 'superadmin') return true;
+            if (r && r.role_rights && typeof r.role_rights[key] === 'boolean') return r.role_rights[key];
+            const def = (catalog.rights || []).find(x => x.key === key);
+            if (!def) return false;
+            if (lower(code) === 'admin') return def.admin !== false;
+            return false;
+        }
+
+        function renderRights() {
+            const box = document.getElementById('rightsBox');
+            const code = currentRoleCode();
+            const sa = lower(code) === 'superadmin';
+            const html = (catalog.groups || []).map(g => {
+                const list = (catalog.rights || []).filter(r => r.group === g.id);
+                if (!list.length) return '';
+                return `<div class="um-box" style="padding:0; overflow:hidden">
+                    <div class="um-group-head"><span>${esc(g.label)}</span><span class="um-muted">${list.length}</span></div>
+                    ${list.map(r => {
+                        const byRole = roleGives(r.key, code);
+                        const own = userRightTicks[r.key];
+                        const final = sa ? true : (own !== undefined ? own : byRole);
+                        return `<div class="um-right">
+                            <div><b>${esc(r.label)}</b>${r.desc ? `<div class="um-muted">${esc(r.desc)}</div>` : ''}</div>
+                            <div class="um-muted">Role gives: <b style="color:${byRole ? '#15803d' : '#64748b'}">${byRole ? 'Yes' : 'No'}</b><br>Now: <b style="color:${final ? '#15803d' : '#b91c1c'}">${final ? 'Allowed' : 'Not allowed'}</b></div>
+                            ${triHtml('right', r.key, own, ['Role', 'Allow', 'Deny'], sa)}
+                        </div>`;
+                    }).join('')}
+                </div>`;
+            }).join('');
+            box.innerHTML = html || '<div class="um-muted">Special rights could not be loaded (old server?).</div>';
+            bindTri(box, 'right');
+        }
+
+        function updateCounts() {
+            document.getElementById('n_factories').textContent = document.querySelectorAll('.factory-chk:checked').length;
+            document.getElementById('n_pages').textContent = Object.keys(userPageTicks).length;
+            document.getElementById('n_rights').textContent = Object.keys(userRightTicks).length;
+            const n = Object.keys(userPageTicks).length + Object.keys(userRightTicks).length;
+            document.getElementById('userFootNote').textContent = n ? `${n} personal override${n > 1 ? 's' : ''} on top of the role.` : 'Everything comes from the role and the ticks.';
+        }
+
+        /* ---------- actions grid ---------- */
         function renderPermTable(perms = {}) {
             const tbody = document.querySelector('#permTable tbody');
-            const normalizedPerms = normalizePermissionMap(perms);
-            const systemMenu = JPSMS.MENU || [];
-            const fullMenu = systemMenu.concat([
+            const normalizedPerms = JPSMS.auth.normalizePermissions ? JPSMS.auth.normalizePermissions(perms) : (perms || {});
+            const fullMenu = (JPSMS.MENU || []).concat([
                 { id: 'approvals', label: 'Approvals & Reviews', icon: 'bi-check-all' },
-                {
-                    id: 'critical_ops', label: 'Critical Operations', icon: 'bi-shield-lock', items: [
-                        { id: 'data_wipe', label: 'Wipe / Reset Data' },
-                        { id: 'log_clear', label: 'Clear Logs' }
-                    ]
-                },
-                {
-                    // Planning Board > Factory Transfers: tick any box on the row to allow
-                    // sending a job to a factory whose Mould Master does not have the mould.
-                    id: 'transfer_rights', label: 'Factory Transfer Rights', icon: 'bi-arrow-left-right', items: [
-                        { id: 'transfer_any', label: 'Send any job to any factory (tick any box)' }
-                    ]
-                }
+                { id: 'critical_ops', label: 'Critical Operations', icon: 'bi-shield-lock', items: [{ id: 'data_wipe', label: 'Wipe / Reset Data' }, { id: 'log_clear', label: 'Clear Logs' }] },
+                // Planning Board > Factory Transfers: tick any box to allow sending a job to a
+                // factory whose Mould Master does not have the mould.
+                { id: 'transfer_rights', label: 'Factory Transfer Rights', icon: 'bi-arrow-left-right', items: [{ id: 'transfer_any', label: 'Send any job to any factory (tick any box)' }] }
             ]);
-
             let html = '';
-
             fullMenu.forEach(m => {
                 const p = normalizedPerms[m.id] || {};
                 const parentId = m.id;
-                const mkChk = (id, type, isChecked, isParent = false) => `
-                    <input type="checkbox"
-                           class="perm-chk group-${parentId}"
-                           data-f="${id}"
-                           data-t="${type}"
-                           ${isParent ? `data-parent="${parentId}"` : ''}
-                           ${isChecked ? 'checked' : ''}>
-                `;
-
-                html += `
-                    <tr style="border-bottom:1px solid #eee; background:#f8fafc;">
-                        <td style="padding:8px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px">
-                            <input type="checkbox" title="Select All for ${m.label}" onchange="toggleGroup('${parentId}', this.checked)">
-                            <i class="bi ${m.icon || 'bi-circle'}" style="opacity:0.6"></i> ${m.label}
-                        </td>
-                        ${PERMISSION_ACTIONS.map(action => `<td style="text-align:center">${mkChk(m.id, action, p[action], true)}</td>`).join('')}
-                    </tr>
-                `;
-
-                if (m.items && m.items.length > 0) {
-                    m.items.forEach(sub => {
-                        const sp = normalizedPerms[sub.id] || {};
-                        html += `
-                        <tr style="border-bottom:1px solid #fcfcfc">
-                            <td style="padding:4px 4px 4px 32px; font-size:0.9rem; color:#64748b; display:flex; align-items:center; gap:6px">
-                                - ${sub.label}
-                            </td>
-                            ${PERMISSION_ACTIONS.map(action => `<td style="text-align:center">${mkChk(sub.id, action, sp[action])}</td>`).join('')}
-                        </tr>
-                        `;
-                    });
-                }
+                const mkChk = (id, type, isChecked, isParent = false) =>
+                    `<input type="checkbox" class="perm-chk group-${parentId}" data-f="${id}" data-t="${type}" ${isParent ? `data-parent="${parentId}"` : ''} ${isChecked ? 'checked' : ''}>`;
+                html += `<tr style="border-bottom:1px solid #eee; background:#f8fafc;">
+                    <td style="padding:8px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px">
+                        <input type="checkbox" title="Select all for ${esc(m.label)}" onchange="toggleGroup('${parentId}', this.checked)">
+                        <i class="bi ${m.icon || 'bi-circle'}" style="opacity:0.6"></i> ${esc(m.label)}
+                    </td>
+                    ${PERMISSION_ACTIONS.map(action => `<td style="text-align:center">${mkChk(m.id, action, p[action], true)}</td>`).join('')}
+                </tr>`;
+                (m.items || []).forEach(sub => {
+                    const sp = normalizedPerms[sub.id] || {};
+                    html += `<tr style="border-bottom:1px solid #fcfcfc">
+                        <td style="padding:4px 4px 4px 32px; color:#64748b">- ${esc(sub.label)}</td>
+                        ${PERMISSION_ACTIONS.map(action => `<td style="text-align:center">${mkChk(sub.id, action, sp[action])}</td>`).join('')}
+                    </tr>`;
+                });
             });
-
             tbody.innerHTML = html;
-
-            // Column cascade: parent module checkbox toggles the same action for all its sub-items.
-            // Child changes sync the parent (checked only when all children of that action are checked).
             tbody.onchange = (e) => {
                 const box = e.target;
                 if (!box.classList || !box.classList.contains('perm-chk')) return;
-
                 if (box.dataset.parent) {
-                    // Parent row: cascade this action down to the whole group
                     box.indeterminate = false;
                     document.querySelectorAll(`#permTable .group-${box.dataset.parent}[data-t="${box.dataset.t}"]`)
                         .forEach(c => { c.checked = box.checked; c.indeterminate = false; });
-                } else {
-                    syncParentForChild(box);
-                }
+                } else syncParentForChild(box);
                 syncColumnHeaders();
             };
             syncAllParents();
@@ -694,254 +932,150 @@
             const action = childBox.dataset.t;
             const children = Array.from(document.querySelectorAll(`#permTable .${groupClass}[data-t="${action}"]:not([data-parent])`));
             const parent = document.querySelector(`#permTable .${groupClass}[data-t="${action}"][data-parent]`);
-            if (!parent || children.length === 0) return;
-            const anyChecked = children.some(c => c.checked);
-            const allChecked = children.every(c => c.checked);
-            // Parent stays checked while at least one child is checked, so the
-            // module menu keeps showing. Indeterminate = some-but-not-all.
-            parent.checked = anyChecked;
-            parent.indeterminate = anyChecked && !allChecked;
+            if (!parent || !children.length) return;
+            const any = children.some(c => c.checked), all = children.every(c => c.checked);
+            parent.checked = any;
+            parent.indeterminate = any && !all;
         }
 
-        // Apply the tri-state rule to every parent action checkbox in the table.
         function syncAllParents() {
             document.querySelectorAll('#permTable .perm-chk[data-parent]').forEach(parent => {
                 const groupClass = Array.from(parent.classList).find(c => c.startsWith('group-'));
-                if (!groupClass) return;
                 const action = parent.dataset.t;
                 const children = Array.from(document.querySelectorAll(`#permTable .${groupClass}[data-t="${action}"]:not([data-parent])`));
-                if (children.length === 0) return;
-                const anyChecked = children.some(c => c.checked);
-                const allChecked = children.every(c => c.checked);
-                parent.checked = anyChecked;
-                parent.indeterminate = anyChecked && !allChecked;
+                if (!children.length) return;
+                const any = children.some(c => c.checked), all = children.every(c => c.checked);
+                parent.checked = any;
+                parent.indeterminate = any && !all;
             });
         }
 
         function toggleColumn(action, state) {
-            document.querySelectorAll(`#permTable tbody .perm-chk[data-t="${action}"]`).forEach(box => {
-                box.checked = state;
-                box.indeterminate = false;
-            });
+            document.querySelectorAll(`#permTable tbody .perm-chk[data-t="${action}"]`).forEach(b => { b.checked = state; b.indeterminate = false; });
             syncAllParents();
         }
 
         function syncColumnHeaders() {
-            document.querySelectorAll('#permTable thead .perm-col-all').forEach(headBox => {
-                const boxes = document.querySelectorAll(`#permTable tbody .perm-chk[data-t="${headBox.dataset.t}"]`);
-                headBox.checked = boxes.length > 0 && Array.from(boxes).every(b => b.checked);
+            document.querySelectorAll('#permTable thead .perm-col-all').forEach(head => {
+                const boxes = document.querySelectorAll(`#permTable tbody .perm-chk[data-t="${head.dataset.t}"]`);
+                head.checked = boxes.length > 0 && Array.from(boxes).every(b => b.checked);
             });
         }
 
         function toggleGroup(groupId, state) {
-            // Select ALL checkboxes that belong to this group (Parent + Children)
-            document.querySelectorAll(`.group-${groupId}`).forEach(box => {
-                box.checked = state;
-                box.indeterminate = false;
-            });
+            document.querySelectorAll(`.group-${groupId}`).forEach(b => { b.checked = state; b.indeterminate = false; });
             syncColumnHeaders();
+        }
+
+        function toggleAllPerms(state) {
+            document.querySelectorAll('#permTable input[type="checkbox"]').forEach(b => { b.checked = state; b.indeterminate = false; });
         }
 
         function getPermsFromTable() {
             const perms = {};
-            document.querySelectorAll('#permTable input[type="checkbox"]').forEach(box => {
-                // Skip the "Select All" checkboxes which don't have data attributes suitable for perms
+            document.querySelectorAll('#permTable tbody input[type="checkbox"]').forEach(box => {
                 if (!box.dataset.f) return;
-
-                const f = box.dataset.f;
-                const t = box.dataset.t;
+                const f = box.dataset.f, t = box.dataset.t;
                 if (!perms[f]) perms[f] = {};
                 if (box.checked) perms[f][t] = true;
             });
             return perms;
         }
 
-        function getAppAccessFromForm() {
-            const appMap = {};
-            document.querySelectorAll('.app-access-chk').forEach(box => {
-                appMap[box.value] = box.checked === true;
-            });
-            return appMap;
-        }
-
-        function renderAppAccessChecks(appMap = null) {
-            const div = document.getElementById('appAccessChecks');
-            if (!div) return;
-            const apps = (JPSMS.auth.getAppConfig ? JPSMS.auth.getAppConfig() : []) || [];
-            div.innerHTML = apps.map(app => {
-                const checked = appMap && Object.prototype.hasOwnProperty.call(appMap, app.id)
-                    ? appMap[app.id] === true
-                    : false;
-                return `
-                    <div class="app-access-item">
-                        <input type="checkbox" class="app-access-chk" id="app_${app.id}" value="${app.id}" ${checked ? 'checked' : ''}>
-                        <label for="app_${app.id}">
-                            ${app.label}
-                            <span style="display:block; font-size:0.72rem; font-weight:600; color:#7890a2; margin-top:2px">${app.href || ''}</span>
-                        </label>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function toggleAllApps(state) {
-            document.querySelectorAll('.app-access-chk').forEach(box => {
-                box.checked = state;
-            });
-        }
-
-        function toggleAllPerms(state) {
-            document.querySelectorAll('#permTable input[type="checkbox"]').forEach(box => {
-                box.checked = state;
-                box.indeterminate = false;
-            });
-        }
-
-        function openUserModal() {
-            isEditMode = false;
-            editUserId = null;
-            editOriginalUsername = '';
-            document.getElementById('userModal').style.display = 'flex';
-            document.querySelector('#userModal h3').textContent = 'Add User';
-
-            document.getElementById('u_username').value = '';
-            document.getElementById('u_username').disabled = false;
-
-            document.getElementById('u_password').parentElement.style.display = 'block';
-            document.getElementById('u_password').value = '';
-
-            document.getElementById('u_line').value = '';
-
-            renderPermTable({}); // Empty perms
-            renderAppAccessChecks({});
-
-            // Checks
-            document.getElementById('u_global').checked = false;
-            document.getElementById('u_active').checked = true; // new users active by default
-            document.querySelectorAll('.factory-chk').forEach(c => c.checked = false);
-
-            populateCopyFromDropdown(null);
-        }
-
-        function editUserById(userId) {
-            const user = getCachedUser(userId);
-            if (!user) {
-                JPSMS.toast('User record not found', 'error');
-                return;
+        /* ---------- save ---------- */
+        function buildPermissions() {
+            // Keep simple yes/no flags the grid does not show (e.g. maintenance_alerts, ai_access).
+            const permissions = {};
+            Object.entries(editOriginalPerms || {}).forEach(([k, v]) => { if (typeof v === 'boolean') permissions[k] = v; });
+            Object.assign(permissions, getPermsFromTable());
+            if (!document.getElementById('u_follow_role_apps').checked || roleIsAdminLike(currentRoleCode())) {
+                permissions.__apps = getAppAccessFromForm();
             }
-
-            editUserId = Number(user.id) || null;
-            isEditMode = true;
-            document.getElementById('userModal').style.display = 'flex';
-            document.querySelector('#userModal h3').textContent = 'Edit User';
-
-            populateCopyFromDropdown(editUserId);
-
-            document.getElementById('u_username').value = user.username || '';
-            // Only a superadmin may change a user's login name (rename).
-            editOriginalUsername = user.username || '';
-            const meRole = String(JPSMS.auth.getUser()?.role_code || '').toLowerCase();
-            const unameEl = document.getElementById('u_username');
-            unameEl.disabled = meRole !== 'superadmin';
-            unameEl.title = meRole === 'superadmin'
-                ? 'Superadmin: you can change this user\'s login name'
-                : 'Only superadmin can change the username';
-
-            document.getElementById('u_password').parentElement.style.display = 'none';
-
-            document.getElementById('u_role').value = user.role_code || 'operator';
-            document.getElementById('u_line').value = user.line !== 'null' ? (user.line || '') : '';
-
-            // Global
-            document.getElementById('u_global').checked = !!user.global_access;
-
-            // Active (default true when unset)
-            document.getElementById('u_active').checked = user.is_active !== false;
-
-            // Factories
-            const fList = user.assigned_factories || [];
-            document.querySelectorAll('.factory-chk').forEach(c => {
-                c.checked = fList.includes(parseInt(c.value));
-            });
-
-            const perms = typeof user.permissions === 'object' && user.permissions
-                ? user.permissions
-                : {};
-
-            // If admin-like, force show all checked visually
-            if (user.role_code === 'admin' || user.role_code === 'superadmin') {
-                renderPermTable({}); // Render empty first
-                toggleAllPerms(true);
-                renderAppAccessChecks({});
-                toggleAllApps(true);
-            } else {
-                renderPermTable(perms);
-                const appMap = JPSMS.auth.getAppAccessMap ? JPSMS.auth.getAppAccessMap(user) : null;
-                if (appMap) {
-                    renderAppAccessChecks(appMap);
-                } else {
-                    renderAppAccessChecks({});
-                }
-            }
+            if (Object.keys(userRightTicks).length) permissions.__rights = { ...userRightTicks };
+            if (Object.keys(userPageTicks).length) permissions.__pages = { ...userPageTicks };
+            return permissions;
         }
 
-        function closeUserModal() {
-            document.getElementById('userModal').style.display = 'none';
-        }
+        function closeUserModal() { document.getElementById('userModal').style.display = 'none'; }
 
         async function saveUser() {
-            const permissions = getPermsFromTable();
-            permissions.__apps = getAppAccessFromForm();
             const u = {
                 id: isEditMode ? editUserId : null,
-                username: document.getElementById('u_username').value,
-                role_code: document.getElementById('u_role').value,
+                username: String(document.getElementById('u_username').value || '').trim(),
+                role_code: currentRoleCode(),
                 line: document.getElementById('u_line').value,
-                permissions,
+                permissions: buildPermissions(),
                 global_access: document.getElementById('u_global').checked,
                 is_active: document.getElementById('u_active').checked,
-                factories: Array.from(document.querySelectorAll('.factory-chk:checked')).map(c => parseInt(c.value))
+                factories: Array.from(document.querySelectorAll('.factory-chk:checked')).map(c => parseInt(c.value, 10))
             };
-
             if (!isEditMode) {
                 u.password = document.getElementById('u_password').value;
                 if (!u.username || !u.password) return JPSMS.toast('Username & Password required', 'error');
-
                 try {
                     await JPSMS.api.post('/users/save', u);
                     JPSMS.toast('User saved');
                     closeUserModal();
                     loadUsers();
                 } catch (e) { /* handled */ }
-            } else {
-                u.username = String(u.username || '').trim();
-                if (!u.username) return JPSMS.toast('Username required', 'error');
-                const renaming = editOriginalUsername && u.username !== editOriginalUsername;
-                if (renaming && !confirm(
-                    'Change login name "' + editOriginalUsername + '" to "' + u.username + '"?\n\n' +
-                    'The user must sign in with the new name. Old records keep the old name.')) return;
-                try {
-                    await JPSMS.api.post('/users/save', u);
-                    JPSMS.toast(renaming ? 'Username changed' : 'User updated');
-                    closeUserModal();
-                    const me = JPSMS.auth.getUser();
-                    if (renaming && me && String(me.username).toLowerCase() === editOriginalUsername.toLowerCase()) {
-                        alert('Your login name changed. Please sign in again with "' + u.username + '".');
-                        JPSMS.auth.logout();
-                        return;
-                    }
-                    const refreshedCurrentUser = await refreshCurrentSessionAccess(u);
-                    loadUsers();
-                    if (refreshedCurrentUser) {
-                        setTimeout(() => window.location.reload(), 150);
-                    }
-                } catch (e) { /* handled */ }
+                return;
+            }
+            if (!u.username) return JPSMS.toast('Username required', 'error');
+            const renaming = editOriginalUsername && u.username !== editOriginalUsername;
+            if (renaming && !confirm('Change login name "' + editOriginalUsername + '" to "' + u.username + '"?\n\nThe user must sign in with the new name. Old records keep the old name.')) return;
+            try {
+                await JPSMS.api.post('/users/save', u);
+                JPSMS.toast(renaming ? 'Username changed' : 'User updated');
+                closeUserModal();
+                const cur = me();
+                if (renaming && cur && lower(cur.username) === lower(editOriginalUsername)) {
+                    alert('Your login name changed. Please sign in again with "' + u.username + '".');
+                    JPSMS.auth.logout();
+                    return;
+                }
+                const refreshed = await refreshCurrentSessionAccess(u);
+                loadUsers();
+                if (refreshed) setTimeout(() => window.location.reload(), 150);
+            } catch (e) { /* handled */ }
+        }
+
+        async function refreshCurrentSessionAccess(updatedUser) {
+            const currentUser = me();
+            if (!currentUser.username || lower(currentUser.username) !== lower(updatedUser.username)) return false;
+            localStorage.setItem('user', JSON.stringify({
+                ...currentUser,
+                username: updatedUser.username,
+                role_code: updatedUser.role_code,
+                line: updatedUser.line,
+                permissions: updatedUser.permissions,
+                global_access: updatedUser.global_access
+            }));
+            try { if (JPSMS.auth.loadAccess) await JPSMS.auth.loadAccess(); } catch (_) { /* ignore */ }
+            try {
+                const res = await JPSMS.api.get('/factories');
+                const factories = Array.isArray(res.data) ? res.data : [];
+                const canSelectAll = res.can_select_all_factories === true;
+                const currentFactoryId = localStorage.getItem('jpsms_factory_id');
+                const matched = factories.find(f => String(f.id) === String(currentFactoryId));
+                localStorage.setItem('jpsms_allowed_factories', JSON.stringify(factories));
+                localStorage.setItem('jpsms_can_all_factories', canSelectAll ? 'true' : 'false');
+                if (currentFactoryId === 'all' && canSelectAll) { localStorage.setItem('jpsms_factory_name', 'All Factories'); return true; }
+                const pick = matched || (factories.length === 1 ? factories[0] : null);
+                if (pick) { localStorage.setItem('jpsms_factory_id', String(pick.id)); localStorage.setItem('jpsms_factory_name', pick.name || ''); return true; }
+                if (canSelectAll) { localStorage.setItem('jpsms_factory_id', 'all'); localStorage.setItem('jpsms_factory_name', 'All Factories'); return true; }
+                if (factories.length) { localStorage.setItem('jpsms_factory_id', String(factories[0].id)); localStorage.setItem('jpsms_factory_name', factories[0].name || ''); return true; }
+                localStorage.removeItem('jpsms_factory_id');
+                localStorage.removeItem('jpsms_factory_name');
+                return true;
+            } catch (err) {
+                console.warn('Failed to refresh current user factory access', err);
+                return false;
             }
         }
 
         async function deleteUserById(userId) {
             const user = getCachedUser(userId);
-            const username = user?.username || 'this user';
+            const username = (user && user.username) || 'this user';
             if (!confirm('Delete user ' + username + '?')) return;
             try {
                 await JPSMS.api.post('/users/delete', { id: userId, username });
@@ -950,22 +1084,17 @@
             } catch (e) { /* handled */ }
         }
 
-        // Password Modal
+        /* ---------- password ---------- */
         let pwdTargetUser = null;
         function openPwdModalById(userId) {
             const user = getCachedUser(userId);
-            pwdTargetUser = user?.username || null;
-            if (!pwdTargetUser) {
-                JPSMS.toast('User record not found', 'error');
-                return;
-            }
-            document.getElementById('pwdModal').style.display = 'flex';
+            pwdTargetUser = (user && user.username) || null;
+            if (!pwdTargetUser) return JPSMS.toast('User record not found', 'error');
+            document.getElementById('pwdFor').textContent = 'For ' + pwdTargetUser;
             document.getElementById('p_password').value = '';
+            document.getElementById('pwdModal').style.display = 'flex';
         }
-        function closePwdModal() {
-            document.getElementById('pwdModal').style.display = 'none';
-            pwdTargetUser = null;
-        }
+        function closePwdModal() { document.getElementById('pwdModal').style.display = 'none'; pwdTargetUser = null; }
         async function savePassword() {
             const pwd = document.getElementById('p_password').value;
             if (!pwd) return JPSMS.toast('Enter password', 'error');
@@ -976,71 +1105,248 @@
             } catch (e) { /* handled */ }
         }
 
-        /* ==================== ROLES ==================== */
-        async function loadRoles(selected = null) {
-            const sel = document.getElementById('u_role');
-            sel.innerHTML = '<option>Loading...</option>';
-            try {
-                const res = await JPSMS.api.get('/roles');
-                const priority = { superadmin: 0, admin: 1 };
-                const list = (res.data || []).slice().sort((a, b) => {
-                    const aRank = Object.prototype.hasOwnProperty.call(priority, a.code) ? priority[a.code] : 10;
-                    const bRank = Object.prototype.hasOwnProperty.call(priority, b.code) ? priority[b.code] : 10;
-                    if (aRank !== bRank) return aRank - bRank;
-                    return String(a.label || '').localeCompare(String(b.label || ''));
-                });
-                // Code → label map so the user list can show friendly role names
-                // (e.g. "QC HOD") instead of the raw role_code ("quality").
-                window.__rolesByCode = {};
-                list.forEach(r => { window.__rolesByCode[r.code] = r.label || r.code; });
-                sel.innerHTML = '';
-                list.forEach(r => {
-                    const opt = new Option(r.label, r.code);
-                    sel.add(opt);
-                });
-                if (selected) sel.value = selected;
-            } catch (e) {
-                sel.innerHTML = '<option value="">Error loading roles</option>';
-            }
-        }
+        /* ==================== ROLES TAB ==================== */
+        let roleEdit = { code: null, pages: {}, rights: {} };
 
-        async function createRole() {
-            const label = prompt('Enter Name for New Role (e.g. "Line Manager"):');
-            if (!label) return;
-
-            // Auto-generate code
-            const code = label.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
-
-            if (!confirm(`Create new role "${label}" (Internal Code: ${code})?`)) return;
-
-            try {
-                const res = await JPSMS.api.post('/roles/create', { code, label });
-                if (res.ok) {
-                    JPSMS.toast('Role created');
-                    await loadRoles(res.code); // Reload and select new
-                } else {
-                    alert('Error: ' + (res.error || 'Failed'));
-                }
-            } catch (e) {
-                alert('Error: ' + e.message);
-            }
-        }
-
-        async function loadFactories() {
-            const div = document.getElementById('factoryChecks');
-            div.innerHTML = 'Loading...';
-            try {
-                const res = await JPSMS.api.get('/factories');
-                const list = res.data || [];
-                div.innerHTML = list.map(f => `
-                    <div style="display:flex; align-items:center; gap:5px">
-                        <input type="checkbox" value="${f.id}" class="factory-chk" id="fc_${f.id}">
-                        <label for="fc_${f.id}" style="font-size:0.9rem; cursor:pointer">${f.name}</label>
+        function renderRoles() {
+            const q = lower(document.getElementById('f_role_search').value).trim();
+            const list = sortedRoles().filter(r => !q || lower(r.label).includes(q) || lower(r.code).includes(q) || lower(r.description).includes(q));
+            document.getElementById('rolesCount').textContent = `${list.length} roles`;
+            document.getElementById('rolesGrid').innerHTML = list.map(r => {
+                const p = isObj(r.permissions) ? r.permissions : {};
+                const nR = isObj(p.__rights) ? Object.keys(p.__rights).length : 0;
+                const nP = isObj(p.__pages) ? Object.keys(p.__pages).length : 0;
+                const nA = isObj(p.__apps) ? Object.values(p.__apps).filter(Boolean).length : 0;
+                const gives = r.role_rights ? Object.values(r.role_rights).filter(Boolean).length : 0;
+                return `<div class="um-role-card ${r.is_active === false ? 'off' : ''}" onclick="openRoleModal('${esc(r.code)}')">
+                    <div class="um-top"><b>${esc(r.label || r.code)}</b><span class="um-pill">${Number(r.user_count) || 0} user${Number(r.user_count) === 1 ? "" : "s"}</span></div>
+                    <div class="um-muted">${esc(r.code)}${r.is_active === false ? ' · disabled' : ''}</div>
+                    ${r.description ? `<div class="um-muted" style="margin-top:4px">${esc(r.description)}</div>` : ''}
+                    <div style="margin-top:8px; display:flex; gap:4px; flex-wrap:wrap">
+                        <span class="um-pill green">${r.code === 'superadmin' ? 'everything' : gives + ' special rights'}</span>
+                        ${nA ? `<span class="um-pill blue">${nA} apps</span>` : ''}
+                        ${nP ? `<span class="um-pill blue">${nP} page ticks</span>` : ''}
+                        ${nR ? `<span class="um-pill amber">${nR} changed rights</span>` : ''}
                     </div>
-                `).join('');
-            } catch (e) {
-                div.innerHTML = 'Error loading factories';
+                </div>`;
+            }).join('') || '<div class="um-muted">No roles.</div>';
+        }
+
+        function roleEditable(code) {
+            return catalog.main !== false && meIsAdmin() && lower(code) !== 'superadmin';
+        }
+
+        function openRoleModal(code) {
+            const r = code ? rolesByCode[lower(code)] : null;
+            const p = r && isObj(r.permissions) ? r.permissions : {};
+            roleEdit = {
+                code: r ? r.code : null,
+                pages: isObj(p.__pages) ? { ...p.__pages } : {},
+                rights: isObj(p.__rights) ? { ...p.__rights } : {},
+                apps: isObj(p.__apps) ? { ...p.__apps } : {},
+                rest: Object.fromEntries(Object.entries(p).filter(([k]) => !['__pages', '__rights', '__apps'].includes(k)))
+            };
+            document.getElementById('roleModalTitle').textContent = r ? (r.label || r.code) : 'New role';
+            document.getElementById('r_code_note').textContent = r ? 'Code: ' + r.code + ' (stays the same when you rename)' : 'A code is made from the name.';
+            document.getElementById('r_label').value = r ? (r.label || '') : '';
+            document.getElementById('r_desc').value = r ? (r.description || '') : '';
+            document.getElementById('r_users').value = r ? String(Number(r.user_count) || 0) : '0';
+            document.getElementById('r_active').checked = !r || r.is_active !== false;
+            document.getElementById('r_use_apps').checked = Object.keys(roleEdit.apps).length > 0;
+            const editable = roleEditable(r ? r.code : 'new');
+            const fixedRole = r && ['admin', 'superadmin'].includes(lower(r.code));
+            document.getElementById('btnSaveRole').style.display = editable ? '' : 'none';
+            document.getElementById('btnDeleteRole').style.display = (editable && r && !fixedRole) ? '' : 'none';
+            document.getElementById('r_active').disabled = !editable || fixedRole;
+            ['r_label', 'r_desc', 'r_use_apps'].forEach(id => { document.getElementById(id).disabled = !editable; });
+            renderRolePages();
+            renderRoleRights();
+            showSec('role', 'rinfo');
+            document.getElementById('roleModal').style.display = 'flex';
+            if (r && lower(r.code) === 'superadmin') JPSMS.toast('Superadmin always has everything; it cannot be changed.');
+        }
+
+        function closeRoleModal() { document.getElementById('roleModal').style.display = 'none'; }
+
+        function renderRolePages() {
+            const box = document.getElementById('rolePagesBox');
+            const editable = roleEditable(roleEdit.code || 'new');
+            const useApps = document.getElementById('r_use_apps').checked;
+            box.innerHTML = appGroups().map(g => {
+                const a = g.app;
+                return `<div class="um-app" data-app="${esc(a.id)}">
+                    <div class="um-app-head">
+                        ${a.id ? `<label><input type="checkbox" class="role-app-chk" value="${esc(a.id)}" ${roleEdit.apps[a.id] === true ? 'checked' : ''} ${(!useApps || !editable) ? 'disabled' : ''}> ${esc(a.label)}</label>`
+                        : `<label style="cursor:default">${esc(a.label)}</label>`}
+                        <span class="um-muted">${g.pages.length}</span>
+                    </div>
+                    ${g.pages.map(p => `<div class="um-page" data-search="${esc(lower(p.file + ' ' + p.title + ' ' + a.label))}">
+                        <div>${esc(p.title || p.name)} <span class="um-file">${esc(p.file)}</span></div>
+                        ${triHtml('rpage', p.file, roleEdit.pages[p.file], ['App decides', 'Allow', 'Block'], !editable)}
+                    </div>`).join('')}
+                </div>`;
+            }).join('');
+            box.querySelectorAll('.role-app-chk').forEach(c => { c.onchange = () => { roleEdit.apps[c.value] = c.checked; }; });
+            bindTri(box, 'rpage');
+            filterRolePages();
+        }
+
+        function filterRolePages() {
+            const q = lower(document.getElementById('rp_search').value).trim();
+            document.querySelectorAll('#rolePagesBox .um-app').forEach(card => {
+                let shown = 0;
+                card.querySelectorAll('.um-page').forEach(row => {
+                    const ok = !q || row.dataset.search.includes(q);
+                    row.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                card.style.display = (!q || shown) ? '' : 'none';
+            });
+        }
+
+        function renderRoleRights() {
+            const box = document.getElementById('roleRightsBox');
+            const code = roleEdit.code || '';
+            const editable = roleEditable(code || 'new');
+            const sa = lower(code) === 'superadmin';
+            box.innerHTML = (catalog.groups || []).map(g => {
+                const list = (catalog.rights || []).filter(r => r.group === g.id);
+                if (!list.length) return '';
+                return `<div class="um-box" style="padding:0; overflow:hidden">
+                    <div class="um-group-head"><span>${esc(g.label)}</span></div>
+                    ${list.map(r => {
+                        const byDefault = sa ? true : defaultFor(r, code);
+                        const t = roleEdit.rights[r.key];
+                        const final = sa ? true : (t !== undefined ? t : byDefault);
+                        return `<div class="um-right">
+                            <div><b>${esc(r.label)}</b>${r.desc ? `<div class="um-muted">${esc(r.desc)}</div>` : ''}</div>
+                            <div class="um-muted">Default: <b style="color:${byDefault ? '#15803d' : '#64748b'}">${byDefault ? 'Yes' : 'No'}</b><br>Role gives: <b style="color:${final ? '#15803d' : '#b91c1c'}">${final ? 'Yes' : 'No'}</b></div>
+                            ${triHtml('rright', r.key, t, ['Default', 'Allow', 'Deny'], !editable || sa)}
+                        </div>`;
+                    }).join('')}
+                </div>`;
+            }).join('');
+            bindTri(box, 'rright');
+        }
+
+        /** Built-in rule for a role (without the role's own template). */
+        function defaultFor(def, code) {
+            const c = lower(code);
+            if (!c) return false;
+            if (c === 'admin') return def.admin !== false;
+            const r = rolesByCode[c];
+            if (r && r.role_rights && typeof r.role_rights[def.key] === 'boolean') {
+                // role_rights already includes the template; take the template out again.
+                const tpl = isObj(r.permissions) && isObj(r.permissions.__rights) ? r.permissions.__rights[def.key] : undefined;
+                if (tpl === undefined) return r.role_rights[def.key];
             }
+            const plain = v => lower(v).replace(/[^a-z0-9]/g, '');
+            const roles = def.default_roles || [];
+            if (roles.includes(plain(c)) || (r && roles.includes(plain(r.label)))) return true;
+            if (def.role_pattern && (new RegExp(def.role_pattern).test(plain(c)) || (r && new RegExp(def.role_pattern).test(plain(r.label))))) return true;
+            return false;
+        }
+
+        async function saveRole() {
+            const label = String(document.getElementById('r_label').value || '').trim();
+            if (!label) return JPSMS.toast('Role name is required', 'error');
+            const useApps = document.getElementById('r_use_apps').checked;
+            const permissions = { ...(roleEdit.rest || {}) };
+            if (Object.keys(roleEdit.rights).length) permissions.__rights = { ...roleEdit.rights };
+            if (Object.keys(roleEdit.pages).length) permissions.__pages = { ...roleEdit.pages };
+            if (useApps) {
+                const apps = {};
+                document.querySelectorAll('#rolePagesBox .role-app-chk').forEach(c => { apps[c.value] = c.checked; });
+                permissions.__apps = apps;
+            }
+            const body = {
+                code: roleEdit.code || undefined,
+                label,
+                description: document.getElementById('r_desc').value,
+                is_active: document.getElementById('r_active').checked,
+                permissions
+            };
+            try {
+                const res = await JPSMS.api.post('/access/roles/save', body);
+                JPSMS.toast('Role saved');
+                closeRoleModal();
+                await loadCatalog();
+                renderRoles();
+                renderUsers();
+                if (res && res.code && !roleEdit.code) document.getElementById('u_role').value = res.code;
+            } catch (e) { /* handled */ }
+        }
+
+        async function deleteRole() {
+            const r = rolesByCode[lower(roleEdit.code)];
+            if (!r) return;
+            if (!confirm('Delete the role "' + (r.label || r.code) + '"?\n\nOnly a role that no user has can be deleted.')) return;
+            try {
+                await JPSMS.api.post('/access/roles/delete', { code: r.code });
+                JPSMS.toast('Role deleted');
+                closeRoleModal();
+                await loadCatalog();
+                renderRoles();
+            } catch (e) { /* handled */ }
+        }
+
+        /* ==================== REPORT TAB ==================== */
+        async function loadReport() {
+            const table = document.getElementById('reportTable');
+            table.innerHTML = '<tr><td>Loading…</td></tr>';
+            try {
+                reportData = await JPSMS.api.get('/access/report');
+                renderReport();
+            } catch (e) {
+                table.innerHTML = '<tr><td>Could not load the report.</td></tr>';
+            }
+        }
+
+        function reportRows() {
+            if (!reportData) return { rights: [], users: [] };
+            const q = lower(document.getElementById('r_search').value).trim();
+            const grp = document.getElementById('r_group').value;
+            const activeOnly = document.getElementById('r_active').checked;
+            const rights = (reportData.rights || []).filter(r => !grp || r.group === grp);
+            const users = (reportData.users || []).filter(u => {
+                if (activeOnly && u.is_active === false) return false;
+                if (q && !(lower(u.username).includes(q) || lower(u.role_label || u.role_code).includes(q))) return false;
+                return true;
+            });
+            return { rights, users };
+        }
+
+        function renderReport() {
+            const { rights, users } = reportRows();
+            document.getElementById('reportCount').textContent = `${users.length} users × ${rights.length} rights`;
+            const head = `<thead><tr><th class="um-first">User / role</th>${rights.map(r => `<th title="${esc(r.key)}">${esc(r.label)}</th>`).join('')}</tr></thead>`;
+            const srcText = { superadmin: 'Superadmin', user: 'Own tick', role: 'Role template', admin: 'Admin', default: 'Role default', none: '' };
+            const body = users.map(u => `<tr><td class="um-first">${esc(u.username)}<div class="um-muted">${esc(u.role_label || u.role_code || '')}</div></td>${rights.map(r => {
+                const [yes, src] = u.rights[r.key] || [0, 'none'];
+                return `<td><span class="um-cell ${yes ? 'y' : 'n'} ${src}" title="${esc(r.label)}: ${yes ? 'yes' : 'no'} (${srcText[src] || src})">${yes ? '✓' : (src === 'user' ? '✗' : '·')}</span></td>`;
+            }).join('')}</tr>`).join('');
+            document.getElementById('reportTable').innerHTML = head + '<tbody>' + body + '</tbody>';
+        }
+
+        function exportReport() {
+            const { rights, users } = reportRows();
+            if (!users.length) return JPSMS.toast('Nothing to export', 'error');
+            const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+            const lines = [['User', 'Role', 'Active'].concat(rights.map(r => r.label)).map(csvCell).join(',')];
+            users.forEach(u => {
+                lines.push([u.username, u.role_label || u.role_code, u.is_active === false ? 'No' : 'Yes']
+                    .concat(rights.map(r => {
+                        const [yes, src] = u.rights[r.key] || [0, 'none'];
+                        return (yes ? 'Yes' : 'No') + (src === 'user' ? ' (own)' : src === 'role' ? ' (role)' : '');
+                    })).map(csvCell).join(','));
+            });
+            const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'who-can-do-what-' + new Date().toISOString().slice(0, 10) + '.csv';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
         }
     </script>
     <script src="/assets/ai-chat.js"></script>

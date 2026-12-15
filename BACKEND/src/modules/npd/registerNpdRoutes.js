@@ -35,6 +35,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const { getRequestUsername } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
+const accessEngine = require('../access/accessEngine');
 
 /* Admin / superadmin edit everything and delete products / moulds.
    PPC managers also run the sheet itself (add products and moulds, name,
@@ -172,7 +173,8 @@ const rowStatus = r => (r.parent_sync_id && r.status === 'Launched' ? '' : r.sta
 const isNpdAdmin = u => !!u && ADMIN_ROLES.has(norm(u.role_code));
 const isNpdHo = u => isNpdAdmin(u) || (!!u && userKeys(u).some(k => HO_ROLE.test(k)));
 const isNpdSuperadmin = u => !!u && norm(u.role_code) === 'superadmin';
-const canEditSheet = u => isNpdAdmin(u) || (!!u && userKeys(u).some(k => SHEET_ROLES.has(k)));
+// Special right "npd.sheet_edit" in User Management (default: PPC roles, admin).
+const canEditSheet = u => isNpdAdmin(u) || (!!u && accessEngine.hasRight(u, 'npd.sheet_edit'));
 const canAddItems = u => canEditSheet(u) || (!!u && userKeys(u).some(k => ADD_ONLY_ROLE.test(k)));
 /* trial reports and product images after trial are uploaded (and removed) by QC; admin too */
 const canManageFiles = u => isNpdAdmin(u) || roleDepts(u).includes('QC');

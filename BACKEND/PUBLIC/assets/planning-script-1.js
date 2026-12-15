@@ -1180,7 +1180,9 @@
         const user = (auth && auth.getUser) ? (auth.getUser() || {}) : {};
         const role = String((user && user.role_code) || '').toLowerCase();
         // Admin/superadmin always pass via the app's own helper; PPC/HR/GM roles by role_code.
-        show = allowed.includes(role) || !!(auth && auth.isAdminLike && auth.isAdminLike(user));
+        const byRole = () => allowed.includes(role) || !!(auth && auth.isAdminLike && auth.isAdminLike(user));
+        // Special right "planning.create_priority" (User Management); the role list is the fallback.
+        show = (auth && auth.hasRight) ? auth.hasRight('planning.create_priority', byRole) : byRole();
       } catch (_) {}
       ['etv-priority-btn', 'etv-saved-priority-btn'].forEach(id => {
         const el = document.getElementById(id);

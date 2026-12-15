@@ -1,5 +1,6 @@
 'use strict';
 
+const accessEngine = require('../access/accessEngine');
 const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../../app/passwordPolicy');
 const { userChangeError } = require('../../app/userAccessGuards');
@@ -11,8 +12,6 @@ const {
   normalizeFactoryId
 } = require('../../app/requestContext');
 
-const ROLE_ADMIN = new Set(['admin', 'superadmin']);
-const ROLE_HR = new Set(['hr_manager']);
 const STATUS_SCORE_MAP = {
   completed: 1,
   partial: 0.5,
@@ -322,13 +321,9 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
     ))[0] || null;
   }
 
-  function isAdminLike(user) {
-    return ROLE_ADMIN.has(String(user?.role_code || '').toLowerCase());
-  }
-
   function isHrManager(user) {
     const role = String(user?.role_code || '').toLowerCase();
-    return isAdminLike(user) || ROLE_HR.has(role);
+    return !!role && accessEngine.hasRight(user, 'hr.manage');
   }
 
   async function requireSessionUser(req, res) {
