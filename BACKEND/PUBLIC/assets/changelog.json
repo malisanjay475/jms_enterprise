@@ -11,8 +11,83 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.267.2",
+  "latest": "1.269.2",
   "versions": [
+    {
+      "version": "1.269.2",
+      "date": "2026-12-14",
+      "title": "Release check: staging-only demo cannot reach the live site",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "Releases to the live site are now checked automatically, so the Order vs Sales demo that is only meant for testing can no longer appear on the live site by mistake."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.269.1",
+      "date": "2026-12-14",
+      "title": "Visitor pass check-in: two fixes",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "fix", "text": "JMS Chat check-in: the − button works again when more people were booked than there are free passes, so security can enter how many really came." },
+          { "type": "fix", "text": "Gate screen check-in shows the passes of the visitor's own factory, also for a visitor scanned from another factory." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.269.0",
+      "date": "2026-12-14",
+      "title": "Visitors: numbered visitor passes at the gate, new gate screen",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "At check-in security enters how many people came in and taps the number of each visitor pass handed over (one per person). Passes already with someone inside cannot be given again." },
+          { "type": "feat", "text": "At check-out the screen shows which pass numbers to take back. The gate screen shows how many passes are free and who has each one." },
+          { "type": "feat", "text": "New look for the gate screen: clearer boxes, bigger visitor cards with pass numbers, and simple step-by-step check-in." },
+          { "type": "feat", "text": "JMS Chat (web, Android app 3.21.0, Mac app 1.4.0): the same pass check-in and check-out, with plain buttons: ✓ Approve, ✕ Reject, → Check in · give pass, ← Check out · take pass." },
+          { "type": "feat", "text": "Visitor admins set how many numbered passes each gate has in Visitors → Settings (default 20, 0 = do not use passes). The pass number shows on the visit, the badge and the Excel register." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.268.2",
+      "date": "2026-12-14",
+      "title": "Scanner alerts: no more repeating not-reporting / reporting-again messages",
+      "modules": [
+        { "app": "packing", "changes": [
+          { "type": "fix", "text": "Fixed 'Factory server not reporting' and 'reporting again' repeating every minute. The factory server was fine; the four parts of jmsocean.cloud each kept their own copy of its last report. They now share one copy." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.268.1",
+      "date": "2026-12-14",
+      "title": "Visitors dashboard: two count fixes",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "fix", "text": "Visitors dashboard 'Left today' now also counts visitors who came in on an earlier day and went out today." },
+          { "type": "fix", "text": "All visitors no longer shows an empty list to someone who may see only some factories when other factories have many newer visits." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.268.0",
+      "date": "2026-12-13",
+      "title": "Visitors: dashboard, All visitors and day / month graphs",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "Visitors in JMS Chat (web, Android app 3.20.0, Mac app 1.3.0) shows only the right tabs: My visitors for everyone, Approvals only for people who approve visitors (or when a visitor is waiting for you), and Dashboard + All visitors for Super Admin, Admin, CFO and visitor admins." },
+          { "type": "feat", "text": "Dashboard: how many came in today, inside now, left, expected and waiting, this month's total, and day-wise (30 days) and month-wise (12 months) graphs. Tap a bar to see those visitors." },
+          { "type": "feat", "text": "All visitors: every visit with its history, with Today / 7 days / 30 days / This month / Last month and search." },
+          { "type": "feat", "text": "Main site Visitors: new Dashboard and All visitors tabs, and Reports now show day-wise and month-wise graphs (plus a Last 12 months range). Settings has a new 'All visitors (view only)' list to let anyone else see everything." }
+        ] }
+      ]
+    },
     {
       "version": "1.267.2",
       "date": "2026-12-13",

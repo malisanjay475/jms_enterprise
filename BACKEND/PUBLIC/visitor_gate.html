@@ -7,63 +7,114 @@
     <title>Gate - Visitors - JMS OCEAN</title>
     <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
     <style>
-        :root { --ink: #0f172a; --mute: #5b6577; --line: #dde3ec; --bg: #eef2f7; --acc: #0a5cff; --ok: #00995a; --warn: #d98a00; --bad: #d92d20; --in: #0d7a4a; }
+        :root {
+            --ink: #0f172a; --mute: #5b6577; --line: #e2e8f0; --bg: #f1f5f9; --card: #fff;
+            --acc: #2563eb; --ok: #059669; --warn: #d97706; --bad: #dc2626; --in: #047857;
+            --hd1: #0b3b5c; --hd2: #0f766e; --pass: #4f46e5;
+            --sh: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px rgba(15, 23, 42, .06);
+        }
         * { box-sizing: border-box; min-width: 0; }
         html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
         [hidden] { display: none !important; }
         button { font: inherit; cursor: pointer; }
         :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
-        .bar { background: var(--ink); color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; }
-        .bar h1 { margin: 0; font-size: 20px; display: flex; gap: 8px; align-items: center; }
-        .bar select { font: inherit; padding: 7px 10px; border-radius: 9px; border: 0; }
+        /* header */
+        .bar { background: linear-gradient(120deg, var(--hd1), var(--hd2)); color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 14px 20px; }
+        .bar h1 { margin: 0; font-size: 22px; display: flex; gap: 10px; align-items: center; letter-spacing: .2px; }
+        .bar h1 i { background: rgba(255, 255, 255, .16); width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; }
+        .bar select { font: inherit; padding: 7px 10px; border-radius: 10px; border: 0; }
+        #facName { font-weight: 700; opacity: .9; }
         .bar .clock { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; margin-left: auto; }
-        .bar a, .bar .lnk { color: #cdd8ea; text-decoration: none; background: none; border: 0; padding: 6px 4px; }
-        .scan { display: flex; gap: 8px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-        .scan input { flex: 1 1 260px; font-size: 18px; padding: 12px 14px; border: 2px solid var(--line); border-radius: 12px; }
-        .btn { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 14px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; min-height: 46px; color: var(--ink); }
+        .bar a, .bar .lnk { color: #dbeafe; text-decoration: none; background: rgba(255, 255, 255, .1); border: 0; padding: 7px 12px; border-radius: 10px; font-weight: 600; }
+        .bar a:hover, .bar .lnk:hover { background: rgba(255, 255, 255, .2); }
+        /* scan */
+        .scan { display: flex; gap: 10px; padding: 14px 20px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+        .scan .in { flex: 1 1 300px; position: relative; }
+        .scan .in i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 20px; }
+        .scan input { width: 100%; font-size: 18px; padding: 13px 14px 13px 46px; border: 2px solid var(--line); border-radius: 14px; background: #f8fafc; }
+        .scan input:focus { border-color: var(--acc); background: #fff; outline: none; }
+        .btn { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 16px; font-weight: 700; display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 48px; color: var(--ink); transition: transform .08s, box-shadow .15s; }
+        .btn:hover:not(:disabled) { box-shadow: var(--sh); }
+        .btn:active:not(:disabled) { transform: scale(.98); }
         .btn.pri { background: var(--ink); color: #fff; border-color: var(--ink); }
         .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
         .btn.in { background: var(--in); border-color: var(--in); color: #fff; }
+        .btn.out { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
         .btn.bad { color: var(--bad); }
-        .btn:disabled { opacity: .5; cursor: default; }
-        .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px 16px 6px; }
-        .tile { background: #fff; border: 2px solid transparent; border-radius: 14px; padding: 12px 14px; text-align: left; color: var(--ink); }
-        .tile b { display: block; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
-        .tile span { font-weight: 600; color: var(--mute); }
+        .btn.big { min-height: 56px; font-size: 17px; padding: 12px 22px; }
+        .btn:disabled { opacity: .45; cursor: default; }
+        /* tiles */
+        .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 16px 20px 6px; }
+        .tile { background: var(--card); border: 2px solid transparent; border-radius: 16px; padding: 14px 16px; text-align: left; color: var(--ink); box-shadow: var(--sh); display: grid; grid-template-columns: 44px 1fr; gap: 2px 12px; align-items: center; }
+        .tile .ic { grid-row: span 2; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: #f1f5f9; }
+        .tile b { display: block; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+        .tile span { font-weight: 600; color: var(--mute); font-size: 13.5px; }
         .tile.on { border-color: var(--ink); }
-        .tile.w b { color: var(--warn); } .tile.a b { color: var(--ok); } .tile.i b { color: var(--in); } .tile.l b { color: #475569; }
-        .list { padding: 8px 16px 30px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); }
-        .v { background: #fff; border-radius: 14px; padding: 12px; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 12px; border-left: 6px solid #cbd5e1; }
-        .v.pending, .v.booked { border-left-color: var(--warn); } .v.approved { border-left-color: var(--ok); } .v.inside { border-left-color: var(--in); }
+        .tile.w b, .tile.w .ic { color: var(--warn); } .tile.w .ic { background: #fef3c7; }
+        .tile.a b, .tile.a .ic { color: var(--ok); } .tile.a .ic { background: #d1fae5; }
+        .tile.i b, .tile.i .ic { color: var(--in); } .tile.i .ic { background: #ccfbf1; }
+        .tile.l b, .tile.l .ic { color: #475569; } .tile.l .ic { background: #e2e8f0; }
+        .tile.p b, .tile.p .ic { color: var(--pass); } .tile.p .ic { background: #e0e7ff; }
+        .sec { padding: 10px 20px 0; font-size: 12.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--mute); }
+        /* visitor cards */
+        .list { padding: 10px 20px 30px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
+        .v { background: var(--card); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px 14px; box-shadow: var(--sh); border-top: 5px solid #cbd5e1; }
+        .v.pending, .v.booked { border-top-color: var(--warn); } .v.approved { border-top-color: var(--ok); } .v.inside { border-top-color: var(--in); }
         .v.fresh { animation: fresh 2s 3; }
         @keyframes fresh { 50% { background: #fff4d6; } }
-        @media (prefers-reduced-motion: reduce) { .v.fresh { animation: none; background: #fff4d6; } }
-        .v .ph { width: 76px; height: 76px; border-radius: 12px; background: #e8edf5; object-fit: cover; display: grid; place-items: center; color: #94a3b8; font-size: 28px; grid-row: span 2; }
-        .v .nm { font-weight: 800; font-size: 17px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
-        .v .no { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--mute); font-weight: 600; }
-        .v .meta { color: var(--mute); font-size: 13.5px; }
+        @media (prefers-reduced-motion: reduce) { .v.fresh { animation: none; background: #fff4d6; } .btn { transition: none; } }
+        .v .ph { width: 84px; height: 84px; border-radius: 14px; background: #e8edf5; object-fit: cover; display: grid; place-items: center; color: #94a3b8; font-size: 32px; grid-row: span 2; }
+        .v .hd { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+        .v .nm { font-weight: 800; font-size: 18px; line-height: 1.2; }
+        .v .no { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--mute); font-weight: 600; display: block; margin-top: 2px; }
+        .v .meta { color: var(--mute); font-size: 13.5px; display: grid; gap: 2px; }
+        .v .meta i { width: 18px; display: inline-block; color: #94a3b8; }
         .v .meta b { color: var(--ink); font-weight: 600; }
-        .v .acts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+        .v .tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+        .v .acts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--line); }
+        .v .acts .btn.in, .v .acts .btn.out, .v .acts .btn.ok { flex: 1 1 160px; }
         .blk { grid-column: 1 / -1; background: #fee2e2; color: #991b1b; border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 14px; }
-        .tag { display: inline-block; border-radius: 20px; padding: 1px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+        .tag { display: inline-block; border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
         .t-pending, .t-booked { background: #fff1d6; color: #8a5300; } .t-approved { background: #dcfce7; color: #166534; } .t-inside { background: #d1fae5; color: #065f46; }
         .t-left, .t-expired, .t-no_show, .t-cancelled { background: #e2e8f0; color: #334155; } .t-rejected { background: #fee2e2; color: #991b1b; }
         .t-red { background: var(--bad); color: #fff; } .t-gate { background: #e0ebff; color: #1e40af; } .t-grey { background: #f1f5f9; color: #475569; }
-        .empty { grid-column: 1 / -1; text-align: center; color: var(--mute); padding: 40px 10px; background: #fff; border-radius: 14px; }
+        /* pass numbers */
+        .pchips { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+        .pchip { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; background: var(--pass); color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 15px; }
+        .pchip.lg { min-width: 54px; height: 54px; font-size: 24px; border-radius: 12px; }
+        .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+        .pg { height: 62px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-size: 22px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; position: relative; }
+        .pg:hover:not(:disabled) { border-color: var(--pass); }
+        .pg.sel { background: var(--pass); border-color: var(--pass); color: #fff; box-shadow: 0 4px 12px rgba(79, 70, 229, .35); }
+        .pg:disabled { background: #f1f5f9; color: #a3acb9; border-style: dashed; cursor: not-allowed; }
+        .pg small { position: absolute; left: 0; right: 0; bottom: 3px; font-size: 9.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+        .who { display: flex; gap: 12px; align-items: center; background: #f8fafc; border-radius: 14px; padding: 10px; margin-bottom: 12px; }
+        .who img, .who .ph0 { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; background: #e8edf5; display: grid; place-items: center; color: #94a3b8; font-size: 24px; }
+        .who b { font-size: 17px; display: block; }
+        .step { font-weight: 800; font-size: 15px; margin: 14px 0 6px; display: flex; gap: 8px; align-items: center; }
+        .step .n { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 13px; }
+        .stepper { display: flex; align-items: center; gap: 10px; }
+        .stepper button { width: 54px; height: 54px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font-size: 26px; font-weight: 800; }
+        .stepper output { min-width: 64px; text-align: center; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .pick { font-weight: 700; color: var(--mute); }
+        .pick.done { color: var(--ok); }
+        .hint { color: var(--mute); font-size: 13.5px; }
+        .empty { grid-column: 1 / -1; text-align: center; color: var(--mute); padding: 46px 10px; background: #fff; border-radius: 16px; box-shadow: var(--sh); }
+        .empty i { font-size: 38px; display: block; margin-bottom: 6px; color: #cbd5e1; }
         .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; z-index: 50; }
         .ovl.on { display: flex; }
-        .md { background: #fff; border-radius: 16px; width: 100%; max-width: 560px; padding: 18px; }
-        .md h2 { margin: 0 0 10px; font-size: 20px; }
+        .md { background: #fff; border-radius: 20px; width: 100%; max-width: 600px; padding: 20px; box-shadow: 0 20px 50px rgba(15, 23, 42, .3); }
+        .md h2 { margin: 0 0 12px; font-size: 21px; }
         .md textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; min-height: 80px; }
-        .md .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+        .md .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
         .qrs { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
         .qrs > div { text-align: center; }
         .qrs .q { display: inline-block; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
         .qrs .q img, .qrs .q canvas { width: 240px !important; height: 240px !important; }
         #cam { width: 100%; max-width: 420px; margin: 0 auto; }
-        .err { background: #fde8e7; color: #8a1c13; border-radius: 10px; padding: 10px 12px; margin: 10px 16px 0; }
+        .err { background: #fde8e7; color: #8a1c13; border-radius: 12px; padding: 10px 12px; margin: 12px 20px 0; }
         #global-loader { display: none !important; }
-        .srv { margin: 10px 16px 0; border-radius: 10px; padding: 10px 12px; background: #fff6db; color: #6b4a00; border: 1px solid #f1d58a; }
+        .srv { margin: 12px 20px 0; border-radius: 12px; padding: 10px 12px; background: #fff6db; color: #6b4a00; border: 1px solid #f1d58a; }
         .srv b { color: #4a3300; }
         .err a { color: inherit; font-weight: 700; }
         .fm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -73,8 +124,9 @@
         .fm .pv { display: flex; gap: 10px; align-items: center; }
         .fm .pv img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; }
         @media (max-width: 560px) { .fm { grid-template-columns: minmax(0, 1fr); } }
-        .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 60; }
-        @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar .clock { font-size: 16px; } }
+        .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 12px; font-weight: 700; z-index: 60; box-shadow: var(--sh); }
+        @media (max-width: 900px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bar .clock { font-size: 16px; } .tile b { font-size: 26px; } .bar, .scan, .tiles, .list { padding-left: 12px; padding-right: 12px; } }
     </style>
 </head>
 
@@ -88,7 +140,7 @@
         <span class="clock" id="clock"></span>
     </div>
     <div class="scan">
-        <input id="scanIn" placeholder="Scan the visitor's pass, or type VIS number / mobile" autocomplete="off" aria-label="Scan pass">
+        <div class="in"><i class="bi bi-upc-scan"></i><input id="scanIn" placeholder="Scan the visitor's QR pass, or type VIS number / mobile" autocomplete="off" aria-label="Scan pass"></div>
         <button class="btn pri" id="bFind"><i class="bi bi-search"></i> Find</button>
         <button class="btn" id="bCam"><i class="bi bi-camera"></i> Camera</button>
         <button class="btn" id="bWalk"><i class="bi bi-person-plus"></i> Add walk-in</button>
@@ -97,6 +149,7 @@
     <div class="err" id="err" hidden></div>
     <datalist id="hostList"></datalist>
     <div class="tiles" id="tiles"></div>
+    <div class="sec" id="secT"></div>
     <div class="list" id="list"><div class="empty">Loading…</div></div>
 
     <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
@@ -104,7 +157,7 @@
 
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="/assets/visitor-badge.js?v=1"></script>
+    <script src="/assets/visitor-badge.js?v=2"></script>
     <script src="/assets/visitor-photo.js?v=1"></script>
     <script>
         (function () {
@@ -146,10 +199,10 @@
             /* ---------- board ---------- */
             const groups = {
                 now: { l: 'Needs you now', f: r => ['pending', 'booked', 'approved', 'inside'].includes(r.status) },
-                wait: { l: 'Waiting approval', c: 'w', f: r => ['pending', 'booked'].includes(r.status) },
-                exp: { l: 'Approved, not arrived', c: 'a', f: r => r.status === 'approved' },
-                in: { l: 'Inside now', c: 'i', f: r => r.status === 'inside' },
-                left: { l: 'Left today', c: 'l', f: r => ['left', 'rejected', 'cancelled'].includes(r.status) }
+                wait: { l: 'Waiting approval', c: 'w', ic: 'hourglass-split', f: r => ['pending', 'booked'].includes(r.status) },
+                exp: { l: 'Approved, not arrived', c: 'a', ic: 'person-check', f: r => r.status === 'approved' },
+                in: { l: 'Inside now', c: 'i', ic: 'building-check', f: r => r.status === 'inside' },
+                left: { l: 'Left today', c: 'l', ic: 'box-arrow-right', f: r => ['left', 'rejected', 'cancelled'].includes(r.status) }
             };
             async function load() {
                 try {
@@ -183,13 +236,27 @@
                 const rows = S.board.rows;
                 const n = k => rows.filter(groups[k].f).length;
                 const over = rows.filter(r => r.overstay).length;
-                $('tiles').innerHTML = ['wait', 'exp', 'in', 'left'].map(k => `<button class="tile ${groups[k].c} ${S.tab === k ? 'on' : ''}" data-k="${k}"><b>${n(k)}</b><span>${groups[k].l}${k === 'in' && over ? ` · <span style="color:var(--bad)">${over} overstay</span>` : ''}</span></button>`).join('');
+                const ps = S.board.passes || { total: 0, used: [] };
+                $('tiles').innerHTML = ['wait', 'exp', 'in', 'left'].map(k => `<button class="tile ${groups[k].c} ${S.tab === k ? 'on' : ''}" data-k="${k}"><span class="ic"><i class="bi bi-${groups[k].ic}"></i></span><b>${n(k)}</b><span>${groups[k].l}${k === 'in' && over ? ` · <span style="color:var(--bad)">${over} overstay</span>` : ''}</span></button>`).join('')
+                    + (ps.total ? `<button class="tile p" data-k="passes" title="See which visitor has which pass"><span class="ic"><i class="bi bi-person-vcard"></i></span><b>${ps.total - ps.used.length}<small style="font-size:16px;color:var(--mute)"> / ${ps.total}</small></b><span>Visitor passes free</span></button>` : '');
                 const show = rows.filter(groups[S.tab].f);
+                $('secT').textContent = S.tab === 'now' ? 'Needs you now · tap a box above to filter' : groups[S.tab].l;
                 $('list').innerHTML = show.length ? show.map(r => card(r, fresh.has(r.id))).join('')
-                    : `<div class="empty">${S.tab === 'now' ? 'No visitors waiting, expected or inside right now.' : 'Nobody here.'}</div>`;
+                    : `<div class="empty"><i class="bi bi-emoji-smile"></i>${S.tab === 'now' ? 'No visitors waiting, expected or inside right now.' : 'Nobody here.'}</div>`;
                 loadPhotos(show);
             }
-            $('tiles').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; S.tab = S.tab === b.dataset.k ? 'now' : b.dataset.k; render(); };
+            $('tiles').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; if (b.dataset.k === 'passes') return passBoard(); S.tab = S.tab === b.dataset.k ? 'now' : b.dataset.k; render(); };
+            const chips = (list, lg) => `<span class="pchips">${(list || []).map(n => `<span class="pchip ${lg ? 'lg' : ''}">${n}</span>`).join('')}</span>`;
+            function passBoard() {
+                const ps = S.board.passes || { total: 0, used: [] };
+                const by = {}; ps.used.forEach(u => { by[u.no] = u; });
+                modal(`<h2><i class="bi bi-person-vcard"></i> Visitor passes · ${ps.total - ps.used.length} free of ${ps.total}</h2>
+                    <p class="hint">Grey passes are with a visitor inside. They come back when the visitor checks out.</p>
+                    <div class="pgrid">${Array.from({ length: ps.total }, (_, i) => i + 1).map(no => by[no]
+                        ? `<button class="pg" disabled title="${esc(by[no].visitor_name)} · ${esc(by[no].visit_no)}">${no}<small>${esc(by[no].visitor_name)}</small></button>`
+                        : `<button class="pg" tabindex="-1" style="cursor:default">${no}</button>`).join('')}</div>
+                    <div class="foot"><button class="btn pri" data-close>Close</button></div>`);
+            }
 
             function card(r, fresh) {
                 const tags = [
@@ -202,21 +269,26 @@
                 ].join(' ');
                 const when = r.status === 'inside' ? `In since ${t12(r.checkin_at)}` : r.status === 'left' ? `${t12(r.checkin_at)} – ${t12(r.checkout_at)}`
                     : r.kind === 'walkin' ? `Came ${t12(r.created_at)}` : (r.time_from ? `${r.time_from}${r.time_to ? '–' + r.time_to : ''}` : 'Any time today');
+                const from = [r.company, r.coming_from].filter(Boolean).join(' · ');
                 return `<div class="v ${esc(r.status)} ${fresh ? 'fresh' : ''}" data-id="${r.id}">
                     <div class="ph" data-ph="${r.has_photo ? r.id : ''}"><i class="bi bi-person"></i></div>
-                    <div><div class="nm">${esc(r.visitor_name)} <span class="no">${esc(r.visit_no)}</span></div>
-                        <div class="meta">${esc(r.company || '')}${r.company && r.coming_from ? ' · ' : ''}${esc(r.coming_from || '')}</div></div>
-                    <div class="meta">${r.host_name || r.host_username ? `Meeting <b>${esc(r.host_name || nm(r.host_username))}</b>${r.department ? ' · ' + esc(r.department) : ''}` : `For <b>${esc(r.department || '-')}</b>`} · ${esc(r.purpose)}<br>
-                        ${esc(when)}${r.people_count > 1 ? ` · <b>${r.people_count} people</b>` : ''}${r.vehicle_no ? ` · 🚗 ${esc(r.vehicle_no)}` : ''}${r.items ? ` · ${esc(r.items)}` : ''}<br>
-                        📞 ${esc(r.mobile)} &nbsp;${tags}</div>
+                    <div class="hd"><div><div class="nm">${esc(r.visitor_name)}</div><span class="no">${esc(r.visit_no)}</span></div>
+                        ${r.status === 'inside' && (r.passes || []).length ? `<div title="Visitor pass number">${chips(r.passes)}</div>` : ''}</div>
+                    <div class="meta">
+                        ${from ? `<div><i class="bi bi-building"></i>${esc(from)}</div>` : ''}
+                        <div><i class="bi bi-person-badge"></i>${r.host_name || r.host_username ? `Meeting <b>${esc(r.host_name || nm(r.host_username))}</b>${r.department ? ' · ' + esc(r.department) : ''}` : `For <b>${esc(r.department || '-')}</b>`} · ${esc(r.purpose)}</div>
+                        <div><i class="bi bi-clock"></i>${esc(when)}${r.people_count > 1 ? ` · <b>${r.people_count} people</b>` : ''}</div>
+                        ${r.vehicle_no || r.items ? `<div><i class="bi bi-truck"></i>${esc([r.vehicle_no, r.items].filter(Boolean).join(' · '))}</div>` : ''}
+                        <div><i class="bi bi-telephone"></i>${esc(r.mobile)}</div>
+                        <div class="tags">${tags}</div></div>
                     ${r.blocked ? `<div class="blk"><i class="bi bi-exclamation-octagon-fill"></i> On the visitor blocklist${r.block_reason ? ': ' + esc(r.block_reason) : ''}. Check with the host before letting them in.</div>` : ''}
                     <div class="acts">${actions(r)}</div></div>`;
             }
             function actions(r) {
                 const c = r.can || {};
                 return [
-                    c.checkin ? `<button class="btn in" data-a="checkin" data-id="${r.id}"><i class="bi bi-box-arrow-in-right"></i> Check in</button>` : '',
-                    c.checkout ? `<button class="btn" data-a="checkout" data-id="${r.id}"><i class="bi bi-box-arrow-right"></i> Check out</button>` : '',
+                    c.checkin ? `<button class="btn in" data-a="checkin" data-id="${r.id}"><i class="bi bi-box-arrow-in-right"></i> Check in${passesOn() && r.factory_id === S.board.factory.id ? ' · give pass' : ''}</button>` : '',
+                    c.checkout ? `<button class="btn out" data-a="checkout" data-id="${r.id}"><i class="bi bi-box-arrow-right"></i> Check out${(r.passes || []).length ? ' · take pass ' + esc(r.passes.join(', ')) : ''}</button>` : '',
                     r.status === 'inside' || c.checkin ? `<button class="btn" data-a="badge" data-id="${r.id}" title="Print the visitor badge"><i class="bi bi-printer"></i> Badge</button>` : '',
                     c.approve ? `<button class="btn ok" data-a="approve" data-id="${r.id}"><i class="bi bi-check-lg"></i> Approve</button>` : '',
                     c.reject ? `<button class="btn bad" data-a="reject" data-id="${r.id}">Reject</button>` : '',
@@ -230,6 +302,69 @@
                     if (S.photos[r.id]) { set(S.photos[r.id]); continue; }
                     try { const p = await api('/visits/' + r.id + '/photo'); if (p.photo) { S.photos[r.id] = p.photo; set(p.photo); } } catch (_) { }
                 }
+            }
+
+            const passesOn = () => !!(S.board && S.board.passes && S.board.passes.total);
+
+            /* ---------- check in: how many came, one numbered pass each ---------- */
+            async function checkinDialog(r, photo) {
+                // the passes of the visit's own factory: a scanned visit can be from another factory than the board
+                let ps;
+                try { ps = await api('/visits/' + r.id + '/passes'); } catch (e) { alert(e.message); return null; }
+                return new Promise(resolve => {
+                    const by = {}; ps.used.forEach(u => { by[u.no] = u; });
+                    let head = Math.max(1, r.people_count || 1), sel = [];
+                    const pic = photo || S.photos[r.id];
+                    modal(`<h2><i class="bi bi-box-arrow-in-right"></i> Check in</h2>
+                        <div class="who">${pic ? `<img src="${esc(pic)}" alt="">` : '<div class="ph0"><i class="bi bi-person"></i></div>'}
+                            <div><b>${esc(r.visitor_name)}</b><span class="hint">${esc(r.visit_no)} · ${esc(r.company || r.purpose || '')}</span></div></div>
+                        <div class="step"><span class="n">1</span> How many people came in?</div>
+                        <div class="stepper"><button type="button" id="hMinus" aria-label="One less">−</button><output id="hN">${head}</output><button type="button" id="hPlus" aria-label="One more">+</button>
+                            <span class="hint">${r.people_count > 1 ? `Booked for ${r.people_count}` : ''}</span></div>
+                        ${ps.total ? `<div class="step"><span class="n">2</span> Give a visitor pass to each person <span class="pick" id="pk"></span></div>
+                            <p class="hint" style="margin:0">Tap the number on each pass you hand over. Grey = with someone inside.</p>
+                            <div class="pgrid" id="pg">${Array.from({ length: ps.total }, (_, i) => i + 1).map(no => by[no]
+                                ? `<button class="pg" disabled title="${esc(by[no].visitor_name)}">${no}<small>${esc(by[no].visitor_name)}</small></button>`
+                                : `<button class="pg" type="button" data-no="${no}">${no}</button>`).join('')}</div>` : ''}
+                        <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn in big" id="ciOk"></button></div>`);
+                    const free = ps.total - ps.used.length;
+                    const draw = () => {
+                        $('hN').textContent = head;
+                        document.querySelectorAll('#pg [data-no]').forEach(b => b.classList.toggle('sel', sel.includes(+b.dataset.no)));
+                        const ok = !ps.total || sel.length === head;
+                        if ($('pk')) { $('pk').textContent = `· ${sel.length} of ${head} picked`; $('pk').classList.toggle('done', ok); }
+                        $('ciOk').disabled = !ok;
+                        $('ciOk').innerHTML = `<i class="bi bi-check2-circle"></i> ${ps.total ? (ok ? `Check in · pass ${sel.join(', ')}` : `Pick ${head - sel.length > 0 ? head - sel.length + ' more' : sel.length - head + ' fewer'}`) : 'Check in'}`;
+                    };
+                    $('hMinus').onclick = () => { if (head > 1) { head--; if (sel.length > head) sel = sel.slice(0, head); draw(); } };
+                    $('hPlus').onclick = () => { if (head < 50 && (!ps.total || head < free)) { head++; draw(); } else if (ps.total) toast(`Only ${free} passes free`); };
+                    if ($('pg')) $('pg').onclick = e => {
+                        const b = e.target.closest('[data-no]'); if (!b) return;
+                        const no = +b.dataset.no;
+                        if (sel.includes(no)) sel = sel.filter(x => x !== no);
+                        else if (sel.length < head) sel = [...sel, no].sort((x, y) => x - y);
+                        else if (head === 1) sel = [no];
+                        else return toast(`${head} picked already. Tap a picked pass to free it, or press + for one more person.`);
+                        draw();
+                    };
+                    $('ciOk').onclick = () => { close(); resolve({ people: head, passes: sel }); };
+                    draw();
+                    if (ps.total && free < 1) $('pk').textContent = '· no pass is free: check out visitors who left';
+                    const obs = setInterval(() => { if (!$('ovl').classList.contains('on')) { clearInterval(obs); resolve(null); } }, 300);
+                });
+            }
+            function checkoutDialog(r) {
+                return new Promise(resolve => {
+                    const back = r.passes || [];
+                    modal(`<h2><i class="bi bi-box-arrow-right"></i> Check out</h2>
+                        <div class="who">${S.photos[r.id] ? `<img src="${esc(S.photos[r.id])}" alt="">` : '<div class="ph0"><i class="bi bi-person"></i></div>'}
+                            <div><b>${esc(r.visitor_name)}</b><span class="hint">${esc(r.visit_no)} · in since ${esc(t12(r.checkin_at))}${r.people_count > 1 ? ` · ${r.people_count} people` : ''}</span></div></div>
+                        ${back.length ? `<div class="step"><i class="bi bi-person-vcard"></i> Take back ${back.length > 1 ? `these ${back.length} visitor passes` : 'this visitor pass'}</div>
+                            <div style="margin:6px 0 4px">${chips(back, true)}</div>` : '<p class="hint">No visitor pass was given at check-in.</p>'}
+                        <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn out big" id="coOk"><i class="bi bi-check2-circle"></i> ${back.length ? 'Passes collected · check out' : 'Check out'}</button></div>`);
+                    $('coOk').onclick = () => { close(); resolve(true); };
+                    const obs = setInterval(() => { if (!$('ovl').classList.contains('on')) { clearInterval(obs); resolve(null); } }, 300);
+                });
             }
 
             /* ---------- actions ---------- */
@@ -290,12 +425,19 @@ Check them in anyway?`)) return;
                     const p = await takePhoto();
                     if (p) body.photo = p;
                 }
+                if (a === 'checkin') {
+                    const got = await checkinDialog(r, body.photo);
+                    if (!got) return;
+                    body.people = got.people; body.passes = got.passes;
+                }
+                if (a === 'checkout' && !(await checkoutDialog(r))) return;
                 try {
                     await post('/visits/' + id + '/action', body);
                     close();
-                    toast({ checkin: 'Checked in', checkout: 'Checked out', approve: 'Approved', reject: 'Rejected' }[a] || 'Done');
+                    toast(a === 'checkin' && body.passes && body.passes.length ? `Checked in · pass ${body.passes.join(', ')}`
+                        : a === 'checkout' && (r.passes || []).length ? `Checked out · pass ${r.passes.join(', ')} back` : ({ checkin: 'Checked in', checkout: 'Checked out', approve: 'Approved', reject: 'Rejected' }[a] || 'Done'));
                     if (body.photo) S.photos[id] = body.photo;
-                    if (a === 'checkin' && S.board && S.board.settings && S.board.settings.print_badge) badge({ ...r, has_photo: r.has_photo || !!body.photo, status: 'inside' });
+                    if (a === 'checkin' && S.board && S.board.settings && S.board.settings.print_badge) badge({ ...r, has_photo: r.has_photo || !!body.photo, status: 'inside', people_count: body.people || r.people_count, passes: body.passes || [] });
                     load();
                 } catch (e) { alert(e.message); }
             }

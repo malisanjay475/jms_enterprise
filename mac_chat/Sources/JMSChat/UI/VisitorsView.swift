@@ -13,6 +13,8 @@ struct VmMe {
     var isSecurity = false
     var isApprover = false
     var bookFactories: [Int] = []
+    /** Super Admin, Admin, CFO, visitor admins, "All visitors (view only)": All visitors + Dashboard */
+    var seesAll = false
 }
 
 extension VmMe: Decodable {
@@ -23,6 +25,7 @@ extension VmMe: Decodable {
         isSecurity = c.v("is_security", false)
         isApprover = c.v("is_approver", false)
         bookFactories = c.v("book_factories", [Int]())
+        seesAll = c.v("sees_all", false)
     }
 }
 
@@ -118,6 +121,8 @@ struct VmVisit: Identifiable {
     var can = VmCan()
     /** /visit.html?p=… when this person may share the visitor's link */
     var passPath: String?
+    /** numbered physical visitor passes given at check-in (one per person) */
+    var passes: [Int] = []
 }
 
 extension VmVisit: Decodable {
@@ -162,6 +167,30 @@ extension VmVisit: Decodable {
         overstay = c.v("overstay", false)
         can = c.v("can", VmCan())
         passPath = c.o("pass_path")
+        passes = c.v("passes", [Int]())
+    }
+}
+
+struct VmPassUsed: Decodable {
+    var no = 0
+    var visitorName = ""
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        no = c.v("no", 0)
+        visitorName = c.v("visitor_name", "")
+    }
+}
+
+/** For the check-in sheet: the gate's numbered passes and which are with visitors inside. */
+struct VmPassesReply: Decodable {
+    var total = 0
+    var used: [VmPassUsed] = []
+    var people = 1
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        total = c.v("total", 0)
+        used = c.v("used", [VmPassUsed]())
+        people = c.v("people", 1)
     }
 }
 
@@ -175,6 +204,52 @@ extension VmListReply: Decodable {
         let c = try decoder.container(keyedBy: JK.self)
         rows = c.v("rows", [VmVisit]())
         names = c.v("names", [String: String]())
+    }
+}
+
+/** One day or month of the dashboard graphs (key = YYYY-MM-DD or YYYY-MM). */
+struct VmStatBar: Identifiable {
+    var key = ""
+    var visits = 0
+    var came = 0
+    var people = 0
+    var id: String { key }
+}
+
+struct VmStats {
+    var day = ""
+    var visits = 0, came = 0, people = 0, inside = 0, waiting = 0, expected = 0, left = 0, rejected = 0
+    var month = VmStatBar()
+    var days: [VmStatBar] = []
+    var months: [VmStatBar] = []
+}
+
+private struct VmStatRow: Decodable {
+    var bar: VmStatBar
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        let k: String = c.v("day", "")
+        bar = VmStatBar(key: k.isEmpty ? c.v("month", "") : k, visits: c.v("visits", 0), came: c.v("came", 0), people: c.v("people", 0))
+    }
+}
+
+private struct VmStatToday: Decodable {
+    var t = VmStats()
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        t.day = c.v("day", ""); t.visits = c.v("visits", 0); t.came = c.v("came", 0); t.people = c.v("people", 0)
+        t.inside = c.v("inside", 0); t.waiting = c.v("waiting", 0); t.expected = c.v("expected", 0)
+        t.left = c.v("left", 0); t.rejected = c.v("rejected", 0)
+    }
+}
+
+extension VmStats: Decodable {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: JK.self)
+        if let t: VmStatToday = c.o("today") { self = t.t }
+        if let m: VmStatRow = c.o("month") { month = m.bar }
+        days = c.v("days", [VmStatRow]()).map(\.bar)
+        months = c.v("months", [VmStatRow]()).map(\.bar)
     }
 }
 
@@ -264,16 +339,25 @@ private struct VmBookReply: Decodable {
 extension Api {
     static func vmMe() async throws -> VmMeReply { try await get("/api/chat/visitors/me") }
 
-    static func vmVisits(_ view: String, day: String? = nil, q: String = "") async throws -> VmListReply {
+    static func vmVisits(_ view: String, day: String? = nil, q: String = "", from: String? = nil, to: String? = nil) async throws -> VmListReply {
         var path = "/api/chat/visitors/visits?view=" + enc(view)
         if let day { path += "&from=\(day)&to=\(day)&q=" + enc(q) }
+        else if let from, let to { path += "&from=\(from)&to=\(to)&q=" + enc(q) }
         return try await get(path)
     }
+
+    static func vmStats() async throws -> VmStats { try await get("/api/chat/visitors/stats") }
 
     static func vmVisit(_ ref: String) async throws -> VmDetailReply { try await get("/api/chat/visitors/visits/" + enc(ref)) }
 
     static func vmPhoto(_ ref: String) async throws -> String? {
         (try await get("/api/chat/visitors/visits/" + enc(ref) + "/photo") as VmPhotoReply).photo
+    }
+
+    static func vmPasses(_ ref: String) async throws -> VmPassesReply { try await get("/api/chat/visitors/visits/" + enc(ref) + "/passes") }
+
+    static func vmCheckin(_ ref: String, people: Int, passes: [Int]) async throws {
+        try await call("POST", "/api/chat/visitors/visits/" + enc(ref) + "/action", json: ["action": "checkin", "people": people, "passes": passes])
     }
 
     static func vmAction(_ ref: String, _ action: String, note: String) async throws {
@@ -317,6 +401,13 @@ private func vmToday() -> String { vmYMD.string(from: Date()) }
 private func vmAddDays(_ ymd: String, _ n: Int) -> String {
     guard let d = vmYMD.date(from: ymd) else { return ymd }
     return vmYMD.string(from: d.addingTimeInterval(Double(n) * 86400))
+}
+/** last day of a YYYY-MM month */
+private func vmMonthEnd(_ ym: String) -> String {
+    let p = ym.split(separator: "-").compactMap { Int($0) }
+    guard p.count == 2 else { return ym + "-28" }
+    let days = [31, (p[0] % 4 == 0 && (p[0] % 100 != 0 || p[0] % 400 == 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][max(0, min(11, p[1] - 1))]
+    return String(format: "%@-%02d", ym, days)
 }
 private func vmDay(_ ymd: String) -> String {
     let t = vmToday()
@@ -415,14 +506,65 @@ final class VisitorsModel: ObservableObject {
     @Published var detailError: String?
     @Published var listError: String?
     @Published var toast: String?
+    /** All visitors: a range chip, or a day / month picked on a dashboard graph */
+    @Published var allRange = "30"
+    @Published var allPick: (String, String)?
+    @Published var stats: VmStats?
+    @Published var statsError: String?
 
     private var listTask: Task<Void, Never>?
 
     var canBook: Bool { !(meta?.me.bookFactories.isEmpty ?? true) }
     var tabs: [VmTab] {
-        var t = [VmTab(id: "mine", label: "My visitors"), VmTab(id: "approvals", label: waiting > 0 ? "Approvals (\(waiting))" : "Approvals")]
-        if let me = meta?.me, me.isSecurity || me.isApprover || me.isAdmin { t.append(VmTab(id: "register", label: "Today")) }
+        var t = [VmTab(id: "mine", label: "My visitors")]
+        let me = meta?.me
+        // Approvals: only people who decide visits, or when something waits for them (a walk-in for the host)
+        if me?.isApprover == true || me?.isAdmin == true || waiting > 0 {
+            t.append(VmTab(id: "approvals", label: waiting > 0 ? "Approvals (\(waiting))" : "Approvals"))
+        }
+        if let me, me.isSecurity || me.isApprover || me.isAdmin { t.append(VmTab(id: "register", label: "Today")) }
+        if me?.seesAll == true {
+            t.append(VmTab(id: "dash", label: "Dashboard"))
+            t.append(VmTab(id: "all", label: "All visitors"))
+        }
         return t
+    }
+
+    var allDates: (String, String) {
+        if let p = allPick { return p }
+        let t = vmToday()
+        switch allRange {
+        case "today": return (t, t)
+        case "7": return (vmAddDays(t, -6), t)
+        case "month": return (String(t.prefix(8)) + "01", vmMonthEnd(String(t.prefix(7))))
+        case "last":
+            let first = String(t.prefix(8)) + "01", prev = vmAddDays(first, -1)
+            return (String(prev.prefix(8)) + "01", prev)
+        default: return (vmAddDays(t, -29), t)
+        }
+    }
+
+    func loadStats() {
+        Task {
+            do { stats = try await Api.vmStats(); statsError = nil }
+            catch { statsError = error.localizedDescription }
+        }
+    }
+
+    /** a dashboard bar: that day, or that whole month, in All visitors */
+    func pick(_ key: String) {
+        allPick = key.count == 7 ? (key + "-01", vmMonthEnd(key)) : (key, key)
+        view = "all"
+        query = ""
+        rows = nil
+        reloadList()
+    }
+
+    func setRange(_ k: String) {
+        allRange = k
+        allPick = nil
+        rows = nil
+        reloadList()
     }
 
     func start(open ref: String?) async {
@@ -442,12 +584,15 @@ final class VisitorsModel: ObservableObject {
 
     func reloadList(debounce: Bool = false) {
         listTask?.cancel()
-        let v = view, q = query.trimmingCharacters(in: .whitespaces)
+        let v = view, q = query.trimmingCharacters(in: .whitespaces), range = allDates
+        if v == "dash" { loadStats(); return }
         listTask = Task {
             if debounce { try? await Task.sleep(nanoseconds: 350_000_000) }
             if Task.isCancelled { return }
             do {
-                let r = try await Api.vmVisits(v, day: v == "register" ? vmToday() : nil, q: q)
+                let r: VmListReply
+                if v == "all" { r = try await Api.vmVisits(v, q: q, from: range.0, to: range.1) }
+                else { r = try await Api.vmVisits(v, day: v == "register" ? vmToday() : nil, q: q) }
                 if Task.isCancelled || v != view { return }
                 rows = r.rows
                 names.merge(r.names) { _, n in n }
@@ -537,6 +682,11 @@ struct VisitorsSheet: View {
                 Text(f).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.meta == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.view == "dash" {
+                VStack(spacing: 0) {
+                    VmTabPicker(model: model).frame(maxWidth: 640)
+                    VisitorsDashboard(model: model)
+                }
             } else {
                 HStack(spacing: 0) {
                     VisitorsList(model: model, acting: $acting)
@@ -599,13 +749,20 @@ private struct VisitorsList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: Binding(get: { model.view }, set: { model.setView($0) })) {
-                ForEach(model.tabs) { t in Text(t.label).tag(t.id) }
+            VmTabPicker(model: model)
+            if model.view == "all" {
+                HStack(spacing: 6) {
+                    ForEach(vmRangeChips) { c in
+                        Button(c.label) { model.setRange(c.id) }
+                            .buttonStyle(.bordered)
+                            .tint(model.allPick == nil && model.allRange == c.id ? Color.accentGreen : nil)
+                            .controlSize(.small)
+                    }
+                }
+                .padding(.horizontal, 10)
+                Text(vmRangeText(model.allDates)).font(.caption).foregroundStyle(.secondary).padding(.top, 4).padding(.bottom, 4)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(10)
-            if model.view == "register" {
+            if model.view == "register" || model.view == "all" {
                 TextField("Search name, mobile, company, VIS…", text: $model.query)
                     .textFieldStyle(.roundedBorder)
                     .padding(.horizontal, 10)
@@ -641,6 +798,7 @@ private struct VisitorsList: View {
             return model.canBook ? "No visitors in the last 30 days. Use Book a visit to add one."
                 : "No visitors for you in the last 30 days. When someone comes to meet you, you can approve them here."
         case "approvals": return "Nobody is waiting for your approval. ✅"
+        case "all": return "No visitors in this period."
         default: return "No visitors today yet."
         }
     }
@@ -672,13 +830,14 @@ private struct VisitRow: View {
                     if v.blocked { VmPill(text: "Blocklist", color: vmRed) }
                 }
             }
+            if v.status == "inside" && !v.passes.isEmpty { VmPassChips(list: v.passes) }
             let c = v.can
             if c.approve || c.checkin || c.checkout {
                 HStack(spacing: 8) {
-                    if c.approve { Button("Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
-                    if c.reject { Button("Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
-                    if c.checkin { Button("Check in") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
-                    if c.checkout { Button("Check out") { acting = VmActing(visit: v, action: "checkout") } }
+                    if c.approve { Button("✓ Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.reject { Button("✕ Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
+                    if c.checkin { Button("→ Check in · give pass") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.checkout { Button("← Check out" + (v.passes.isEmpty ? "" : " · take pass " + v.passes.map(String.init).joined(separator: ", "))) { acting = VmActing(visit: v, action: "checkout") }.tint(vmOut).buttonStyle(.borderedProminent) }
                 }
                 .controlSize(.small)
                 .padding(.top, 3)
@@ -718,7 +877,9 @@ private struct VisitDetailView: View {
             ("ID", v.idType.map { "\($0) ••\(v.idLast4 ?? "")" } ?? ""),
             ("Decided", v.decidedAt.map { vmStamp($0) + " by " + model.nm(v.decidedBy) + ((v.decidedNote ?? "").isEmpty ? "" : " · " + (v.decidedNote ?? "")) } ?? ""),
             ("Checked in", v.checkinAt.map { vmT12($0) + " by " + model.nm(v.checkinBy) } ?? ""),
-            ("Checked out", vmT12(v.checkoutAt)), ("Note", v.note ?? "")
+            ("Checked out", vmT12(v.checkoutAt)),
+            ("Visitor pass", v.passes.isEmpty ? "" : v.passes.map(String.init).joined(separator: ", ") + (v.status == "inside" ? "" : " (returned)")),
+            ("Note", v.note ?? "")
         ]
         let info = pairs.filter { !$0.1.isEmpty }.map { VmInfo(id: $0.0, value: $0.1) }
         return ScrollView {
@@ -756,10 +917,10 @@ private struct VisitDetailView: View {
                     Text("\(r.pastVisits) earlier visit\(r.pastVisits > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 8) {
-                    if c.approve { Button("Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
-                    if c.reject { Button("Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
-                    if c.checkin { Button("Check in") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
-                    if c.checkout { Button("Check out") { acting = VmActing(visit: v, action: "checkout") } }
+                    if c.approve { Button("✓ Approve") { acting = VmActing(visit: v, action: "approve") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.reject { Button("✕ Reject") { acting = VmActing(visit: v, action: "reject") }.foregroundStyle(vmRed) }
+                    if c.checkin { Button("→ Check in · give pass") { acting = VmActing(visit: v, action: "checkin") }.tint(vmOk).buttonStyle(.borderedProminent) }
+                    if c.checkout { Button("← Check out" + (v.passes.isEmpty ? "" : " · take pass " + v.passes.map(String.init).joined(separator: ", "))) { acting = VmActing(visit: v, action: "checkout") }.tint(vmOut).buttonStyle(.borderedProminent) }
                     if !v.mobile.isEmpty {
                         Button { copy(v.mobile); model.say("Mobile copied") } label: { Label("Copy mobile", systemImage: "phone") }
                     }
@@ -836,6 +997,16 @@ private struct VisitActionSheet: View {
     private var red: Bool { acting.action == "reject" || acting.action == "cancel" }
 
     var body: some View {
+        if acting.action == "checkin" {
+            VmCheckinSheet(v: v, onDone: onDone)
+        } else if acting.action == "checkout" {
+            VmCheckoutSheet(v: v, onDone: onDone)
+        } else {
+            noteBody
+        }
+    }
+
+    private var noteBody: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.bold())
             if v.blocked {
@@ -1167,6 +1338,362 @@ struct VisitChatCard: View {
         if let r = try? await Api.vmVisit(ref) {
             VmChatCache.visits[ref] = (Date(), r.visit)
             visit = r.visit
+        }
+    }
+}
+
+// MARK: - Dashboard (Super Admin, Admin, CFO, visitor admins)
+
+private struct VmTabPicker: View {
+    @ObservedObject var model: VisitorsModel
+    var body: some View {
+        Picker("", selection: Binding(get: { model.view }, set: { model.setView($0) })) {
+            ForEach(model.tabs) { t in Text(t.label).tag(t.id) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(10)
+    }
+}
+
+private let vmRangeChips = [VmTab(id: "today", label: "Today"), VmTab(id: "7", label: "7 days"), VmTab(id: "30", label: "30 days"),
+                            VmTab(id: "month", label: "This month"), VmTab(id: "last", label: "Last month")]
+private let vmMon3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+private let vmBarVisits = Color(hex: 0x93C5FD)
+private let vmBarCame = Color(hex: 0x2563EB)
+
+private func vmRangeText(_ r: (String, String)) -> String {
+    r.0 == r.1 ? vmDay(r.0) : vmDay(r.0) + " – " + vmDay(r.1)
+}
+
+/** Grouped bars (light = visits, dark = came in); click a bar for that day / month. */
+private struct VmBars: View {
+    let bars: [VmStatBar]
+    let label: (VmStatBar, Int) -> String
+    let onPick: (String) -> Void
+
+    var body: some View {
+        let top = max(1, bars.map { max($0.visits, $0.came) }.max() ?? 1)
+        let every = max(1, (bars.count + 11) / 12)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(bars.indices, id: \.self) { i in
+                    barView(i, top: top, every: every)
+                }
+            }
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 2).fill(vmBarVisits).frame(width: 10, height: 10)
+                Text("Visits").font(.caption)
+                RoundedRectangle(cornerRadius: 2).fill(vmBarCame).frame(width: 10, height: 10).padding(.leading, 8)
+                Text("Came in · highest \(top)").font(.caption)
+            }
+        }
+    }
+
+    private func barView(_ i: Int, top: Int, every: Int) -> some View {
+        let b = bars[i]
+        return VStack(spacing: 3) {
+                        HStack(alignment: .bottom, spacing: 1) {
+                            RoundedRectangle(cornerRadius: 2).fill(vmBarVisits)
+                                .frame(height: max(b.visits > 0 ? 2 : 0, 140 * CGFloat(b.visits) / CGFloat(top)))
+                            RoundedRectangle(cornerRadius: 2).fill(vmBarCame)
+                                .frame(height: max(b.came > 0 ? 2 : 0, 140 * CGFloat(b.came) / CGFloat(top)))
+                        }
+                        .frame(height: 140, alignment: .bottom)
+                        Text(i % every == 0 || i == bars.count - 1 ? label(b, i) : " ")
+                            .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onPick(b.key) }
+                    .help("\(label(b, 0)): \(b.visits) visits, \(b.came) came in")
+    }
+}
+
+private struct VmTile: View {
+    let value: Int
+    let label: String
+    var sub = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(value)").font(.system(size: 24, weight: .bold)).foregroundStyle(Color.accentGreen)
+            Text(label).font(.callout.weight(.semibold))
+            if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.08)))
+    }
+}
+
+/** Today, this month, day-wise (30 days) and month-wise (12 months). */
+private struct VisitorsDashboard: View {
+    @ObservedObject var model: VisitorsModel
+
+    var body: some View {
+        Group {
+            if let s = model.stats {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        head("Today · " + vmDay(s.day))
+                        HStack(spacing: 8) {
+                            VmTile(value: s.came, label: "Came in today", sub: "\(s.people) people")
+                            VmTile(value: s.inside, label: "Inside now")
+                            VmTile(value: s.left, label: "Left today")
+                            VmTile(value: s.expected, label: "Expected", sub: "approved, not come yet")
+                            VmTile(value: s.waiting, label: "Waiting approval")
+                            VmTile(value: s.visits, label: "Visits for today", sub: s.rejected > 0 ? "\(s.rejected) rejected" : "")
+                        }
+                        head("This month · " + monthName(s.month.key))
+                        HStack(spacing: 8) {
+                            VmTile(value: s.month.came, label: "Came in", sub: "\(s.month.people) people")
+                            VmTile(value: s.month.visits, label: "Visits")
+                            Spacer().frame(maxWidth: .infinity)
+                            Spacer().frame(maxWidth: .infinity)
+                        }
+                        head("Day-wise · last 30 days")
+                        VmBars(bars: s.days, label: { b, i in dayLabel(b.key, first: i == 0) }) { model.pick($0) }
+                        Text("Click a day to see its visitors. Came in = by the day they checked in.").font(.caption).foregroundStyle(.secondary)
+                        head("Month-wise · last 12 months")
+                        VmBars(bars: s.months, label: { b, i in monthLabel(b.key, first: i == 0) }) { model.pick($0) }
+                        Text("Click a month to see its visitors.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(16)
+                }
+            } else if let e = model.statsError {
+                Text(e).foregroundStyle(.red).padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { if model.stats == nil { model.loadStats() } }
+    }
+
+    private func head(_ t: String) -> some View {
+        Text(t.uppercased()).font(.caption.weight(.bold)).foregroundStyle(.secondary).padding(.top, 8)
+    }
+    private func monthName(_ ym: String) -> String {
+        let p = ym.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 2 else { return ym }
+        return vmMon3[max(0, min(11, p[1] - 1))] + " \(p[0])"
+    }
+    private func dayLabel(_ ymd: String, first: Bool) -> String {
+        let p = ymd.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return ymd }
+        return p[2] == 1 || first ? "\(p[2]) " + vmMon3[max(0, min(11, p[1] - 1))] : "\(p[2])"
+    }
+    private func monthLabel(_ ym: String, first: Bool) -> String {
+        let p = ym.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 2 else { return ym }
+        return vmMon3[max(0, min(11, p[1] - 1))] + (p[1] == 1 || first ? " \(p[0] % 100)" : "")
+    }
+}
+
+// MARK: - Visitor passes (check in / check out)
+
+private let vmPassBlue = Color(hex: 0x4F46E5)
+private let vmOut = Color(hex: 0xC2410C)
+
+/** Pass numbers as small blue squares. */
+private struct VmPassChips: View {
+    let list: [Int]
+    var big = false
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(list, id: \.self) { n in
+                Text("\(n)")
+                    .font(.system(size: big ? 20 : 12, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(minWidth: big ? 46 : 26, minHeight: big ? 46 : 22)
+                    .background(RoundedRectangle(cornerRadius: big ? 11 : 6).fill(vmPassBlue))
+            }
+        }
+    }
+}
+
+/** Check in: how many people came, then click the number of each pass handed over. */
+private struct VmCheckinSheet: View {
+    let v: VmVisit
+    var onDone: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var info: VmPassesReply?
+    @State private var head = 1
+    @State private var sel: [Int] = []
+    @State private var busy = false
+    @State private var error: String?
+
+    private var total: Int { info?.total ?? 0 }
+    private var usedBy: [Int: String] {
+        var m: [Int: String] = [:]
+        for u in info?.used ?? [] { m[u.no] = u.visitorName }
+        return m
+    }
+    private var free: Int { total - usedBy.count }
+    private var ok: Bool { info != nil && (total == 0 || sel.count == head) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("→ Check in \(v.visitorName)").font(.title3.bold())
+            if v.blocked {
+                Text("⚠ This mobile is on the visitor blocklist. Check with the host first.")
+                    .font(.callout.weight(.semibold)).foregroundStyle(vmRed)
+            }
+            if let info {
+                Text("1  How many people came in?").font(.headline)
+                HStack(spacing: 12) {
+                    Button { less() } label: { Text("−").font(.title2.bold()).frame(width: 30) }
+                    Text("\(head)").font(.system(size: 28, weight: .heavy)).frame(minWidth: 40)
+                    Button { more() } label: { Text("+").font(.title2.bold()).frame(width: 30) }
+                    if info.people > 1 { Text("Booked for \(info.people)").font(.caption).foregroundStyle(.secondary) }
+                }
+                .controlSize(.large)
+                if total > 0 {
+                    Text("2  Click the pass number you give each person · \(sel.count) of \(head)")
+                        .font(.headline)
+                        .foregroundStyle(sel.count == head ? vmOk : Color.primary)
+                    Text("\(free) of \(total) passes free · faded = with someone inside")
+                        .font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(48), spacing: 6), count: 8), spacing: 6) {
+                        ForEach(1...max(1, total), id: \.self) { no in passButton(no) }
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(vmRed) }
+            HStack {
+                Spacer()
+                Button("Back") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Button(goLabel) { go() }
+                    .keyboardShortcut(.defaultAction)
+                    .tint(vmOk)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!ok || busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            let r = try await Api.vmPasses(v.visitNo)
+            info = r
+            head = max(1, min(50, r.people))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func less() {
+        guard head > 1 else { return }
+        head -= 1
+        if sel.count > head { sel = Array(sel.prefix(head)) }
+    }
+
+    private func more() {
+        if head < 50 && (total == 0 || head < free) { head += 1 } else { error = "Only \(free) passes are free." }
+    }
+
+    private func tap(_ no: Int) {
+        error = nil
+        if sel.contains(no) { sel.removeAll { $0 == no } }
+        else if sel.count < head { sel = (sel + [no]).sorted() }
+        else if head == 1 { sel = [no] }
+        else { error = "\(head) passes picked. Click one to free it, or + for one more person." }
+    }
+
+    private func passButton(_ no: Int) -> some View {
+        let taken = usedBy[no] != nil
+        let on = sel.contains(no)
+        let fg: Color = on ? .white : (taken ? Color.secondary.opacity(0.5) : .primary)
+        let bg: Color = on ? vmPassBlue : Color.secondary.opacity(taken ? 0.05 : 0.12)
+        return Button { tap(no) } label: {
+            Text("\(no)")
+                .font(.system(size: 17, weight: .heavy))
+                .frame(width: 48, height: 42)
+                .foregroundStyle(fg)
+                .background(RoundedRectangle(cornerRadius: 10).fill(bg))
+        }
+        .buttonStyle(.plain)
+        .disabled(taken)
+        .help(taken ? "With \(usedBy[no] ?? "a visitor") inside" : "Pass \(no)")
+    }
+
+    private var goLabel: String {
+        if total == 0 { return "Check in" }
+        if ok { return "Check in · pass " + sel.map(String.init).joined(separator: ", ") }
+        return "Pick \(head - sel.count) more"
+    }
+
+    private func go() {
+        busy = true
+        Task {
+            do {
+                try await Api.vmCheckin(v.visitNo, people: head, passes: sel)
+                onDone(sel.isEmpty ? "Checked in" : "Checked in · pass " + sel.map(String.init).joined(separator: ", "))
+            } catch {
+                busy = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+/** Check out: take back the numbered passes. */
+private struct VmCheckoutSheet: View {
+    let v: VmVisit
+    var onDone: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = false
+    @State private var error: String?
+
+    private var passText: String { v.passes.map(String.init).joined(separator: ", ") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("← Check out \(v.visitorName)").font(.title3.bold())
+            Text(subtitle).font(.callout).foregroundStyle(.secondary)
+            if v.passes.isEmpty {
+                Text("No visitor pass was given at check-in.").font(.callout)
+            } else {
+                Text(v.passes.count > 1 ? "Take back these \(v.passes.count) visitor passes" : "Take back this visitor pass").font(.headline)
+                VmPassChips(list: v.passes, big: true)
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(vmRed) }
+            HStack {
+                Spacer()
+                Button("Back") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+                Button(v.passes.isEmpty ? "Check out" : "Passes collected · check out") { go() }
+                    .keyboardShortcut(.defaultAction)
+                    .tint(vmOut)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(busy)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private var subtitle: String {
+        var t = v.visitNo
+        if v.checkinAt != nil { t += " · in since " + vmT12(v.checkinAt) }
+        if v.peopleCount > 1 { t += " · \(v.peopleCount) people" }
+        return t
+    }
+
+    private func go() {
+        busy = true
+        Task {
+            do {
+                try await Api.vmAction(v.visitNo, "checkout", note: "")
+                onDone(v.passes.isEmpty ? "Checked out" : "Checked out · pass \(passText) back")
+            } catch {
+                busy = false
+                self.error = error.localizedDescription
+            }
         }
     }
 }
