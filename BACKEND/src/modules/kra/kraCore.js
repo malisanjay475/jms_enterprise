@@ -274,6 +274,17 @@ async function ensureSchema(pool) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_hr_kra_events_emp ON hr_kra_events (employee_user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS hr_kra_unlocks (
+        id SERIAL PRIMARY KEY,
+        assignment_id INTEGER NOT NULL,
+        period_type TEXT NOT NULL,
+        period_start DATE NOT NULL,
+        open_until DATE NOT NULL,
+        reason TEXT,
+        granted_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (assignment_id, period_type, period_start)
+      );
       CREATE TABLE IF NOT EXISTS hr_kra_reminder_done (
         username TEXT NOT NULL,
         remind_date DATE NOT NULL,
@@ -291,7 +302,27 @@ async function ensureSchema(pool) {
   }
 }
 
+/**
+ * Where an unfilled period stands today.
+ *  'open'   - the period is still running
+ *  'before' - its fill window closed before the KRA was given (never counted)
+ *  'due'    - closed, but it can still be filled (inside the lock days or a late fill the reviewer allowed)
+ *  'missed' - the fill window is over: 0 marks
+ */
+function periodStatus(period, { today, lockDays, assignedOn, unlockUntil }) {
+  if (period.open) return 'open';
+  const windowEnd = addDays(period.end, Number(lockDays) || 0);
+  if (unlockUntil && unlockUntil >= today) return 'due';
+  if (assignedOn && windowEnd < assignedOn) return 'before';
+  if (today <= windowEnd) return 'due';
+  return 'missed';
+}
+
+/** IST calendar day of a timestamp. */
+const istDay = (ts) => (ts ? todayIst(new Date(ts)) : null);
+
 module.exports = {
+  periodStatus, istDay,
   INPUT_TYPES, FREQUENCIES, TARGET_OPS, SCORINGS, BEHAVIOURS, CHECK_FACTOR,
   lower, num, round2,
   isDay, isMonth, addDays, dow, todayIst, minuteOfDayIst, monthStart, monthEnd, mondayOf, minDay, maxDay,

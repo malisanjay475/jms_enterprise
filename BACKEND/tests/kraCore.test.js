@@ -72,3 +72,27 @@ describe('IT team templates', () => {
     expect(Math.round(sum * 100) / 100).toBe(100);
   });
 });
+
+describe('KRA period status (missed / due / before go-live)', () => {
+  const C = require('../src/modules/kra/kraCore');
+  const week = { type: 'week', start: '2026-12-07', end: '2026-12-13', open: false };
+  test('a closed week is still due inside the lock days', () => {
+    expect(C.periodStatus(week, { today: '2026-12-16', lockDays: 3, assignedOn: '2026-11-20' })).toBe('due');
+  });
+  test('after the lock days it is missed', () => {
+    expect(C.periodStatus(week, { today: '2026-12-17', lockDays: 3, assignedOn: '2026-11-20' })).toBe('missed');
+  });
+  test('a week whose window closed before the KRA was given is not counted', () => {
+    expect(C.periodStatus(week, { today: '2026-12-17', lockDays: 3, assignedOn: '2026-12-17' })).toBe('before');
+  });
+  test('a late fill the reviewer allowed makes it due again', () => {
+    expect(C.periodStatus(week, { today: '2026-12-20', lockDays: 3, assignedOn: '2026-11-20', unlockUntil: '2026-12-21' })).toBe('due');
+    expect(C.periodStatus(week, { today: '2026-12-22', lockDays: 3, assignedOn: '2026-11-20', unlockUntil: '2026-12-21' })).toBe('missed');
+  });
+  test('an open period stays open', () => {
+    expect(C.periodStatus({ ...week, open: true }, { today: '2026-12-10', lockDays: 3 })).toBe('open');
+  });
+  test('istDay gives the IST date', () => {
+    expect(C.istDay('2026-12-16T20:00:00Z')).toBe('2026-12-17');
+  });
+});

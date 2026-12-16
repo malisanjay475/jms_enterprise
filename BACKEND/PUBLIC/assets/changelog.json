@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.277.0",
+  "latest": "1.278.0",
   "versions": [
+    {
+      "version": "1.278.0",
+      "date": "2026-12-17",
+      "title": "KRA: clear submit message and late fill",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "KRA: when weekly or monthly rows cannot be submitted yet, the page now says so and shows the day they open, instead of 'Submitted (0 rows)'. Each such row shows 'Submit opens …'." },
+            { "type": "feat", "text": "KRA: a reviewer can click a missed (red ✗) day or week on the month sheet and allow a late fill for 1 to 7 days, with a reason; the person gets a Chat message and the sheet notes the late fill." },
+            { "type": "fix", "text": "KRA: days and weeks that closed before the KRA was given no longer count as missed, and a day or week is only marked missed once its fill window is over." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.277.0",
       "date": "2026-12-16",

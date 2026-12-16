@@ -53,6 +53,8 @@
         .tag.t-auto { background: #dbeafe; color: #1d4ed8; }
         .tag.t-manager { background: #ccfbf1; color: #0f766e; }
         .tag.t-file { background: #fef3c7; color: #92400e; }
+        .tag.t-opens { background: #e0f2fe; color: #075985; }
+        .tag.t-late { background: #fef3c7; color: #92400e; }
         .st { font-size: 11px; font-weight: 800; border-radius: 20px; padding: 3px 9px; text-transform: uppercase; letter-spacing: .03em; }
         .st.draft { background: #f1f5f9; color: #475569; }
         .st.submitted { background: #fef3c7; color: #92400e; }
@@ -86,7 +88,7 @@
         .cal { display: grid; grid-template-columns: repeat(31, 18px); gap: 2px; }
         .cal i { width: 18px; height: 18px; border-radius: 4px; display: block; font-style: normal; font-size: 9px; text-align: center; line-height: 18px; color: #fff; font-weight: 700; }
         .cal .filled { background: var(--ok); } .cal .waiting { background: var(--amb); } .cal .missed { background: var(--red); }
-        .cal .today { background: #93c5fd; } .cal .off { background: #e2e8f0; color: #94a3b8; } .cal .future, .cal .na { background: #f8fafc; color: #cbd5e1; }
+        .cal .today { background: #93c5fd; } .cal .due { background: #fde68a; color: #92400e; } .cal .off { background: #e2e8f0; color: #94a3b8; } .cal .future, .cal .na { background: #f8fafc; color: #cbd5e1; }
         .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--mute); margin-top: 6px; }
         .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
         .sheetWrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -97,6 +99,10 @@
         table.sheet th.sun, table.sheet td.sun { background: #f1f5f9; color: #94a3b8; }
         table.sheet tr.sec td { background: #e8eef7; font-weight: 800; color: var(--navy); }
         table.sheet td.missed { color: var(--red); font-weight: 800; }
+        table.sheet td.missed.can { cursor: pointer; text-decoration: underline dotted; }
+        table.sheet td.missed.can:hover { background: #fee2e2; }
+        table.sheet td.due { color: #b45309; background: #fffbeb; }
+        table.sheet td.na { color: #cbd5e1; }
         table.sheet td.waiting, table.sheet td.pending { color: #b45309; }
         table.sheet td.c, table.sheet th.c { text-align: center; }
         table.sheet tr.tot td { font-weight: 800; background: #f8fafc; }
@@ -257,6 +263,7 @@
                     <div class="stat"><div class="l">Filled on time</div><div class="v">${m.fill_rate == null ? '-' : m.fill_rate + '%'}</div></div>
                     <div class="stat"><div class="l">Waiting for review</div><div class="v">${m.pending}</div><div class="meas">Month: <span class="pill ${esc(m.state)}">${esc(m.state)}</span></div></div>
                 </div>`;
+                if (S.notice) { html += `<div class="${S.notice.cls}">${S.notice.html}</div>`; S.notice = null; }
                 if (v.sunday) html += `<div class="warnbox">Sunday is the weekly off. Daily rows are not needed today.</div>`;
                 for (const g of groups) {
                     if (!g.rows.length) continue;
@@ -270,7 +277,7 @@
                 html += `<div class="card"><h3>What I did today <small>${submittedDay ? 'submitted' : 'required to submit the day'}</small></h3>
                     <textarea class="inp" id="workDone" maxlength="4000" placeholder="Work done today: tasks, issues fixed, meetings, visits…" ${(!self || submittedDay) ? 'readonly' : ''}>${esc(v.day_log.work_done || '')}</textarea></div>`;
                 if (self) {
-                    html += `<div class="bar" style="justify-content:flex-end">
+                    html += `<div class="bar" style="justify-content:flex-end;padding-right:72px">
                         <button class="btn" id="bSave" ${editableAny || !submittedDay ? '' : 'disabled'}><i class="bi bi-save"></i> Save draft</button>
                         <button class="btn pri" id="bSubmit" ${editableAny || !submittedDay ? '' : 'disabled'}><i class="bi bi-send"></i> Submit for review</button></div>`;
                 }
@@ -294,6 +301,11 @@
                 const s = e.entry_state;
                 const label = { draft: 'Draft', submitted: 'Waiting review', approved: `Approved · ${n2(e.marks_awarded)}/${n2(r.item.marks)}`, returned: 'Returned', locked: 'Locked' }[s] || s;
                 return `<span class="st ${esc(s)}">${esc(label)}</span>`;
+            }
+
+            function opensTag(r) {
+                if (!r.editable || !r.period.submit_from || S.view.date >= r.period.submit_from) return '';
+                return `<span class="tag t-opens">Submit opens ${ddd(r.period.submit_from)}</span>`;
             }
 
             function rowHtml(r) {
@@ -326,7 +338,7 @@
                     <div>
                         <div class="kn">${esc(it.key_area)}</div>
                         ${it.measurement ? `<div class="meas">${esc(it.measurement)}</div>` : ''}
-                        <div class="tags"><span class="tag">${FREQ[it.frequency] || ''}</span><span class="tag">Target ${esc(it.target_text || '-')}</span><span class="tag">${n2(it.marks)} marks</span><span class="tag t-${esc(it.input_type)}">${esc(TYPE[it.input_type] || it.input_type)}</span>${it.needs_proof ? '<span class="tag t-file">Proof needed</span>' : ''} ${stateBadge(r)}</div>
+                        <div class="tags"><span class="tag">${FREQ[it.frequency] || ''}</span><span class="tag">Target ${esc(it.target_text || '-')}</span><span class="tag">${n2(it.marks)} marks</span><span class="tag t-${esc(it.input_type)}">${esc(TYPE[it.input_type] || it.input_type)}</span>${it.needs_proof ? '<span class="tag t-file">Proof needed</span>' : ''}${opensTag(r)}${r.late_until ? `<span class="tag t-late">Late fill open until ${dd(r.late_until)}</span>` : ''} ${stateBadge(r)}</div>
                         ${e.entry_state === 'returned' && e.review_note ? `<div class="ret"><i class="bi bi-arrow-return-left"></i> Returned by ${esc(e.reviewed_by)}: ${esc(e.review_note)}</div>` : ''}
                         ${e.entry_state === 'approved' && e.review_note ? `<div class="meas"><i class="bi bi-chat-left-text"></i> ${esc(e.review_note)}</div>` : ''}
                         ${it.input_type !== 'behaviour' ? `<div class="note"><input class="inp" data-item="${it.id}" data-kind="note" maxlength="2000" placeholder="${ed ? 'Proof / remarks (optional)' : ''}" value="${esc(e.self_note || '')}" ${ed ? '' : 'readonly'}></div>` : ''}
@@ -367,8 +379,14 @@
                 if (submit && !confirm('Submit for review? After this you cannot change these rows unless your reviewer returns them.')) return;
                 try {
                     S.view = await send(submit ? 'POST' : 'PUT', submit ? '/my/submit' : '/my/entries', body);
+                    if (!submit) { renderMy(); toast('Saved as draft', 'success'); return; }
+                    const later = (S.view.not_open || []).map((x) => `<b>${x.type === 'week' ? 'weekly' : 'monthly'} rows</b> open on <b>${ddd(x.submit_from)}</b>`).join(' and ');
+                    const n = S.view.submitted;
+                    S.notice = !n
+                        ? { cls: 'warnbox', html: later ? `Saved, but <b>nothing was submitted</b>: ${later}. Rows give marks only after you submit them, so come back then and press Submit.` : 'Saved. There was nothing new to submit.' }
+                        : { cls: 'okbox', html: `Submitted ${n} row${n === 1 ? '' : 's'} for review.${later ? ` Still saved as draft: ${later}.` : ''}` };
                     renderMy();
-                    toast(submit ? `Submitted (${S.view.submitted} rows)` : 'Saved as draft', 'success');
+                    toast(n ? `Submitted ${n} row${n === 1 ? '' : 's'}` : 'Saved, nothing submitted yet', 'success');
                 } catch (_) { /* toast shown */ }
             }
 
@@ -427,6 +445,7 @@
                 if (m.can_review && st === 'open' && m.final) actions.push(`<button class="btn sm ok" data-mact="review"><i class="bi bi-check2-all"></i> Close month (reviewed)</button>`);
                 if (m.can_approve && st === 'reviewed') actions.push(`<button class="btn sm ok" data-mact="approve"><i class="bi bi-patch-check"></i> Approve month</button>`);
                 if ((m.can_approve && st !== 'open') || (m.can_review && st === 'reviewed')) actions.push(`<button class="btn sm danger" data-mact="reopen"><i class="bi bi-unlock"></i> Reopen</button>`);
+                const canLate = m.can_review && st !== 'approved';
                 let lastSec = null;
                 const body = m.rows.map((r) => {
                     const it = r.item;
@@ -438,13 +457,14 @@
                     }
                     return pre + `<tr><td class="c">${esc(it.sno)}</td><td><b>${esc(it.key_area)}</b>${it.measurement ? `<br><span style="color:#64748b">${esc(it.measurement)}</span>` : ''}</td>
                         <td>${FREQ[it.frequency] || ''}</td><td>${esc(it.target_text || '')}</td><td class="c">${n2(it.marks)}</td><td>${esc(TYPE[it.input_type] || '')}</td>
-                        ${days.map((d) => { const c = r.days[d.iso]; return `<td class="d ${d.sun ? 'sun' : ''} ${c ? esc(c.state) : ''}">${c ? esc(c.text) : ''}</td>`; }).join('')}
+                        ${days.map((d) => { const c = r.days[d.iso]; const can = c && c.state === 'missed' && canLate; return `<td class="d ${d.sun ? 'sun' : ''} ${c ? esc(c.state) : ''}${can ? ' can' : ''}"${can ? ` data-late="${esc(c.pt)}|${esc(c.ps)}" title="Allow a late fill"` : c && c.late ? ` title="Late fill open until ${esc(c.late)}"` : c && c.state === 'due' ? ' title="Can still be filled"' : c && c.state === 'na' ? ' title="Before the KRA was given: not counted"' : ''}>${c ? esc(c.text) : ''}</td>`; }).join('')}
                         <td class="c"><b>${n2(r.marks_got)}</b></td><td>${esc(r.note || (r.pending ? `${r.pending} waiting` : ''))}</td></tr>`;
                 }).join('');
                 const secRows = Object.entries(m.sections).map(([k, s]) => `<tr class="tot"><td colspan="4" style="text-align:right">Section ${esc(k)} total</td><td class="c">${n2(s.marks)}</td><td colspan="${1 + days.length}"></td><td class="c">${n2(s.got)}</td><td></td></tr>`).join('');
                 const res = m.result || {};
                 $('view').innerHTML = monthBar(uid, actions.join(' ')) + `
                 ${!m.final ? `<div class="warnbox noprint">The month is not over. Marks so far: <b>${n2(m.total)}</b> out of ${n2(m.possible)} possible up to ${dd(m.cutoff)}. Rows not due yet are not counted.</div>` : ''}
+                ${m.can_review && st !== 'approved' && m.rows.some((r) => Object.values(r.days).some((c) => c.state === 'missed')) ? '<div class="meas noprint" style="margin-bottom:8px"><i class="bi bi-info-circle"></i> Click a red ✗ to let the person fill that day or week late.</div>' : ''}
                 ${st === 'approved' ? `<div class="okbox noprint">Approved by ${esc(res.approved_by)}. ${res.approver_note ? esc(res.approver_note) : ''}</div>` : ''}
                 <div id="printArea">
                 <div style="text-align:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;color:#0f2a4a;letter-spacing:.06em">JOYO PLASTICS</div><div style="font-weight:700">KRA CHECK LIST · ${esc(monthName(m.month))}</div></div>
@@ -463,6 +483,25 @@
                 $('bXls').onclick = () => download(`/report/excel?assignment_id=${a.id}&month=${m.month}`, `KRA_${a.full_name}_${m.month}.xlsx`);
                 $('bPrint').onclick = () => window.print();
                 $('view').querySelectorAll('[data-mact]').forEach((b) => b.onclick = () => monthAct(b.dataset.mact, a.id, m.month, uid));
+                $('view').querySelectorAll('[data-late]').forEach((td) => td.onclick = () => lateFill(a, td.dataset.late));
+            }
+
+            function lateFill(a, key) {
+                const [type, start] = key.split('|');
+                const what = type === 'day' ? ddd(start) : type === 'week' ? `the week ${dd(start)} – ${dd(addDays(start, 6))}` : monthName(start.slice(0, 7));
+                modal(`<h2>Allow a late fill</h2>
+                    <p style="margin:0 0 10px">${esc(a.full_name)} can fill <b>${esc(what)}</b> (all ${type === 'day' ? 'daily' : type === 'week' ? 'weekly' : 'monthly'} rows). It is marked as a late fill on the month sheet.</p>
+                    <div class="grid2"><div class="fld"><label>Open for</label><select class="inp" id="lfDays"><option value="1">1 day</option><option value="2" selected>2 days</option><option value="3">3 days</option><option value="7">7 days</option></select></div></div>
+                    <div class="fld" style="margin-top:10px"><label>Reason (required)</label><textarea class="inp" id="lfWhy" maxlength="500" placeholder="On leave, server down, KRA given late…"></textarea></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="lfGo"><i class="bi bi-unlock"></i> Allow</button></div>`);
+                $('lfGo').onclick = async () => {
+                    try {
+                        const r = await send('POST', '/review/late-fill', { assignment_id: a.id, period_type: type, period_start: start, days: $('lfDays').value, reason: $('lfWhy').value });
+                        closeModal();
+                        toast(`Late fill allowed until ${dd(r.open_until)}. ${a.full_name} got a message.`, 'success');
+                        loadMonth();
+                    } catch (_) { /* toast shown */ }
+                };
             }
 
             function monthAct(act, assignmentId, month, uid) {
@@ -593,7 +632,7 @@
                 <div class="card"><h3>Daily filling calendar</h3>
                 ${t.members.map((m) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><div style="width:170px;font-weight:700">${esc(m.assignment.full_name)}</div>
                     <div class="cal" style="grid-template-columns:repeat(${dayCount},18px)">${Object.entries(m.calendar).map(([d, st]) => `<i class="${st}" title="${ddd(d)}: ${st}">${Number(d.slice(8))}</i>`).join('')}</div></div>`).join('')}
-                <div class="legend"><span style="--c:var(--ok)">Filled</span><span style="--c:var(--amb)">Waiting for review</span><span style="--c:var(--red)">Missed</span><span style="--c:#93c5fd">Today</span><span style="--c:#e2e8f0">Sunday</span></div></div>`;
+                <div class="legend"><span style="--c:var(--ok)">Filled</span><span style="--c:var(--amb)">Waiting for review</span><span style="--c:var(--red)">Missed</span><span style="--c:#93c5fd">Today</span><span style="--c:#fde68a">Can still be filled</span><span style="--c:#e2e8f0">Sunday</span></div></div>`;
                 $('view').querySelectorAll('[data-tm]').forEach((b) => b.onclick = () => { S.month = addMonth(S.month, Number(b.dataset.tm)); setHash('team', { month: S.month }); });
                 $('tmPick').onchange = (e) => { if (e.target.value) { S.month = e.target.value; setHash('team', { month: S.month }); } };
             }
