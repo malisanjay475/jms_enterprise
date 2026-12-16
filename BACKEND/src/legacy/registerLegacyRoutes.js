@@ -49,6 +49,8 @@ const fs = require('fs');
 const xlsx = require('xlsx');
 const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../app/passwordPolicy');
+const { userChangeError } = require('../app/userAccessGuards');
+const accessEngine = require('../modules/access/accessEngine');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -2950,24 +2952,15 @@ function isSuperadminRole(user) {
   return String(user?.role_code || '').toLowerCase() === 'superadmin';
 }
 
-// Roles allowed to delete a DPR entry from the DPR Compliance Summary, in
-// addition to admin/superadmin. Keep in sync with the frontend gate
-// (canDeleteDprEntry in dpr.html).
-const DPR_DELETE_ENTRY_ROLES = new Set(['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
+// Special right "dpr.delete_entry" (User Management). Default roles: planner, PPC roles
+// and JMS Supervisor (src/modules/access/rightsRegistry.js).
 function canDeleteDprEntry(user) {
-  if (isAdminLikeRole(user)) return true;
-  // JMS Supervisor ('jms_supervisor' / 'JMS Supervisor') may delete too.
-  const plain = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (plain(user?.role_code) === 'jmssupervisor' || plain(user?.role_label) === 'jmssupervisor') return true;
-  return DPR_DELETE_ENTRY_ROLES.has(String(user?.role_code || '').toLowerCase());
+  return accessEngine.hasRight(user, 'dpr.delete_entry');
 }
 
-// Roles allowed to permanently delete a plan from Master Plan, in addition to
-// admin/superadmin. Keep in sync with the frontend gate (planning-script-3.js).
-const PLAN_DELETE_ROLES = new Set(['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
+// Special right "planning.delete_plan" (User Management).
 function canDeletePlan(user) {
-  if (isAdminLikeRole(user)) return true;
-  return PLAN_DELETE_ROLES.has(String(user?.role_code || '').toLowerCase());
+  return accessEngine.hasRight(user, 'planning.delete_plan');
 }
 
 function getRoleSortRank(roleCode) {
@@ -2990,43 +2983,12 @@ async function getRequestActor(req) {
   return rows[0] || null;
 }
 
-function normalizeApprovalRoleCode(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
-}
-
-const PPC_APPROVAL_ROLE_CODES = new Set([
-  'sr_ppc_manager',
-  'senior_ppc_manager',
-  'ppc_manager',
-  'ppc_ass_manager',
-  'ppc_assistant_manager',
-  'planning_manager',
-  'planning_ass_manager',
-  'planning_assistant_manager'
-]);
-
-const MOULDING_APPROVAL_ROLE_CODES = new Set([
-  'moulding_manager',
-  'moulding_ass_manager',
-  'moulding_assistant_manager',
-  'molding_manager',
-  'molding_ass_manager',
-  'molding_assistant_manager'
-]);
-
 function isPpcApprovalRole(user) {
-  const role = normalizeApprovalRoleCode(user?.role_code);
-  return role === 'superadmin' || role === 'admin' || PPC_APPROVAL_ROLE_CODES.has(role);
+  return accessEngine.hasRight(user, 'planning.approve_ppc');
 }
 
 function isMouldingApprovalRole(user) {
-  const role = normalizeApprovalRoleCode(user?.role_code);
-  return role === 'superadmin' || role === 'admin' || MOULDING_APPROVAL_ROLE_CODES.has(role);
+  return accessEngine.hasRight(user, 'planning.approve_moulding');
 }
 
 function getJcApprovalStage(status) {
@@ -7194,6 +7156,28 @@ app.post([
 });
 
 // POST /api/users/save
+// A user manager who is not an Admin may only give special rights they have themselves
+// (rights the person already had are kept). Admin / Superadmin may give any right.
+async function rightsGrantError(actor, targetId, permJson) {
+  if (!actor || isAdminLikeRole(actor)) return null;
+  let next = {};
+  try { next = typeof permJson === 'string' ? JSON.parse(permJson || '{}') : (permJson || {}); } catch (_) { next = {}; }
+  const wanted = (next && typeof next.__rights === 'object' && next.__rights) || {};
+  let before = {};
+  if (targetId) {
+    const rows = await q('SELECT permissions FROM users WHERE id = $1', [targetId]);
+    const p = rows[0] && rows[0].permissions;
+    before = (p && typeof p === 'object' && p.__rights && typeof p.__rights === 'object') ? p.__rights : {};
+  }
+  for (const [key, value] of Object.entries(wanted)) {
+    if (value === true && before[key] !== true && !accessEngine.hasRight(actor, key)) {
+      const def = accessEngine.RIGHTS.find((r) => r.key === key);
+      return `You cannot give "${def ? def.label : key}" because you do not have it yourself. Ask an Admin.`;
+    }
+  }
+  return null;
+}
+
 app.post('/api/users/save', async (req, res) => {
   try {
     const payload = req.body || {};
@@ -7255,9 +7239,9 @@ app.post('/api/users/save', async (req, res) => {
       }
       if (!existingUser) return res.json({ ok: false, error: 'User not found' });
 
-      if ((requestedRoleCode === 'superadmin' || isSuperadminRole(existingUser)) && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const changeError = userChangeError(actor, existingUser, { newRole: requestedRoleCode, accessChange: true })
+        || await rightsGrantError(actor, existingUser.id, permJson);
+      if (changeError) return res.status(403).json({ ok: false, error: changeError });
 
       // Guard: don't let an admin lock themselves out by deactivating their own account.
       if (isActiveParam === false && actor && actor.id != null && Number(actor.id) === Number(userId)) {
@@ -7300,9 +7284,9 @@ app.post('/api/users/save', async (req, res) => {
         [username, line || '', requestedRoleCode, permJson, hash, userId, payload.global_access || false, isActiveParam]
       );
     } else {
-      if (requestedRoleCode === 'superadmin' && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const createError = userChangeError(actor, null, { newRole: requestedRoleCode })
+        || await rightsGrantError(actor, null, permJson);
+      if (createError) return res.status(403).json({ ok: false, error: createError });
 
       // INSERT
       if (!password) return res.json({ ok: false, error: 'Password required for new user' });
@@ -7334,6 +7318,7 @@ app.post('/api/users/save', async (req, res) => {
 
 
     authSessions.invalidateUserCache(username);
+    accessEngine.invalidate().catch(() => {});
     if (renamedFrom) {
       _invalidateFactoryCache(renamedFrom);
       authSessions.invalidateUserCache(renamedFrom);
@@ -7354,9 +7339,8 @@ app.post('/api/users/delete', async (req, res) => {
       ? (await q('SELECT id, username, role_code FROM users WHERE id = $1 LIMIT 1', [id]))[0]
       : (username ? (await q('SELECT id, username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0] : null);
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -7389,9 +7373,8 @@ app.post('/api/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
     const hash = await bcrypt.hash(password, 12);
     await q('UPDATE users SET password=$1 WHERE username=$2', [hash, username]);
     _invalidateFactoryCache(username);
@@ -8145,12 +8128,11 @@ async function assertDateEntryAllowed(session, entryDate) {
   if (!rows.length) return { ok: false, error: 'User not found. Please log in again.' };
 
   const uLine = String(rows[0].line || '').trim().toLowerCase();
-  // Roles allowed to back-date entries (up to 30 days) regardless of line access,
-  // so PPC/Planner/Admin can complete pending back-dated entries. Keep in sync with
-  // BACKDATE_ROLES in supervisor-script-1.js.
-  const BACKDATE_ROLES = new Set(['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager', 'planner', 'admin', 'superadmin']);
-  const uRole = String(rows[0].role_code || '').trim().toLowerCase();
-  const allAccess = uLine === 'all' || rows[0].global_access === true || BACKDATE_ROLES.has(uRole);
+  // Back-dating entries (up to 30 days) regardless of line access is the special right
+  // "dpr.backdate" (User Management; default: PPC roles, planner, admin). Keep in sync
+  // with supervisor-script-1.js.
+  const allAccess = uLine === 'all' || rows[0].global_access === true
+    || accessEngine.hasRight({ username, role_code: rows[0].role_code }, 'dpr.backdate');
 
   const now = new Date();
   const today = new Date(now); today.setHours(0, 0, 0, 0);
@@ -8742,11 +8724,9 @@ app.post('/api/dpr/delete', async (req, res) => {
     if (!id) return res.json({ ok: false, error: 'ID required' });
     if (!session || !session.username) return res.status(401).json({ ok: false, error: 'Unauthorized' });
 
-    const u = await q('SELECT role_code FROM users WHERE username=$1', [session.username]);
+    const u = await q('SELECT username, role_code FROM users WHERE username=$1', [session.username]);
     if (!u.length) return res.status(403).json({ ok: false, error: 'User not found' });
-    const role = String(u[0].role_code || '').toLowerCase();
-    const allowed = ['supervisor', 'admin', 'superadmin'];
-    if (!allowed.includes(role)) return res.status(403).json({ ok: false, error: 'Supervisor or higher access required' });
+    if (!accessEngine.hasRight(u[0], 'dpr.delete_row')) return res.status(403).json({ ok: false, error: 'You do not have the right to delete DPR rows.' });
 
     await q('UPDATE dpr_hourly SET is_deleted = true, updated_at = NOW() WHERE id = $1', [id]);
     res.json({ ok: true });
@@ -11501,14 +11481,12 @@ app.get('/api/shifting/availability', async (req, res) => {
 // POST /api/shifting/close { planId, reason, reopen? } — clears a PPC-completed job off
 // the Shifting app when its leftover will never be shifted (scrap, count mismatch).
 // Shifting Supervisor, PPC and admins; a reason is required. reopen: true puts it back.
-const SHIFTING_CLOSE_ROLES = new Set(['shifting_supervisor', 'planner', 'ppc_ass_manager', 'ppc_assistant_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
 app.post('/api/shifting/close', async (req, res) => {
   try {
     const auth = req.auth;
     if (!auth) return res.status(401).json({ ok: false, error: 'Please log in again.' });
-    const role = String(auth.role || '').toLowerCase();
-    if (!isAdminLikeRole({ role_code: auth.role }) && !SHIFTING_CLOSE_ROLES.has(role)) {
-      return res.status(403).json({ ok: false, error: 'Only the Shifting Supervisor or PPC can close shifting of a job.' });
+    if (!accessEngine.hasRight({ username: auth.username, role_code: auth.role, permissions: auth.permissions }, 'shifting.close_job')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to close shifting of a job.' });
     }
     const factoryId = getFactoryId(req);
     const planRef = String(req.body?.planId || '').trim();
@@ -12469,9 +12447,8 @@ app.post('/api/planning/priority', async (req, res) => {
     // a priority (MC/MP) schedule. Mirrors the frontend gate in etvApplyPriorityRole
     // (planning-script-1.js); enforced here so the button-hiding can't be bypassed.
     const actor = await getRequestActor(req);
-    const PRIORITY_CREATE_ROLES = new Set(['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager', 'hr_manager', 'general_manager']);
-    const roleOk = actor && (isAdminLikeRole(actor)
-      || PRIORITY_CREATE_ROLES.has(String(actor.role_code || '').toLowerCase()));
+    // Special right "planning.create_priority" (User Management).
+    const roleOk = actor && accessEngine.hasRight(actor, 'planning.create_priority');
     if (!roleOk) {
       return res.status(403).json({ ok: false, error: 'You do not have permission to create a priority schedule.' });
     }
@@ -25386,9 +25363,8 @@ app.post('/api/admin/users/delete', async (req, res) => {
     if (!username) return res.json({ ok: false, error: 'Missing username' });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -25415,9 +25391,8 @@ app.post('/api/admin/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
 
     // Stored as a bcrypt hash (this route stored plain text).
     const passwordHash = await bcrypt.hash(String(password), 12);
@@ -29044,37 +29019,33 @@ app.get('/api/moulds/history/:id', async (req, res) => {
    sync out to every LOCAL via the SELECT * full-pull (same as the rest of the
    mould columns).
 ============================================================ */
-// Ordered steps. `roles` = role_codes allowed for that step (admin/superadmin
-// may act on any step). `label` is for messages/audit.
+// Ordered steps. Who may complete each step is the special right "masters.verify_<key>"
+// in User Management (src/modules/access/rightsRegistry.js). `label` is for messages/audit.
 const MOULD_VERIFY_STEPS = [
-  { key: 'ppc',      col: 'ppc',      label: 'PPC Check',            roles: ['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager'] },
-  { key: 'quality',  col: 'quality',  label: 'Quality Check',        roles: ['quality', 'quality_ass__manager'] },
-  { key: 'moulding', col: 'moulding', label: 'Moulding Check',       roles: ['moulding_manager', 'moulding_ass_manager'] },
-  { key: 'toolroom', col: 'toolroom', label: 'Tool Room Check',      roles: ['toolroom_manager'] },
-  { key: 'gm',       col: 'gm',       label: 'General Manager Approve', roles: ['general_manager'] },
-  { key: 'nkb',      col: 'nkb',      label: 'NKB Authorise',        roles: [] } // superadmin only
+  { key: 'ppc',      col: 'ppc',      label: 'PPC Check' },
+  { key: 'quality',  col: 'quality',  label: 'Quality Check' },
+  { key: 'moulding', col: 'moulding', label: 'Moulding Check' },
+  { key: 'toolroom', col: 'toolroom', label: 'Tool Room Check' },
+  { key: 'gm',       col: 'gm',       label: 'General Manager Approve' },
+  { key: 'nkb',      col: 'nkb',      label: 'NKB Authorise' } // admin / superadmin unless given
 ];
 
-function mouldVerifyStepAllowed(step, roleCode, roleLabel) {
-  const role = String(roleCode || '').toLowerCase();
-  const label = String(roleLabel || '').toLowerCase();
-  // admin AND superadmin can complete ANY step (including NKB Authorise) and reset.
-  if (role === 'superadmin' || role === 'admin') return true;
-  if (step.roles.includes(role)) return true;
-  // Fallback for the GM step when the role_code differs but the label matches.
-  if (step.key === 'gm' && label.includes('general manager')) return true;
-  return false;
+// Each step is a special right "masters.verify_<step>" in User Management (default roles
+// in rightsRegistry.js; admin and superadmin can complete any step, including NKB Authorise).
+// user = { username, role_code, role_label }
+function mouldVerifyStepAllowed(step, user) {
+  return accessEngine.hasRight(user, `masters.verify_${step.key}`);
 }
 
 // Which verification department (step key) does this user belong to? Used so that
 // ANY verification department can leave a remark that every department then sees —
 // the remark is tagged with the author's own department, not whose turn it is.
 // Returns a step key, 'ALL' for admin/superadmin, or null if not a verify dept.
-function mouldVerifyDeptForRole(roleCode, roleLabel) {
-  const role = String(roleCode || '').toLowerCase();
-  const label = String(roleLabel || '').toLowerCase();
+function mouldVerifyDeptForRole(user) {
+  const role = String(user?.role_code || '').toLowerCase();
+  const label = String(user?.role_label || '').toLowerCase();
   if (role === 'superadmin' || role === 'admin') return 'ALL';
-  const step = MOULD_VERIFY_STEPS.find(s => s.roles.includes(role));
+  const step = MOULD_VERIFY_STEPS.find(s => s.key !== 'nkb' && mouldVerifyStepAllowed(s, user));
   if (step) return step.key;
   if (label.includes('general manager')) return 'gm';
   // Remark tagging only (not approval rights): other members of a department,
@@ -29131,7 +29102,7 @@ app.post('/api/moulds/:id/verify', async (req, res) => {
       [username]
     ))[0];
     if (!urow) return res.status(403).json({ ok: false, error: 'User not found' });
-    if (!mouldVerifyStepAllowed(step, urow.role_code, urow.role_label)) {
+    if (!mouldVerifyStepAllowed(step, { username, ...urow })) {
       return res.status(403).json({ ok: false, error: `You do not have permission to complete "${step.label}".` });
     }
 
@@ -29358,7 +29329,7 @@ app.post('/api/moulds/:id/verify-note', async (req, res) => {
     // whose step is currently pending) and every department sees it. It is tagged
     // with the AUTHOR's own verification department; users outside the verification
     // roles are tagged 'general'. Admin/superadmin may pick any step.
-    const authorDept = mouldVerifyDeptForRole(urow.role_code, urow.role_label);
+    const authorDept = mouldVerifyDeptForRole({ username, ...urow });
     const stepKey = !authorDept
       ? 'general'
       : authorDept === 'ALL'
@@ -30846,14 +30817,8 @@ ORDER BY sort_order ASC, seq ASC, updated_at ASC
 });
 
 // ── Extra Qty Allowances ─────────────────────────────────────────────
-// PPC roles may grant extra qty beyond the 2% colour over-production cap.
-// Reuses the normalized PPC approval-role set (ppc_*/planning_* variants,
-// admin, superadmin) plus plain 'planner'.
-// Only Superadmin, Admin and Sr. PPC Manager may grant extra qty (keep in sync with EQA_ROLES in timeline_patch.js).
-function canGrantExtraQty(roleCode) {
-  const role = normalizeApprovalRoleCode(roleCode);
-  return ['superadmin', 'admin', 'sr_ppc_manager', 'senior_ppc_manager'].includes(role);
-}
+// Granting extra qty beyond the 2% colour over-production cap is the special right
+// "planning.extra_qty" (User Management; default Sr. PPC Manager + admin).
 
 // Returns { COLOUR_UPPER: { extra: total, grants: [{allowed_by, allowed_role, extra_qty, remarks, allowed_at}] } }
 async function fetchExtraGrantsByColour(plan_id) {
@@ -31223,11 +31188,11 @@ app.post('/api/extra-qty/allow', async (req, res) => {
     if (!remarksText) return res.json({ ok: false, error: 'Remarks are required — state why extra qty is allowed' });
 
     // Role check against DB (never trust client-sent role)
-    const u = await q('SELECT role_code FROM users WHERE username=$1', [session.username]);
+    const u = await q('SELECT username, role_code FROM users WHERE username=$1', [session.username]);
     if (!u.length) return res.status(403).json({ ok: false, error: 'User not found' });
     const role = String(u[0].role_code || '').toLowerCase();
-    if (!canGrantExtraQty(role)) {
-      return res.status(403).json({ ok: false, error: 'Only Superadmin / Admin / Sr. PPC Manager can allow extra qty' });
+    if (!accessEngine.hasRight(u[0], 'planning.extra_qty')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to allow extra qty.' });
     }
 
     // ── Accidental-double guard ──────────────────────────────────────────
@@ -31384,28 +31349,21 @@ app.delete('/api/extra-qty/:id', async (req, res) => {
 // Roles alerted per asset type, in addition to: admin/superadmin, PPC/Planner
 // (MAINT_ALWAYS_ROLES), and any user with the `maintenance_alerts` permission
 // toggle set in User Management. [[project_users_companywide_sync]]
-const MAINT_ALERT_ROLES = {
-  machine: ['maintenance_manager', 'maintenance_tech'],
-  mould:   ['toolroom_manager', 'maintenance_tech']
-};
-const MAINT_ALWAYS_ROLES = ['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager', 'planner'];
+// Special rights (User Management): "maintenance.manage_machine" / "maintenance.manage_mould"
+// handle tickets and get their alerts; "maintenance.alerts" gets every alert.
+const MAINT_MANAGE_RIGHT = { machine: 'maintenance.manage_machine', mould: 'maintenance.manage_mould' };
 
 function maintAssetType(v) { return String(v || '').toLowerCase() === 'mould' ? 'mould' : 'machine'; }
 
 // Who may acknowledge / reject / start / handover a ticket.
 function canManageMaintenance(actor, assetType) {
   if (!actor) return false;
-  if (isAdminLikeRole(actor)) return true;
-  const role = String(actor.role_code || '').toLowerCase();
-  return (MAINT_ALERT_ROLES[maintAssetType(assetType)] || []).includes(role);
+  return accessEngine.hasRight(actor, MAINT_MANAGE_RIGHT[maintAssetType(assetType)]);
 }
 
 // Factory-scoped active recipients for an alert (same scoping as approval fan-out).
 async function getMaintenanceAlertUsers(assetType, factoryId) {
-  const roleSet = new Set([
-    ...(MAINT_ALERT_ROLES[maintAssetType(assetType)] || []),
-    ...MAINT_ALWAYS_ROLES
-  ]);
+  const manageRight = MAINT_MANAGE_RIGHT[maintAssetType(assetType)];
   const rows = await q(
     `SELECT DISTINCT u.username, u.role_code, u.global_access, u.permissions
        FROM users u
@@ -31418,9 +31376,9 @@ async function getMaintenanceAlertUsers(assetType, factoryId) {
   return rows.filter((u) => {
     const role = String(u.role_code || '').toLowerCase();
     if (role === 'admin' || role === 'superadmin') return true;
-    if (roleSet.has(role)) return true;
+    if (accessEngine.hasRight(u, manageRight) || accessEngine.hasRight(u, 'maintenance.alerts')) return true;
     const perms = (u.permissions && typeof u.permissions === 'object') ? u.permissions : {};
-    return perms.maintenance_alerts === true;   // per-user opt-in from User Management
+    return perms.maintenance_alerts === true;   // older per-user opt-in
   });
 }
 
@@ -33212,7 +33170,6 @@ app.get('/api/qc/job-checks', async (req, res) => {
 //   verify = a QC verification of a DPR entry (qc_verifications)
 // Roles: QC HOD (quality), Quality Ass. Manager, Quality Executive, admin, superadmin — checked
 // here from the user's stored role. Deletions sync to the other server.
-const QC_ENTRY_DELETE_ROLES = ['admin', 'superadmin', 'quality', 'quality_ass__manager', 'quality_executive'];
 const QC_ENTRY_TABLES = { slot: 'qc_online_report_slots', setup: 'qc_job_setup', verify: 'qc_verifications' };
 app.post('/api/qc/entry/delete', async (req, res) => {
   try {
@@ -33222,10 +33179,10 @@ app.post('/api/qc/entry/delete', async (req, res) => {
     if (!table || !Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'kind (slot / setup / verify) and id required' });
 
     const uname = getRequestUsername(req) || '';
-    const urow = uname ? await q('SELECT role_code FROM users WHERE username = $1 LIMIT 1', [uname]) : [];
+    const urow = uname ? await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [uname]) : [];
     const role = String((urow[0] && urow[0].role_code) || '').toLowerCase();
-    if (!QC_ENTRY_DELETE_ROLES.includes(role)) {
-      return res.status(403).json({ ok: false, error: 'Only QC HOD, Quality Ass. Manager, Quality Executive or admin can delete QC entries.' });
+    if (!urow[0] || !accessEngine.hasRight(urow[0], 'quality.delete_entry')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to delete QC entries.' });
     }
 
     const factoryId = getFactoryId(req);
@@ -33254,10 +33211,10 @@ app.post('/api/qc/fpa/delete-image', async (req, res) => {
       try { const s = typeof body.session === 'string' ? JSON.parse(body.session) : body.session; return s.username || s.user || ''; }
       catch (_) { return ''; }
     })() : '') || getRequestUsername(req) || '';
-    const urow = uname ? await q('SELECT role_code FROM users WHERE username=$1 LIMIT 1', [uname]) : [];
-    const role = String((urow[0] && urow[0].role_code) || '').toLowerCase();
-    const allowed = role === 'admin' || role === 'superadmin' || role === 'quality' || role === 'quality_manager';
-    if (!allowed) return res.status(403).json({ ok: false, error: 'Only Quality / admin can delete FPA images.' });
+    const urow = uname ? await q('SELECT username, role_code FROM users WHERE username=$1 LIMIT 1', [uname]) : [];
+    if (!urow[0] || !accessEngine.hasRight(urow[0], 'quality.delete_fpa_photo')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to delete FPA photos.' });
+    }
 
     const factoryId = getFactoryId(req);
     const rows = await q(
@@ -34854,8 +34811,6 @@ app.get('/api/qc/holds/report', async (req, res) => {
 });
 
 // Who verifies a hold release (Quality). Releasing is Moulding: isMouldingApprovalRole.
-const QC_HOLD_VERIFY_ROLE_CODES = new Set(['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor',
-  'quality_ass__manager', 'quality_ass_manager', 'admin', 'superadmin']);
 const QC_HOLD_VERIFY_LABEL = { PENDING: 'Pending', VERIFIED: 'Verified', REJECTED: 'Not verified' };
 
 async function getQcHoldActor(req) {
@@ -34870,8 +34825,8 @@ app.post('/api/qc/holds/:id/release', async (req, res) => {
   try {
     const actor = await getQcHoldActor(req);
     if (!actor) return res.status(401).json({ ok: false, error: 'Login required' });
-    if (!isMouldingApprovalRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only Moulding Manager / Moulding Ass. Manager can release a QC hold' });
+    if (!accessEngine.hasRight(actor, 'quality.release_hold')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to release a QC hold.' });
     }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid hold id' });
@@ -34896,8 +34851,8 @@ app.post('/api/qc/holds/:id/verify', async (req, res) => {
   try {
     const actor = await getQcHoldActor(req);
     if (!actor) return res.status(401).json({ ok: false, error: 'Login required' });
-    if (!QC_HOLD_VERIFY_ROLE_CODES.has(normalizeApprovalRoleCode(actor.role_code))) {
-      return res.status(403).json({ ok: false, error: 'Only Quality can verify a hold release' });
+    if (!accessEngine.hasRight(actor, 'quality.verify_hold_release')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to verify a hold release.' });
     }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid hold id' });
@@ -35051,14 +35006,13 @@ const MEMO_TARGET_ROLES = ['moulding_manager', 'moulding_ass_manager'];
 // Roles allowed to Approve/Reject an FPA (QC HOD = role_code 'quality', Quality Ass. Manager,
 // plus admins). Enforced server-side; superadmin also passes via username check.
 const FPA_APPROVER_ROLES = ['quality', 'quality_ass__manager', 'admin', 'superadmin'];
+// Approving FPAs is the special right "quality.fpa_approve" (User Management). The role
+// list above is still who gets the FPA notifications (they are addressed by role).
 function isFpaApprover(role, username) {
-  const r = String(role || '').toLowerCase();
-  return FPA_APPROVER_ROLES.includes(r) || String(username || '').toLowerCase() === 'superadmin';
+  return accessEngine.hasRight({ username, role_code: role }, 'quality.fpa_approve');
 }
-// Roles allowed to change a memo's lifecycle (accept/solve/deviation).
-const MEMO_MOULDING_ACTORS = ['moulding_manager', 'moulding_ass_manager', 'admin', 'superadmin'];
-// Roles that see every factory's memos and may reply/re-raise.
-const MEMO_QUALITY_ROLES = ['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor', 'admin', 'superadmin'];
+// Memo rights (User Management): "quality.memo_moulding" accepts / solves / runs under
+// deviation; "quality.memo_see_all" sees every factory's memos, replies and re-raises.
 
 // Extract the acting username from a request (authenticated header, session JSON,
 // or explicit field). Prefer the server-known username over any client-sent value.
@@ -35083,9 +35037,16 @@ async function memoRole(req) {
   } catch (_) { return ''; }
 }
 
+// Does the authenticated caller have this memo right?
+async function memoHasRight(req, key) {
+  const username = getRequestUsername(req);
+  if (!username) return false;
+  return accessEngine.hasRight({ username, role_code: await memoRole(req) }, key);
+}
+
 // Is the authenticated caller a Quality manager (sees every factory + can reply)?
 async function isQualityManager(req) {
-  return MEMO_QUALITY_ROLES.includes(await memoRole(req));
+  return memoHasRight(req, 'quality.memo_see_all');
 }
 
 // POST /api/qc/memos — raise a memo (multi image/video, job context, @mention)
@@ -35201,7 +35162,7 @@ app.get('/api/qc/memos/active-by-machine', async (req, res) => {
 app.post('/api/qc/memos/:id/accept', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can accept a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to accept a memo.' });
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
     await q(
@@ -35223,7 +35184,7 @@ app.post('/api/qc/memos/:id/accept', async (req, res) => {
 app.post('/api/qc/memos/:id/solve', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can solve a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to solve a memo.' });
     const { resolution_notes } = req.body || {};
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
@@ -35246,7 +35207,7 @@ app.post('/api/qc/memos/:id/solve', async (req, res) => {
 app.post('/api/qc/memos/:id/deviation', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can run a memo under deviation.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to run a memo under deviation.' });
     const { notes } = req.body || {};
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
@@ -35270,11 +35231,10 @@ app.post('/api/qc/memos/:id/reply', async (req, res) => {
     const { id } = req.params;
     const { message } = req.body || {};
     if (!message || !String(message).trim()) return res.json({ ok: false, error: 'message required' });
-    const role = await memoRole(req);
-    if (!MEMO_QUALITY_ROLES.includes(role) && !MEMO_TARGET_ROLES.includes(role)) {
+    const seeAll = await memoHasRight(req, 'quality.memo_see_all');
+    if (!seeAll && !(await memoHasRight(req, 'quality.memo_moulding'))) {
       return res.status(403).json({ ok: false, error: 'Only Quality or Moulding can reply to a memo.' });
     }
-    const seeAll = MEMO_QUALITY_ROLES.includes(role);
     const by = memoActor(req, 'User');
     const factoryId = getFactoryId(req);
     await q(
@@ -35295,7 +35255,7 @@ app.post('/api/qc/memos/:id/reply', async (req, res) => {
 app.post('/api/qc/memos/:id/reraise', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_QUALITY_ROLES.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only QC / Quality can re-raise a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_see_all'))) return res.status(403).json({ ok: false, error: 'Only QC / Quality can re-raise a memo.' });
     const { notes } = req.body || {};
     const by = memoActor(req, 'QC');
     const factoryId = getFactoryId(req);

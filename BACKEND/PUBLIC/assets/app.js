@@ -244,8 +244,67 @@ function escHtml(value) {
         if (!appId) return true;
         if (isAdminLikeUser(user)) return true;
         const appMap = getExplicitAppAccessMap(user);
-        if (!appMap) return true;
+        if (!appMap) {
+            // No app ticks of their own: use their role template's, if it has any.
+            const access = readAccess(user);
+            if (access && access.role_apps && typeof access.role_apps === 'object') return access.role_apps[appId] === true;
+            return true;
+        }
         return appMap[appId] === true;
+    }
+
+    // ---- Access Center (User Management) ----
+    // /api/access/me answers, per logged-in user: special rights, page ticks (own tick,
+    // else role template) and the role template's app ticks. Kept in localStorage and
+    // refreshed on every page load.
+    const ACCESS_STORE_KEY = 'jms_access';
+
+    function readAccess(user = readStoredJson('user', {})) {
+        const a = readStoredJson(ACCESS_STORE_KEY, null);
+        if (!a || !user || !user.username) return null;
+        if (String(a.username || '').toLowerCase() !== String(user.username).toLowerCase()) return null;
+        return a;
+    }
+
+    async function loadAccess() {
+        try {
+            const u = readStoredJson('user', {});
+            if (!u || !u.username) return null;
+            const r = await fetch('/api/access/me', { credentials: 'same-origin', headers: { 'X-User-Name': u.username } });
+            if (!r.ok) return null;
+            const j = await r.json();
+            if (!j || !j.ok) return null;
+            const a = {
+                username: j.username, role: j.role, superadmin: !!j.superadmin,
+                rights: j.rights || {}, pages: j.pages || {}, role_apps: j.role_apps || null, at: Date.now()
+            };
+            localStorage.setItem(ACCESS_STORE_KEY, JSON.stringify(a));
+            return a;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    /** true / false when this page has a tick for the user (own or role), else undefined. */
+    function pageTick(pathname, user = readStoredJson('user', {})) {
+        if (isSuperadminUser(user)) return true;
+        const a = readAccess(user);
+        if (!a || !a.pages) return undefined;
+        const v = a.pages[normalizeAppPath(pathname)];
+        return typeof v === 'boolean' ? v : undefined;
+    }
+
+    /** May the logged-in user do this special right? fallback (bool or fn(user)) is used
+     *  only until /api/access/me has answered once. */
+    function hasRightClient(key, fallback = false) {
+        const u = readStoredJson('user', {});
+        if (isSuperadminUser(u)) return true;
+        const a = readAccess(u);
+        if (a && a.rights && typeof a.rights[key] === 'boolean') return a.rights[key];
+        if (typeof fallback === 'function') {
+            try { return !!fallback(u); } catch (_err) { return false; }
+        }
+        return !!fallback;
     }
 
     function isChatOnlyUser(user = readStoredJson('user', {})) {
@@ -533,6 +592,8 @@ function escHtml(value) {
                 localStorage.setItem('jpsms_login_at', String(Date.now()));
                 localStorage.setItem('jpsms_allowed_factories', JSON.stringify(res.factories || []));
                 localStorage.setItem('jpsms_can_all_factories', res.can_select_all_factories ? 'true' : 'false');
+                localStorage.removeItem(ACCESS_STORE_KEY);
+                await loadAccess();
                 return { user: res.data, factories: res.factories || [] };
             } else {
                 throw new Error(res.error || 'Login failed');
@@ -547,6 +608,7 @@ function escHtml(value) {
             toggleLoader(false);
             localStorage.removeItem('token');
             localStorage.removeItem('user');
+            localStorage.removeItem(ACCESS_STORE_KEY);
             localStorage.removeItem('jpsms_login_at');
             localStorage.removeItem('jpsms_allowed_factories');
             localStorage.removeItem('jpsms_can_all_factories');
@@ -625,6 +687,11 @@ function escHtml(value) {
         getAppConfig: () => APP_ACCESS_CONFIG.slice(),
         resolveAppIdFromPath: (pathname) => resolveAppIdFromPath(pathname),
         canAccessApp: (appIdOrPath, user = readStoredJson('user', {})) => {
+            const isPath = String(appIdOrPath || '').includes('.html') || String(appIdOrPath || '').includes('/');
+            if (isPath) {
+                const tick = pageTick(appIdOrPath, user);
+                if (tick !== undefined) return tick;
+            }
             const resolvedAppId = String(appIdOrPath || '').includes('.html') || String(appIdOrPath || '').includes('/')
                 ? resolveAppIdFromPath(appIdOrPath)
                 : String(appIdOrPath || '').trim();
@@ -637,28 +704,39 @@ function escHtml(value) {
                 window.location.href = getLogoutRedirectForCurrentPath();
                 throw new Error('Unauthorized');
             }
-            // Strict lockout for Mobile-only roles if they try to access Desktop Shell pages
+            // Refresh this user's rights / page ticks in the background.
+            loadAccess();
             const path = window.location.pathname.toLowerCase();
-            if (u.role_code === 'qc_supervisor' && !path.includes('qcsupervisor.html')) {
+            // A page ticked for this person (or their role) in User Management opens even if
+            // their role or app ticks would block it; an unticked page never opens.
+            const thisPageTick = pageTick(path, u);
+            if (thisPageTick === false && !isAdminLikeUser(u)) {
+                toast('You do not have access to this page.', 'error');
+                window.location.href = '/' + getDefaultLandingHref(u);
+                throw new Error('Page access denied');
+            }
+            const pageGranted = thisPageTick === true;
+            // Strict lockout for Mobile-only roles if they try to access Desktop Shell pages
+            if (!pageGranted && u.role_code === 'qc_supervisor' && !path.includes('qcsupervisor.html')) {
                 window.location.href = '/QCSupervisor.html';
                 throw new Error('Redirecting to Mobile Portal');
             }
-            if (u.role_code === 'supervisor' && !path.includes('supervisor.html')) {
+            if (!pageGranted && u.role_code === 'supervisor' && !path.includes('supervisor.html')) {
                 window.location.href = '/supervisor.html';
                 throw new Error('Redirecting to Supervisor Portal');
             }
-            if (u.role_code === 'shifting_supervisor' && !path.includes('shifting_supervisor.html')) {
+            if (!pageGranted && u.role_code === 'shifting_supervisor' && !path.includes('shifting_supervisor.html')) {
                 window.location.href = '/shifting_supervisor.html';
                 throw new Error('Redirecting to Shifting Portal');
             }
             // Chat-only people (signed up from JMS Chat, or given no app at all) get the chat
             // app instead of an empty JMS home page.
-            if (isChatOnlyUser(u) && !path.includes('chat_app.html')) {
+            if (!pageGranted && isChatOnlyUser(u) && !path.includes('chat_app.html')) {
                 window.location.replace('/chat_app.html');
                 throw new Error('Redirecting to JMS Chat');
             }
             const currentAppId = resolveAppIdFromPath(path);
-            if (currentAppId && !canAccessAppId(currentAppId, u)) {
+            if (!pageGranted && currentAppId && !canAccessAppId(currentAppId, u)) {
                 toast('You do not have access to this app.', 'error');
                 window.location.href = '/' + getDefaultLandingHref(u);
                 throw new Error('App access denied');
@@ -704,6 +782,9 @@ function escHtml(value) {
             if (feature === 'planning' && action === 'view') return true; // Explicitly allow view for everyone authenticated
             return true;
         },
+        hasRight: (key, fallback) => hasRightClient(key, fallback),
+        loadAccess: () => loadAccess(),
+        getAccess: () => readAccess(),
         hasRole: (role) => {
             const u = JSON.parse(localStorage.getItem('user') || '{}');
             if (String(role || '').toLowerCase() === 'admin') return isAdminLikeUser(u);
@@ -1860,6 +1941,10 @@ function escHtml(value) {
             let canViewParent = false;
             try {
                 canViewParent = exports.auth.canAccessApp(menu.href || menu.id, user) && exports.auth.can(menu.id, 'view');
+                // A page ticked "Allow" in User Management shows in the menu even when its
+                // app or View tick is off, so the parent must show too.
+                if (!canViewParent && (pageTick(menu.href || '', user) === true
+                    || (menu.items || []).some(sub => sub.href && pageTick(sub.href, user) === true))) canViewParent = true;
             } catch (e) { console.warn('Auth Error:', e); }
 
             if (canViewParent) {
@@ -1870,7 +1955,9 @@ function escHtml(value) {
                     menu.items.forEach(sub => {
                         if (!canShowEntry(sub)) return;
 
-                        const canViewSub = exports.auth.canAccessApp(sub.href || menu.href || menu.id, user) && exports.auth.can(sub.id, 'view');
+                        const subTick = sub.href ? pageTick(sub.href, user) : undefined;
+                        const canViewSub = subTick !== undefined ? subTick
+                            : (exports.auth.canAccessApp(sub.href || menu.href || menu.id, user) && exports.auth.can(sub.id, 'view'));
 
                         if (canViewSub) {
                             visibleSubItems.push(sub);

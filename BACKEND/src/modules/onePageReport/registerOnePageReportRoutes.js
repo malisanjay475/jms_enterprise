@@ -16,9 +16,10 @@
 const { getRequestUsername, getFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
 
-const EDIT_ROLES = new Set(['superadmin', 'admin', 'planner']);
-const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const canEdit = u => !!u && (EDIT_ROLES.has(norm(u.role_code)) || EDIT_ROLES.has(norm(u.role_label)));
+const accessEngine = require('../access/accessEngine');
+
+// Special right "dpr.one_page_edit" in User Management (default: planner, admin).
+const canEdit = u => !!u && accessEngine.hasRight(u, 'dpr.one_page_edit');
 const fid = req => { const f = getFactoryId(req); return Number.isInteger(f) && f > 0 ? f : null; };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
