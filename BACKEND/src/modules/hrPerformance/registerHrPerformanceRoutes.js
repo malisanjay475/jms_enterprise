@@ -1,7 +1,9 @@
 'use strict';
 
+const accessEngine = require('../access/accessEngine');
 const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../../app/passwordPolicy');
+const { userChangeError } = require('../../app/userAccessGuards');
 const fs = require('fs');
 const path = require('path');
 const xlsx = require('xlsx');
@@ -10,8 +12,6 @@ const {
   normalizeFactoryId
 } = require('../../app/requestContext');
 
-const ROLE_ADMIN = new Set(['admin', 'superadmin']);
-const ROLE_HR = new Set(['hr_manager']);
 const STATUS_SCORE_MAP = {
   completed: 1,
   partial: 0.5,
@@ -28,12 +28,9 @@ function normalizeNullableText(value) {
   return cleaned || null;
 }
 
-function normalizeRoleCode(value) {
-  const raw = String(value || '').trim().toLowerCase();
-  if (ROLE_ADMIN.has(raw)) return raw;
-  if (ROLE_HR.has(raw)) return 'hr_manager';
-  return 'employee';
-}
+// Role given to a login created from the HR employee form. Roles and access are
+// given only in User Management; the HR form never sets or changes them.
+const NEW_EMPLOYEE_ROLE = 'employee';
 
 function normalizeChecklistStatus(value) {
   const raw = String(value || '').trim().toLowerCase();
@@ -324,13 +321,9 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
     ))[0] || null;
   }
 
-  function isAdminLike(user) {
-    return ROLE_ADMIN.has(String(user?.role_code || '').toLowerCase());
-  }
-
   function isHrManager(user) {
     const role = String(user?.role_code || '').toLowerCase();
-    return isAdminLike(user) || ROLE_HR.has(role);
+    return !!role && accessEngine.hasRight(user, 'hr.manage');
   }
 
   async function requireSessionUser(req, res) {
@@ -1231,7 +1224,6 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
       const employeeCode = normalizeText(payload.employee_code);
       const department = normalizeText(payload.department);
       const designation = normalizeText(payload.designation);
-      const roleCode = normalizeRoleCode(payload.role_code || payload.role);
       const managerUserId = payload.manager_user_id ? Number(payload.manager_user_id) : null;
       const factoryId = normalizeFactoryId(payload.factory_id);
       const email = normalizeNullableText(payload.email);
@@ -1252,7 +1244,7 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
       let userId = null;
       if (profileId) {
         const existingProfile = (await client.query(
-          `SELECT p.id, p.user_id, u.username
+          `SELECT p.id, p.user_id, u.id AS account_id, u.username, u.role_code
              FROM hr_employee_profiles p
              JOIN users u ON u.id = p.user_id
             WHERE p.id = $1
@@ -1264,6 +1256,13 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
           return res.status(404).json({ ok: false, error: 'Employee profile not found' });
         }
         userId = existingProfile.user_id;
+        // HR edits profiles, not access: an Admin / Superadmin login can only be
+        // changed (username, password) by an Admin / Superadmin.
+        const guardError = userChangeError(actor, { id: existingProfile.account_id, role_code: existingProfile.role_code });
+        if (guardError) {
+          await client.query('ROLLBACK');
+          return res.status(403).json({ ok: false, error: guardError });
+        }
 
         const duplicateUser = (await client.query(
           `SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2 LIMIT 1`,
@@ -1287,11 +1286,10 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
           client.query(
             `UPDATE users
                 SET username = $1,
-                    role_code = $2,
-                    line = $3,
+                    line = $2,
                     updated_at = NOW()
-              WHERE id = $4`,
-            [username, roleCode, designation, userId]
+              WHERE id = $3`,
+            [username, designation, userId]
           ),
           client.query(
             `UPDATE hr_employee_profiles
@@ -1300,13 +1298,12 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
                     department = $3,
                     designation = $4,
                     manager_user_id = $5,
-                    role_code = $6,
-                    email = $7,
-                    phone = $8,
-                    factory_id = $9,
+                    email = $6,
+                    phone = $7,
+                    factory_id = $8,
                     updated_at = NOW()
-              WHERE id = $10`,
-            [employeeCode, fullName, department, designation, managerUserId, roleCode, email, phone, factoryId, profileId]
+              WHERE id = $9`,
+            [employeeCode, fullName, department, designation, managerUserId, email, phone, factoryId, profileId]
           )
         ];
         await Promise.all(updates);
@@ -1341,17 +1338,18 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
           `INSERT INTO users(username, password, line, role_code, permissions, is_active, global_access, updated_at, factory_id)
            VALUES($1, $2, $3, $4, '{}'::jsonb, TRUE, FALSE, NOW(), $5)
            RETURNING id`,
-          [username, hash, designation, roleCode, factoryId]
+          [username, hash, designation, NEW_EMPLOYEE_ROLE, factoryId]
         )).rows[0];
         userId = insertedUser.id;
         await client.query(
           `INSERT INTO hr_employee_profiles(user_id, employee_code, full_name, department, designation, manager_user_id, role_code, email, phone, factory_id, is_active, created_by, updated_at)
            VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, $11, NOW())`,
-          [userId, employeeCode, fullName, department, designation, managerUserId, roleCode, email, phone, factoryId, actor.username]
+          [userId, employeeCode, fullName, department, designation, managerUserId, NEW_EMPLOYEE_ROLE, email, phone, factoryId, actor.username]
         );
       }
 
-      await client.query('DELETE FROM user_factories WHERE user_id = $1', [userId]);
+      // Factory access is given in User Management. HR only adds the employee's own
+      // factory; it never removes access the user already has.
       if (factoryId !== null) {
         await client.query(
           `INSERT INTO user_factories(user_id, factory_id)
@@ -1378,10 +1376,15 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
       if (!actor) return;
       const profileId = Number(req.params.id);
       const profile = (await client.query(
-        `SELECT id, user_id FROM hr_employee_profiles WHERE id = $1 LIMIT 1`,
+        `SELECT p.id, p.user_id, u.role_code
+           FROM hr_employee_profiles p
+           LEFT JOIN users u ON u.id = p.user_id
+          WHERE p.id = $1 LIMIT 1`,
         [profileId]
       )).rows[0];
       if (!profile) return res.status(404).json({ ok: false, error: 'Employee not found' });
+      const guardError = userChangeError(actor, { id: profile.user_id, role_code: profile.role_code });
+      if (guardError) return res.status(403).json({ ok: false, error: guardError });
 
       await client.query('BEGIN');
       await client.query('DELETE FROM users WHERE id = $1', [profile.user_id]);

@@ -913,7 +913,7 @@
                     <div class="fld"><label>Department *</label><input class="inp" data-e="department" list="deptList" value="${esc(r.department || '')}"></div>
                     <div class="fld"><label>Designation *</label><input class="inp" data-e="designation" value="${esc(r.designation || '')}"></div>
                     <div class="fld"><label>Reporting manager</label><select class="inp" data-e="manager_user_id"><option value="">-</option>${mgrs.map(m => `<option value="${m.user_id}" ${m.user_id === r.manager_user_id ? 'selected' : ''}>${esc(m.full_name)} · ${esc(m.designation || '')}</option>`).join('')}</select></div>
-                    <div class="fld"><label>Access</label><select class="inp" data-e="role_code">${[['employee', 'Employee'], ['hr_manager', 'HR Manager'], ['admin', 'Admin']].map(([v, l]) => `<option value="${v}" ${(r.role_code || 'employee') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+                    <div class="fld"><label>Access</label><div class="muted" style="padding:8px 0">Role and access are given in User Management.</div></div>
                     <div class="fld"><label>Factory</label><select class="inp" data-e="factory_id"><option value="">-</option>${facs.map(f => { const id = f.id ?? f.factory_id; return `<option value="${esc(id)}" ${String(id) === String(r.factory_id) ? 'selected' : ''}>${esc(f.name ?? f.factory_name ?? id)}</option>`; }).join('')}</select></div>
                     <div class="fld"><label>Phone</label><input class="inp" data-e="phone" value="${esc(r.phone || '')}"></div>
                     <div class="fld"><label>Email</label><input class="inp" type="email" data-e="email" value="${esc(r.email || '')}"></div></div>

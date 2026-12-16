@@ -24,12 +24,12 @@
  *   GET  bonus?fy=, POST bonus/compute { fy, pct }, POST bonus/pay { fy, month }, POST bonus/undo { fy }
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const x = require('./exitCore');
 const pc = require('./payrollCore');
 const ac = require('./attendanceCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const isLocal = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const clean = (v, max = 200) => {
@@ -145,7 +145,7 @@ function registerHrmsExitRoutes(app, pool, { notify = () => {}, attendance, payr
       `SELECT u.id, u.username, u.role_code, p.full_name FROM users u LEFT JOIN hr_employee_profiles p ON p.user_id = u.id WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
     const role = lower(u.role_code);
-    const a = { id: Number(u.id), username: u.username, name: u.full_name || u.username, role, is_hr: HR_ROLES.has(role) };
+    const a = { id: Number(u.id), username: u.username, name: u.full_name || u.username, role, is_hr: accessEngine.hasRight(u, 'hr.manage') };
     if (!a.is_hr) throw forbidden('Only HR can open exits, settlements and bonus');
     return a;
   }

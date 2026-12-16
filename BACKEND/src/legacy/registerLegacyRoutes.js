@@ -49,6 +49,8 @@ const fs = require('fs');
 const xlsx = require('xlsx');
 const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../app/passwordPolicy');
+const { userChangeError } = require('../app/userAccessGuards');
+const accessEngine = require('../modules/access/accessEngine');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -2951,24 +2953,15 @@ function isSuperadminRole(user) {
   return String(user?.role_code || '').toLowerCase() === 'superadmin';
 }
 
-// Roles allowed to delete a DPR entry from the DPR Compliance Summary, in
-// addition to admin/superadmin. Keep in sync with the frontend gate
-// (canDeleteDprEntry in dpr.html).
-const DPR_DELETE_ENTRY_ROLES = new Set(['planner', 'ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
+// Special right "dpr.delete_entry" (User Management). Default roles: planner, PPC roles
+// and JMS Supervisor (src/modules/access/rightsRegistry.js).
 function canDeleteDprEntry(user) {
-  if (isAdminLikeRole(user)) return true;
-  // JMS Supervisor ('jms_supervisor' / 'JMS Supervisor') may delete too.
-  const plain = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (plain(user?.role_code) === 'jmssupervisor' || plain(user?.role_label) === 'jmssupervisor') return true;
-  return DPR_DELETE_ENTRY_ROLES.has(String(user?.role_code || '').toLowerCase());
+  return accessEngine.hasRight(user, 'dpr.delete_entry');
 }
 
-// Roles allowed to permanently delete a plan from Master Plan, in addition to
-// admin/superadmin. Keep in sync with the frontend gate (planning-script-3.js).
-const PLAN_DELETE_ROLES = new Set(['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
+// Special right "planning.delete_plan" (User Management).
 function canDeletePlan(user) {
-  if (isAdminLikeRole(user)) return true;
-  return PLAN_DELETE_ROLES.has(String(user?.role_code || '').toLowerCase());
+  return accessEngine.hasRight(user, 'planning.delete_plan');
 }
 
 function getRoleSortRank(roleCode) {
@@ -2991,43 +2984,12 @@ async function getRequestActor(req) {
   return rows[0] || null;
 }
 
-function normalizeApprovalRoleCode(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
-}
-
-const PPC_APPROVAL_ROLE_CODES = new Set([
-  'sr_ppc_manager',
-  'senior_ppc_manager',
-  'ppc_manager',
-  'ppc_ass_manager',
-  'ppc_assistant_manager',
-  'planning_manager',
-  'planning_ass_manager',
-  'planning_assistant_manager'
-]);
-
-const MOULDING_APPROVAL_ROLE_CODES = new Set([
-  'moulding_manager',
-  'moulding_ass_manager',
-  'moulding_assistant_manager',
-  'molding_manager',
-  'molding_ass_manager',
-  'molding_assistant_manager'
-]);
-
 function isPpcApprovalRole(user) {
-  const role = normalizeApprovalRoleCode(user?.role_code);
-  return role === 'superadmin' || role === 'admin' || PPC_APPROVAL_ROLE_CODES.has(role);
+  return accessEngine.hasRight(user, 'planning.approve_ppc');
 }
 
 function isMouldingApprovalRole(user) {
-  const role = normalizeApprovalRoleCode(user?.role_code);
-  return role === 'superadmin' || role === 'admin' || MOULDING_APPROVAL_ROLE_CODES.has(role);
+  return accessEngine.hasRight(user, 'planning.approve_moulding');
 }
 
 function getJcApprovalStage(status) {
@@ -5576,6 +5538,12 @@ async function initializeLegacyRuntime() {
             CREATE INDEX IF NOT EXISTS idx_plan_transfers_from ON plan_transfers (from_factory_id, status);
             ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS plan_removed_at TIMESTAMPTZ;
             ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS plan_removed_note TEXT;
+            -- A plan smaller than the transfer splits it: the rest becomes a new ACCEPTED
+            -- transfer pointing at the one it came from.
+            ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS parent_transfer_id INTEGER;
+            -- Sent with the "Send any job to any factory" right to a factory whose Mould
+            -- Master does not have the mould.
+            ALTER TABLE plan_transfers ADD COLUMN IF NOT EXISTS mould_missing BOOLEAN DEFAULT false;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS mould_code VARCHAR(255);
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS our_code TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS batch_no INTEGER;
@@ -7242,6 +7210,28 @@ app.post([
 });
 
 // POST /api/users/save
+// A user manager who is not an Admin may only give special rights they have themselves
+// (rights the person already had are kept). Admin / Superadmin may give any right.
+async function rightsGrantError(actor, targetId, permJson) {
+  if (!actor || isAdminLikeRole(actor)) return null;
+  let next = {};
+  try { next = typeof permJson === 'string' ? JSON.parse(permJson || '{}') : (permJson || {}); } catch (_) { next = {}; }
+  const wanted = (next && typeof next.__rights === 'object' && next.__rights) || {};
+  let before = {};
+  if (targetId) {
+    const rows = await q('SELECT permissions FROM users WHERE id = $1', [targetId]);
+    const p = rows[0] && rows[0].permissions;
+    before = (p && typeof p === 'object' && p.__rights && typeof p.__rights === 'object') ? p.__rights : {};
+  }
+  for (const [key, value] of Object.entries(wanted)) {
+    if (value === true && before[key] !== true && !accessEngine.hasRight(actor, key)) {
+      const def = accessEngine.RIGHTS.find((r) => r.key === key);
+      return `You cannot give "${def ? def.label : key}" because you do not have it yourself. Ask an Admin.`;
+    }
+  }
+  return null;
+}
+
 app.post('/api/users/save', async (req, res) => {
   try {
     const payload = req.body || {};
@@ -7303,9 +7293,9 @@ app.post('/api/users/save', async (req, res) => {
       }
       if (!existingUser) return res.json({ ok: false, error: 'User not found' });
 
-      if ((requestedRoleCode === 'superadmin' || isSuperadminRole(existingUser)) && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const changeError = userChangeError(actor, existingUser, { newRole: requestedRoleCode, accessChange: true })
+        || await rightsGrantError(actor, existingUser.id, permJson);
+      if (changeError) return res.status(403).json({ ok: false, error: changeError });
 
       // Guard: don't let an admin lock themselves out by deactivating their own account.
       if (isActiveParam === false && actor && actor.id != null && Number(actor.id) === Number(userId)) {
@@ -7348,9 +7338,9 @@ app.post('/api/users/save', async (req, res) => {
         [username, line || '', requestedRoleCode, permJson, hash, userId, payload.global_access || false, isActiveParam]
       );
     } else {
-      if (requestedRoleCode === 'superadmin' && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const createError = userChangeError(actor, null, { newRole: requestedRoleCode })
+        || await rightsGrantError(actor, null, permJson);
+      if (createError) return res.status(403).json({ ok: false, error: createError });
 
       // INSERT
       if (!password) return res.json({ ok: false, error: 'Password required for new user' });
@@ -7382,6 +7372,7 @@ app.post('/api/users/save', async (req, res) => {
 
 
     authSessions.invalidateUserCache(username);
+    accessEngine.invalidate().catch(() => {});
     if (renamedFrom) {
       _invalidateFactoryCache(renamedFrom);
       authSessions.invalidateUserCache(renamedFrom);
@@ -7402,9 +7393,8 @@ app.post('/api/users/delete', async (req, res) => {
       ? (await q('SELECT id, username, role_code FROM users WHERE id = $1 LIMIT 1', [id]))[0]
       : (username ? (await q('SELECT id, username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0] : null);
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -7437,9 +7427,8 @@ app.post('/api/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
     const hash = await bcrypt.hash(password, 12);
     await q('UPDATE users SET password=$1 WHERE username=$2', [hash, username]);
     _invalidateFactoryCache(username);
@@ -8193,12 +8182,11 @@ async function assertDateEntryAllowed(session, entryDate) {
   if (!rows.length) return { ok: false, error: 'User not found. Please log in again.' };
 
   const uLine = String(rows[0].line || '').trim().toLowerCase();
-  // Roles allowed to back-date entries (up to 30 days) regardless of line access,
-  // so PPC/Planner/Admin can complete pending back-dated entries. Keep in sync with
-  // BACKDATE_ROLES in supervisor-script-1.js.
-  const BACKDATE_ROLES = new Set(['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager', 'planner', 'admin', 'superadmin']);
-  const uRole = String(rows[0].role_code || '').trim().toLowerCase();
-  const allAccess = uLine === 'all' || rows[0].global_access === true || BACKDATE_ROLES.has(uRole);
+  // Back-dating entries (up to 30 days) regardless of line access is the special right
+  // "dpr.backdate" (User Management; default: PPC roles, planner, admin). Keep in sync
+  // with supervisor-script-1.js.
+  const allAccess = uLine === 'all' || rows[0].global_access === true
+    || accessEngine.hasRight({ username, role_code: rows[0].role_code }, 'dpr.backdate');
 
   const now = new Date();
   const today = new Date(now); today.setHours(0, 0, 0, 0);
@@ -8790,11 +8778,9 @@ app.post('/api/dpr/delete', async (req, res) => {
     if (!id) return res.json({ ok: false, error: 'ID required' });
     if (!session || !session.username) return res.status(401).json({ ok: false, error: 'Unauthorized' });
 
-    const u = await q('SELECT role_code FROM users WHERE username=$1', [session.username]);
+    const u = await q('SELECT username, role_code FROM users WHERE username=$1', [session.username]);
     if (!u.length) return res.status(403).json({ ok: false, error: 'User not found' });
-    const role = String(u[0].role_code || '').toLowerCase();
-    const allowed = ['supervisor', 'admin', 'superadmin'];
-    if (!allowed.includes(role)) return res.status(403).json({ ok: false, error: 'Supervisor or higher access required' });
+    if (!accessEngine.hasRight(u[0], 'dpr.delete_row')) return res.status(403).json({ ok: false, error: 'You do not have the right to delete DPR rows.' });
 
     await q('UPDATE dpr_hourly SET is_deleted = true, updated_at = NOW() WHERE id = $1', [id]);
     res.json({ ok: true });
@@ -11549,14 +11535,12 @@ app.get('/api/shifting/availability', async (req, res) => {
 // POST /api/shifting/close { planId, reason, reopen? } — clears a PPC-completed job off
 // the Shifting app when its leftover will never be shifted (scrap, count mismatch).
 // Shifting Supervisor, PPC and admins; a reason is required. reopen: true puts it back.
-const SHIFTING_CLOSE_ROLES = new Set(['shifting_supervisor', 'planner', 'ppc_ass_manager', 'ppc_assistant_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager']);
 app.post('/api/shifting/close', async (req, res) => {
   try {
     const auth = req.auth;
     if (!auth) return res.status(401).json({ ok: false, error: 'Please log in again.' });
-    const role = String(auth.role || '').toLowerCase();
-    if (!isAdminLikeRole({ role_code: auth.role }) && !SHIFTING_CLOSE_ROLES.has(role)) {
-      return res.status(403).json({ ok: false, error: 'Only the Shifting Supervisor or PPC can close shifting of a job.' });
+    if (!accessEngine.hasRight({ username: auth.username, role_code: auth.role, permissions: auth.permissions }, 'shifting.close_job')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to close shifting of a job.' });
     }
     const factoryId = getFactoryId(req);
     const planRef = String(req.body?.planId || '').trim();
@@ -12517,9 +12501,8 @@ app.post('/api/planning/priority', async (req, res) => {
     // a priority (MC/MP) schedule. Mirrors the frontend gate in etvApplyPriorityRole
     // (planning-script-1.js); enforced here so the button-hiding can't be bypassed.
     const actor = await getRequestActor(req);
-    const PRIORITY_CREATE_ROLES = new Set(['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager', 'hr_manager', 'general_manager']);
-    const roleOk = actor && (isAdminLikeRole(actor)
-      || PRIORITY_CREATE_ROLES.has(String(actor.role_code || '').toLowerCase()));
+    // Special right "planning.create_priority" (User Management).
+    const roleOk = actor && accessEngine.hasRight(actor, 'planning.create_priority');
     if (!roleOk) {
       return res.status(403).json({ ok: false, error: 'You do not have permission to create a priority schedule.' });
     }
@@ -15444,6 +15427,7 @@ app.post('/api/planning/create', async (req, res) => {
       // sequence were checked when the transfer was sent; here the plan qty is bounded
       // by the transferred qty instead.
       let transfer = null;
+      let transferSplit = null;
       if (p.transferId != null && p.transferId !== '') {
         const transferUser = (await client.query(
           `SELECT u.username, u.role_code, r.label AS role_label
@@ -15461,12 +15445,11 @@ app.post('/api/planning/create', async (req, res) => {
         if (!transferPlanQty || transferPlanQty > Number(transfer.qty)) {
           throw new Error(`Plan qty must be between 1 and the transferred qty ${Number(transfer.qty)}.`);
         }
-        // The colour split chosen by the sending factory goes on the plan (scaled to a part plan).
-        let sentColours = transfer.colour_details;
-        if (typeof sentColours === 'string') { try { sentColours = JSON.parse(sentColours); } catch (_) { sentColours = []; } }
-        if (Array.isArray(sentColours) && sentColours.length) {
-          p.colourDetails = planTransfer.scaleColourSplit(sentColours, transfer.qty, transferPlanQty);
-        }
+        // The colour split chosen by the sending factory goes on the plan (scaled to a part
+        // plan). A part plan splits the transfer: the rest stays held for this factory as a
+        // new ACCEPTED transfer (created below, after the plan row).
+        transferSplit = planTransfer.splitTransferForPlan(transfer, transferPlanQty);
+        if (transferSplit.plannedColours.length) p.colourDetails = transferSplit.plannedColours;
       }
 
       if (p.orderNo && !transfer) {
@@ -15555,13 +15538,35 @@ app.post('/api/planning/create', async (req, res) => {
       );
 
       if (transfer) {
+        const split = transferSplit || planTransfer.splitTransferForPlan(transfer, transfer.qty);
         await client.query(
           `UPDATE plan_transfers
               SET status = 'PLANNED', plan_id = $2, plan_row_id = $3, planned_machine = $4,
-                  planned_by = $5, planned_at = NOW(), updated_at = NOW()
+                  planned_by = $5, planned_at = NOW(), updated_at = NOW(),
+                  qty = $6, colour_details = $7::jsonb
             WHERE id = $1`,
-          [transfer.id, reservedPlanId, ins.rows[0].id, p.machine, requestUsername]
+          [transfer.id, reservedPlanId, ins.rows[0].id, p.machine, requestUsername,
+            split.plannedQty, JSON.stringify(split.plannedColours)]
         );
+        // Part plan: the rest stays held for this factory as a new accepted transfer,
+        // so it can go on another machine or be given back (never silently released).
+        if (split.restQty > 0) {
+          const restNote = `Rest of transfer #${transfer.id}: ${split.plannedQty} planned on ${p.machine} (${reservedPlanId})`
+            + (transfer.note ? ` · ${transfer.note}` : '');
+          await client.query(
+            `INSERT INTO plan_transfers
+               (order_no, mould_no, mould_name, item_code, item_name, client_name, qty, colour_details,
+                from_factory_id, to_factory_id, status, note, requested_by, requested_at,
+                decided_by, decided_at, parent_transfer_id, mould_missing, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, 'ACCEPTED', $11, $12, $13,
+                     $14, NOW(), $15, $16, NOW())`,
+            [transfer.order_no, transfer.mould_no, transfer.mould_name, transfer.item_code,
+              transfer.item_name, transfer.client_name, split.restQty, JSON.stringify(split.restColours),
+              transfer.from_factory_id, transfer.to_factory_id, restNote.slice(0, 500),
+              transfer.requested_by, transfer.requested_at || new Date(),
+              transfer.decided_by || requestUsername, transfer.id, transfer.mould_missing === true]
+          );
+        }
       }
 
       results.push(ins.rows[0].id);
@@ -15622,10 +15627,20 @@ async function loadTransferUser(req, { verified = false } = {}) {
   const username = (req.auth && req.auth.username) || (verified ? null : getRequestUsername(req));
   if (!username) return null;
   const rows = await q(
-    `SELECT u.id, u.username, u.role_code, r.label AS role_label
+    `SELECT u.id, u.username, u.role_code, u.permissions, r.label AS role_label
        FROM users u LEFT JOIN roles r ON r.code = u.role_code
       WHERE u.username = $1 LIMIT 1`, [username]);
   return rows[0] || null;
+}
+
+/* Every active factory except `excludeFactoryId` (for "Send any job to any factory"). */
+async function listOtherFactories(queryFn, excludeFactoryId) {
+  const res = await queryFn(
+    `SELECT id, name FROM factories
+      WHERE COALESCE(is_active, true) = true AND ($1::int IS NULL OR id <> $1)
+      ORDER BY name`, [excludeFactoryId || null]);
+  const rows = Array.isArray(res) ? res : (res.rows || []);
+  return rows.map((f) => ({ factoryId: Number(f.id), factoryName: f.name }));
 }
 
 /* Signed-in planner who may work in `factoryId`; sends the error reply and returns null otherwise. */
@@ -15746,9 +15761,14 @@ app.get('/api/plan-transfers/order/:orderNo', async (req, res) => {
         WHERE TRIM(t.order_no) = TRIM($1)
           AND ($2::int IS NULL OR t.from_factory_id = $2 OR t.to_factory_id = $2)
         ORDER BY t.requested_at DESC, t.id DESC`, [orderNo, factoryId]);
+    const canSend = !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user);
+    const canSendAny = canSend && planTransfer.canSendAnyFactory(user);
     res.json({
       ok: true,
-      can_send: !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user),
+      can_send: canSend,
+      can_send_any: canSendAny,
+      // every active factory, for the "Send any job to any factory" right
+      all_factories: canSendAny ? await listOtherFactories(q, factoryId) : [],
       main_only: isLocalServerForTransfers(),
       locations,
       transfers
@@ -15761,12 +15781,19 @@ app.get('/api/plan-transfers/order/:orderNo', async (req, res) => {
 // Master (same family: '1542 - Body' = '1542 - Body 2'), with the qty already sent.
 // The balance per mould comes from /api/planning/orders/:orderNo/details (same as
 // Create Plan), loaded by the page row by row.
+// ?all=1 (users with "Send any job to any factory"): every mould of the open orders,
+// also the ones no other factory has.
 app.get('/api/plan-transfers/moulds', async (req, res) => {
   try {
     const factoryId = getFactoryId(req);
     const user = await loadTransferUser(req);
+    const canSend = !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user);
+    const canSendAny = canSend && planTransfer.canSendAnyFactory(user);
+    const allMoulds = canSendAny && ['1', 'true', 'yes'].includes(String(req.query.all || '').toLowerCase());
     const base = {
-      can_send: !!factoryId && !isLocalServerForTransfers() && planTransfer.canManageTransfers(user),
+      can_send: canSend,
+      can_send_any: canSendAny,
+      all: allMoulds,
       main_only: isLocalServerForTransfers()
     };
     if (!factoryId) return res.json({ ok: true, data: [], need_factory: true, ...base });
@@ -15824,18 +15851,19 @@ app.get('/api/plan-transfers/moulds', async (req, res) => {
        SELECT ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
               oo.client_name, oo.order_item, oo.priority, oo.created_at,
               COALESCE(st.sent_qty, 0) AS sent_qty, COALESCE(st.open_count, 0) AS open_count,
-              json_agg(json_build_object('factoryId', ot.factory_id, 'factoryName', ot.factory_name,
+              COALESCE(json_agg(json_build_object('factoryId', ot.factory_id, 'factoryName', ot.factory_name,
                                          'mouldNumber', ot.mould_number)
-                       ORDER BY ot.factory_name) AS also_in
+                       ORDER BY ot.factory_name) FILTER (WHERE ot.factory_id IS NOT NULL), '[]'::json) AS also_in
          FROM ms
          JOIN open_orders oo ON oo.order_no = ms.order_no
-         JOIN other ot ON ot.family = ms.family
+         LEFT JOIN other ot ON ot.family = ms.family
          LEFT JOIN sent st ON st.order_no = ms.order_no AND st.family = ms.family
+        WHERE ($2::boolean OR ot.factory_id IS NOT NULL)
         GROUP BY ms.order_no, ms.mould_no, ms.mould_name, ms.product_name, ms.mould_qty, ms.family,
                  oo.client_name, oo.order_item, oo.priority, oo.created_at, st.sent_qty, st.open_count
         ORDER BY CASE LOWER(COALESCE(oo.priority, 'normal')) WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
                  oo.created_at NULLS LAST, ms.order_no, ms.mould_no
-        LIMIT 3000`, [factoryId]);
+        LIMIT 3000`, [factoryId, allMoulds]);
     res.json({ ok: true, data: rows, ...base });
   } catch (e) { sendTransferError(res, e, 'plan-transfers/moulds'); }
 });
@@ -15864,22 +15892,32 @@ app.post('/api/plan-transfers', async (req, res) => {
       fromFactoryId, toFactoryId: body.toFactoryId, orderNo, mouldNo: row.mould_no, qty: body.qty, remainingQty
     });
     const byFamily = await findMouldFactories(client.query.bind(client), [row.mould_no], fromFactoryId);
-    const target = (byFamily.get(planTransfer.mouldFamilyKey(row.mould_no)) || []).find((f) => f.factoryId === input.toFactoryId);
-    if (!target) throw new planTransfer.PlanTransferError('The chosen factory does not have this mould in its Mould Master.');
+    let target = (byFamily.get(planTransfer.mouldFamilyKey(row.mould_no)) || []).find((f) => f.factoryId === input.toFactoryId);
+    let mouldMissing = false;
+    if (!target) {
+      // "Send any job to any factory" right: any active factory, flagged mould_missing.
+      if (!planTransfer.canSendAnyFactory(user)) {
+        throw new planTransfer.PlanTransferError('The chosen factory does not have this mould in its Mould Master.');
+      }
+      target = (await listOtherFactories(client.query.bind(client), input.fromFactoryId))
+        .find((f) => f.factoryId === input.toFactoryId);
+      if (!target) throw new planTransfer.PlanTransferError('The chosen factory is not active.');
+      mouldMissing = true;
+    }
     const colours = planTransfer.normaliseColourSplit(body.colourDetails, input.qty);
     const ins = await client.query(
       `INSERT INTO plan_transfers
          (order_no, mould_no, mould_name, item_code, item_name, client_name, qty, colour_details,
-          from_factory_id, to_factory_id, status, note, requested_by, requested_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $12::jsonb, $8, $9, 'WAITING', $10, $11, NOW(), NOW())
+          from_factory_id, to_factory_id, status, note, requested_by, requested_at, updated_at, mould_missing)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $12::jsonb, $8, $9, 'WAITING', $10, $11, NOW(), NOW(), $13)
        RETURNING id`,
       [input.orderNo, input.mouldNo, row.mould_name || null, row.item_code || input.mouldNo,
         row.product_name || null, row.client_name || null, input.qty,
         input.fromFactoryId, input.toFactoryId, String(body.note || '').trim().slice(0, 500) || null, user.username,
-        JSON.stringify(colours)]
+        JSON.stringify(colours), mouldMissing]
     );
     await client.query('COMMIT');
-    res.json({ ok: true, id: ins.rows[0].id, toFactoryName: target.factoryName });
+    res.json({ ok: true, id: ins.rows[0].id, toFactoryName: target.factoryName, mouldMissing });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     sendTransferError(res, e, 'plan-transfers/send');
@@ -15978,7 +16016,9 @@ app.get('/api/plan-transfers/:id/machines', async (req, res) => {
     ]);
     const order = makeMachineOrder(machines);
     machines.sort((a, b) => order(a.machine, b.machine));
-    res.json({ ok: true, transfer, machines, mould: mould[0] || null, factory: factory[0] || null });
+    // mould_missing: this factory's Mould Master still has no row for the mould (the plan
+    // then takes cycle time / cavity / weight from the sending factory's master).
+    res.json({ ok: true, transfer, machines, mould: mould[0] || null, mould_missing: !mould[0], factory: factory[0] || null });
   } catch (e) { sendTransferError(res, e, 'plan-transfers/machines'); }
 });
 
@@ -20127,13 +20167,16 @@ app.get('/api/planning/job-card-print', async (req, res) => {
             sfg_bag_size,
             operator_activities
           FROM moulds mm
-          WHERE ($4::int IS NULL OR mm.factory_id = $4 OR mm.factory_id IS NULL)
+          -- Factory Transfer plan: the sending factory's master when this one has no row
+          WHERE ($4::int IS NULL OR mm.factory_id = $4 OR mm.factory_id IS NULL OR mm.factory_id = pb.source_factory_id)
             AND (
               TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, ''))
               OR TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.item_code, ''))
               OR regexp_replace(TRIM(COALESCE(mm.mould_number, '')), '\\s+\\d+$', '') = regexp_replace(TRIM(COALESCE(pb.mould_code, '')), '\\s+\\d+$', '')
             )
-          ORDER BY CASE WHEN TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, '')) THEN 0 ELSE 1 END
+          ORDER BY CASE WHEN pb.source_factory_id IS NOT NULL AND mm.factory_id IS NOT DISTINCT FROM pb.source_factory_id
+                          AND mm.factory_id IS DISTINCT FROM pb.factory_id THEN 1 ELSE 0 END,
+                   CASE WHEN TRIM(COALESCE(mm.mould_number, '')) = TRIM(COALESCE(pb.mould_code, '')) THEN 0 ELSE 1 END
           LIMIT 1
         ) m ON true
         WHERE TRIM(COALESCE(pb.order_no, '')) = TRIM($1)
@@ -20347,7 +20390,9 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         m.std_wt_kg AS part_weight,
         m.runner_weight
       FROM moulds m
-      WHERE ($3::int IS NULL OR m.factory_id = $3 OR m.factory_id IS NULL)
+      -- $4 = the sending factory of a Factory Transfer plan: its master is used when
+      -- this factory has no row for the mould.
+      WHERE ($3::int IS NULL OR m.factory_id = $3 OR m.factory_id IS NULL OR m.factory_id = $4::int)
         AND (
           TRIM(COALESCE(m.mould_number, '')) = TRIM($1)
           OR TRIM(COALESCE(m.mould_number, '')) = TRIM($2)
@@ -20355,12 +20400,14 @@ app.get('/api/planning/job-card-print', async (req, res) => {
           OR regexp_replace(TRIM(COALESCE(m.mould_number, '')), '\\s+\\d+$', '') = regexp_replace(TRIM($1), '\\s+\\d+$', '')
         )
       ORDER BY
+        CASE WHEN $4::int IS NOT NULL AND m.factory_id IS NOT DISTINCT FROM $4::int THEN 1 ELSE 0 END,
         CASE WHEN TRIM(COALESCE(m.mould_number, '')) = TRIM($1) THEN 0 ELSE 1 END,
         CASE WHEN TRIM(COALESCE(m.mould_name, '')) = TRIM($2) THEN 0 ELSE 1 END,
         m.id DESC
       LIMIT 1
       `,
-      [mouldLookupNo, mouldLookupName, factoryId]
+      [mouldLookupNo, mouldLookupName, factoryId,
+        (jcFactoryId && Number(jcFactoryId) !== Number(factoryId)) ? Number(jcFactoryId) : null]
     ) : [];
     const planHeader = linkedPlan ? {
       machine_name: linkedPlan.machine || '',
@@ -25370,9 +25417,8 @@ app.post('/api/admin/users/delete', async (req, res) => {
     if (!username) return res.json({ ok: false, error: 'Missing username' });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -25399,9 +25445,8 @@ app.post('/api/admin/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
 
     // Stored as a bcrypt hash (this route stored plain text).
     const passwordHash = await bcrypt.hash(String(password), 12);
@@ -29028,37 +29073,33 @@ app.get('/api/moulds/history/:id', async (req, res) => {
    sync out to every LOCAL via the SELECT * full-pull (same as the rest of the
    mould columns).
 ============================================================ */
-// Ordered steps. `roles` = role_codes allowed for that step (admin/superadmin
-// may act on any step). `label` is for messages/audit.
+// Ordered steps. Who may complete each step is the special right "masters.verify_<key>"
+// in User Management (src/modules/access/rightsRegistry.js). `label` is for messages/audit.
 const MOULD_VERIFY_STEPS = [
-  { key: 'ppc',      col: 'ppc',      label: 'PPC Check',            roles: ['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager'] },
-  { key: 'quality',  col: 'quality',  label: 'Quality Check',        roles: ['quality', 'quality_ass__manager'] },
-  { key: 'moulding', col: 'moulding', label: 'Moulding Check',       roles: ['moulding_manager', 'moulding_ass_manager'] },
-  { key: 'toolroom', col: 'toolroom', label: 'Tool Room Check',      roles: ['toolroom_manager'] },
-  { key: 'gm',       col: 'gm',       label: 'General Manager Approve', roles: ['general_manager'] },
-  { key: 'nkb',      col: 'nkb',      label: 'NKB Authorise',        roles: [] } // superadmin only
+  { key: 'ppc',      col: 'ppc',      label: 'PPC Check' },
+  { key: 'quality',  col: 'quality',  label: 'Quality Check' },
+  { key: 'moulding', col: 'moulding', label: 'Moulding Check' },
+  { key: 'toolroom', col: 'toolroom', label: 'Tool Room Check' },
+  { key: 'gm',       col: 'gm',       label: 'General Manager Approve' },
+  { key: 'nkb',      col: 'nkb',      label: 'NKB Authorise' } // admin / superadmin unless given
 ];
 
-function mouldVerifyStepAllowed(step, roleCode, roleLabel) {
-  const role = String(roleCode || '').toLowerCase();
-  const label = String(roleLabel || '').toLowerCase();
-  // admin AND superadmin can complete ANY step (including NKB Authorise) and reset.
-  if (role === 'superadmin' || role === 'admin') return true;
-  if (step.roles.includes(role)) return true;
-  // Fallback for the GM step when the role_code differs but the label matches.
-  if (step.key === 'gm' && label.includes('general manager')) return true;
-  return false;
+// Each step is a special right "masters.verify_<step>" in User Management (default roles
+// in rightsRegistry.js; admin and superadmin can complete any step, including NKB Authorise).
+// user = { username, role_code, role_label }
+function mouldVerifyStepAllowed(step, user) {
+  return accessEngine.hasRight(user, `masters.verify_${step.key}`);
 }
 
 // Which verification department (step key) does this user belong to? Used so that
 // ANY verification department can leave a remark that every department then sees —
 // the remark is tagged with the author's own department, not whose turn it is.
 // Returns a step key, 'ALL' for admin/superadmin, or null if not a verify dept.
-function mouldVerifyDeptForRole(roleCode, roleLabel) {
-  const role = String(roleCode || '').toLowerCase();
-  const label = String(roleLabel || '').toLowerCase();
+function mouldVerifyDeptForRole(user) {
+  const role = String(user?.role_code || '').toLowerCase();
+  const label = String(user?.role_label || '').toLowerCase();
   if (role === 'superadmin' || role === 'admin') return 'ALL';
-  const step = MOULD_VERIFY_STEPS.find(s => s.roles.includes(role));
+  const step = MOULD_VERIFY_STEPS.find(s => s.key !== 'nkb' && mouldVerifyStepAllowed(s, user));
   if (step) return step.key;
   if (label.includes('general manager')) return 'gm';
   // Remark tagging only (not approval rights): other members of a department,
@@ -29115,7 +29156,7 @@ app.post('/api/moulds/:id/verify', async (req, res) => {
       [username]
     ))[0];
     if (!urow) return res.status(403).json({ ok: false, error: 'User not found' });
-    if (!mouldVerifyStepAllowed(step, urow.role_code, urow.role_label)) {
+    if (!mouldVerifyStepAllowed(step, { username, ...urow })) {
       return res.status(403).json({ ok: false, error: `You do not have permission to complete "${step.label}".` });
     }
 
@@ -29342,7 +29383,7 @@ app.post('/api/moulds/:id/verify-note', async (req, res) => {
     // whose step is currently pending) and every department sees it. It is tagged
     // with the AUTHOR's own verification department; users outside the verification
     // roles are tagged 'general'. Admin/superadmin may pick any step.
-    const authorDept = mouldVerifyDeptForRole(urow.role_code, urow.role_label);
+    const authorDept = mouldVerifyDeptForRole({ username, ...urow });
     const stepKey = !authorDept
       ? 'general'
       : authorDept === 'ALL'
@@ -30830,14 +30871,8 @@ ORDER BY sort_order ASC, seq ASC, updated_at ASC
 });
 
 // ── Extra Qty Allowances ─────────────────────────────────────────────
-// PPC roles may grant extra qty beyond the 2% colour over-production cap.
-// Reuses the normalized PPC approval-role set (ppc_*/planning_* variants,
-// admin, superadmin) plus plain 'planner'.
-// Only Superadmin, Admin and Sr. PPC Manager may grant extra qty (keep in sync with EQA_ROLES in timeline_patch.js).
-function canGrantExtraQty(roleCode) {
-  const role = normalizeApprovalRoleCode(roleCode);
-  return ['superadmin', 'admin', 'sr_ppc_manager', 'senior_ppc_manager'].includes(role);
-}
+// Granting extra qty beyond the 2% colour over-production cap is the special right
+// "planning.extra_qty" (User Management; default Sr. PPC Manager + admin).
 
 // Returns { COLOUR_UPPER: { extra: total, grants: [{allowed_by, allowed_role, extra_qty, remarks, allowed_at}] } }
 async function fetchExtraGrantsByColour(plan_id) {
@@ -31207,11 +31242,11 @@ app.post('/api/extra-qty/allow', async (req, res) => {
     if (!remarksText) return res.json({ ok: false, error: 'Remarks are required — state why extra qty is allowed' });
 
     // Role check against DB (never trust client-sent role)
-    const u = await q('SELECT role_code FROM users WHERE username=$1', [session.username]);
+    const u = await q('SELECT username, role_code FROM users WHERE username=$1', [session.username]);
     if (!u.length) return res.status(403).json({ ok: false, error: 'User not found' });
     const role = String(u[0].role_code || '').toLowerCase();
-    if (!canGrantExtraQty(role)) {
-      return res.status(403).json({ ok: false, error: 'Only Superadmin / Admin / Sr. PPC Manager can allow extra qty' });
+    if (!accessEngine.hasRight(u[0], 'planning.extra_qty')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to allow extra qty.' });
     }
 
     // ── Accidental-double guard ──────────────────────────────────────────
@@ -31368,28 +31403,21 @@ app.delete('/api/extra-qty/:id', async (req, res) => {
 // Roles alerted per asset type, in addition to: admin/superadmin, PPC/Planner
 // (MAINT_ALWAYS_ROLES), and any user with the `maintenance_alerts` permission
 // toggle set in User Management. [[project_users_companywide_sync]]
-const MAINT_ALERT_ROLES = {
-  machine: ['maintenance_manager', 'maintenance_tech'],
-  mould:   ['toolroom_manager', 'maintenance_tech']
-};
-const MAINT_ALWAYS_ROLES = ['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager', 'planner'];
+// Special rights (User Management): "maintenance.manage_machine" / "maintenance.manage_mould"
+// handle tickets and get their alerts; "maintenance.alerts" gets every alert.
+const MAINT_MANAGE_RIGHT = { machine: 'maintenance.manage_machine', mould: 'maintenance.manage_mould' };
 
 function maintAssetType(v) { return String(v || '').toLowerCase() === 'mould' ? 'mould' : 'machine'; }
 
 // Who may acknowledge / reject / start / handover a ticket.
 function canManageMaintenance(actor, assetType) {
   if (!actor) return false;
-  if (isAdminLikeRole(actor)) return true;
-  const role = String(actor.role_code || '').toLowerCase();
-  return (MAINT_ALERT_ROLES[maintAssetType(assetType)] || []).includes(role);
+  return accessEngine.hasRight(actor, MAINT_MANAGE_RIGHT[maintAssetType(assetType)]);
 }
 
 // Factory-scoped active recipients for an alert (same scoping as approval fan-out).
 async function getMaintenanceAlertUsers(assetType, factoryId) {
-  const roleSet = new Set([
-    ...(MAINT_ALERT_ROLES[maintAssetType(assetType)] || []),
-    ...MAINT_ALWAYS_ROLES
-  ]);
+  const manageRight = MAINT_MANAGE_RIGHT[maintAssetType(assetType)];
   const rows = await q(
     `SELECT DISTINCT u.username, u.role_code, u.global_access, u.permissions
        FROM users u
@@ -31402,9 +31430,9 @@ async function getMaintenanceAlertUsers(assetType, factoryId) {
   return rows.filter((u) => {
     const role = String(u.role_code || '').toLowerCase();
     if (role === 'admin' || role === 'superadmin') return true;
-    if (roleSet.has(role)) return true;
+    if (accessEngine.hasRight(u, manageRight) || accessEngine.hasRight(u, 'maintenance.alerts')) return true;
     const perms = (u.permissions && typeof u.permissions === 'object') ? u.permissions : {};
-    return perms.maintenance_alerts === true;   // per-user opt-in from User Management
+    return perms.maintenance_alerts === true;   // older per-user opt-in
   });
 }
 
@@ -32185,8 +32213,13 @@ app.get('/api/reports/dpr-daily', async (req, res) => {
       -- master rows can NEVER fan out and multiply the quantities.
       LEFT JOIN LATERAL (
         SELECT pcs_per_hour, std_wt_kg FROM moulds mm
-        WHERE mm.mould_number = h.mould_no AND (mm.factory_id = h.factory_id OR mm.factory_id IS NULL)
-        ORDER BY (mm.factory_id = h.factory_id) DESC NULLS LAST, mm.id DESC LIMIT 1
+        WHERE mm.mould_number = h.mould_no
+          AND (mm.factory_id = h.factory_id OR mm.factory_id IS NULL
+               -- Factory Transfer plan: the sending factory's master when this one has no row
+               OR mm.factory_id = (SELECT xp.source_factory_id FROM plan_board xp
+                                    WHERE xp.plan_id = h.plan_id AND xp.factory_id = h.factory_id
+                                      AND xp.source_factory_id IS NOT NULL LIMIT 1))
+        ORDER BY (mm.factory_id = h.factory_id) DESC NULLS LAST, (mm.factory_id IS NULL) DESC, mm.id DESC LIMIT 1
       ) m ON true
       LEFT JOIN LATERAL (
         SELECT article_act FROM std_actual sa0
@@ -33191,7 +33224,6 @@ app.get('/api/qc/job-checks', async (req, res) => {
 //   verify = a QC verification of a DPR entry (qc_verifications)
 // Roles: QC HOD (quality), Quality Ass. Manager, Quality Executive, admin, superadmin — checked
 // here from the user's stored role. Deletions sync to the other server.
-const QC_ENTRY_DELETE_ROLES = ['admin', 'superadmin', 'quality', 'quality_ass__manager', 'quality_executive'];
 const QC_ENTRY_TABLES = { slot: 'qc_online_report_slots', setup: 'qc_job_setup', verify: 'qc_verifications' };
 app.post('/api/qc/entry/delete', async (req, res) => {
   try {
@@ -33201,10 +33233,10 @@ app.post('/api/qc/entry/delete', async (req, res) => {
     if (!table || !Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'kind (slot / setup / verify) and id required' });
 
     const uname = getRequestUsername(req) || '';
-    const urow = uname ? await q('SELECT role_code FROM users WHERE username = $1 LIMIT 1', [uname]) : [];
+    const urow = uname ? await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [uname]) : [];
     const role = String((urow[0] && urow[0].role_code) || '').toLowerCase();
-    if (!QC_ENTRY_DELETE_ROLES.includes(role)) {
-      return res.status(403).json({ ok: false, error: 'Only QC HOD, Quality Ass. Manager, Quality Executive or admin can delete QC entries.' });
+    if (!urow[0] || !accessEngine.hasRight(urow[0], 'quality.delete_entry')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to delete QC entries.' });
     }
 
     const factoryId = getFactoryId(req);
@@ -33233,10 +33265,10 @@ app.post('/api/qc/fpa/delete-image', async (req, res) => {
       try { const s = typeof body.session === 'string' ? JSON.parse(body.session) : body.session; return s.username || s.user || ''; }
       catch (_) { return ''; }
     })() : '') || getRequestUsername(req) || '';
-    const urow = uname ? await q('SELECT role_code FROM users WHERE username=$1 LIMIT 1', [uname]) : [];
-    const role = String((urow[0] && urow[0].role_code) || '').toLowerCase();
-    const allowed = role === 'admin' || role === 'superadmin' || role === 'quality' || role === 'quality_manager';
-    if (!allowed) return res.status(403).json({ ok: false, error: 'Only Quality / admin can delete FPA images.' });
+    const urow = uname ? await q('SELECT username, role_code FROM users WHERE username=$1 LIMIT 1', [uname]) : [];
+    if (!urow[0] || !accessEngine.hasRight(urow[0], 'quality.delete_fpa_photo')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to delete FPA photos.' });
+    }
 
     const factoryId = getFactoryId(req);
     const rows = await q(
@@ -34391,6 +34423,8 @@ app.get('/api/qc/job-setup', async (req, res) => {
       // names (article_weight/std_weight/no_of_cavity) hold stale values and must
       // NOT be read here, or the Supervisor app shows a wrong STD Weight.
       // Match by mould_number OR mould_name so a coded plan still resolves.
+      // Factory Transfer plan of this mould on this machine: the sending factory's master
+      // is used when this factory has none.
       const mouldRows = await q(
         `SELECT
            std_wt_kg   AS std_weight,
@@ -34400,11 +34434,17 @@ app.get('/api/qc/job-setup', async (req, res) => {
          FROM moulds
          WHERE (LOWER(TRIM(mould_name)) = LOWER(TRIM($1))
                 OR LOWER(TRIM(mould_number)) = LOWER(TRIM($1)))
-           AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
-         ORDER BY (LOWER(TRIM(mould_number)) = LOWER(TRIM($1))) DESC,
+           AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL
+                OR factory_id IN (SELECT xp.source_factory_id FROM plan_board xp
+                                   WHERE xp.factory_id = $2 AND xp.source_factory_id IS NOT NULL
+                                     AND ($3::text = '' OR TRIM(xp.machine) = TRIM($3::text))
+                                     AND (LOWER(TRIM(xp.mould_name)) = LOWER(TRIM($1))
+                                          OR LOWER(TRIM(COALESCE(xp.mould_code, ''))) = LOWER(TRIM($1)))))
+         ORDER BY ($2::int IS NOT NULL AND factory_id IS DISTINCT FROM $2 AND factory_id IS NOT NULL) ASC,
+                  (LOWER(TRIM(mould_number)) = LOWER(TRIM($1))) DESC,
                   std_wt_kg IS NULL ASC
          LIMIT 1`,
-        [mould_name, factoryId]
+        [mould_name, factoryId, String(machine || '')]
       );
       if (mouldRows.length) std = { std_weight: mouldRows[0].std_weight, std_cycle_time: mouldRows[0].std_cycle_time, std_cavity: mouldRows[0].std_cavity, std_runner_weight: mouldRows[0].std_runner_weight };
     }
@@ -34825,8 +34865,6 @@ app.get('/api/qc/holds/report', async (req, res) => {
 });
 
 // Who verifies a hold release (Quality). Releasing is Moulding: isMouldingApprovalRole.
-const QC_HOLD_VERIFY_ROLE_CODES = new Set(['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor',
-  'quality_ass__manager', 'quality_ass_manager', 'admin', 'superadmin']);
 const QC_HOLD_VERIFY_LABEL = { PENDING: 'Pending', VERIFIED: 'Verified', REJECTED: 'Not verified' };
 
 async function getQcHoldActor(req) {
@@ -34841,8 +34879,8 @@ app.post('/api/qc/holds/:id/release', async (req, res) => {
   try {
     const actor = await getQcHoldActor(req);
     if (!actor) return res.status(401).json({ ok: false, error: 'Login required' });
-    if (!isMouldingApprovalRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only Moulding Manager / Moulding Ass. Manager can release a QC hold' });
+    if (!accessEngine.hasRight(actor, 'quality.release_hold')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to release a QC hold.' });
     }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid hold id' });
@@ -34867,8 +34905,8 @@ app.post('/api/qc/holds/:id/verify', async (req, res) => {
   try {
     const actor = await getQcHoldActor(req);
     if (!actor) return res.status(401).json({ ok: false, error: 'Login required' });
-    if (!QC_HOLD_VERIFY_ROLE_CODES.has(normalizeApprovalRoleCode(actor.role_code))) {
-      return res.status(403).json({ ok: false, error: 'Only Quality can verify a hold release' });
+    if (!accessEngine.hasRight(actor, 'quality.verify_hold_release')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to verify a hold release.' });
     }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ ok: false, error: 'Invalid hold id' });
@@ -35022,14 +35060,13 @@ const MEMO_TARGET_ROLES = ['moulding_manager', 'moulding_ass_manager'];
 // Roles allowed to Approve/Reject an FPA (QC HOD = role_code 'quality', Quality Ass. Manager,
 // plus admins). Enforced server-side; superadmin also passes via username check.
 const FPA_APPROVER_ROLES = ['quality', 'quality_ass__manager', 'admin', 'superadmin'];
+// Approving FPAs is the special right "quality.fpa_approve" (User Management). The role
+// list above is still who gets the FPA notifications (they are addressed by role).
 function isFpaApprover(role, username) {
-  const r = String(role || '').toLowerCase();
-  return FPA_APPROVER_ROLES.includes(r) || String(username || '').toLowerCase() === 'superadmin';
+  return accessEngine.hasRight({ username, role_code: role }, 'quality.fpa_approve');
 }
-// Roles allowed to change a memo's lifecycle (accept/solve/deviation).
-const MEMO_MOULDING_ACTORS = ['moulding_manager', 'moulding_ass_manager', 'admin', 'superadmin'];
-// Roles that see every factory's memos and may reply/re-raise.
-const MEMO_QUALITY_ROLES = ['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor', 'admin', 'superadmin'];
+// Memo rights (User Management): "quality.memo_moulding" accepts / solves / runs under
+// deviation; "quality.memo_see_all" sees every factory's memos, replies and re-raises.
 
 // Extract the acting username from a request (authenticated header, session JSON,
 // or explicit field). Prefer the server-known username over any client-sent value.
@@ -35054,9 +35091,16 @@ async function memoRole(req) {
   } catch (_) { return ''; }
 }
 
+// Does the authenticated caller have this memo right?
+async function memoHasRight(req, key) {
+  const username = getRequestUsername(req);
+  if (!username) return false;
+  return accessEngine.hasRight({ username, role_code: await memoRole(req) }, key);
+}
+
 // Is the authenticated caller a Quality manager (sees every factory + can reply)?
 async function isQualityManager(req) {
-  return MEMO_QUALITY_ROLES.includes(await memoRole(req));
+  return memoHasRight(req, 'quality.memo_see_all');
 }
 
 // POST /api/qc/memos — raise a memo (multi image/video, job context, @mention)
@@ -35172,7 +35216,7 @@ app.get('/api/qc/memos/active-by-machine', async (req, res) => {
 app.post('/api/qc/memos/:id/accept', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can accept a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to accept a memo.' });
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
     await q(
@@ -35194,7 +35238,7 @@ app.post('/api/qc/memos/:id/accept', async (req, res) => {
 app.post('/api/qc/memos/:id/solve', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can solve a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to solve a memo.' });
     const { resolution_notes } = req.body || {};
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
@@ -35217,7 +35261,7 @@ app.post('/api/qc/memos/:id/solve', async (req, res) => {
 app.post('/api/qc/memos/:id/deviation', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_MOULDING_ACTORS.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only Moulding managers can run a memo under deviation.' });
+    if (!(await memoHasRight(req, 'quality.memo_moulding'))) return res.status(403).json({ ok: false, error: 'You do not have the right to run a memo under deviation.' });
     const { notes } = req.body || {};
     const by = memoActor(req, 'Moulding');
     const factoryId = getFactoryId(req);
@@ -35241,11 +35285,10 @@ app.post('/api/qc/memos/:id/reply', async (req, res) => {
     const { id } = req.params;
     const { message } = req.body || {};
     if (!message || !String(message).trim()) return res.json({ ok: false, error: 'message required' });
-    const role = await memoRole(req);
-    if (!MEMO_QUALITY_ROLES.includes(role) && !MEMO_TARGET_ROLES.includes(role)) {
+    const seeAll = await memoHasRight(req, 'quality.memo_see_all');
+    if (!seeAll && !(await memoHasRight(req, 'quality.memo_moulding'))) {
       return res.status(403).json({ ok: false, error: 'Only Quality or Moulding can reply to a memo.' });
     }
-    const seeAll = MEMO_QUALITY_ROLES.includes(role);
     const by = memoActor(req, 'User');
     const factoryId = getFactoryId(req);
     await q(
@@ -35266,7 +35309,7 @@ app.post('/api/qc/memos/:id/reply', async (req, res) => {
 app.post('/api/qc/memos/:id/reraise', async (req, res) => {
   try {
     const { id } = req.params;
-    if (!MEMO_QUALITY_ROLES.includes(await memoRole(req))) return res.status(403).json({ ok: false, error: 'Only QC / Quality can re-raise a memo.' });
+    if (!(await memoHasRight(req, 'quality.memo_see_all'))) return res.status(403).json({ ok: false, error: 'Only QC / Quality can re-raise a memo.' });
     const { notes } = req.body || {};
     const by = memoActor(req, 'QC');
     const factoryId = getFactoryId(req);
