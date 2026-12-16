@@ -49,6 +49,7 @@ const fs = require('fs');
 const xlsx = require('xlsx');
 const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../app/passwordPolicy');
+const { userChangeError } = require('../app/userAccessGuards');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -7255,9 +7256,8 @@ app.post('/api/users/save', async (req, res) => {
       }
       if (!existingUser) return res.json({ ok: false, error: 'User not found' });
 
-      if ((requestedRoleCode === 'superadmin' || isSuperadminRole(existingUser)) && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const changeError = userChangeError(actor, existingUser, { newRole: requestedRoleCode, accessChange: true });
+      if (changeError) return res.status(403).json({ ok: false, error: changeError });
 
       // Guard: don't let an admin lock themselves out by deactivating their own account.
       if (isActiveParam === false && actor && actor.id != null && Number(actor.id) === Number(userId)) {
@@ -7300,9 +7300,8 @@ app.post('/api/users/save', async (req, res) => {
         [username, line || '', requestedRoleCode, permJson, hash, userId, payload.global_access || false, isActiveParam]
       );
     } else {
-      if (requestedRoleCode === 'superadmin' && !isSuperadminRole(actor)) {
-        return res.status(403).json({ ok: false, error: 'Only superadmin can create, edit, or assign the superadmin role' });
-      }
+      const createError = userChangeError(actor, null, { newRole: requestedRoleCode });
+      if (createError) return res.status(403).json({ ok: false, error: createError });
 
       // INSERT
       if (!password) return res.json({ ok: false, error: 'Password required for new user' });
@@ -7354,9 +7353,8 @@ app.post('/api/users/delete', async (req, res) => {
       ? (await q('SELECT id, username, role_code FROM users WHERE id = $1 LIMIT 1', [id]))[0]
       : (username ? (await q('SELECT id, username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0] : null);
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -7389,9 +7387,8 @@ app.post('/api/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
     const hash = await bcrypt.hash(password, 12);
     await q('UPDATE users SET password=$1 WHERE username=$2', [hash, username]);
     _invalidateFactoryCache(username);
@@ -25386,9 +25383,8 @@ app.post('/api/admin/users/delete', async (req, res) => {
     if (!username) return res.json({ ok: false, error: 'Missing username' });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can delete superadmin users' });
-    }
+    const deleteError = userChangeError(actor, targetUser);
+    if (deleteError) return res.status(403).json({ ok: false, error: deleteError });
     if (isSuperadminRole(targetUser)) {
       const countRows = await q(`SELECT COUNT(*)::int AS c FROM users WHERE COALESCE(is_active, TRUE) = TRUE AND LOWER(COALESCE(role_code, '')) = 'superadmin'`, []);
       if ((countRows[0]?.c || 0) <= 1) {
@@ -25415,9 +25411,8 @@ app.post('/api/admin/users/password', async (req, res) => {
     if (pwError) return res.status(400).json({ ok: false, error: pwError });
     const targetUser = (await q('SELECT username, role_code FROM users WHERE username = $1 LIMIT 1', [username]))[0];
     if (!targetUser) return res.json({ ok: false, error: 'User not found' });
-    if (isSuperadminRole(targetUser) && !isSuperadminRole(actor)) {
-      return res.status(403).json({ ok: false, error: 'Only superadmin can change a superadmin password' });
-    }
+    const passwordError = userChangeError(actor, targetUser);
+    if (passwordError) return res.status(403).json({ ok: false, error: passwordError });
 
     // Stored as a bcrypt hash (this route stored plain text).
     const passwordHash = await bcrypt.hash(String(password), 12);

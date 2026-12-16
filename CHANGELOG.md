@@ -11,6 +11,16 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.274.1] - 2026-12-15
+
+### Security
+- User Management (`/api/users/save|delete|password`, and the unused `/api/admin/users/*` copies): only an Admin or Superadmin can create, change, reset or delete an Admin, or give the Admin role; only a Superadmin can do it for a Superadmin. A user manager who is not an Admin cannot change their own role or rights. Rules live in `src/app/userAccessGuards.js`.
+- `POST /api/roles/create` needs Admin (was: anyone with User Management access).
+- KRA Performance employee form (`/api/hr-performance/employees`): needs a verified login (it trusted the `X-User-Name` header), never sets or changes `users.role_code` (HR could make anyone Admin or Superadmin), and cannot change or delete an Admin / Superadmin login unless the actor is one.
+
+### Fixed
+- Saving an employee in KRA Performance no longer resets their role to Employee / HR Manager / Admin and no longer wipes their other factory access.
+
 ## [1.270.2] - 2026-12-15
 
 ### Security
