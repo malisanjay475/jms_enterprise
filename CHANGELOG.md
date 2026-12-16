@@ -11,6 +11,13 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.276.0] - 2026-12-16
+
+### Added
+- **NPD column rights** (`rightsRegistry.js` `NPD_DEPTS`, group "NPD · columns a person can edit"): one special right per NPD department (`npd.cols_toolroom`, `npd.cols_moulding`, `npd.cols_planning`, `npd.cols_ppc_team`, `npd.cols_qc`, `npd.cols_packing`, `npd.cols_purchase`, `npd.cols_production`, `npd.cols_wh`, `npd.cols_ho`). `registerNpdRoutes.js` `roleDepts()` now reads these rights instead of the hard-coded `DEPT_ROLES` lists, and each right's description lists the columns it opens. Defaults are the old department roles, so nobody's access changes on upgrade.
+- **More NPD rights**: `npd.add_items` (was the Sales Co-ordinator role pattern), `npd.files` (was QC roles), `npd.ho_work` (was the Sales Co-ordinator H.O pattern: factory, trial colours, see every product).
+- **`planning.restore_completed`**: the Restore button on Completed Plans was a browser-only role check (Planner, PPC managers, superadmin); it is now a right, also checked on `POST /api/planning/restore-plan`. Admin gets it too.
+
 ## [1.275.0] - 2026-12-15
 
 ### Added

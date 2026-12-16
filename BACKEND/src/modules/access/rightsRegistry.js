@@ -21,6 +21,25 @@ const MOULDING_MGR = ['mouldingmanager', 'mouldingassmanager', 'mouldingassistan
   'moldingmanager', 'moldingassmanager', 'moldingassistantmanager'];
 const QUALITY_HEAD = ['quality', 'qualityassmanager'];
 
+// NPD sheet departments. Each one is a special right "Edit <dept> columns"; the NPD
+// module reads this list, so a person (or role) ticked for a department can edit
+// that department's columns. Defaults are the old hard-coded department roles.
+const NPD_HO_PATTERN = '^salescoord.*ho$';
+const NPD_QC = ['quality', 'qchod', 'qualityhod', 'qualityassmanager', 'qualityasstmanager', 'qcassmanager'];
+const NPD_DEPTS = [
+  { name: 'Tool Room', key: 'npd.cols_toolroom', roles: ['toolroommanager'] },
+  { name: 'Moulding', key: 'npd.cols_moulding', roles: ['mouldingmanager'] },
+  { name: 'Planning', key: 'npd.cols_planning', roles: ['srppcmanager', 'ppcmanager', 'ppcassmanager'] },
+  { name: 'PPC team', key: 'npd.cols_ppc_team', roles: ['planner'], rolePattern: 'ppc|^planning' },
+  { name: 'QC', key: 'npd.cols_qc', roles: NPD_QC },
+  { name: 'Packing', key: 'npd.cols_packing', roles: [], rolePattern: 'packing' },
+  { name: 'Purchase', key: 'npd.cols_purchase', roles: [], rolePattern: 'purchase' },
+  { name: 'Production', key: 'npd.cols_production', roles: ['mouldingmanager'] },
+  { name: 'W/H', key: 'npd.cols_wh', roles: ['dispatchmanager', 'dispatchexecutive'] },
+  { name: 'HO', key: 'npd.cols_ho', roles: [], rolePattern: NPD_HO_PATTERN }
+];
+const npdDeptLabel = (d) => (d.name === 'HO' ? 'H.O' : d.name);
+
 const RIGHT_GROUPS = [
   { id: 'dpr', label: 'DPR' },
   { id: 'planning', label: 'Planning' },
@@ -29,6 +48,7 @@ const RIGHT_GROUPS = [
   { id: 'shifting', label: 'Shifting' },
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'npd', label: 'NPD' },
+  { id: 'npd_cols', label: 'NPD · columns a person can edit' },
   { id: 'hr', label: 'HR' }
 ];
 
@@ -61,6 +81,9 @@ const RIGHTS = [
     desc: 'Approve plans at the PPC stage and get its notifications.', roles: PPC_APPROVAL },
   { key: 'planning.approve_moulding', group: 'planning', label: 'Plan approval – Moulding check',
     desc: 'Approve plans at the Moulding stage and get its notifications.', roles: MOULDING_MGR },
+  { key: 'planning.restore_completed', group: 'planning', label: 'Restore completed plans',
+    desc: 'Use the Restore button on Completed Plans to put a plan back on the board.',
+    roles: ['planner', 'srppcmanager', 'ppcmanager', 'ppcassmanager'] },
   { key: 'planning.order_wip', group: 'planning', label: 'Order Tracker – WIP actions',
     desc: 'Record WIP stock used for a plan on the Order Tracker.', roles: [], rolePattern: 'ppc|plan', matchLabel: true },
 
@@ -97,7 +120,16 @@ const RIGHTS = [
     roles: ['srppcmanager', 'ppcmanager', 'ppcassmanager', 'planner'] },
 
   // NPD
-  { key: 'npd.sheet_edit', group: 'npd', label: 'Edit NPD sheet', roles: ['ppcassmanager', 'ppcmanager', 'srppcmanager'], matchLabel: true },
+  { key: 'npd.sheet_edit', group: 'npd', label: 'Run the NPD sheet',
+    desc: 'Add products and moulds, name, status, remarks and files.', roles: ['ppcassmanager', 'ppcmanager', 'srppcmanager'], matchLabel: true },
+  { key: 'npd.add_items', group: 'npd', label: 'Add NPD products & moulds only',
+    desc: 'Add new products and child moulds (no stage, status, remark or delete rights).', roles: [], rolePattern: 'salescoord', matchLabel: true },
+  { key: 'npd.files', group: 'npd', label: 'Upload NPD trial reports & images',
+    desc: 'Upload and remove trial reports and product images after trial.', roles: NPD_QC, matchLabel: true },
+  { key: 'npd.ho_work', group: 'npd', label: 'NPD H.O work (factory, trial colours, all products)',
+    desc: 'Set the factory and trial colours, and see every product.', roles: [], rolePattern: NPD_HO_PATTERN, matchLabel: true },
+  ...NPD_DEPTS.map((d) => ({ key: d.key, group: 'npd_cols', label: `Edit ${npdDeptLabel(d)} columns`,
+    desc: `Edit the ${npdDeptLabel(d)} columns of the NPD sheet.`, roles: d.roles, rolePattern: d.rolePattern, matchLabel: true })),
 
   // HR
   { key: 'hr.manage', group: 'hr', label: 'HR Manager (full HRMS)',
@@ -120,4 +152,4 @@ const FIXED_ACTIONS = [
   { label: 'Wipe / reset data', who: 'admin or the "Wipe / Reset Data" tick' }
 ];
 
-module.exports = { RIGHTS, RIGHT_GROUPS, FIXED_ACTIONS };
+module.exports = { RIGHTS, RIGHT_GROUPS, FIXED_ACTIONS, NPD_DEPTS };
