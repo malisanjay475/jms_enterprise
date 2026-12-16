@@ -203,9 +203,10 @@
             const el = document.getElementById('inPo');
             return el ? el.value.trim() : (current ? current.po_no : '');
         }
-        /* Invoice Date: the date box gives 2022-01-11, the label prints 11.01.2022 */
-        const toLabelDate = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
-        const toIsoDate = s => { const m = String(s || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+        /* Invoice Date: the date box gives 2020-12-29, the label prints 29/12/2020 (as on the
+           customer's label). Earlier prints saved 29.12.2020, so both are read back. */
+        const toLabelDate = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+        const toIsoDate = s => { const m = String(s || '').match(/^(\d{2})[./](\d{2})[./](\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
         const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
         function printValues() {
             const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
