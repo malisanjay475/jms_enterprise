@@ -89,6 +89,7 @@ function registerKraRoutes(app, pool) {
   app.post('/api/kra/month/review', wrap((a, req) => S.monthAction(a, B(req), 'review')));
   app.post('/api/kra/month/approve', wrap((a, req) => S.monthAction(a, B(req), 'approve')));
   app.post('/api/kra/month/reopen', wrap((a, req) => S.monthAction(a, B(req), 'reopen')));
+  app.post('/api/kra/review/late-fill', wrap((a, req) => S.allowLateFill(a, B(req))));
   app.get('/api/kra/team', wrap((a, req) => S.team(a, Q(req))));
 
   // KRA manager

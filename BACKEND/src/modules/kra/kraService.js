@@ -111,10 +111,23 @@ function createKraService(pool) {
                        approved_by, approved_at, approver_note
                   FROM hr_kra_month_results WHERE assignment_id = $1 AND month = $2::date`, [assignmentId, C.monthStart(month)]);
   }
+  /** A month the reviewer closed (reviewed) or approved is frozen until it is reopened. */
   async function monthLocked(assignmentId, month) {
     const r = await monthResult(assignmentId, month);
-    return !!(r && r.state === 'approved');
+    return !!(r && (r.state === 'approved' || r.state === 'reviewed'));
   }
+
+  /** Late fills the reviewer allowed: Map "type|start" -> open_until. */
+  async function unlocksOf(assignmentId) {
+    const rows = await q(`SELECT period_type, period_start::text AS period_start, open_until::text AS open_until, granted_by, reason
+                           FROM hr_kra_unlocks WHERE assignment_id = $1`, [assignmentId]);
+    const map = new Map(rows.map((r) => [`${r.period_type}|${r.period_start}`, r]));
+    return map;
+  }
+  const statusCtx = (asg, unlocks, period) => {
+    const u = unlocks.get(`${period.type}|${period.start}`);
+    return { today: C.todayIst(), lockDays: asg.lock_after_days, assignedOn: C.istDay(asg.created_at), unlockUntil: u ? u.open_until : null };
+  };
 
   async function event(e) {
     await pool.query(
@@ -155,14 +168,19 @@ function createKraService(pool) {
     return autoValue(pool, item.auto_source, ctx, period.start, C.minDay(period.end, C.todayIst()));
   }
 
-  function editableBy(a, asg, item, period, entry, locked) {
+  function editableBy(a, asg, item, period, entry, locked, unlocks) {
     if (!isSelf(a, asg)) return false;
     if (['manager', 'behaviour', 'auto'].includes(item.input_type)) return false;
     if (locked) return false;
     if (entry && !['draft', 'returned'].includes(entry.entry_state)) return false;
     const today = C.todayIst();
     if (period.start > today) return false;
-    return today <= C.addDays(period.end, Number(asg.lock_after_days) || 0);
+    if (today <= C.addDays(period.end, Number(asg.lock_after_days) || 0)) return true;
+    // A returned entry gets its own correction window from the day it was returned (at least 2 days).
+    if (entry && entry.entry_state === 'returned' && entry.reviewed_at
+      && today <= C.addDays(C.istDay(entry.reviewed_at), Math.max(2, Number(asg.lock_after_days) || 0))) return true;
+    const u = unlocks && unlocks.get(`${period.type}|${period.start}`);
+    return !!(u && u.open_until >= today);
   }
 
   /** From when a period may be submitted: the day itself, Saturday of the week, last 3 days of the month. */
@@ -188,6 +206,7 @@ function createKraService(pool) {
     };
     const ratings = await q(`SELECT behaviour_key, stars, note, rated_by FROM hr_kra_behaviour_ratings
                               WHERE employee_user_id = $1 AND rating_date = $2::date`, [asg.employee_user_id, day]);
+    const unlocks = await unlocksOf(asg.id);
     const rows = [];
     for (const item of items) {
       if (item.input_type === 'behaviour') {
@@ -209,7 +228,8 @@ function createKraService(pool) {
         entry: entry ? { ...entry, files: files.filter((f) => f.entry_id === entry.id) } : null,
         auto,
         suggested: entry ? C.suggestedMarks(item, entry) : null,
-        editable: editableBy(a, asg, item, period, entry, locked),
+        editable: editableBy(a, asg, item, period, entry, locked, unlocks),
+        late_until: (() => { const u = unlocks.get(`${period.type}|${period.start}`); return u && u.open_until >= today ? u.open_until : null; })(),
         locked
       });
     }
@@ -326,13 +346,17 @@ function createKraService(pool) {
     const view = await dayView(a, asg, day);
     const missing = [];
     const toSubmit = [];
+    const notOpen = new Map(); // weekly / monthly rows that open later: "type|date" -> count
     for (const r of view.rows) {
       const it = r.item;
       if (it.input_type === 'behaviour') continue;
       const state = r.entry ? r.entry.entry_state : 'none';
       if (!['none', 'draft', 'returned'].includes(state)) continue;
       if (r.locked) continue;
-      if (day < r.period.submit_from) continue; // weekly / monthly rows open later
+      if (day < r.period.submit_from) { // weekly / monthly rows open later
+        if (r.editable) { const k = `${r.period.type}|${r.period.submit_from}`; notOpen.set(k, (notOpen.get(k) || 0) + 1); }
+        continue;
+      }
       if (it.input_type === 'auto' || it.input_type === 'manager') { toSubmit.push(r); continue; }
       if (!r.editable) continue;
       const e = r.entry;
@@ -389,6 +413,7 @@ function createKraService(pool) {
     await event({ employee_user_id: a.id, assignment_id: asg.id, kind: 'submit', to_value: day, note: `${count} rows`, by_user: a.username });
     const out = await dayView(a, asg, day);
     out.submitted = count;
+    out.not_open = [...notOpen].map(([k, rows]) => { const [type, from] = k.split('|'); return { type, submit_from: from, rows }; });
     return out;
   }
 
@@ -432,6 +457,8 @@ function createKraService(pool) {
     if (!f) throw notFound('File not found');
     const { e, asg } = await entryWithAsg(f.entry_id);
     if (!isSelf(a, asg) || !['draft', 'returned'].includes(e.entry_state)) throw forbidden('This file cannot be removed now');
+    const it = await one('SELECT frequency FROM hr_kra_assignment_items WHERE id = $1', [e.assignment_item_id]);
+    if (await monthLocked(asg.id, C.periodOf(it ? it.frequency : 'daily', e.entry_date).month)) throw bad('This month is already closed');
     await pool.query('DELETE FROM hr_kra_entry_files WHERE id = $1', [f.id]);
     return { ok: true };
   }
@@ -461,6 +488,8 @@ function createKraService(pool) {
                               WHERE employee_user_id = $1 AND rating_date BETWEEN $2::date AND $3::date`,
     [asg.employee_user_id, mS, mE]);
     const result = await monthResult(asg.id, month);
+    const unlocks = await unlocksOf(asg.id);
+    const freqType = { daily: 'day', weekly: 'week', monthly: 'month' };
     let expectedAll = 0;
     let filledAll = 0;
     let pending = 0;
@@ -488,12 +517,17 @@ function createKraService(pool) {
       let done = 0;
       let rowPending = 0;
       const notes = [];
+      const lateDays = [];
+      const ptype = freqType[freq];
       for (const p of periods) {
         const e = byKey.get(`${item.id}|${p.start}`);
         const live = e && ['submitted', 'approved', 'locked'].includes(e.entry_state);
         const col = C.maxDay(p.start, mS);
+        const per = { type: ptype, start: p.start, end: p.end, open: p.open };
         if (live) {
           done += 1;
+          if (unlocks.has(`${ptype}|${p.start}`) && e.submitted_at
+            && C.istDay(e.submitted_at) > C.addDays(p.end, Number(asg.lock_after_days) || 0)) lateDays.push(p.start);
           const m = C.entryMarks(item, e);
           if (m === null || (item.input_type === 'manager' && e.entry_state === 'submitted')) {
             rowPending += 1;
@@ -505,20 +539,24 @@ function createKraService(pool) {
           sumFactor += marks ? m / marks : 0;
           days[col] = { text: cellText(item, e, m), state: e.entry_state === 'submitted' ? 'waiting' : 'ok' };
           if (e.review_note) notes.push(e.review_note);
-        } else if (!p.open) {
-          counted += 1; // missed: 0 marks
-          days[col] = { text: '✗', state: 'missed' };
-        } else if (e) {
-          days[col] = { text: '·', state: 'draft' };
+        } else {
+          const st = C.periodStatus(per, statusCtx(asg, unlocks, per));
+          if (st === 'missed') {
+            counted += 1; // missed: 0 marks
+            days[col] = { text: '✗', state: 'missed', pt: ptype, ps: p.start };
+          } else if (st === 'before') {
+            days[col] = { text: '–', state: 'na' };
+          } else if (st === 'due') {
+            const u = unlocks.get(`${ptype}|${p.start}`);
+            days[col] = { text: '·', state: 'due', late: u && u.open_until >= C.todayIst() ? u.open_until : null };
+          } else if (e) {
+            days[col] = { text: '·', state: 'draft' };
+          }
         }
+        // Fill rate: periods that are missed or filled (not ones still open, due or before the KRA was given).
+        if (live) { expectedAll += 1; filledAll += 1; } else if (days[col] && days[col].state === 'missed') expectedAll += 1;
       }
-      // Fill rate: every period that is due (closed), plus an open one already submitted.
-      for (const p of periods) {
-        const e = byKey.get(`${item.id}|${p.start}`);
-        const live = e && ['submitted', 'approved', 'locked'].includes(e.entry_state);
-        if (!p.open || live) expectedAll += 1;
-        if (live) filledAll += 1;
-      }
+      if (lateDays.length) notes.push(`Late fill: ${lateDays.map((d) => d.slice(8) + '/' + d.slice(5, 7)).join(', ')}`);
       pending += rowPending;
       rows.push({
         item: shapeItem(item), days,
@@ -622,7 +660,7 @@ function createKraService(pool) {
       if (!canReview(a, asg)) throw forbidden(`You are not the reviewer for ${asg.full_name}`);
       const item = (await q(`SELECT ${ITEM_COLS} FROM hr_kra_assignment_items WHERE id = $1`, [e.assignment_item_id]))[0];
       const period = C.periodOf(item.frequency, e.entry_date);
-      if (await monthLocked(asg.id, period.month)) throw bad(`${asg.full_name}: ${period.month.slice(0, 7)} is already approved`);
+      if (await monthLocked(asg.id, period.month)) throw bad(`${asg.full_name}: ${period.month.slice(0, 7)} is already closed. Reopen it first.`);
       if (!['submitted', 'approved'].includes(e.entry_state)) throw bad(`${item.key_area}: not submitted yet`);
       const note = String(x.note || '').trim().slice(0, 1000);
       if (x.action === 'return') {
@@ -670,7 +708,7 @@ function createKraService(pool) {
     const asg = await assignmentFor(Number(body.user_id), day);
     if (!asg) throw notFound('No KRA assigned on this date');
     if (!canReview(a, asg)) throw forbidden('Only the reviewer can rate');
-    if (await monthLocked(asg.id, day)) throw bad('This month is already approved');
+    if (await monthLocked(asg.id, day)) throw bad('This month is already closed. Reopen it first.');
     const ratings = body.ratings && typeof body.ratings === 'object' ? body.ratings : {};
     for (const b of C.BEHAVIOURS) {
       if (!(b.key in ratings)) continue;
@@ -688,6 +726,38 @@ function createKraService(pool) {
         [asg.employee_user_id, day, b.key, s, a.username]);
     }
     return behaviourGet(a, { date: day, user_id: asg.employee_user_id });
+  }
+
+  /** Reviewer lets the person fill a locked day / week / month late (all rows of that period). */
+  async function allowLateFill(a, body) {
+    const asg = await assignmentById(body.assignment_id);
+    if (!asg) throw notFound('Assignment not found');
+    if (!(canReview(a, asg) || (a.rights.manage && !isSelf(a, asg)))) throw forbidden('Only the reviewer can allow a late fill');
+    const type = ['day', 'week', 'month'].includes(body.period_type) ? body.period_type : null;
+    if (!type || !C.isDay(body.period_start)) throw bad('Pick the day, week or month');
+    const per = C.periodOf({ day: 'daily', week: 'weekly', month: 'monthly' }[type], body.period_start);
+    if (per.start !== body.period_start) throw bad('That is not the start of the period');
+    const today = C.todayIst();
+    if (per.end >= today) throw bad('This period is not over yet; it can be filled normally');
+    if (per.end < asg.start_date || (asg.end_date && per.start > asg.end_date)) throw bad('This period is outside the KRA dates');
+    if (await monthLocked(asg.id, per.month)) throw bad('That month is already closed. Reopen it first.');
+    const reason = String(body.reason || '').trim().slice(0, 500);
+    if (!reason) throw bad('Say why the late fill is allowed (leave, server down, …)');
+    const days = Math.max(1, Math.min(7, parseInt(body.days, 10) || 2));
+    const until = C.addDays(today, days);
+    await pool.query(
+      `INSERT INTO hr_kra_unlocks (assignment_id, period_type, period_start, open_until, reason, granted_by)
+       VALUES ($1,$2,$3::date,$4::date,$5,$6)
+       ON CONFLICT (assignment_id, period_type, period_start) DO UPDATE
+         SET open_until = EXCLUDED.open_until, reason = EXCLUDED.reason, granted_by = EXCLUDED.granted_by, created_at = NOW()`,
+      [asg.id, type, per.start, until, reason, a.username]);
+    await event({ employee_user_id: asg.employee_user_id, assignment_id: asg.id, month: per.month, kind: 'late_fill',
+      to_value: `${type} ${per.start} until ${until}`, note: reason, by_user: a.username });
+    const what = type === 'day' ? per.start : type === 'week' ? `the week of ${per.start}` : per.start.slice(0, 7);
+    await notify.send(pool, [asg.username], 'KRA late fill allowed',
+      `🔓 ${a.full_name || a.username} allowed you to fill your KRA for ${what} until ${until}. Reason: ${reason}`,
+      `/kra.html#my?date=${type === 'week' ? C.addDays(per.start, 5) : type === 'month' ? per.end : per.start}`);
+    return { ok: true, period_type: type, period_start: per.start, open_until: until };
   }
 
   async function monthAction(a, body, action) {
@@ -719,11 +789,14 @@ function createKraService(pool) {
     } else if (action === 'approve') {
       if (!canApprove(a, asg)) throw forbidden('Only the approver can approve the month');
       if (!cur || cur.state !== 'reviewed') throw bad('The reviewer has to close the month first');
-      await pool.query(`UPDATE hr_kra_month_results SET state = 'approved', approved_by = $2, approved_at = NOW(), approver_note = $3, updated_at = NOW()
-                         WHERE id = $1`, [cur.id, a.username, note || null]);
-      await event({ employee_user_id: asg.employee_user_id, assignment_id: asg.id, month: `${month}-01`, kind: 'month_approve', to_value: cur.total_marks, note, by_user: a.username });
+      if (m.pending_reviews) throw bad(`${m.pending_reviews} entries are still waiting for review. Reopen the month.`);
+      // Approve what the sheet shows now (the reviewed month is frozen, so this equals the reviewed totals).
+      await pool.query(`UPDATE hr_kra_month_results SET state = 'approved', approved_by = $2, approved_at = NOW(), approver_note = $3,
+                                section_marks = $4, total_marks = $5, fill_rate_pct = $6, updated_at = NOW()
+                         WHERE id = $1`, [cur.id, a.username, note || null, JSON.stringify(m.sections), m.total, m.fill_rate]);
+      await event({ employee_user_id: asg.employee_user_id, assignment_id: asg.id, month: `${month}-01`, kind: 'month_approve', to_value: m.total, note, by_user: a.username });
       await notify.send(pool, [asg.username], 'KRA month approved',
-        `✅ Your KRA for ${month} is approved: ${Number(cur.total_marks)} / ${m.total_marks}.`, `/kra.html#month?month=${month}`);
+        `✅ Your KRA for ${month} is approved: ${m.total} / ${m.total_marks}.`, `/kra.html#month?month=${month}`);
     } else if (action === 'reopen') {
       if (!(canApprove(a, asg) || (canReview(a, asg) && cur && cur.state === 'reviewed'))) throw forbidden();
       if (!cur || cur.state === 'open') throw bad('The month is already open');
@@ -758,6 +831,7 @@ function createKraService(pool) {
       const waitingDays = new Set((await q(`SELECT DISTINCT e.entry_date::text AS d FROM hr_kra_daily_entries e
           WHERE e.assignment_id = $1 AND e.entry_state = 'submitted' AND e.entry_date BETWEEN $2::date AND $3::date`, [asg.id, mS, mE])).map((r) => r.d));
       const logMap = new Map(logs.map((l) => [l.d, l.state]));
+      const unlocks = await unlocksOf(asg.id);
       const cal = {};
       let missed = 0;
       for (let d = mS; d <= mE; d = C.addDays(d, 1)) {
@@ -767,7 +841,13 @@ function createKraService(pool) {
         else if (d > today) s = 'future';
         else if (logMap.get(d) === 'submitted') s = waitingDays.has(d) ? 'waiting' : 'filled';
         else if (d === today) s = 'today';
-        else { s = 'missed'; missed += 1; }
+        else {
+          const per = { type: 'day', start: d, end: d, open: false };
+          const st = C.periodStatus(per, statusCtx(asg, unlocks, per));
+          if (st === 'before') s = 'na';
+          else if (st === 'due') s = 'due';
+          else { s = 'missed'; missed += 1; }
+        }
         cal[d] = s;
       }
       members.push({
@@ -1047,7 +1127,7 @@ function createKraService(pool) {
 
   return {
     HttpError, loadActor, people, me, my, saveDraft, submit, addFile, removeFile, getFile,
-    monthSheet, computeMonth, reviewQueue, reviewEntries, behaviourGet, behaviourSave, monthAction, team,
+    monthSheet, computeMonth, reviewQueue, reviewEntries, behaviourGet, behaviourSave, monthAction, allowLateFill, team,
     templates, templateGet, templateSave, templateActivate, templateNewVersion, templateDelete, seedItTemplates,
     assignments, assign, endAssignment, assignmentById, assignmentFor, itemsOf, nameOf
   };
