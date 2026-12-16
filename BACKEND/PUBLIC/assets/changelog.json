@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.274.1",
+  "latest": "1.275.0",
   "versions": [
+    {
+      "version": "1.275.0",
+      "date": "2026-12-15",
+      "title": "User Management: give any access to anyone",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            { "type": "feat", "text": "User Management is redesigned with three tabs: Users (search and filters), Roles and Who can do what." },
+            { "type": "feat", "text": "Special rights: 31 powers that used to come only from a role name (delete DPR entries, delete plans, Extra Qty, order hold, PPC / Moulding approval, mould verification steps, FPA approve, QC hold release, memos, maintenance, NPD sheet, HR) can now be given to or taken from any person with Allow / Deny." },
+            { "type": "feat", "text": "Apps and pages: every page of the system is listed, also pages not in the menu. Allow or Block a single page for one person; it shows in their menu." },
+            { "type": "feat", "text": "Roles are templates you can edit without code: tick special rights, apps and pages for a role and every user with that role gets them. Create, rename, disable or delete roles (Admin only)." },
+            { "type": "feat", "text": "Who can do what: one table of every user and every special right, showing where each answer comes from, with Excel export." },
+            { "type": "improvement", "text": "Copy access from another user now also copies pages and special rights; Reset to role removes a person's own overrides." }
+          ]
+        },
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Pages and the server now check the same special rights, so a tick in User Management works everywhere at once. Superadmin can always do everything." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.274.1",
       "date": "2026-12-15",

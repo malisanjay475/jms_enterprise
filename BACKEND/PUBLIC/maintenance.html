@@ -130,7 +130,8 @@
 
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
     function user(){ try { return JPSMS.auth.getUser() || {}; } catch(_) { return {}; } }
-    function canManage(){ const r=String(user().role_code||'').toLowerCase(); return r==='admin'||r==='superadmin'||(MANAGE_ROLES[curType]||[]).includes(r); }
+    // Special rights "maintenance.manage_machine" / "maintenance.manage_mould" (User Management); roles are the fallback.
+    function canManage(){ const r=String(user().role_code||'').toLowerCase(); return JPSMS.auth.hasRight(curType==='mould'?'maintenance.manage_mould':'maintenance.manage_machine', () => r==='admin'||r==='superadmin'||(MANAGE_ROLES[curType]||[]).includes(r)); }
     function fmtDT(v){ return v ? new Date(v).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '–'; }
     function fmtETA(t){ if(!t.expected_ready_date) return '<span style="color:#94a3b8">–</span>'; const d=new Date(t.expected_ready_date).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}); return d+(t.expected_ready_time?' '+String(t.expected_ready_time).slice(0,5):''); }
 

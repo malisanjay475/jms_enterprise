@@ -45,10 +45,10 @@
  *   manual punch, day correction, leave adjust, year opening, comp-off credit, muster CSV.
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const c = require('./attendanceCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const SELF_APPROVE_ROLES = new Set(['admin', 'superadmin']);
 const isLocal = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
@@ -241,7 +241,7 @@ function registerHrmsAttendanceRoutes(app, pool, { notify = () => {} } = {}) {
         WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
     return { id: Number(u.id), username: u.username, name: u.full_name || u.username, role: lower(u.role_code),
-      is_hr: HR_ROLES.has(lower(u.role_code)), team_count: Number(u.team) || 0 };
+      is_hr: accessEngine.hasRight(u, 'hr.manage'), team_count: Number(u.team) || 0 };
   }
 
   const requireHr = (a) => { if (!a.is_hr) throw forbidden('Only HR can do this'); };

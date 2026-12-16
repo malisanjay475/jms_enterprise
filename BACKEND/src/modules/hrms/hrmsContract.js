@@ -15,11 +15,11 @@
  *   hr_contract_wage_lines   frozen wage lines (Form XVII / XIX)
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const cc = require('./contractCore');
 const pc = require('./punchCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const UNLOCK_ROLES = new Set(['admin', 'superadmin']);
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const clean = (v, max = 200) => {
@@ -151,7 +151,7 @@ function registerHrmsContractRoutes(app, pool, { payroll, punch } = {}) {
     const { rows: [u] } = await pool.query('SELECT id, username, role_code FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
     const role = lower(u.role_code);
-    if (!HR_ROLES.has(role)) throw forbidden('Contract labour is for HR only');
+    if (!accessEngine.hasRight(u, 'hr.manage')) throw forbidden('Contract labour is for HR only');
     return { id: Number(u.id), username: u.username, role, can_unlock: UNLOCK_ROLES.has(role) };
   }
 
