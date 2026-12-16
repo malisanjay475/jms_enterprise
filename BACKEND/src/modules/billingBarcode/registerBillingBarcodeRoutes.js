@@ -197,7 +197,7 @@ function partyTsplLabel(d, cartonNo, total) {
     `BOX ${X0},${yTop},${X1},${yEnd},2`,
     `BAR ${XR},${yTop},2,${yEnd - yTop}`,
   ];
-  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `/${total}`, XR + 330],
+  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `${cartonNo}/${total}`, XR + 250],
     ['CONSIGNEE', 'consignee_name', 'consignee_address', yTop2, ['TOTAL NO OF', 'CARTOON'], String(total), XR + 232]]
     .forEach(([cap, nameKey, addrKey, y, right, big, bigX]) => {
       if (y > yTop) lines.push(`BAR ${X0},${y},${X1 - X0},2`);

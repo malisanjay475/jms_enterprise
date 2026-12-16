@@ -34,7 +34,7 @@
         .bb-label td.no { font-size: 26pt; }
 
         /* Party label: copy of the customer's sample (Baazar Style Retail). Same margins as the
-           sample (4 mm sides, 3.7 mm top, 9 mm bottom), narrow Arial, carton no left blank ("/4"). */
+           sample (4 mm sides, 3.7 mm top, 9 mm bottom), narrow Arial, carton no printed as 1/4, 2/4 .... */
         .bb-label.pf { padding: 3.7mm 4mm 9mm 4mm; font-family: 'Arial Narrow', Arial, Helvetica, sans-serif; }
         .bb-label.pf table { border-width: 0.3mm; }
         .bb-label.pf td { border-width: 0.25mm; font-size: 9.5pt; padding: 0 1.5mm !important; }
@@ -96,7 +96,7 @@
                                 <input id="inTo" type="number" min="1" class="form-control" style="width:90px" placeholder="all">
                             </div>
                         </div>
-                        <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N (party labels print /N with the carton no blank, like the customer sample). Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
+                        <div class="bb-hint" style="margin:6px 0 12px">Labels print as 1/N, 2/N ... N/N. Leave From / To empty to print all; fill them to print only some again (e.g. 5 to 5).</div>
                         <div class="bb-row">
                             <button class="btn btn-primary" id="btnBrowserPrint" onclick="doPrint('print')"><i class="bi bi-printer-fill"></i> Print</button>
                             <button class="btn btn-outline" onclick="doPrint('prn')"><i class="bi bi-file-earmark-arrow-down"></i> Download PRN</button>
@@ -141,7 +141,7 @@
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         /* Party label (consignor / consignee / invoice): fixed data from the master, invoice + PO typed here.
-           Laid out like the customer's sample: carton no is left blank ("/4", written by hand),
+           Laid out like the customer's sample: each carton gets its own number (1/4, 2/4 ...),
            no line between Invoice No. and its number. */
         function partyLabelHtml(d, n, total) {
             const lines = s => String(s || '').split('\n').map(esc).join('<br>');
@@ -149,7 +149,7 @@
                 + esc(name) + '</div><div class="adr">' + lines(addr) + '</div></td><td><div class="cnw"><span>' + right + '</span><b style="left:' + bigLeft + '">' + big + '</b></div></td></tr>';
             const r = (k, v) => '<tr><td colspan="2">' + k + '</td><td>' + esc(v) + '</td></tr>';
             return '<div class="bb-label pf"><table><colgroup><col style="width:22%"><col style="width:38.7%"><col style="width:39.3%"></colgroup>'
-                + block('CONSIGNOR', '', d.consignor_name, d.consignor_address, 'CARTOON NO<br>BOX NO:', '/' + total, '74%')
+                + block('CONSIGNOR', '', d.consignor_name, d.consignor_address, 'CARTOON NO<br>BOX NO:', n + '/' + total, '62%')
                 + block('CONSIGNEE', ' sm', d.consignee_name, d.consignee_address, 'TOTAL NO OF<br>CARTOON', total, '52%')
                 + '<tr class="v"><td colspan="2"><div class="inv"><span>Invoice No.</span><span>' + esc(d.invoice_no) + '</span></div></td>'
                 + '<td><div class="ivd"><span>INVOICE DATE</span><span>' + esc(d.invoice_date) + '</span></div></td></tr>'
