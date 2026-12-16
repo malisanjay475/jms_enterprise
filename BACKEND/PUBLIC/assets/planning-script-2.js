@@ -575,14 +575,13 @@
           </div>`;
 
         const u = (window.JPSMS && window.JPSMS.auth) ? window.JPSMS.auth.getUser() : {};
-        // Restore allowed for superadmin + Planner + PPC Manager / PPC Ass. Manager.
+        // Restore: special right "planning.restore_completed" in User Management
+        // (default: Planner, PPC managers, admin, superadmin).
         const _restoreRole = String(u.role_code || '').toLowerCase();
-        const isSuper = _restoreRole === 'superadmin'
-          || _restoreRole === 'planner'
-          || _restoreRole === 'sr_ppc_manager'
-          || _restoreRole === 'sr__ppc_manager'
-          || _restoreRole === 'ppc_manager'
-          || _restoreRole === 'ppc_ass_manager';
+        const _restoreFallback = ['superadmin', 'admin', 'planner', 'sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager'].includes(_restoreRole);
+        const isSuper = (window.JPSMS && window.JPSMS.auth && typeof window.JPSMS.auth.hasRight === 'function')
+          ? window.JPSMS.auth.hasRight('planning.restore_completed', _restoreFallback)
+          : _restoreFallback;
 
         plans.forEach((p) => {
           if (!p) return;

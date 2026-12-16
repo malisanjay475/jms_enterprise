@@ -42,40 +42,20 @@ const accessEngine = require('../access/accessEngine');
    status, remarks, files). */
 const ADMIN_ROLES = new Set(['admin', 'superadmin']);
 const SHEET_ROLES = new Set(['ppcassmanager', 'ppcmanager', 'srppcmanager']);
-/* Sales Co-ordinator only adds new products and child moulds (no stage, status,
-   remarks, file or delete rights). Matched loosely: 'sales_coordinator',
-   'Sales Co-ordinator', 'Sales Coord.' all normalise to contain 'salescoord'. */
-const ADD_ONLY_ROLE = /salescoord/;
-/* Sales Co-ordinator H.O also does the H.O work: H.O stages, factory and the
-   colours for trials ('sales_coordinator_ho', 'Sales Co-ordinator H.O'). */
-const HO_ROLE = /^salescoord.*ho$/;
 
-/* Department roles, matched on the role code or its label with everything but
-   letters / digits removed (so 'sr__ppc_manager' and 'Sr. PPC Manager' are the
-   same); a RegExp entry matches any role containing it (Purchase roles are
-   created in Settings with varying names). Production (printing / tufting) is
-   run by Moulding; W/H & Dispatch is the Dispatch Manager and Dispatch Executive; Packing is every packing role (Packing Manager, Packing Executive, ...). HO stages are admin and Sales Co-ordinator H.O. */
-const DEPT_ROLES = {
-  'Tool Room': ['toolroommanager'],
-  Moulding: ['mouldingmanager'],
-  Planning: ['srppcmanager', 'ppcmanager', 'ppcassmanager'],
-  /* the whole PPC team (any PPC / Planning role, and Planner): used only where a
-     stage names it, today RM & colour finalization */
-  'PPC team': [/ppc/, /^planning/, 'planner'],
-  /* 'quality' is the QC HOD role; Quality Ass. Manager is 'quality_ass__manager' */
-  QC: ['quality', 'qchod', 'qualityhod', 'qualityassmanager', 'qualityasstmanager', 'qcassmanager'],
-  Packing: [/packing/],
-  Purchase: [/purchase/],
-  Production: ['mouldingmanager'],
-  'W/H': ['dispatchmanager', 'dispatchexecutive'],
-  HO: [HO_ROLE]
-};
+/* Who works on which NPD columns is set in User Management: every department is a
+   special right "Edit <dept> columns" (rightsRegistry NPD_DEPTS), so any person
+   can be given, say, only the Purchase columns. Nobody ticked = the old department
+   roles (Purchase = any role with 'purchase' in it, Packing = any packing role,
+   W/H = Dispatch Manager / Executive, HO = Sales Co-ordinator H.O, ...).
+   Sales Co-ordinator "add products only" is npd.add_items; QC files are npd.files;
+   H.O work (factory, trial colours, every product) is npd.ho_work. */
+const { NPD_DEPTS, RIGHTS } = require('../access/rightsRegistry');
+const DEPT_ROLES = Object.fromEntries(NPD_DEPTS.map(d => [d.name, d.key]));
 const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const userKeys = u => [norm(u && u.role_code), norm(u && u.role_label)].filter(Boolean);
 function roleDepts(u) {
-  const keys = userKeys(u);
-  return Object.keys(DEPT_ROLES).filter(d => DEPT_ROLES[d].some(k =>
-    k instanceof RegExp ? keys.some(x => k.test(x)) : keys.includes(k)));
+  if (!u) return [];
+  return NPD_DEPTS.filter(d => accessEngine.hasRight(u, d.key)).map(d => d.name);
 }
 
 /* Columns of the NPD tracking sheet, in sheet order. type 'status' cells hold a
@@ -171,13 +151,20 @@ const PRODUCT_STATUSES = new Set(['', 'Hold', 'Launched', 'Delayed', 'On Schedul
 const rowStatus = r => (r.parent_sync_id && r.status === 'Launched' ? '' : r.status || '');
 
 const isNpdAdmin = u => !!u && ADMIN_ROLES.has(norm(u.role_code));
-const isNpdHo = u => isNpdAdmin(u) || (!!u && userKeys(u).some(k => HO_ROLE.test(k)));
+const isNpdHo = u => isNpdAdmin(u) || (!!u && accessEngine.hasRight(u, 'npd.ho_work'));
 const isNpdSuperadmin = u => !!u && norm(u.role_code) === 'superadmin';
 // Special right "npd.sheet_edit" in User Management (default: PPC roles, admin).
 const canEditSheet = u => isNpdAdmin(u) || (!!u && accessEngine.hasRight(u, 'npd.sheet_edit'));
-const canAddItems = u => canEditSheet(u) || (!!u && userKeys(u).some(k => ADD_ONLY_ROLE.test(k)));
+const canAddItems = u => canEditSheet(u) || (!!u && accessEngine.hasRight(u, 'npd.add_items'));
 /* trial reports and product images after trial are uploaded (and removed) by QC; admin too */
-const canManageFiles = u => isNpdAdmin(u) || roleDepts(u).includes('QC');
+const canManageFiles = u => isNpdAdmin(u) || (!!u && accessEngine.hasRight(u, 'npd.files'));
+
+/* User Management shows which columns each "Edit <dept> columns" right opens */
+for (const d of NPD_DEPTS) {
+  const r = RIGHTS.find(x => x.key === d.key);
+  const cols = STAGES.filter(s => s.depts.includes(d.name)).map(s => s.label.replace(/\s*\([^)]*\)\s*$/, ''));
+  if (r && cols.length) r.desc = `${r.desc} Columns: ${cols.join('; ')}.`;
+}
 const editableStageKeys = u => {
   if (!u) return [];
   if (isNpdAdmin(u)) return STAGES.map(s => s.key);
