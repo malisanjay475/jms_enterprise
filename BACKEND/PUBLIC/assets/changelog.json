@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.276.2",
+  "latest": "1.277.0",
   "versions": [
+    {
+      "version": "1.277.0",
+      "date": "2026-12-16",
+      "title": "KRA online: fill, review and approve every day",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New KRA page (menu: KRA). Fill your KRA every day, attach proof and submit it for review; weekly rows open on Saturday and monthly rows in the last 3 days of the month." },
+            { "type": "feat", "text": "Reviewers approve or return each entry with marks and a note, rate daily behaviour with stars and close the month; the approver then approves it online." },
+            { "type": "feat", "text": "Team view shows each person's score, filled-on-time rate and a daily calendar of missed days; the month sheet downloads as the Joyo KRA Excel or prints as PDF." },
+            { "type": "feat", "text": "IT helpdesk SLA is filled in automatically, and reminders come as a JMS Chat message and bell when the day is not filled or entries wait for review." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.276.2",
       "date": "2026-12-16",

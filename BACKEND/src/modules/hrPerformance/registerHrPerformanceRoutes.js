@@ -309,6 +309,16 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
     await exec(`CREATE INDEX IF NOT EXISTS idx_hr_kra_daily_entries_employee_date ON hr_kra_daily_entries(employee_user_id, entry_date DESC)`);
   }
 
+  // Templates made on the KRA online page (kra.html) carry a code; this page must not
+  // rewrite them (it would drop their input types, targets and versions).
+  async function isKraOnlineTemplate(templateId) {
+    const row = (await q(
+      `SELECT 1 FROM information_schema.columns WHERE table_name = 'hr_kra_templates' AND column_name = 'code'`
+    ))[0];
+    if (!row) return false;
+    return !!(await q('SELECT 1 FROM hr_kra_templates WHERE id = $1 AND code IS NOT NULL', [templateId]))[0];
+  }
+
   async function getSessionUser(req) {
     const username = getRequestUsername(req);
     if (!username) return null;
@@ -1431,6 +1441,9 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
 
       if (!name) return res.status(400).json({ ok: false, error: 'Template name is required' });
       if (!items.length) return res.status(400).json({ ok: false, error: 'Add at least one KRA item' });
+      if (templateId && await isKraOnlineTemplate(templateId)) {
+        return res.status(400).json({ ok: false, error: 'This template belongs to KRA online. Change it on the KRA page (kra.html).' });
+      }
 
       const normalizedItems = items.map((item, index) => ({
         item_type: String(item.item_type || (item.is_daily_activity ? 'daily_activity' : 'kra')).trim() || 'kra',
@@ -1505,6 +1518,9 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
     try {
       const actor = await requireHrAccess(req, res);
       if (!actor) return;
+      if (await isKraOnlineTemplate(Number(req.params.id))) {
+        return res.status(400).json({ ok: false, error: 'This template belongs to KRA online. Change it on the KRA page (kra.html).' });
+      }
       await exec('DELETE FROM hr_kra_templates WHERE id = $1', [Number(req.params.id)]);
       res.json({ ok: true });
     } catch (error) {
