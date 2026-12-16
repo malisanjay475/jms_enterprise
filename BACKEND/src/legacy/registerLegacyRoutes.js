@@ -13729,6 +13729,11 @@ app.post('/api/planning/complete', async (req, res) => {
 // POST /api/planning/restore-plan (Admin Only)
 app.post('/api/planning/restore-plan', async (req, res) => {
   try {
+    // Special right "planning.restore_completed" (User Management).
+    const auth = req.auth;
+    if (auth && !accessEngine.hasRight({ username: auth.username, role_code: auth.role, permissions: auth.permissions }, 'planning.restore_completed')) {
+      return res.status(403).json({ ok: false, error: 'You do not have the right to restore completed plans.' });
+    }
     const { id } = req.body;
     if (id === undefined || id === null || id === '') {
       return res.json({ ok: false, error: 'Missing Plan ID' });

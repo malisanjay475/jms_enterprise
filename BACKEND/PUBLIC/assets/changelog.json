@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.275.0",
+  "latest": "1.276.0",
   "versions": [
+    {
+      "version": "1.276.0",
+      "date": "2026-12-16",
+      "title": "User Management: NPD columns for anyone",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            { "type": "feat", "text": "NPD columns can now be given to any person: each department (Tool Room, Moulding, Planning, PPC team, QC, Packing, Purchase, Production, W/H, H.O) is a special right \"Edit <department> columns\" that lists the columns it opens. For example, give a Purchase Executive only the Purchase columns." },
+            { "type": "feat", "text": "New NPD special rights: Add NPD products & moulds only, Upload NPD trial reports & images, and NPD H.O work (factory, trial colours, all products)." },
+            { "type": "feat", "text": "New Planning special right: Restore completed plans (the Restore button on Completed Plans)." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.275.0",
       "date": "2026-12-15",
