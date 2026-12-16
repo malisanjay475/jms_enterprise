@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.276.0",
+  "latest": "1.276.1",
   "versions": [
+    {
+      "version": "1.276.1",
+      "date": "2026-12-16",
+      "title": "Party label invoice date with slashes",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The Invoice Date on the Baazar Style Retail carton label now prints as 29/12/2020, the same as the customer label."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.276.0",
       "date": "2026-12-16",
