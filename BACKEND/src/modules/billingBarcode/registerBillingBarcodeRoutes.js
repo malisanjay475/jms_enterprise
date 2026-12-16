@@ -197,7 +197,7 @@ function partyTsplLabel(d, cartonNo, total) {
     `BOX ${X0},${yTop},${X1},${yEnd},2`,
     `BAR ${XR},${yTop},2,${yEnd - yTop}`,
   ];
-  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `/${total}`, XR + 330],
+  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `${cartonNo}/${total}`, XR + 250],
     ['CONSIGNEE', 'consignee_name', 'consignee_address', yTop2, ['TOTAL NO OF', 'CARTOON'], String(total), XR + 232]]
     .forEach(([cap, nameKey, addrKey, y, right, big, bigX]) => {
       if (y > yTop) lines.push(`BAR ${X0},${y},${X1 - X0},2`);
@@ -221,7 +221,34 @@ function partyTsplLabel(d, cartonNo, total) {
     lines.push(`TEXT ${XV},${y + 11},"${String(d[key] || '').length > 26 ? '2' : '3'}",0,1,1,"${t(key)}"`);
   });
   lines.push('PRINT 1,1');
-  return lines.join('\r\n') + '\r\n';
+  return rotateTsplPortrait(lines).join('\r\n') + '\r\n';
+}
+
+/* Baazar labels go on a 100 x 150 mm roll (800 x 1200 dots): the 150 x 100 layout above is
+   turned 90 degrees clockwise. A landscape point (x, y) lands at (800 - y, x); text and
+   blocks get rotation 90, boxes and bars swap their width and height. */
+function rotateTsplPortrait(lines) {
+  const H = 800;
+  return lines.map(l => {
+    let m;
+    if (l.startsWith('SIZE ')) return 'SIZE 100 mm, 150 mm';
+    if ((m = l.match(/^BOX (\d+),(\d+),(\d+),(\d+),(\d+)$/))) {
+      const [x0, y0, x1, y1, t] = m.slice(1).map(Number);
+      return `BOX ${H - y1},${x0},${H - y0},${x1},${t}`;
+    }
+    if ((m = l.match(/^BAR (\d+),(\d+),(\d+),(\d+)$/))) {
+      const [x, y, w, h] = m.slice(1).map(Number);
+      return `BAR ${H - y - h},${x},${h},${w}`;
+    }
+    if ((m = l.match(/^(TEXT|BLOCK) (\d+),(\d+),(.*)$/))) {
+      const x = Number(m[2]); const y = Number(m[3]);
+      const rest = m[1] === 'TEXT'
+        ? m[4].replace(/^("[^"]*"),0,/, '$1,90,')
+        : m[4].replace(/^(\d+,\d+,"[^"]*"),0,/, '$1,90,');
+      return `${m[1]} ${H - y},${x},${rest}`;
+    }
+    return l;
+  });
 }
 
 function fillTemplate(tpl, d, cartonNo, total) {
