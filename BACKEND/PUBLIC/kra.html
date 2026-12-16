@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KRA - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        :root { --navy: #0f2a4a; --acc: #2563eb; --ok: #16a34a; --amb: #f59e0b; --red: #dc2626; --bg: #f4f7fb; --ink: #1e293b; --mute: #64748b; --line: #e2e8f0; }
+        .kra { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 4px 10px 28px; color: var(--ink); font-size: 13px; }
+        .kra *, .ovl * { box-sizing: border-box; }
+        .kra [hidden], .ovl [hidden] { display: none !important; }
+        .kra button, .kra input, .kra select, .kra textarea, .ovl button, .ovl input, .ovl select, .ovl textarea { font-family: inherit; }
+        .kra :focus-visible, .ovl :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+        .hd { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+        .hd h1 { font-family: 'Outfit', sans-serif; font-size: 23px; font-weight: 800; margin: 0; color: var(--navy); }
+        .hd .sub { color: var(--mute); font-size: 12.5px; margin-top: 2px; }
+        .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); white-space: nowrap; }
+        .btn:hover { background: #f1f5f9; }
+        .btn:disabled { opacity: .5; cursor: default; }
+        .btn.pri { background: var(--navy); color: #fff; border-color: var(--navy); }
+        .btn.pri:hover { background: #17375f; }
+        .btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+        .btn.warn { background: #b45309; color: #fff; border-color: #b45309; }
+        .btn.danger { color: var(--red); }
+        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+        .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+        .tabs button { border: 0; background: none; padding: 9px 13px; font-weight: 700; font-size: 13px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
+        .tabs button.on { color: var(--navy); border-bottom-color: var(--navy); }
+        .tabs button b { background: #fee2e2; color: #b91c1c; border-radius: 10px; padding: 0 7px; font-size: 11px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .inp { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; font-size: 13px; background: #fff; color: var(--ink); }
+        .inp.num { width: 90px; text-align: right; }
+        textarea.inp { width: 100%; min-height: 70px; resize: vertical; }
+        .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+        .card h3 { margin: 0 0 10px; font-size: 14px; color: var(--navy); display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+        .card h3 small { color: var(--mute); font-weight: 500; font-size: 12px; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .stat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+        .stat .l { color: var(--mute); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+        .stat .v { font-size: 22px; font-weight: 800; color: var(--navy); margin-top: 3px; }
+        .stat .v small { font-size: 12px; color: var(--mute); font-weight: 600; }
+        .row { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px 12px; padding: 11px 0; border-top: 1px solid var(--line); align-items: start; }
+        .row:first-of-type { border-top: 0; }
+        .sno { width: 34px; height: 34px; border-radius: 9px; background: #eef2f7; color: var(--navy); font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .kn { font-weight: 700; font-size: 13.5px; }
+        .meas { color: var(--mute); font-size: 12px; margin-top: 2px; }
+        .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .tag { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: #eef2f7; color: #334155; }
+        .tag.t-auto { background: #dbeafe; color: #1d4ed8; }
+        .tag.t-manager { background: #ccfbf1; color: #0f766e; }
+        .tag.t-file { background: #fef3c7; color: #92400e; }
+        .st { font-size: 11px; font-weight: 800; border-radius: 20px; padding: 3px 9px; text-transform: uppercase; letter-spacing: .03em; }
+        .st.draft { background: #f1f5f9; color: #475569; }
+        .st.submitted { background: #fef3c7; color: #92400e; }
+        .st.approved, .st.locked { background: #dcfce7; color: #166534; }
+        .st.returned { background: #fee2e2; color: #991b1b; }
+        .ctl { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 170px; }
+        .ctl .line { display: flex; gap: 6px; align-items: center; }
+        .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+        .seg button { border: 0; background: #fff; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; color: #334155; }
+        .seg button + button { border-left: 1px solid var(--line); }
+        .seg button.on.c { background: var(--ok); color: #fff; }
+        .seg button.on.p { background: var(--amb); color: #fff; }
+        .seg button.on.n { background: var(--red); color: #fff; }
+        .note { margin-top: 6px; }
+        .note input { width: 100%; }
+        .ret { margin-top: 6px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 6px 9px; font-size: 12px; }
+        .files { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .file { display: inline-flex; gap: 5px; align-items: center; border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; font-size: 12px; background: #fafcff; }
+        .file a { color: var(--acc); text-decoration: none; cursor: pointer; }
+        .file button { border: 0; background: none; color: var(--red); cursor: pointer; padding: 0; }
+        .stars { display: inline-flex; gap: 2px; }
+        .stars button { border: 0; background: none; cursor: pointer; font-size: 20px; color: #cbd5e1; padding: 0 1px; line-height: 1; }
+        .stars button.on { color: #f59e0b; }
+        .stars.ro button { cursor: default; }
+        .meter { height: 8px; background: #e2e8f0; border-radius: 6px; overflow: hidden; min-width: 80px; }
+        .meter i { display: block; height: 100%; background: var(--acc); }
+        .meter i.g { background: var(--ok); } .meter i.a { background: var(--amb); } .meter i.r { background: var(--red); }
+        table.t { width: 100%; border-collapse: collapse; }
+        table.t th { text-align: left; font-size: 11.5px; color: var(--mute); font-weight: 700; padding: 7px 8px; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .02em; }
+        table.t td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .cal { display: grid; grid-template-columns: repeat(31, 18px); gap: 2px; }
+        .cal i { width: 18px; height: 18px; border-radius: 4px; display: block; font-style: normal; font-size: 9px; text-align: center; line-height: 18px; color: #fff; font-weight: 700; }
+        .cal .filled { background: var(--ok); } .cal .waiting { background: var(--amb); } .cal .missed { background: var(--red); }
+        .cal .today { background: #93c5fd; } .cal .off { background: #e2e8f0; color: #94a3b8; } .cal .future, .cal .na { background: #f8fafc; color: #cbd5e1; }
+        .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--mute); margin-top: 6px; }
+        .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+        .sheetWrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+        table.sheet { border-collapse: collapse; font-size: 11px; min-width: 100%; }
+        table.sheet th, table.sheet td { border: 1px solid #cbd5e1; padding: 4px 5px; }
+        table.sheet th { background: var(--navy); color: #fff; font-weight: 700; position: sticky; top: 0; }
+        table.sheet td.d { text-align: center; min-width: 24px; }
+        table.sheet th.sun, table.sheet td.sun { background: #f1f5f9; color: #94a3b8; }
+        table.sheet tr.sec td { background: #e8eef7; font-weight: 800; color: var(--navy); }
+        table.sheet td.missed { color: var(--red); font-weight: 800; }
+        table.sheet td.waiting, table.sheet td.pending { color: #b45309; }
+        table.sheet td.c, table.sheet th.c { text-align: center; }
+        table.sheet tr.tot td { font-weight: 800; background: #f8fafc; }
+        .sig { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; text-align: center; }
+        .sig div { border-top: 1px solid #94a3b8; padding-top: 6px; font-size: 12px; }
+        .sig b { display: block; color: var(--navy); }
+        .empty { padding: 30px; text-align: center; color: var(--mute); background: #fff; border: 1px dashed var(--line); border-radius: 12px; }
+        .who { display: flex; gap: 10px; align-items: center; }
+        .av { width: 34px; height: 34px; border-radius: 50%; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: none; }
+        .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+        .fld label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+        .fld .inp { width: 100%; }
+        .tpl td .inp { width: 100%; padding: 5px 7px; font-size: 12px; }
+        .tpl td { padding: 4px; }
+        .warnbox { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px; }
+        .okbox { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 10px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px; }
+        .pill { font-size: 11px; font-weight: 700; border-radius: 20px; padding: 2px 8px; }
+        .pill.open { background: #f1f5f9; color: #475569; } .pill.reviewed { background: #fef3c7; color: #92400e; } .pill.approved { background: #dcfce7; color: #166534; }
+        .pill.draft { background: #f1f5f9; color: #475569; } .pill.active { background: #dcfce7; color: #166534; } .pill.retired { background: #fee2e2; color: #991b1b; }
+        .ovl { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; align-items: flex-start; justify-content: center; padding: 30px 12px; z-index: 2000; overflow: auto; }
+        .ovl.on { display: flex; }
+        .md { background: #fff; border-radius: 14px; width: 100%; max-width: 560px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); }
+        .md h2 { margin: 0 0 12px; font-size: 17px; color: var(--navy); }
+        .md .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+        @media (max-width: 720px) { .row { grid-template-columns: 38px 1fr; } .ctl { grid-column: 1 / -1; align-items: stretch; } .ctl .line { justify-content: flex-start; flex-wrap: wrap; } }
+        @media print {
+            body * { visibility: hidden; }
+            #printArea, #printArea * { visibility: visible; }
+            #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+            .noprint { display: none !important; }
+            table.sheet { font-size: 8px; }
+            @page { size: A4 landscape; margin: 8mm; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="kra" id="kra">
+        <div class="hd">
+            <div>
+                <h1><i class="bi bi-bullseye"></i> KRA</h1>
+                <div class="sub" id="sub">Fill your KRA every day. Your reviewer checks it and the month is approved online.</div>
+            </div>
+            <div class="bar" style="margin:0">
+                <button class="btn" id="bRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+            </div>
+        </div>
+        <nav class="tabs" id="tabs"></nav>
+        <div id="view"><div class="empty">Loading…</div></div>
+    </div>
+
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true"><div class="md" id="md"></div></div>
+    <input type="file" id="filePick" hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.docx,.csv,.txt">
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = (id) => document.getElementById(id);
+            const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const api = (url, opt = {}) => JPSMS.api.request('/kra' + url, { skipLoader: true, ...opt }).then((r) => r.data);
+            const send = (method, url, body) => api(url, { method, body: JSON.stringify(body || {}) });
+            const S = { me: null, tab: 'my', date: null, month: null, view: null };
+            const TYPE = { count: 'Count', percent: '%', auto: 'AUTO', manager: 'Manager marks', file: 'File proof', check: 'Done / not done', behaviour: 'Daily stars' };
+            const FREQ = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+            const n2 = (v) => (v == null || v === '' ? '' : String(Math.round(Number(v) * 100) / 100));
+            const initials = (s) => String(s || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+            const dd = (s) => { if (!s) return ''; const d = new Date(s + 'T00:00:00Z'); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }); };
+            const ddd = (s) => { if (!s) return ''; const d = new Date(s + 'T00:00:00Z'); return d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }); };
+            const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+            const monthName = (m) => new Date(m + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+            const addMonth = (m, n) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
+            const meterCls = (p) => (p == null ? '' : p >= 85 ? 'g' : p >= 60 ? 'a' : 'r');
+            const hashParams = () => new URLSearchParams((location.hash.split('?')[1]) || '');
+
+            async function download(url, name) {
+                const headers = {};
+                const token = localStorage.getItem('token');
+                if (token) headers.Authorization = `Bearer ${token}`;
+                try {
+                    const u = JSON.parse(localStorage.getItem('user') || '{}');
+                    if (u.username) headers['X-User-Name'] = u.username;
+                } catch (_) { /* ignore */ }
+                const res = await fetch('/api/kra' + url, { headers, credentials: 'same-origin' });
+                if (!res.ok) { let m = 'Download failed'; try { m = (await res.json()).error || m; } catch (_) { /* ignore */ } toast(m, 'error'); return; }
+                const blob = await res.blob();
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                if (name) a.download = name; else a.target = '_blank';
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+            }
+
+            /* ---------------- tabs ---------------- */
+            function tabsDef() {
+                const r = S.me ? S.me.rights : {};
+                const t = [{ k: 'my', l: 'My KRA', i: 'bi-pencil-square' }, { k: 'month', l: 'Month Sheet', i: 'bi-table' }];
+                if (S.me && (S.me.is_reviewer)) t.push({ k: 'review', l: 'Review', i: 'bi-check2-square', badge: S.pending });
+                if (S.me && (S.me.is_reviewer || S.me.is_approver || r.view_all)) t.push({ k: 'team', l: 'Team', i: 'bi-people' });
+                if (r.manage) t.push({ k: 'templates', l: 'Templates', i: 'bi-ui-checks-grid' }, { k: 'assign', l: 'Assign', i: 'bi-person-plus' });
+                return t;
+            }
+            function renderTabs() {
+                $('tabs').innerHTML = tabsDef().map((t) => `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l}${t.badge ? ` <b>${t.badge}</b>` : ''}</button>`).join('');
+            }
+            $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { location.hash = b.dataset.tab; } });
+            function route() {
+                const tab = (location.hash.slice(1).split('?')[0]) || 'my';
+                S.tab = tabsDef().some((t) => t.k === tab) ? tab : 'my';
+                renderTabs();
+                ({ my: loadMy, month: loadMonth, review: loadReview, team: loadTeam, templates: loadTemplates, assign: loadAssign }[S.tab])();
+            }
+            window.addEventListener('hashchange', route);
+            $('bRefresh').onclick = () => route();
+
+            /* ---------------- My KRA ---------------- */
+            async function loadMy() {
+                const p = hashParams();
+                S.date = p.get('date') || S.date || S.me.today;
+                const uid = p.get('user');
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                try {
+                    S.view = await api(`/my?date=${S.date}${uid ? `&user_id=${uid}` : ''}`);
+                    renderMy();
+                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+            }
+
+            function renderMy() {
+                const v = S.view;
+                if (!v.assignment) {
+                    $('view').innerHTML = `<div class="empty"><i class="bi bi-bullseye" style="font-size:28px"></i><br><br>No KRA is assigned to you yet.<br>Your manager gives you a KRA from the Assign tab.</div>`;
+                    return;
+                }
+                const a = v.assignment;
+                const self = v.can_edit;
+                const groups = [
+                    { k: 'day', title: `Today · ${ddd(v.date)}`, rows: v.rows.filter((r) => r.period.type === 'day' && r.item.input_type !== 'behaviour') },
+                    { k: 'week', title: 'This week', rows: v.rows.filter((r) => r.period.type === 'week') },
+                    { k: 'month', title: `This month · ${monthName(v.date.slice(0, 7))}`, rows: v.rows.filter((r) => r.period.type === 'month') },
+                    { k: 'beh', title: 'Daily behaviour (stars from your reviewer)', rows: v.rows.filter((r) => r.item.input_type === 'behaviour') }
+                ];
+                const m = v.month;
+                const pct = m.possible ? Math.round((m.total / m.possible) * 100) : null;
+                const editableAny = v.rows.some((r) => r.editable);
+                const submittedDay = v.day_log.state === 'submitted';
+                let html = `
+                <div class="bar noprint">
+                    <button class="btn sm" data-d="-1"><i class="bi bi-chevron-left"></i></button>
+                    <input type="date" class="inp" id="dPick" value="${esc(v.date)}" max="${esc(v.today)}">
+                    <button class="btn sm" data-d="1" ${v.date >= v.today ? 'disabled' : ''}><i class="bi bi-chevron-right"></i></button>
+                    ${v.date !== v.today ? `<button class="btn sm" data-d="0">Today</button>` : ''}
+                    <span style="flex:1"></span>
+                    ${self ? '' : `<span class="tag">Viewing ${esc(a.full_name)}</span>`}
+                </div>
+                <div class="stats">
+                    <div class="stat"><div class="l">${esc(a.template_code)} · ${esc(a.role_title || a.template_name)}</div><div class="v" style="font-size:15px">${esc(a.full_name)}</div><div class="meas">Reviewer: ${esc(a.reviewer_name || '-')} · Approver: ${esc(a.approver_name || '-')}</div></div>
+                    <div class="stat"><div class="l">This month so far</div><div class="v">${n2(m.total)} <small>/ ${n2(m.possible)} possible</small></div><div class="meter" style="margin-top:6px"><i class="${meterCls(pct)}" style="width:${pct || 0}%"></i></div></div>
+                    <div class="stat"><div class="l">Filled on time</div><div class="v">${m.fill_rate == null ? '-' : m.fill_rate + '%'}</div></div>
+                    <div class="stat"><div class="l">Waiting for review</div><div class="v">${m.pending}</div><div class="meas">Month: <span class="pill ${esc(m.state)}">${esc(m.state)}</span></div></div>
+                </div>`;
+                if (v.sunday) html += `<div class="warnbox">Sunday is the weekly off. Daily rows are not needed today.</div>`;
+                for (const g of groups) {
+                    if (!g.rows.length) continue;
+                    if (g.k === 'day' && v.sunday) continue;
+                    const per = g.rows[0].period;
+                    let sub = '';
+                    if (g.k === 'week') sub = `${dd(per.start)} – ${dd(per.end)} · submit from ${ddd(per.submit_from)}`;
+                    if (g.k === 'month') sub = `submit from ${ddd(per.submit_from)}`;
+                    html += `<div class="card"><h3>${esc(g.title)} <small>${esc(sub)}</small></h3>${g.rows.map(rowHtml).join('')}</div>`;
+                }
+                html += `<div class="card"><h3>What I did today <small>${submittedDay ? 'submitted' : 'required to submit the day'}</small></h3>
+                    <textarea class="inp" id="workDone" maxlength="4000" placeholder="Work done today: tasks, issues fixed, meetings, visits…" ${(!self || submittedDay) ? 'readonly' : ''}>${esc(v.day_log.work_done || '')}</textarea></div>`;
+                if (self) {
+                    html += `<div class="bar" style="justify-content:flex-end">
+                        <button class="btn" id="bSave" ${editableAny || !submittedDay ? '' : 'disabled'}><i class="bi bi-save"></i> Save draft</button>
+                        <button class="btn pri" id="bSubmit" ${editableAny || !submittedDay ? '' : 'disabled'}><i class="bi bi-send"></i> Submit for review</button></div>`;
+                }
+                $('view').innerHTML = html;
+                $('view').querySelectorAll('[data-d]').forEach((b) => b.onclick = () => {
+                    const d = Number(b.dataset.d);
+                    S.date = d === 0 ? v.today : addDays(v.date, d);
+                    setHash('my', { date: S.date, user: hashParams().get('user') });
+                });
+                $('dPick').onchange = (e) => { if (e.target.value) { S.date = e.target.value; setHash('my', { date: S.date, user: hashParams().get('user') }); } };
+                bindRowControls();
+                if ($('bSave')) $('bSave').onclick = () => saveMy(false);
+                if ($('bSubmit')) $('bSubmit').onclick = () => saveMy(true);
+            }
+
+            function stateBadge(r) {
+                if (r.item.input_type === 'behaviour') return '';
+                const e = r.entry;
+                if (r.locked) return '<span class="st approved">Month approved</span>';
+                if (!e) return r.editable ? '' : '';
+                const s = e.entry_state;
+                const label = { draft: 'Draft', submitted: 'Waiting review', approved: `Approved · ${n2(e.marks_awarded)}/${n2(r.item.marks)}`, returned: 'Returned', locked: 'Locked' }[s] || s;
+                return `<span class="st ${esc(s)}">${esc(label)}</span>`;
+            }
+
+            function rowHtml(r) {
+                const it = r.item;
+                const e = r.entry || {};
+                const ed = r.editable;
+                let ctl = '';
+                if (it.input_type === 'behaviour') {
+                    const s = r.behaviour ? r.behaviour.stars : 0;
+                    ctl = `<div class="stars ro">${[1, 2, 3, 4, 5].map((i) => `<button class="${i <= s ? 'on' : ''}" tabindex="-1">★</button>`).join('')}</div><div class="meas">${s ? `${s} of 5 · by ${esc(r.behaviour.rated_by)}` : 'Not rated yet'}</div>`;
+                } else if (it.input_type === 'check') {
+                    const cur = e.status || '';
+                    ctl = `<div class="seg" data-item="${it.id}" data-kind="check">${[['completed', 'Done', 'c'], ['partial', 'Partly', 'p'], ['not_done', 'Not done', 'n']].map(([k, l, c]) => `<button type="button" data-v="${k}" class="${c} ${cur === k ? 'on' : ''}" ${ed ? '' : 'disabled'}>${l}</button>`).join('')}</div>`;
+                } else if (it.input_type === 'count' || it.input_type === 'percent') {
+                    ctl = `<div class="line"><input class="inp num" type="number" min="0" ${it.input_type === 'percent' ? 'max="100"' : ''} step="any" data-item="${it.id}" data-kind="num" value="${esc(n2(e.actual_num))}" ${ed ? '' : 'readonly'} placeholder="Actual"><span class="meas">${it.input_type === 'percent' ? '%' : esc(it.target_unit || '')}</span></div>`;
+                } else if (it.input_type === 'auto') {
+                    const val = e.auto_value != null && e.entry_state && e.entry_state !== 'draft' ? e.auto_value : (r.auto ? r.auto.value : null);
+                    const det = r.auto && r.auto.detail ? r.auto.detail : (e.auto_detail || {});
+                    ctl = `<div class="kn" style="font-size:18px">${val == null ? '—' : n2(val) + (it.target_unit === '%' ? '%' : '')}</div><div class="meas">${esc(det.note || (det.resolved != null ? `${det.in_sla} of ${det.resolved} in time` : 'from JMS'))}</div>`;
+                } else if (it.input_type === 'manager') {
+                    ctl = `<div class="meas">Marks given by your reviewer</div>`;
+                } else if (it.input_type === 'file') {
+                    ctl = `<div class="meas">${(e.files || []).length ? 'File attached' : 'Attach the file'}</div>`;
+                }
+                const sug = r.suggested != null && e.entry_state === 'draft' ? `<div class="meas">Marks if submitted now: ${n2(r.suggested)}/${n2(it.marks)}</div>` : '';
+                const canAttach = ed && (it.input_type === 'file' || it.needs_proof || ['count', 'percent', 'check'].includes(it.input_type));
+                const files = (e.files || []).map((f) => `<span class="file"><i class="bi bi-paperclip"></i><a data-file="${f.id}" data-name="${esc(f.file_name)}">${esc(f.file_name)}</a>${ed ? `<button data-rmfile="${f.id}" title="Remove">×</button>` : ''}</span>`).join('');
+                return `<div class="row">
+                    <div class="sno">${esc(it.sno || '')}</div>
+                    <div>
+                        <div class="kn">${esc(it.key_area)}</div>
+                        ${it.measurement ? `<div class="meas">${esc(it.measurement)}</div>` : ''}
+                        <div class="tags"><span class="tag">${FREQ[it.frequency] || ''}</span><span class="tag">Target ${esc(it.target_text || '-')}</span><span class="tag">${n2(it.marks)} marks</span><span class="tag t-${esc(it.input_type)}">${esc(TYPE[it.input_type] || it.input_type)}</span>${it.needs_proof ? '<span class="tag t-file">Proof needed</span>' : ''} ${stateBadge(r)}</div>
+                        ${e.entry_state === 'returned' && e.review_note ? `<div class="ret"><i class="bi bi-arrow-return-left"></i> Returned by ${esc(e.reviewed_by)}: ${esc(e.review_note)}</div>` : ''}
+                        ${e.entry_state === 'approved' && e.review_note ? `<div class="meas"><i class="bi bi-chat-left-text"></i> ${esc(e.review_note)}</div>` : ''}
+                        ${it.input_type !== 'behaviour' ? `<div class="note"><input class="inp" data-item="${it.id}" data-kind="note" maxlength="2000" placeholder="${ed ? 'Proof / remarks (optional)' : ''}" value="${esc(e.self_note || '')}" ${ed ? '' : 'readonly'}></div>` : ''}
+                        <div class="files">${files}${canAttach ? `<button class="btn sm" data-attach="${it.id}"><i class="bi bi-paperclip"></i> Attach</button>` : ''}</div>
+                    </div>
+                    <div class="ctl">${ctl}${sug}</div>
+                </div>`;
+            }
+
+            function bindRowControls() {
+                $('view').querySelectorAll('.seg[data-kind="check"] button').forEach((b) => b.onclick = () => {
+                    b.parentElement.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+                    b.classList.add('on');
+                });
+                $('view').querySelectorAll('[data-file]').forEach((a) => a.onclick = () => download(`/files/${a.dataset.file}`, null));
+                $('view').querySelectorAll('[data-rmfile]').forEach((b) => b.onclick = async () => {
+                    if (!confirm('Remove this file?')) return;
+                    await send('DELETE', `/files/${b.dataset.rmfile}`);
+                    loadMy();
+                });
+                $('view').querySelectorAll('[data-attach]').forEach((b) => b.onclick = () => attach(b.dataset.attach));
+            }
+
+            function collect() {
+                const map = new Map();
+                const get = (id) => { if (!map.has(id)) map.set(id, { item_id: Number(id) }); return map.get(id); };
+                S.view.rows.filter((r) => r.editable).forEach((r) => get(String(r.item.id)));
+                $('view').querySelectorAll('[data-kind="num"]').forEach((i) => { if (map.has(i.dataset.item)) get(i.dataset.item).actual_num = i.value; });
+                $('view').querySelectorAll('[data-kind="note"]').forEach((i) => { if (map.has(i.dataset.item)) get(i.dataset.item).self_note = i.value; });
+                $('view').querySelectorAll('.seg[data-kind="check"]').forEach((s) => { const on = s.querySelector('.on'); if (on && map.has(s.dataset.item)) get(s.dataset.item).status = on.dataset.v; });
+                const body = { date: S.view.date, entries: [...map.values()] };
+                if ($('workDone') && !$('workDone').readOnly) body.work_done = $('workDone').value;
+                return body;
+            }
+
+            async function saveMy(submit) {
+                const body = collect();
+                if (submit && !confirm('Submit for review? After this you cannot change these rows unless your reviewer returns them.')) return;
+                try {
+                    S.view = await send(submit ? 'POST' : 'PUT', submit ? '/my/submit' : '/my/entries', body);
+                    renderMy();
+                    toast(submit ? `Submitted (${S.view.submitted} rows)` : 'Saved as draft', 'success');
+                } catch (_) { /* toast shown */ }
+            }
+
+            let attachFor = null;
+            function attach(itemId) {
+                attachFor = itemId;
+                $('filePick').value = '';
+                $('filePick').click();
+            }
+            $('filePick').onchange = async (e) => {
+                const f = e.target.files[0];
+                if (!f || !attachFor) return;
+                if (f.size > 3 * 1024 * 1024) { toast('The file is too large (max 3 MB)', 'error'); return; }
+                // keep what was typed before the upload re-renders the page
+                try { await send('PUT', '/my/entries', collect()); } catch (_) { return; }
+                const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+                try {
+                    S.view = await send('POST', '/my/files', { date: S.view.date, item_id: Number(attachFor), name: f.name, data });
+                    renderMy();
+                    toast('File attached', 'success');
+                } catch (_) { /* toast shown */ }
+            };
+
+            /* ---------------- Month sheet ---------------- */
+            async function loadMonth() {
+                const p = hashParams();
+                S.month = p.get('month') || S.month || S.me.today.slice(0, 7);
+                const uid = p.get('user');
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                try {
+                    const m = await api(`/month?month=${S.month}${uid ? `&user_id=${uid}` : ''}`);
+                    renderMonth(m, uid);
+                } catch (e) {
+                    $('view').innerHTML = monthBar(uid) + `<div class="empty">${esc(e.message)}</div>`;
+                    bindMonthBar(uid);
+                }
+            }
+            const monthBar = (uid, extra = '') => `<div class="bar noprint">
+                <button class="btn sm" data-m="-1"><i class="bi bi-chevron-left"></i></button>
+                <input type="month" class="inp" id="mPick" value="${esc(S.month)}">
+                <button class="btn sm" data-m="1"><i class="bi bi-chevron-right"></i></button>
+                <span style="flex:1"></span>${extra}</div>`;
+            function bindMonthBar(uid) {
+                $('view').querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { S.month = addMonth(S.month, Number(b.dataset.m)); setHash('month', { month: S.month, user: uid }); });
+                if ($('mPick')) $('mPick').onchange = (e) => { if (e.target.value) { S.month = e.target.value; setHash('month', { month: S.month, user: uid }); } };
+            }
+
+            function renderMonth(m, uid) {
+                const a = m.assignment;
+                const days = [];
+                for (let d = m.month_start; d <= m.month_end; d = addDays(d, 1)) days.push({ iso: d, n: Number(d.slice(8)), sun: new Date(d + 'T00:00:00Z').getUTCDay() === 0 });
+                const st = m.result ? m.result.state : 'open';
+                const actions = [];
+                actions.push(`<button class="btn sm" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button>`);
+                actions.push(`<button class="btn sm" id="bPrint"><i class="bi bi-printer"></i> Print / PDF</button>`);
+                if (m.can_review && st === 'open' && m.final) actions.push(`<button class="btn sm ok" data-mact="review"><i class="bi bi-check2-all"></i> Close month (reviewed)</button>`);
+                if (m.can_approve && st === 'reviewed') actions.push(`<button class="btn sm ok" data-mact="approve"><i class="bi bi-patch-check"></i> Approve month</button>`);
+                if ((m.can_approve && st !== 'open') || (m.can_review && st === 'reviewed')) actions.push(`<button class="btn sm danger" data-mact="reopen"><i class="bi bi-unlock"></i> Reopen</button>`);
+                let lastSec = null;
+                const body = m.rows.map((r) => {
+                    const it = r.item;
+                    let pre = '';
+                    if (it.section !== lastSec) {
+                        lastSec = it.section;
+                        const s = m.sections[it.section] || {};
+                        pre = `<tr class="sec"><td colspan="${8 + days.length}">${esc(it.section === 'C' ? 'C. Daily Activities' : (it.category || it.section))} · ${n2(s.marks)} marks</td></tr>`;
+                    }
+                    return pre + `<tr><td class="c">${esc(it.sno)}</td><td><b>${esc(it.key_area)}</b>${it.measurement ? `<br><span style="color:#64748b">${esc(it.measurement)}</span>` : ''}</td>
+                        <td>${FREQ[it.frequency] || ''}</td><td>${esc(it.target_text || '')}</td><td class="c">${n2(it.marks)}</td><td>${esc(TYPE[it.input_type] || '')}</td>
+                        ${days.map((d) => { const c = r.days[d.iso]; return `<td class="d ${d.sun ? 'sun' : ''} ${c ? esc(c.state) : ''}">${c ? esc(c.text) : ''}</td>`; }).join('')}
+                        <td class="c"><b>${n2(r.marks_got)}</b></td><td>${esc(r.note || (r.pending ? `${r.pending} waiting` : ''))}</td></tr>`;
+                }).join('');
+                const secRows = Object.entries(m.sections).map(([k, s]) => `<tr class="tot"><td colspan="4" style="text-align:right">Section ${esc(k)} total</td><td class="c">${n2(s.marks)}</td><td colspan="${1 + days.length}"></td><td class="c">${n2(s.got)}</td><td></td></tr>`).join('');
+                const res = m.result || {};
+                $('view').innerHTML = monthBar(uid, actions.join(' ')) + `
+                ${!m.final ? `<div class="warnbox noprint">The month is not over. Marks so far: <b>${n2(m.total)}</b> out of ${n2(m.possible)} possible up to ${dd(m.cutoff)}. Rows not due yet are not counted.</div>` : ''}
+                ${st === 'approved' ? `<div class="okbox noprint">Approved by ${esc(res.approved_by)}. ${res.approver_note ? esc(res.approver_note) : ''}</div>` : ''}
+                <div id="printArea">
+                <div style="text-align:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;color:#0f2a4a;letter-spacing:.06em">JOYO PLASTICS</div><div style="font-weight:700">KRA CHECK LIST · ${esc(monthName(m.month))}</div></div>
+                <table class="t" style="margin-bottom:8px;font-size:12px"><tr>
+                    <td><b>Name</b> ${esc(a.full_name)}</td><td><b>Emp code</b> ${esc(a.employee_code || '-')}</td><td><b>Designation</b> ${esc(a.role_title || a.designation || '-')}</td>
+                    <td><b>Reviewer</b> ${esc(a.reviewer_name || '-')}</td><td><b>Approver</b> ${esc(a.approver_name || '-')}</td><td><b>Status</b> <span class="pill ${esc(st)}">${esc(st)}</span></td></tr></table>
+                <div class="sheetWrap"><table class="sheet">
+                    <thead><tr><th>S.No</th><th style="min-width:200px">KRA</th><th>Freq.</th><th>Target</th><th>Marks</th><th>Type</th>
+                    ${days.map((d) => `<th class="c ${d.sun ? 'sun' : ''}">${d.n}</th>`).join('')}<th>Total</th><th style="min-width:140px">Remarks</th></tr></thead>
+                    <tbody>${body}${secRows}
+                    <tr class="tot"><td colspan="4" style="text-align:right">GRAND TOTAL</td><td class="c">${n2(m.total_marks)}</td><td colspan="${1 + days.length}">Filled on time: ${m.fill_rate == null ? '-' : m.fill_rate + '%'}</td><td class="c">${n2(m.total)}</td><td></td></tr>
+                    </tbody></table></div>
+                <div class="sig"><div><b>PREPARED BY</b>${esc(a.full_name)}</div><div><b>CHECKED BY</b>${esc(a.reviewer_name || '')}${res.reviewed_at ? `<br>${esc(new Date(res.reviewed_at).toLocaleDateString('en-GB'))}` : ''}</div><div><b>APPROVED BY</b>${esc(a.approver_name || '')}${st === 'approved' && res.approved_at ? `<br>${esc(new Date(res.approved_at).toLocaleDateString('en-GB'))}` : ''}</div></div>
+                </div>`;
+                bindMonthBar(uid);
+                $('bXls').onclick = () => download(`/report/excel?assignment_id=${a.id}&month=${m.month}`, `KRA_${a.full_name}_${m.month}.xlsx`);
+                $('bPrint').onclick = () => window.print();
+                $('view').querySelectorAll('[data-mact]').forEach((b) => b.onclick = () => monthAct(b.dataset.mact, a.id, m.month, uid));
+            }
+
+            function monthAct(act, assignmentId, month, uid) {
+                const titles = { review: 'Close the month as reviewed', approve: 'Approve the month', reopen: 'Reopen the month' };
+                modal(`<h2>${titles[act]}</h2>
+                    <div class="fld"><label>Note ${act === 'reopen' ? '(required)' : '(optional)'}</label><textarea class="inp" id="mNote" maxlength="1000"></textarea></div>
+                    <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn pri" id="mGo">${titles[act]}</button></div>`);
+                $('mGo').onclick = async () => {
+                    try {
+                        await send('POST', `/month/${act}`, { assignment_id: assignmentId, month, note: $('mNote').value });
+                        closeModal();
+                        toast('Done', 'success');
+                        loadMonth();
+                    } catch (_) { /* toast shown */ }
+                };
+            }
+
+            /* ---------------- Review ---------------- */
+            async function loadReview() {
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                let q;
+                try { q = await api('/review/queue'); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                S.pending = q.rows.length; renderTabs();
+                const people = new Map();
+                q.rows.forEach((r) => { if (!people.has(r.employee_user_id)) people.set(r.employee_user_id, { name: r.full_name, rows: [] }); people.get(r.employee_user_id).rows.push(r); });
+                let html = `<div class="card noprint"><h3>Behaviour stars <small>rate each working day</small></h3><div id="behBox"></div></div>`;
+                if (!q.rows.length) html += `<div class="empty"><i class="bi bi-check2-circle" style="font-size:26px"></i><br>Nothing is waiting for your review.</div>`;
+                for (const [uid, p] of people) {
+                    const logs = q.day_logs.filter((l) => l.employee_user_id === uid).slice(0, 6);
+                    html += `<div class="card" data-person="${uid}"><h3><span class="who"><span class="av">${esc(initials(p.name))}</span>${esc(p.name)} <small>${p.rows.length} waiting</small></span>
+                        <span class="bar" style="margin:0"><a class="btn sm" href="#month?user=${uid}">Month sheet</a><button class="btn sm ok" data-allok="${uid}"><i class="bi bi-check2-all"></i> Approve all as suggested</button></span></h3>
+                        <table class="t"><thead><tr><th>Period</th><th>KRA</th><th>Target</th><th>Actual</th><th>Proof / remarks</th><th>Marks</th><th>Note</th><th></th></tr></thead><tbody>
+                        ${p.rows.map((r) => {
+                            const actual = r.input_type === 'auto' ? (r.auto_value == null ? '—' : n2(r.auto_value)) : r.input_type === 'check' ? ({ completed: 'Done', partial: 'Partly', not_done: 'Not done' }[r.status] || '') : r.input_type === 'manager' ? '<i>you decide</i>' : r.input_type === 'file' ? (r.file_count ? 'File' : '—') : n2(r.actual_num);
+                            const files = r.files.map((f) => `<span class="file"><a data-file="${f.id}">${esc(f.file_name)}</a></span>`).join(' ');
+                            const per = r.period_type === 'week' ? `Week of ${dd(r.entry_date)}` : r.period_type === 'month' ? monthName(r.entry_date.slice(0, 7)) : ddd(r.entry_date);
+                            return `<tr data-entry="${r.id}" data-sug="${r.marks_suggested == null ? '' : r.marks_suggested}">
+                                <td style="white-space:nowrap">${esc(per)}</td>
+                                <td><b>${esc(r.sno ? r.sno + '. ' : '')}${esc(r.key_area)}</b><div class="meas">${esc(FREQ[r.frequency] || '')} · ${n2(r.marks)} marks · ${esc(TYPE[r.input_type] || '')}</div></td>
+                                <td>${esc(r.target_text)}</td><td><b>${actual}</b></td>
+                                <td>${esc(r.self_note || '')}<div class="files">${files}</div></td>
+                                <td><input class="inp num" style="width:70px" type="number" step="0.25" min="0" max="${r.marks}" value="${r.marks_suggested == null ? '' : n2(r.marks_suggested)}" data-marks></td>
+                                <td><input class="inp" style="min-width:140px" maxlength="1000" data-note placeholder="Note"></td>
+                                <td style="white-space:nowrap"><button class="btn sm ok" data-ok title="Approve"><i class="bi bi-check-lg"></i></button> <button class="btn sm danger" data-ret title="Return"><i class="bi bi-arrow-return-left"></i></button></td></tr>`;
+                        }).join('')}</tbody></table>
+                        ${logs.length ? `<details style="margin-top:8px"><summary class="meas" style="cursor:pointer">What ${esc(p.name)} did (last days)</summary>${logs.map((l) => `<div style="margin-top:6px"><b>${ddd(l.log_date)}</b><div style="white-space:pre-wrap">${esc(l.work_done)}</div></div>`).join('')}</details>` : ''}
+                    </div>`;
+                }
+                $('view').innerHTML = html;
+                $('view').querySelectorAll('[data-file]').forEach((a) => a.onclick = () => download(`/files/${a.dataset.file}`, null));
+                const act = async (items) => {
+                    try {
+                        const r = await send('POST', '/review/entries', { items });
+                        toast(`Approved ${r.approved}, returned ${r.returned}`, 'success');
+                        loadReview();
+                    } catch (_) { /* toast shown */ }
+                };
+                const rowItem = (tr, action) => ({ id: Number(tr.dataset.entry), action, marks: tr.querySelector('[data-marks]').value, note: tr.querySelector('[data-note]').value });
+                $('view').querySelectorAll('[data-ok]').forEach((b) => b.onclick = () => act([rowItem(b.closest('tr'), 'approve')]));
+                $('view').querySelectorAll('[data-ret]').forEach((b) => b.onclick = () => {
+                    const tr = b.closest('tr');
+                    if (!tr.querySelector('[data-note]').value.trim()) { toast('Write in Note why it is returned', 'error'); tr.querySelector('[data-note]').focus(); return; }
+                    act([rowItem(tr, 'return')]);
+                });
+                $('view').querySelectorAll('[data-allok]').forEach((b) => b.onclick = () => {
+                    const card = b.closest('[data-person]');
+                    const items = [...card.querySelectorAll('tr[data-entry]')].map((tr) => rowItem(tr, 'approve'));
+                    act(items);
+                });
+                behaviourBox();
+            }
+
+            async function behaviourBox() {
+                let team;
+                try { team = await api(`/team?month=${S.me.today.slice(0, 7)}`); } catch (_) { return; }
+                const ppl = team.members.filter((m) => m.can_review);
+                if (!ppl.length) { $('behBox').innerHTML = '<div class="meas">Nobody to rate.</div>'; return; }
+                S.behUser = S.behUser || ppl[0].assignment.employee_user_id;
+                S.behDate = S.behDate || S.me.today;
+                $('behBox').innerHTML = `<div class="bar"><select class="inp" id="bhU">${ppl.map((m) => `<option value="${m.assignment.employee_user_id}" ${m.assignment.employee_user_id == S.behUser ? 'selected' : ''}>${esc(m.assignment.full_name)}</option>`).join('')}</select>
+                    <input type="date" class="inp" id="bhD" value="${S.behDate}" max="${S.me.today}"></div><div id="bhRows"></div>`;
+                $('bhU').onchange = (e) => { S.behUser = e.target.value; behRows(); };
+                $('bhD').onchange = (e) => { S.behDate = e.target.value; behRows(); };
+                behRows();
+            }
+            async function behRows() {
+                let b;
+                try { b = await api(`/review/behaviour?user_id=${S.behUser}&date=${S.behDate}`); } catch (e) { $('bhRows').innerHTML = `<div class="meas">${esc(e.message)}</div>`; return; }
+                const cur = Object.fromEntries(b.ratings.map((r) => [r.behaviour_key, r.stars]));
+                $('bhRows').innerHTML = `<table class="t"><tbody>${b.behaviours.map((x) => `<tr><td style="width:180px"><b>${esc(x.label)}</b></td><td><div class="stars" data-bk="${x.key}">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-s="${i}" class="${i <= (cur[x.key] || 0) ? 'on' : ''}">★</button>`).join('')}</div></td></tr>`).join('')}</tbody></table>
+                    <div class="bar" style="justify-content:flex-end;margin-top:8px"><button class="btn sm pri" id="bhSave" ${b.can_rate ? '' : 'disabled'}><i class="bi bi-save"></i> Save stars</button></div>`;
+                $('bhRows').querySelectorAll('.stars button').forEach((btn) => btn.onclick = () => {
+                    const s = Number(btn.dataset.s);
+                    btn.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.s) <= s));
+                });
+                $('bhSave').onclick = async () => {
+                    const ratings = {};
+                    $('bhRows').querySelectorAll('.stars').forEach((s) => { ratings[s.dataset.bk] = s.querySelectorAll('.on').length; });
+                    try { await send('PUT', '/review/behaviour', { user_id: Number(S.behUser), date: S.behDate, ratings }); toast('Stars saved', 'success'); } catch (_) { /* toast shown */ }
+                };
+            }
+
+            /* ---------------- Team ---------------- */
+            async function loadTeam() {
+                S.month = hashParams().get('month') || S.month || S.me.today.slice(0, 7);
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                let t;
+                try { t = await api(`/team?month=${S.month}`); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                const s = t.summary;
+                const dayCount = new Date(Date.UTC(Number(S.month.slice(0, 4)), Number(S.month.slice(5)), 0)).getUTCDate();
+                $('view').innerHTML = `<div class="bar"><button class="btn sm" data-tm="-1"><i class="bi bi-chevron-left"></i></button><input type="month" class="inp" id="tmPick" value="${S.month}"><button class="btn sm" data-tm="1"><i class="bi bi-chevron-right"></i></button></div>
+                <div class="stats">
+                    <div class="stat"><div class="l">Team average</div><div class="v">${s.avg_pct == null ? '-' : s.avg_pct + '%'}</div><div class="meter" style="margin-top:6px"><i class="${meterCls(s.avg_pct)}" style="width:${s.avg_pct || 0}%"></i></div></div>
+                    <div class="stat"><div class="l">Entries waiting review</div><div class="v">${s.pending}</div></div>
+                    <div class="stat"><div class="l">Months to approve</div><div class="v">${s.months_to_approve}</div></div>
+                    <div class="stat"><div class="l">Filled on time</div><div class="v">${s.fill_rate == null ? '-' : s.fill_rate + '%'}</div></div>
+                    <div class="stat"><div class="l">Missed days</div><div class="v" style="color:${s.missed_days ? 'var(--red)' : 'inherit'}">${s.missed_days}</div></div>
+                </div>
+                <div class="card"><h3>People <small>${monthName(S.month)}</small></h3>
+                ${t.members.length ? `<table class="t"><thead><tr><th>Person</th><th>Score so far</th><th></th><th>Filled</th><th>Waiting</th><th>Missed</th><th>Month</th><th></th></tr></thead><tbody>
+                ${t.members.map((m) => `<tr><td><span class="who"><span class="av">${esc(initials(m.assignment.full_name))}</span><span><b>${esc(m.assignment.full_name)}</b><div class="meas">${esc(m.assignment.template_code)} · ${esc(m.assignment.role_title || '')}</div></span></span></td>
+                    <td><b>${n2(m.total)}</b> <span class="meas">/ ${n2(m.possible)}</span></td>
+                    <td style="width:140px"><div class="meter"><i class="${meterCls(m.pct)}" style="width:${m.pct || 0}%"></i></div><div class="meas">${m.pct == null ? '' : m.pct + '%'}</div></td>
+                    <td>${m.fill_rate == null ? '-' : m.fill_rate + '%'}</td><td>${m.pending}</td><td style="color:${m.missed_days ? 'var(--red)' : 'inherit'}">${m.missed_days}</td>
+                    <td><span class="pill ${esc(m.state)}">${esc(m.state)}</span></td>
+                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${S.month}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
+                </tbody></table>` : '<div class="meas">Nobody yet. Give people a KRA from the Assign tab.</div>'}</div>
+                <div class="card"><h3>Daily filling calendar</h3>
+                ${t.members.map((m) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><div style="width:170px;font-weight:700">${esc(m.assignment.full_name)}</div>
+                    <div class="cal" style="grid-template-columns:repeat(${dayCount},18px)">${Object.entries(m.calendar).map(([d, st]) => `<i class="${st}" title="${ddd(d)}: ${st}">${Number(d.slice(8))}</i>`).join('')}</div></div>`).join('')}
+                <div class="legend"><span style="--c:var(--ok)">Filled</span><span style="--c:var(--amb)">Waiting for review</span><span style="--c:var(--red)">Missed</span><span style="--c:#93c5fd">Today</span><span style="--c:#e2e8f0">Sunday</span></div></div>`;
+                $('view').querySelectorAll('[data-tm]').forEach((b) => b.onclick = () => { S.month = addMonth(S.month, Number(b.dataset.tm)); setHash('team', { month: S.month }); });
+                $('tmPick').onchange = (e) => { if (e.target.value) { S.month = e.target.value; setHash('team', { month: S.month }); } };
+            }
+
+            /* ---------------- Templates ---------------- */
+            async function loadTemplates() {
+                const id = hashParams().get('id');
+                if (id) return editTemplate(Number(id));
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                let list;
+                try { list = await api('/templates'); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                $('view').innerHTML = `<div class="bar"><button class="btn pri" id="tNew"><i class="bi bi-plus-lg"></i> New template</button>
+                    <button class="btn" id="tSeed"><i class="bi bi-magic"></i> Load IT team templates</button></div>
+                <div class="card"><h3>KRA templates <small>one per role · marks must add up to 100 · a draft can be changed, an active one gets a new version</small></h3>
+                ${list.length ? `<table class="t"><thead><tr><th>Code</th><th>Name</th><th>Version</th><th>Rows</th><th>Marks</th><th>People</th><th>State</th><th></th></tr></thead><tbody>
+                ${list.map((t) => `<tr><td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td>v${t.version}</td><td>${t.rows}</td>
+                    <td style="color:${Math.abs(t.marks_sum - t.total_marks) > 0.01 ? 'var(--red)' : 'inherit'}">${n2(t.marks_sum)} / ${n2(t.total_marks)}</td><td>${t.people}</td>
+                    <td><span class="pill ${esc(t.state)}">${esc(t.state)}</span></td><td><a class="btn sm" href="#templates?id=${t.id}">Open</a></td></tr>`).join('')}</tbody></table>`
+                    : '<div class="meas">No templates yet. Click “Load IT team templates” to start from Sanjay / Earth / Inool KRA sheets.</div>'}</div>`;
+                $('tNew').onclick = () => editTemplate(null);
+                $('tSeed').onclick = async () => {
+                    try { const r = await send('POST', '/templates/seed-it'); toast(r.made.length ? `Added: ${r.made.join(', ')}` : 'They are already there', 'success'); loadTemplates(); } catch (_) { /* toast shown */ }
+                };
+            }
+
+            const blankRow = () => ({ section: 'A', sno: '', category: '', key_area: '', measurement: '', frequency: 'weekly', input_type: 'count', target_op: '>=', target_num: '', target_unit: '', target_value: '', marks: '', auto_source: '', behaviour_key: '', scoring: 'linear', needs_proof: false });
+            async function editTemplate(id) {
+                let t = { code: '', name: '', role_title: '', department: 'Information Technology & Business Systems', state: 'draft', total_marks: 100, items: [blankRow()] };
+                if (id) { try { t = await api(`/templates/${id}`); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; } }
+                const ro = t.state !== 'draft';
+                const opt = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(cur || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+                const types = Object.entries(TYPE);
+                const autos = [['', '-'], ...S.me.auto_sources.map((s) => [s.key, s.label])];
+                const behs = [['', '-'], ...S.me.behaviours.map((b) => [b.key, b.label])];
+                const rowTr = (r, i) => `<tr data-i="${i}">
+                    <td><input class="inp" data-f="section" value="${esc(r.section)}" style="width:42px" ${ro ? 'readonly' : ''}></td>
+                    <td><input class="inp" data-f="sno" value="${esc(r.sno)}" style="width:52px" ${ro ? 'readonly' : ''}></td>
+                    <td><input class="inp" data-f="key_area" value="${esc(r.key_area)}" placeholder="KRA" ${ro ? 'readonly' : ''}><input class="inp" data-f="measurement" value="${esc(r.measurement || '')}" placeholder="Measurement" style="margin-top:3px" ${ro ? 'readonly' : ''}></td>
+                    <td><select class="inp" data-f="frequency" ${ro ? 'disabled' : ''}>${opt([['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], r.frequency)}</select></td>
+                    <td><select class="inp" data-f="input_type" ${ro ? 'disabled' : ''}>${opt(types, r.input_type)}</select><select class="inp" data-f="auto_source" style="margin-top:3px" ${ro ? 'disabled' : ''}>${opt(autos, r.auto_source)}</select><select class="inp" data-f="behaviour_key" style="margin-top:3px" ${ro ? 'disabled' : ''}>${opt(behs, r.behaviour_key)}</select></td>
+                    <td><div style="display:flex;gap:3px"><select class="inp" data-f="target_op" style="width:52px" ${ro ? 'disabled' : ''}>${opt([['>=', '≥'], ['<=', '≤'], ['=', '=']], r.target_op || '>=')}</select><input class="inp" data-f="target_num" value="${esc(r.target_num == null ? '' : r.target_num)}" style="width:64px" ${ro ? 'readonly' : ''}></div>
+                        <input class="inp" data-f="target_unit" value="${esc(r.target_unit || '')}" placeholder="unit (% / features)" style="margin-top:3px" ${ro ? 'readonly' : ''}><input class="inp" data-f="target_value" value="${esc(r.target_value || '')}" placeholder="printed target (optional)" style="margin-top:3px" ${ro ? 'readonly' : ''}></td>
+                    <td><input class="inp" data-f="marks" value="${esc(r.marks)}" style="width:60px" ${ro ? 'readonly' : ''}></td>
+                    <td><select class="inp" data-f="scoring" ${ro ? 'disabled' : ''}>${opt([['linear', 'In proportion'], ['all_or_nothing', 'All or nothing']], r.scoring)}</select>
+                        <label class="meas" style="display:flex;gap:4px;margin-top:4px"><input type="checkbox" data-f="needs_proof" ${r.needs_proof ? 'checked' : ''} ${ro ? 'disabled' : ''}> proof</label></td>
+                    <td>${ro ? '' : `<button class="btn sm danger" data-del="${i}" title="Remove row">×</button>`}</td></tr>`;
+                const draw = () => {
+                    const sum = t.items.reduce((s, r) => s + (Number(r.marks) || 0), 0);
+                    $('view').innerHTML = `<div class="bar"><a class="btn sm" href="#templates"><i class="bi bi-arrow-left"></i> All templates</a><span style="flex:1"></span>
+                        ${id && ro ? `<button class="btn" id="tVer"><i class="bi bi-files"></i> Make new version</button>` : ''}
+                        ${!ro ? `${id ? `<button class="btn danger" id="tDel"><i class="bi bi-trash"></i> Delete draft</button>` : ''}<button class="btn" id="tSave"><i class="bi bi-save"></i> Save draft</button>${id ? `<button class="btn ok" id="tAct"><i class="bi bi-check2-circle"></i> Make active</button>` : ''}` : ''}</div>
+                    ${ro ? `<div class="warnbox">This template is <b>${esc(t.state)}</b> (v${t.version}). To change it, make a new version; people keep the version they were given until you assign them again.</div>` : ''}
+                    <div class="card"><div class="grid2">
+                        <div class="fld"><label>Code</label><input class="inp" id="tCode" value="${esc(t.code)}" ${id ? 'readonly' : ''} placeholder="SE-IT-HEAD"></div>
+                        <div class="fld"><label>Name</label><input class="inp" id="tName" value="${esc(t.name)}" ${ro ? 'readonly' : ''}></div>
+                        <div class="fld"><label>Designation printed</label><input class="inp" id="tRole" value="${esc(t.role_title || '')}" ${ro ? 'readonly' : ''}></div>
+                        <div class="fld"><label>Department</label><input class="inp" id="tDept" value="${esc(t.department || '')}" ${ro ? 'readonly' : ''}></div>
+                    </div></div>
+                    <div class="card"><h3>Rows <small style="color:${Math.abs(sum - Number(t.total_marks)) > 0.01 ? 'var(--red)' : 'var(--ok)'};font-weight:800">Total ${n2(sum)} / ${n2(t.total_marks)}</small></h3>
+                    <div style="overflow:auto"><table class="t tpl"><thead><tr><th>Sec</th><th>S.No</th><th>KRA / measurement</th><th>Freq.</th><th>Input / AUTO / behaviour</th><th>Target</th><th>Marks</th><th>Scoring</th><th></th></tr></thead>
+                    <tbody>${t.items.map(rowTr).join('')}</tbody></table></div>
+                    ${ro ? '' : '<button class="btn sm" id="tAdd" style="margin-top:8px"><i class="bi bi-plus"></i> Add row</button>'}
+                    <div class="meas" style="margin-top:8px">Input: <b>Count</b>/<b>%</b> the person types the number · <b>AUTO</b> JMS fills it · <b>Manager marks</b> the reviewer gives marks · <b>File proof</b> a file must be attached · <b>Daily stars</b> the reviewer rates behaviour every day.</div></div>`;
+                    const pull = () => {
+                        t.code = $('tCode').value; t.name = $('tName').value; t.role_title = $('tRole').value; t.department = $('tDept').value;
+                        $('view').querySelectorAll('tr[data-i]').forEach((tr) => {
+                            const r = t.items[Number(tr.dataset.i)];
+                            tr.querySelectorAll('[data-f]').forEach((el) => { r[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; });
+                        });
+                    };
+                    S.pullTpl = pull;
+                    if ($('tAdd')) $('tAdd').onclick = () => { pull(); t.items.push(blankRow()); draw(); };
+                    $('view').querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { pull(); t.items.splice(Number(b.dataset.del), 1); draw(); });
+                    $('view').querySelectorAll('[data-f="marks"]').forEach((el) => el.oninput = () => { pull(); const s2 = t.items.reduce((s, r) => s + (Number(r.marks) || 0), 0); const h = $('view').querySelector('.card h3 small'); h.textContent = `Total ${n2(s2)} / ${n2(t.total_marks)}`; h.style.color = Math.abs(s2 - Number(t.total_marks)) > 0.01 ? 'var(--red)' : 'var(--ok)'; });
+                    if ($('tSave')) $('tSave').onclick = async () => {
+                        pull();
+                        try {
+                            const saved = await send(id ? 'PUT' : 'POST', id ? `/templates/${id}` : '/templates', t);
+                            toast('Saved', 'success');
+                            if (!id) { location.hash = `templates?id=${saved.id}`; return; }
+                            t = saved; draw();
+                        } catch (_) { /* toast shown */ }
+                    };
+                    if ($('tAct')) $('tAct').onclick = async () => {
+                        pull();
+                        try { await send('PUT', `/templates/${id}`, t); t = await send('POST', `/templates/${id}/activate`); toast('Template is active', 'success'); draw(); } catch (_) { /* toast shown */ }
+                    };
+                    if ($('tVer')) $('tVer').onclick = async () => { try { const n = await send('POST', `/templates/${id}/new-version`); location.hash = `templates?id=${n.id}`; } catch (_) { /* toast shown */ } };
+                    if ($('tDel')) $('tDel').onclick = async () => { if (!confirm('Delete this draft?')) return; try { await send('DELETE', `/templates/${id}`); location.hash = 'templates'; } catch (_) { /* toast shown */ } };
+                };
+                draw();
+            }
+
+            /* ---------------- Assign ---------------- */
+            async function loadAssign() {
+                $('view').innerHTML = '<div class="empty">Loading…</div>';
+                let tpls, people, list;
+                try { [tpls, people, list] = await Promise.all([api('/templates'), api('/people'), api('/assignments')]); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                const active = tpls.filter((t) => t.state === 'active');
+                const pOpt = (sel) => '<option value="">Select…</option>' + people.map((p) => `<option value="${p.id}" ${sel == p.id ? 'selected' : ''}>${esc(p.full_name)}${p.employee_code ? ` (${esc(p.employee_code)})` : ''} · ${esc(p.username)}</option>`).join('');
+                const today = S.me.today;
+                const next1 = addMonth(today.slice(0, 7), 1) + '-01';
+                $('view').innerHTML = `${!active.length ? '<div class="warnbox">Make a template active first (Templates tab).</div>' : ''}
+                <div class="card"><h3>Give a KRA</h3><div class="grid2">
+                    <div class="fld"><label>Employee</label><select class="inp" id="aEmp">${pOpt('')}</select></div>
+                    <div class="fld"><label>Template</label><select class="inp" id="aTpl"><option value="">Select…</option>${active.map((t) => `<option value="${t.id}">${esc(t.code)} v${t.version} · ${esc(t.name)}</option>`).join('')}</select></div>
+                    <div class="fld"><label>Starts on</label><input type="date" class="inp" id="aStart" value="${next1}"></div>
+                    <div class="fld"><label>Ends on (optional)</label><input type="date" class="inp" id="aEnd"></div>
+                    <div class="fld"><label>Reviewer (checks every entry)</label><select class="inp" id="aRev">${pOpt(S.me.user.id)}</select></div>
+                    <div class="fld"><label>Approver (approves the month)</label><select class="inp" id="aApp">${pOpt('')}</select></div>
+                    <div class="fld"><label>Daily reminder at</label><input type="time" class="inp" id="aTime" value="18:00"></div>
+                    <div class="fld"><label>Lock entries after (days)</label><input type="number" class="inp" id="aLock" value="3" min="0" max="31"></div>
+                </div><div class="bar" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" id="aGo" ${active.length ? '' : 'disabled'}><i class="bi bi-person-check"></i> Assign</button></div>
+                <div class="meas">Reminder goes as a JMS Chat message and bell. A new KRA for the same person ends the old one the day before.</div></div>
+                <div class="card"><h3>Assigned KRA</h3>${list.length ? `<table class="t"><thead><tr><th>Person</th><th>Template</th><th>From</th><th>To</th><th>Reviewer</th><th>Approver</th><th>Reminder</th><th></th></tr></thead><tbody>
+                    ${list.map((a) => `<tr><td><b>${esc(a.full_name)}</b></td><td>${esc(a.template_code)}</td><td>${dd(a.start_date)}</td><td>${a.end_date ? dd(a.end_date) : '—'}</td><td>${esc(a.reviewer_name || '-')}</td><td>${esc(a.approver_name || '-')}</td><td>${esc(a.reminder_time)}</td>
+                    <td>${!a.end_date || a.end_date >= today ? `<button class="btn sm danger" data-end="${a.id}">End</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meas">Nobody yet.</div>'}</div>`;
+                $('aGo').onclick = async () => {
+                    try {
+                        await send('POST', '/assignments', { employee_user_id: Number($('aEmp').value), template_id: Number($('aTpl').value), start_date: $('aStart').value, end_date: $('aEnd').value || null,
+                            reviewer_user_id: Number($('aRev').value), approver_user_id: Number($('aApp').value), reminder_time: $('aTime').value, lock_after_days: $('aLock').value });
+                        toast('KRA assigned', 'success');
+                        loadAssign();
+                    } catch (_) { /* toast shown */ }
+                };
+                $('view').querySelectorAll('[data-end]').forEach((b) => b.onclick = async () => {
+                    const end = prompt('Last day of this KRA (YYYY-MM-DD)', today);
+                    if (!end) return;
+                    try { await send('POST', `/assignments/${b.dataset.end}/end`, { end_date: end }); loadAssign(); } catch (_) { /* toast shown */ }
+                });
+            }
+
+            /* ---------------- helpers ---------------- */
+            function setHash(tab, params) {
+                const p = new URLSearchParams();
+                Object.entries(params || {}).forEach(([k, v]) => { if (v) p.set(k, v); });
+                const h = `${tab}${p.toString() ? '?' + p.toString() : ''}`;
+                if (location.hash.slice(1) === h) route(); else location.hash = h;
+            }
+            function modal(html) { $('md').innerHTML = html; $('ovl').classList.add('on'); $('md').querySelectorAll('[data-close]').forEach((b) => b.onclick = closeModal); }
+            function closeModal() { $('ovl').classList.remove('on'); }
+            $('ovl').addEventListener('click', (e) => { if (e.target === $('ovl')) closeModal(); });
+
+            async function boot() {
+                try {
+                    S.me = await api('/me');
+                } catch (e) {
+                    $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+                    return;
+                }
+                if (S.me.is_reviewer) api('/review/queue').then((q) => { S.pending = q.rows.length; renderTabs(); }).catch(() => {});
+                route();
+            }
+
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
+            document.body.appendChild($('ovl'));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>

@@ -49,7 +49,8 @@ const RIGHT_GROUPS = [
   { id: 'maintenance', label: 'Maintenance' },
   { id: 'npd', label: 'NPD' },
   { id: 'npd_cols', label: 'NPD · columns a person can edit' },
-  { id: 'hr', label: 'HR' }
+  { id: 'hr', label: 'HR' },
+  { id: 'kra', label: 'KRA (online check list)' }
 ];
 
 const RIGHTS = [
@@ -134,7 +135,18 @@ const RIGHTS = [
   // HR
   { key: 'hr.manage', group: 'hr', label: 'HR Manager (full HRMS)',
     desc: 'Attendance, leave, payroll, exit, recruitment, punch devices, contract labour, expenses, KRA and interview panel for everyone.',
-    roles: ['hrmanager'] }
+    roles: ['hrmanager'] },
+
+  // KRA online (kra.html). The reviewer / approver named on a person's KRA can already
+  // review / approve that person; these rights cover everyone at once.
+  { key: 'kra.manage', group: 'kra', label: 'Manage KRA templates and assign KRA',
+    desc: 'Make and change KRA templates, and give a KRA (with reviewer and approver) to people.', roles: ['hrmanager'] },
+  { key: 'kra.view_all', group: 'kra', label: "See everyone's KRA",
+    desc: 'See the KRA sheets, scores and filling calendar of every person.', roles: ['hrmanager'] },
+  { key: 'kra.review_all', group: 'kra', label: "Review anyone's KRA",
+    desc: 'Approve or return KRA entries and give behaviour stars for any person, not only the people assigned to you.', roles: [] },
+  { key: 'kra.approve_all', group: 'kra', label: "Approve anyone's KRA month",
+    desc: 'Give the final approval of the month for any person.', roles: [] }
 ];
 
 // Admin-only and Superadmin-only actions. They are fixed for safety (backups, data wipes,
