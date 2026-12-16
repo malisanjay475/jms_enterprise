@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.276.1",
+  "latest": "1.276.2",
   "versions": [
+    {
+      "version": "1.276.2",
+      "date": "2026-12-16",
+      "title": "Baazar label on 100 x 150 mm",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The Baazar Style Retail carton label (PRN and direct TSC print) now prints on a 100 x 150 mm label, with the same layout turned 90 degrees."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.276.1",
       "date": "2026-12-16",
