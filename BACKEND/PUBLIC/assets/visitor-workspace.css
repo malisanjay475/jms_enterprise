@@ -1,0 +1,217 @@
+/* Visitor pages only. The main application shell owns navigation and scrolling. */
+.visitorApp .vm,.visitorApp .ovl,.arrival,.gateDesk {
+    --ink:#112d49; --mute:#567089; --line:#d9e4ee; --acc:#086eae;
+    --paper:0 3px 12px #193c5c08,0 1px 2px #193c5c06;
+}
+.visitorApp .vm { padding:8px 14px 44px; font-size:14px; container-type:inline-size }
+.vm .hd {
+    background:url('/assets/visitor-skyline.svg') 56% bottom / auto 98% no-repeat,
+      linear-gradient(112deg,#092b52 10%,#074c76 70%,#086c80);
+    padding:23px 26px; border-radius:18px; color:white; margin:0 0 14px;
+}
+.vm .brandLine,.arrival .brandLine { font-size:11px; font-weight:750; letter-spacing:1.6px; color:#9be4ed }
+.vm #pageDate { margin-left:12px; border-left:1px solid #ffffff50; padding-left:14px; font-weight:500; color:#deeffc; letter-spacing:.2px }
+.visitorApp #vm #pageTitle { font-size:clamp(25px,2.2vw,32px); color:white !important; margin:8px 0 4px; line-height:1.18 }
+.vm .hd .sub { color:#d9edf9; font-size:13px }
+.vm .btn,.visitorApp .ovl .btn { padding:9px 14px; border-radius:9px; min-height:37px; justify-content:center }
+.vm .btn.sm { min-height:31px; padding:6px 10px }
+.vm .btn.pri,.visitorApp .ovl .btn.pri,.arrival .pri,.gateDesk .btn.pri { background:#075f9f; border-color:#075f9f; color:white }
+.vm .tools .btn { background:#ffffff12; border-color:#ffffff52; color:white }
+.vm .tools .btn:hover { background:#ffffff28 }
+.vm .tools .pri,.vm .tools .pri:hover { color:#08364c; background:#9ef1dd; border-color:transparent }
+.vm .tabs { background:white; padding:6px; gap:4px; box-shadow:var(--paper); border:1px solid var(--line); border-radius:14px; margin-bottom:18px }
+.vm .tabs button { flex:1 0 auto; justify-content:center; margin:0; padding:12px 13px; border:0; border-radius:9px; color:#405c74 }
+.vm .tabs button:hover,.sectionLinks button:hover { background:#edf6fc }
+.vm .tabs button.on { color:#075c97; background:#e1f1ff; box-shadow:inset 0 0 0 1px #cde7fc }
+.vm .tabs i { font-size:16px }
+.vm .card,.vm .queue,.vm #todayPanel,.vm .tile,.vm .vd #results:not(.cards),.vm #view>.bar {
+    background:white; box-shadow:var(--paper); border:1px solid var(--line); border-radius:16px; min-width:0;
+}
+.vm .card,.vm .queue,.vm #view>.bar { padding:18px }
+.vm #view>.bar { margin-bottom:16px }
+.vm .inp,.visitorApp .ovl .inp { min-height:38px; border:1px solid #cbdbe8; background:#fbfdff; border-radius:9px; max-width:100% }
+.vm .bar { gap:9px }
+.vm .workGrid { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) }
+.vm[data-page=approvals] .workGrid { grid-template-columns:minmax(0,1fr) minmax(330px,31%); align-items:start }
+.vm .queueTop,.vm .todayHead { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.vm .queueTop { margin-bottom:16px; justify-content:space-between }
+.vm .queueTop h2,.vm .todayHead,.vm .card h3,.vm .dsh-h { margin:0; font:700 18px/1.4 Outfit,system-ui,sans-serif; color:var(--ink) }
+.vm #rowCount { border-radius:20px; color:#145f94; background:#e4f3ff; padding:3px 9px; font-size:13px; vertical-align:middle }
+.vm #updated,.vm .recent small,.vm .recent p { color:var(--mute); font-size:12px }
+.vm .queue .bar:not(:empty) { padding-bottom:15px; border-bottom:1px solid #e7eef5 }
+.vm .zero { text-align:center; padding:22px 12px 36px; background:radial-gradient(ellipse at 50% 35%,#f1fafb,white 68%) }
+.vm .zeroArt { width:216px; height:auto; display:block; margin:0 auto 12px }
+.vm .zero h3 { font-size:22px; margin:0 }
+.vm .zero p { color:var(--mute); max-width:335px; line-height:1.6; margin:8px auto 20px }
+.vm #todayPanel { overflow:hidden }
+.vm #todayPanel:empty { display:none }
+.vm .todayHead { padding:19px 18px 12px }
+.vm .todayHead i { color:#087e89 }
+.vm .dayMetrics { background:#eff6fb; display:flex; margin:4px 16px 18px; padding:15px 0; border-radius:12px }
+.vm .dayMetrics div { text-align:center; flex:1; font-size:12px; color:var(--mute) }
+.vm .dayMetrics div+div { border-left:1px solid #d1dfeb }
+.vm .dayMetrics b { display:block; font-size:23px; color:#134872 }
+.vm .dayMetrics div:nth-child(2) b { color:#007764 }
+.vm .recent { padding:0 17px 9px }
+.vm .recent h3,.visitorApp .formGroup { color:var(--mute); font-size:11px; letter-spacing:1.1px; text-transform:uppercase; margin:16px 0 5px }
+.vm .recent button { border:0; background:white; border-top:1px solid #e8eff6; padding:13px 0; color:var(--ink); font-weight:700; font-size:13px; cursor:pointer; text-align:left; width:100%; display:flex; gap:10px; align-items:center }
+.vm .recent button:hover { color:#0065ae; background:#f7fbff }
+.vm .recent small { display:block; font-weight:400; margin-top:3px }
+.vm .recent .badge { margin-left:auto; white-space:normal; text-align:center }
+.vm .recent .jump { color:#066ba7; justify-content:center }
+.vm .initial { flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:#e5f2ff; color:#155f99; font-size:16px; font-weight:700 }
+.vm .visitIdentity { display:flex; align-items:center; gap:12px; min-width:0 }
+.vm .vr { padding:16px 14px; grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere }
+.vm .vr .t1 { font-size:15px; margin-bottom:6px }
+.vm .vr .t2 { line-height:1.55 }
+.vm .vr .rt { max-width:360px }
+.vm .vr.inside { border-left-color:#0b9b7e }
+.vm .vr.approved { border-left-color:#198ada }
+.vm .vd #metrics button { padding:15px; box-shadow:var(--paper) }
+.vm .vd #metrics strong { font-size:28px }
+.vm .vd #results th { background:#e9f2fa; padding:14px 10px }
+.vm .vd #results td { border-top-color:#e1eaf2 }
+.vm .vd .bar .btn:is(#insideNow,#upcoming,#excel,#muster) { color:#075c97 }
+.vm #view .tiles { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:12px }
+.vm .tile { padding:17px; --tone:#146fa9 }
+.vm .tile:nth-child(3n+2) { --tone:#00826d }
+.vm .tile:nth-child(3n+3) { --tone:#7450b6 }
+.vm .tile b { font-size:26px; margin-bottom:5px }
+.vm .tile span { font-size:13px }
+.vm .dsh-h { margin:18px 0 10px }
+.vm .card { margin-bottom:16px; scroll-margin-top:18px }
+.vm .card h3 { margin-bottom:10px }
+.vm .card .hint { color:var(--mute); line-height:1.6; margin-bottom:14px }
+.vm table.g :is(td,th) { padding:11px; font-size:13px }
+.vm table.g th { background:#edf5fb }
+.vm table.g tr:hover td { background:#f6fbff }
+.vm .two { gap:16px; align-items:start }
+.vm .sectionLinks { display:flex; gap:7px; flex-wrap:wrap; margin:0 0 14px }
+.vm .sectionLinks button { border:1px solid #cbddec; color:#19557d; padding:8px 12px; background:#fafdff; font-size:12px; font-weight:600; border-radius:20px; cursor:pointer }
+.visitorApp .ovl .md,.gateDesk .md { padding:24px; box-shadow:0 24px 72px #0a243940 }
+.visitorApp .ovl .md h2 { font-size:23px; margin-bottom:8px }
+.visitorApp .formGroup { padding-top:14px; border-top:1px solid var(--line); color:#086097 }
+.visitorApp .ovl .foot { padding-top:14px; border-top:1px solid var(--line) }
+.visitorApp .ovl .meta { background:#f2f7fc; padding:16px; border-radius:12px }
+.vm :is(.recent,.card,.queue,.tile,.dayMetrics) { overflow-wrap:anywhere }
+@container (max-width:1050px) {
+    .vm .tabs { flex-wrap:nowrap; overflow-x:auto }
+    .vm .vr { grid-template-columns:1fr }
+    .vm .vr .rt { justify-content:flex-start; max-width:none }
+    .vm .two { grid-template-columns:minmax(0,1fr) }
+}
+@container (max-width:800px) {
+    .vm[data-page=approvals] .workGrid { grid-template-columns:minmax(0,1fr) }
+    .vm .zero { padding:30px 8px }
+    .vm .hd { padding:17px }
+    .vm #pageDate { display:none }
+    .vm .queue,.vm .card,.vm #view>.bar { padding:13px }
+    .vm .sectionLinks { flex-wrap:nowrap; overflow-x:auto }
+    .vm .sectionLinks button { white-space:nowrap }
+    .vm .queue .bar .inp { min-width:0; flex:1 1 140px }
+    .vm .visitIdentity { align-items:flex-start }
+    .vm .tools .btn { padding:8px 10px; font-size:12px }
+    .vm .tabs button { padding:10px }
+    .vm .vr .t2 { display:grid; gap:2px }
+}
+.gateDesk,.arrival { background:#edf4fa }
+.gateDesk .bar,.arrival .top { background:linear-gradient(112deg,#092b52,#06647a); color:white }
+.gateDesk .bar { padding:16px 22px }
+.gateDesk .scan { padding:20px 22px; box-shadow:var(--paper) }
+.gateDesk .scanLabel { font-size:18px; font-weight:750; margin-right:12px }
+.gateDesk .scanLabel small { display:block; font-size:12px; color:var(--mute); font-weight:500 }
+.gateDesk .v,.gateDesk .tile { box-shadow:var(--paper); border-radius:14px }
+.gateDesk .tile.on { background:#e2f1ff; border-color:#1674b2 }
+.gateDesk .sec { color:var(--ink); font-size:18px }
+.gateDesk .v .ph { border-radius:14px }
+.arrival .top { padding:28px max(20px,calc(50% - 264px)) 52px }
+.arrival .top .f { margin-top:9px; font-size:25px }
+.arrival main { margin-top:-30px }
+.arrival .card,.arrival .st { border-radius:18px; box-shadow:var(--paper); padding:24px }
+.arrival .progressLine { display:flex; gap:5px; padding:6px; background:white; border-radius:13px; box-shadow:var(--paper); margin-bottom:14px }
+.arrival .progressLine span { flex:1; text-align:center; padding:9px 2px; border-radius:9px; font-size:13px; color:var(--mute); font-weight:600 }
+.arrival main:has(#sMobile:not([hidden])) .progressLine span:first-child,
+.arrival main:has(#sForm:not([hidden])) .progressLine span:nth-child(2),
+.arrival main:has(#sStatus:not([hidden])) .progressLine span:last-child { color:#075b87; background:#dff2ff }
+.arrival main:has(#sError:not([hidden])) .progressLine { display:none }
+.arrival .pri { min-height:50px; border-radius:12px }
+.arrival :is(input,select,textarea):focus-visible { outline:3px solid #8ecbf4 }
+@media(max-width:660px) {
+    .visitorApp .vm { padding:4px 4px 35px }
+    .visitorApp .ovl .md { padding:16px }
+    .gateDesk .scan,.gateDesk .bar { padding:12px }
+    .gateDesk .scanLabel { display:none }
+    .arrival .card { padding:18px }
+}
+.vm .queueLinks,.vm #queueBreakdown:not(:empty) { display:flex; gap:10px; flex-wrap:wrap; padding-top:14px; border-top:1px solid #e0eaf2 }
+.vm .queueLinks button { display:flex; flex:1 1 155px; gap:12px; align-items:center; text-align:left; border:1px solid #dae7f1; background:#f9fcff; padding:15px 12px; border-radius:13px; font-weight:700; color:#143c5d; cursor:pointer }
+.vm .queueLinks button:hover { background:#edf7ff; border-color:#76bced }
+.vm .queueLinks i:first-child,.vm .tile i { display:grid; place-items:center; width:36px; height:36px; border-radius:11px; font-size:18px; color:var(--tone,#1269a9); background:color-mix(in srgb,currentColor 10%,white) }
+.vm .queueLinks i:last-child { margin-left:auto; color:#6d869d }
+.vm .queueLinks small { font-weight:400; display:block; margin-top:3px; color:var(--mute) }
+.vm .queueLinks button:nth-child(2) { --tone:#007f75 }
+.vm .queueLinks button:nth-child(3) { --tone:#7251bd }
+.vm .autoNote { margin-left:auto; font-size:12px; color:#536f87 }
+.vm #queueBreakdown:not(:empty) { padding:4px 0 16px; border:0 }
+.vm #queueBreakdown span { display:flex; align-items:center; gap:9px; background:#f1f7fc; padding:9px 14px; border-radius:9px; color:#41627d; font-size:13px }
+.vm #queueBreakdown b { color:#0c3a61; font-size:15px }
+.vm .tile { position:relative }
+.vm .tile i { float:right; margin:0 0 4px 6px }
+.vm .tiles .tile b { color:var(--ink); margin:6px 0 3px; font:bold 30px/1.1 Outfit,system-ui }
+.vm .tile small { clear:both; font-size:12px }
+.vm #dBody .tiles { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.vm #rBody .tiles { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.vm .monthSummary { display:flex; gap:14px 26px; flex-wrap:wrap; align-items:center; padding:14px 18px; margin:16px 0; border:1px solid #ccdeed; border-radius:12px; background:#edf6ff; color:#45617b }
+.vm .monthSummary strong { margin-right:auto; color:#144d7f }
+.vm .monthSummary b { font-size:17px; color:var(--ink) }
+.vm .trendGrid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px }
+.vm .trend:only-child { grid-column:1/-1 }
+.vm .plotLegend { display:flex; align-items:center; gap:22px; font-size:13px; color:var(--mute) }
+.vm .plotLegend b { color:var(--ink); font-size:16px; margin-left:3px }
+.vm .plotLegend span:before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:3px; background:#2369cd }
+.vm .plotLegend span+span:before { background:#049e91 }
+.vm .plotScroll { overflow-x:auto; padding:24px 18px 36px 43px }
+.vm .plot { display:flex; position:relative; height:208px; background:repeating-linear-gradient(to bottom,#e4ecf3 0 1px,transparent 1px 25%); border-bottom:1px solid #c1d1e1 }
+.vm .plot svg,.vm .scale { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.vm .scale span,.vm .tick { font-size:11px; color:#537089; position:absolute; font-variant-numeric:tabular-nums; white-space:nowrap }
+.vm .scale span { right:calc(100% + 9px); transform:translateY(-50%) }
+.vm .tick { top:calc(100% + 8px); left:50%; transform:translateX(-50%) }
+.vm .plot .vc-bar { flex:1; position:relative; border:0; padding:0; min-width:0; background:none; cursor:pointer; border-radius:6px }
+.vm .plotPair { display:flex; width:78%; max-width:58px; height:100%; align-items:flex-end; justify-content:center; gap:3px; margin:auto }
+.vm .plotPair i { width:46%; background:linear-gradient(#4086e6,#2369cd); border-radius:5px 5px 0 0 }
+.vm .plotPair i+i { background:linear-gradient(#26b6a6,#008f86) }
+.vm .area .plotPair i:first-child { display:none }
+.vm .area .plotPair i+i { width:64%; max-width:24px }
+.vm .plot .vc-bar:is(:hover,:focus-visible) { background:#075f9f12; box-shadow:inset 0 -3px #287bd3 }
+.vm .trend output { display:block; padding:11px 13px; background:#edf6ff; color:#164e7d; font-size:13px; font-weight:650; border-radius:10px }
+.vm .trend .hint { margin:9px 0 0; font-size:12px }
+.vm .hb { margin:10px 0 }
+.vm .hb i { background:linear-gradient(90deg,#2470c4,#1ab6ab); border-radius:0 8px 8px 0 }
+@container (max-width:1150px) {
+    .vm #dBody .tiles { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .vm .trendGrid { grid-template-columns:minmax(0,1fr); gap:0 }
+    .vm .hd { background:linear-gradient(112deg,#092b52,#086c80) }
+}
+@container (max-width:760px) {
+    .vm #dBody .tiles,.vm #rBody .tiles { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .vm .tile { padding:12px }
+    .vm .tile i { width:26px; height:26px; font-size:14px }
+    .vm .plot { height:170px }
+    .vm .autoNote { margin-left:0 }
+    .vm .monthSummary strong { width:100% }
+    .vm .queueLinks button { flex-basis:100%; padding:10px }
+}
+
+.vm .visitMix,.vm .factoryMeter { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
+.vm .visitMix { justify-content:center; padding:12px }
+.vm .visitMix .plotLegend { flex-direction:column; align-items:flex-start }
+.vm .ring { width:140px; height:140px; border-radius:50%; background:conic-gradient(#2369cd var(--walk),var(--rest) 0); display:grid; place-items:center }
+.vm .ring strong { display:grid; place-content:center; width:108px; height:108px; border-radius:50%; background:white; font-size:28px; text-align:center }
+.vm .ring small { display:block; color:var(--mute); font-size:12px }
+.vm .rankLine { display:grid; grid-template-columns:minmax(80px,32%) 1fr minmax(32px,auto); gap:12px; align-items:center; padding:8px 0; font-size:13px }
+.vm meter { width:100%; height:16px; border:0; background:none }
+.vm .factoryMeter meter { width:clamp(60px,15vw,260px) }
+.vm meter::-webkit-meter-bar { background:#e7eff8; border:0; border-radius:10px }
+.vm meter::-webkit-meter-optimum-value { background:linear-gradient(90deg,#1665c0,#20b7ac); border-radius:10px }
+.vm .trendGrid .card { align-self:stretch }
+.vm #rBody .two:has(.visitMix) { align-items:stretch }

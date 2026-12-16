@@ -326,6 +326,9 @@ function registerRoutes(app, deps) {
   // Passkey (WebAuthn) sign-in and passkey management (opt-in; password login unchanged)
   const { registerPasskeyRoutes } = require('../modules/passkeys/registerPasskeyRoutes');
   registerPasskeyRoutes(app, pool);
+  // KRA online (KRA check list: fill, review, approve, Joyo Excel; MAIN only)
+  const { registerKraRoutes } = require('../modules/kra/registerKraRoutes');
+  registerKraRoutes(app, pool);
   // Visitor management (gate QR form, approvals, security gate screen; MAIN only)
   const { registerVisitorRoutes } = require('../modules/visitors/registerVisitorRoutes');
   registerVisitorRoutes(app, pool);
@@ -355,6 +358,9 @@ function registerRoutes(app, deps) {
 
   const { registerHrmsExpenseRoutes } = require('../modules/hrms/hrmsExpense');
   registerHrmsExpenseRoutes(app, pool, { notify: hrms.notify, payroll: hrmsPayroll, exit: hrmsExit });
+  // Access Center: special rights, role templates and page access for User Management.
+  const { registerAccessRoutes } = require('../modules/access/registerAccessRoutes');
+  registerAccessRoutes(app, pool, { isMainServer: () => String(process.env.SERVER_TYPE || '').toUpperCase() !== 'LOCAL' });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 

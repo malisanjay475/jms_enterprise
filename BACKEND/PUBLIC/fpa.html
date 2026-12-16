@@ -172,7 +172,8 @@
         const roleCode = String(user.role_code || '').toLowerCase();
         const uname = String(user.username || '').toLowerCase();
         const APPROVER_ROLES = ['quality', 'quality_ass__manager', 'admin', 'superadmin'];
-        const canApprove = APPROVER_ROLES.includes(roleCode) || uname === 'superadmin';
+        // Special right "quality.fpa_approve" (User Management); the role list is the fallback.
+        const canApprove = window.JPSMS.auth.hasRight('quality.fpa_approve', () => APPROVER_ROLES.includes(roleCode) || uname === 'superadmin');
 
         const fmtDT = v => { try { return v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; } catch (_) { return ''; } };
         const parseImgs = v => { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } catch (_) { return []; } };

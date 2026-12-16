@@ -668,8 +668,9 @@
             const user = (JPSMS.auth.getUser && JPSMS.auth.getUser()) || {};
             // Moulding releases a hold; Quality then verifies (Not verified puts it back on hold).
             const role = String(user.role_code || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
-            const canRelease = ['moulding_manager', 'moulding_ass_manager', 'moulding_assistant_manager', 'molding_manager', 'molding_ass_manager', 'molding_assistant_manager', 'admin', 'superadmin'].includes(role);
-            const canVerify = ['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor', 'quality_ass_manager', 'admin', 'superadmin'].includes(role);
+            // Special rights (User Management); the role lists are the fallback.
+            const canRelease = JPSMS.auth.hasRight('quality.release_hold', () => ['moulding_manager', 'moulding_ass_manager', 'moulding_assistant_manager', 'molding_manager', 'molding_ass_manager', 'molding_assistant_manager', 'admin', 'superadmin'].includes(role));
+            const canVerify = JPSMS.auth.hasRight('quality.verify_hold_release', () => ['quality', 'quality_manager', 'quality_supervisor', 'qc_supervisor', 'quality_ass_manager', 'quality_ass__manager', 'admin', 'superadmin'].includes(role));
             const muted = '<span class="mc-sub">—</span>';
             const team = h => (h.qc_supervisor || h.qc_incharge)
                 ? `<div class="h-team" style="margin-top:3px">${h.qc_supervisor ? `<b>SUP</b> ${esc(h.qc_supervisor)}` : ''}${h.qc_supervisor && h.qc_incharge ? ' · ' : ''}${h.qc_incharge ? `<b>INC</b> ${esc(h.qc_incharge)}` : ''}</div>` : '';

@@ -11,8 +11,222 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.270.2",
+  "latest": "1.277.0",
   "versions": [
+    {
+      "version": "1.277.0",
+      "date": "2026-12-16",
+      "title": "KRA online: fill, review and approve every day",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New KRA page (menu: KRA). Fill your KRA every day, attach proof and submit it for review; weekly rows open on Saturday and monthly rows in the last 3 days of the month." },
+            { "type": "feat", "text": "Reviewers approve or return each entry with marks and a note, rate daily behaviour with stars and close the month; the approver then approves it online." },
+            { "type": "feat", "text": "Team view shows each person's score, filled-on-time rate and a daily calendar of missed days; the month sheet downloads as the Joyo KRA Excel or prints as PDF." },
+            { "type": "feat", "text": "IT helpdesk SLA is filled in automatically, and reminders come as a JMS Chat message and bell when the day is not filled or entries wait for review." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.276.2",
+      "date": "2026-12-16",
+      "title": "Baazar label on 100 x 150 mm with carton numbers",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The Baazar Style Retail carton label (PRN and direct TSC print) now prints on a 100 x 150 mm label, with the same layout turned 90 degrees, and each carton prints its own number (1/4, 2/4, 3/4, 4/4)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.276.1",
+      "date": "2026-12-16",
+      "title": "Party label invoice date with slashes",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The Invoice Date on the Baazar Style Retail carton label now prints as 29/12/2020, the same as the customer label."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.276.0",
+      "date": "2026-12-16",
+      "title": "User Management: NPD columns for anyone",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            { "type": "feat", "text": "NPD columns can now be given to any person: each department (Tool Room, Moulding, Planning, PPC team, QC, Packing, Purchase, Production, W/H, H.O) is a special right \"Edit <department> columns\" that lists the columns it opens. For example, give a Purchase Executive only the Purchase columns." },
+            { "type": "feat", "text": "New NPD special rights: Add NPD products & moulds only, Upload NPD trial reports & images, and NPD H.O work (factory, trial colours, all products)." },
+            { "type": "feat", "text": "New Planning special right: Restore completed plans (the Restore button on Completed Plans)." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.275.0",
+      "date": "2026-12-15",
+      "title": "User Management: give any access to anyone",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            { "type": "feat", "text": "User Management is redesigned with three tabs: Users (search and filters), Roles and Who can do what." },
+            { "type": "feat", "text": "Special rights: 31 powers that used to come only from a role name (delete DPR entries, delete plans, Extra Qty, order hold, PPC / Moulding approval, mould verification steps, FPA approve, QC hold release, memos, maintenance, NPD sheet, HR) can now be given to or taken from any person with Allow / Deny." },
+            { "type": "feat", "text": "Apps and pages: every page of the system is listed, also pages not in the menu. Allow or Block a single page for one person; it shows in their menu." },
+            { "type": "feat", "text": "Roles are templates you can edit without code: tick special rights, apps and pages for a role and every user with that role gets them. Create, rename, disable or delete roles (Admin only)." },
+            { "type": "feat", "text": "Who can do what: one table of every user and every special right, showing where each answer comes from, with Excel export." },
+            { "type": "improvement", "text": "Copy access from another user now also copies pages and special rights; Reset to role removes a person's own overrides." }
+          ]
+        },
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "Pages and the server now check the same special rights, so a tick in User Management works everywhere at once. Superadmin can always do everything." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.274.1",
+      "date": "2026-12-15",
+      "title": "User access: only Admins can give Admin rights",
+      "modules": [
+        {
+          "app": "users",
+          "changes": [
+            {
+              "type": "security",
+              "text": "Only an Admin or Superadmin can create an Admin, change an Admin, reset an Admin's password or delete an Admin. Only a Superadmin can do this for a Superadmin."
+            },
+            {
+              "type": "security",
+              "text": "People who manage users but are not Admins can no longer change their own role or rights."
+            },
+            {
+              "type": "security",
+              "text": "Only Admins can create new roles."
+            }
+          ]
+        },
+        {
+          "app": "hr",
+          "changes": [
+            {
+              "type": "security",
+              "text": "The KRA Performance employee form no longer sets anyone's role. Roles and access are given only in User Management."
+            },
+            {
+              "type": "fix",
+              "text": "Saving an employee in KRA Performance no longer changes their role or removes their factory access."
+            },
+            {
+              "type": "security",
+              "text": "HR can no longer change or delete an Admin or Superadmin login."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.274.0",
+      "date": "2026-12-15",
+      "title": "Factory Transfers: part plans keep the rest, and send any job to any factory",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "When the receiving factory plans less than it was sent, the rest now stays with them as a new accepted transfer. They can put it on another machine or give it back; it no longer goes back to the sending factory without a word."
+            },
+            {
+              "type": "feature",
+              "text": "New user right 'Send any job to any factory' (Users > Edit > Factory Transfer Rights). Users with it can send a mould to any active factory, even one whose Mould Master does not have it. Superadmin always has it."
+            },
+            {
+              "type": "improvement",
+              "text": "A transfer to a factory without the mould is marked on both sides. Its plan takes cycle time, cavity and weight from the sending factory's Mould Master for the Job Card, QC job setup and the DPR daily report."
+            },
+            {
+              "type": "improvement",
+              "text": "Factory Transfers page: users with the new right can tick 'All moulds (any factory)' to list every mould of their open orders."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.273.1",
+      "date": "2026-12-15",
+      "title": "Party label looks exactly like the customer sample",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "The party carton label (Baazar Style Retail) now matches the customer sample: CARTOON NO / BOX NO with the carton number left blank (/4), TOTAL NO OF CARTOON, the same margins, narrow font and invoice row."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.273.0",
+      "date": "2026-12-15",
+      "title": "Billing Barcode: party labels with consignor, consignee and invoice",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "feature",
+              "text": "Billing Printing Master has a new Parties list: add a party once with its Consignor and Consignee, then add its articles (Article, EAN No, Article Desc, Case Lot, Inner Pack, Colors, MRP)."
+            },
+            {
+              "type": "feature",
+              "text": "On Billing Barcode, enter the EAN No of a party article, type the Invoice No, Invoice Date and PO No, and print the party carton label with carton no 1/N and the total no of cartons."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.272.0",
+      "date": "2026-12-15",
+      "title": "A new look for visitor management",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "Check today’s visits alongside your approval queue and open a visitor record in one click." },
+          { "type": "improvement", "text": "Browse the redesigned register, dashboard, reports and settings, with clearer booking, gate and registration screens." }
+        ] }
+      ]
+    },
+    {
+      "version": "1.271.0",
+      "date": "2026-12-15",
+      "title": "Visitor management and full visit history",
+      "modules": [
+        { "app": "all", "changes": [
+          { "type": "feat", "text": "In All visitors, filter visits across dates and factories, open visitor history and export all matching visits to Excel." },
+          { "type": "feat", "text": "Use Inside now to see who is on site and print a muster list that includes overnight visitors." }
+        ] }
+      ]
+    },
     {
       "version": "1.270.2",
       "date": "2026-12-15",

@@ -181,3 +181,52 @@ describe('giving a transfer back', () => {
     expect(() => assertTransition(t('ACCEPTED'), 'accept', { factoryId: 3 })).toThrow(/already accepted/);
   });
 });
+
+describe('send any job to any factory right', () => {
+  const { canSendAnyFactory } = require('../src/modules/planning/planTransfer');
+
+  test('superadmin always may', () => {
+    expect(canSendAnyFactory({ role_code: 'superadmin' })).toBe(true);
+  });
+
+  test('any ticked box on the users.html row gives it', () => {
+    expect(canSendAnyFactory({ role_code: 'ppc_manager', permissions: { transfer_any: { edit: true } } })).toBe(true);
+    expect(canSendAnyFactory({ role_code: 'ppc_manager', permissions: { transfer_any: { view: true } } })).toBe(true);
+    expect(canSendAnyFactory({ role_code: 'ppc_manager', permissions: JSON.stringify({ transfer_any: true }) })).toBe(true);
+  });
+
+  test('admin and planners need the tick', () => {
+    expect(canSendAnyFactory({ role_code: 'admin' })).toBe(false);
+    expect(canSendAnyFactory({ role_code: 'ppc_manager', permissions: { transfer_any: { edit: false } } })).toBe(false);
+    expect(canSendAnyFactory({ role_code: 'ppc_manager', permissions: {} })).toBe(false);
+    expect(canSendAnyFactory(null)).toBe(false);
+  });
+});
+
+describe('planning less than the transferred qty', () => {
+  const { splitTransferForPlan } = require('../src/modules/planning/planTransfer');
+  const colours = [{ colourName: 'Red', planQty: 300 }, { colourName: 'Blue', planQty: 100 }];
+
+  test('the whole qty leaves no rest', () => {
+    const s = splitTransferForPlan({ qty: 400, colour_details: colours }, 400);
+    expect(s).toEqual(expect.objectContaining({ plannedQty: 400, restQty: 0, restColours: [] }));
+    expect(s.plannedColours.map((c) => c.planQty)).toEqual([300, 100]);
+  });
+
+  test('a part keeps the rest, colours split so both add up', () => {
+    const s = splitTransferForPlan({ qty: 400, colour_details: JSON.stringify(colours) }, 150);
+    expect(s.plannedQty).toBe(150);
+    expect(s.restQty).toBe(250);
+    expect(s.plannedColours.map((c) => [c.colourName, c.planQty])).toEqual([['Red', 113], ['Blue', 37]]);
+    expect(s.restColours.map((c) => [c.colourName, c.planQty])).toEqual([['Red', 187], ['Blue', 63]]);
+  });
+
+  test('no colours is fine', () => {
+    expect(splitTransferForPlan({ qty: 1000 }, 600)).toEqual({ plannedQty: 600, plannedColours: [], restQty: 400, restColours: [] });
+  });
+
+  test('plan qty must be 1 to the transferred qty', () => {
+    expect(() => splitTransferForPlan({ qty: 400 }, 0)).toThrow(/between 1 and/);
+    expect(() => splitTransferForPlan({ qty: 400 }, 401)).toThrow(/between 1 and/);
+  });
+});

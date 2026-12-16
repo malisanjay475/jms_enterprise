@@ -8998,11 +8998,11 @@
 
             // PERMANENT DELETE - admin/superadmin + ppc_ass_manager / ppc_manager
             // (the server enforces the same set on /api/planning/delete).
-            if (window.JPSMS && window.JPSMS.auth && (function () {
+            if (window.JPSMS && window.JPSMS.auth && JPSMS.auth.hasRight('planning.delete_plan', function () {
               const u = JPSMS.auth.getUser() || {};
               const r = String(u.role_code || u.role || '').toLowerCase();
               return JPSMS.auth.hasRole('admin') || ['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
-            })()) {
+            })) {
               actionHtml += `
                 <button class="btn icon mini master-action-btn delete" 
                    title="Delete Plan Permanently"
