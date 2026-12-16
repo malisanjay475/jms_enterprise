@@ -296,7 +296,7 @@
             function stateBadge(r) {
                 if (r.item.input_type === 'behaviour') return '';
                 const e = r.entry;
-                if (r.locked) return '<span class="st approved">Month approved</span>';
+                if (r.locked) return '<span class="st approved">Month closed</span>';
                 if (!e) return r.editable ? '' : '';
                 const s = e.entry_state;
                 const label = { draft: 'Draft', submitted: 'Waiting review', approved: `Approved · ${n2(e.marks_awarded)}/${n2(r.item.marks)}`, returned: 'Returned', locked: 'Locked' }[s] || s;
@@ -415,9 +415,10 @@
                 const p = hashParams();
                 S.month = p.get('month') || S.month || S.me.today.slice(0, 7);
                 const uid = p.get('user');
+                const asgId = p.get('asg');
                 $('view').innerHTML = '<div class="empty">Loading…</div>';
                 try {
-                    const m = await api(`/month?month=${S.month}${uid ? `&user_id=${uid}` : ''}`);
+                    const m = await api(`/month?month=${S.month}${asgId ? `&assignment_id=${asgId}` : uid ? `&user_id=${uid}` : ''}`);
                     renderMonth(m, uid);
                 } catch (e) {
                     $('view').innerHTML = monthBar(uid) + `<div class="empty">${esc(e.message)}</div>`;
@@ -445,7 +446,7 @@
                 if (m.can_review && st === 'open' && m.final) actions.push(`<button class="btn sm ok" data-mact="review"><i class="bi bi-check2-all"></i> Close month (reviewed)</button>`);
                 if (m.can_approve && st === 'reviewed') actions.push(`<button class="btn sm ok" data-mact="approve"><i class="bi bi-patch-check"></i> Approve month</button>`);
                 if ((m.can_approve && st !== 'open') || (m.can_review && st === 'reviewed')) actions.push(`<button class="btn sm danger" data-mact="reopen"><i class="bi bi-unlock"></i> Reopen</button>`);
-                const canLate = m.can_review && st !== 'approved';
+                const canLate = m.can_review && st === 'open';
                 let lastSec = null;
                 const body = m.rows.map((r) => {
                     const it = r.item;
@@ -464,7 +465,7 @@
                 const res = m.result || {};
                 $('view').innerHTML = monthBar(uid, actions.join(' ')) + `
                 ${!m.final ? `<div class="warnbox noprint">The month is not over. Marks so far: <b>${n2(m.total)}</b> out of ${n2(m.possible)} possible up to ${dd(m.cutoff)}. Rows not due yet are not counted.</div>` : ''}
-                ${m.can_review && st !== 'approved' && m.rows.some((r) => Object.values(r.days).some((c) => c.state === 'missed')) ? '<div class="meas noprint" style="margin-bottom:8px"><i class="bi bi-info-circle"></i> Click a red ✗ to let the person fill that day or week late.</div>' : ''}
+                ${canLate && m.rows.some((r) => Object.values(r.days).some((c) => c.state === 'missed')) ? '<div class="meas noprint" style="margin-bottom:8px"><i class="bi bi-info-circle"></i> Click a red ✗ to let the person fill that day or week late.</div>' : ''}
                 ${st === 'approved' ? `<div class="okbox noprint">Approved by ${esc(res.approved_by)}. ${res.approver_note ? esc(res.approver_note) : ''}</div>` : ''}
                 <div id="printArea">
                 <div style="text-align:center;margin-bottom:8px"><div style="font-size:18px;font-weight:800;color:#0f2a4a;letter-spacing:.06em">JOYO PLASTICS</div><div style="font-weight:700">KRA CHECK LIST · ${esc(monthName(m.month))}</div></div>
@@ -627,7 +628,7 @@
                     <td style="width:140px"><div class="meter"><i class="${meterCls(m.pct)}" style="width:${m.pct || 0}%"></i></div><div class="meas">${m.pct == null ? '' : m.pct + '%'}</div></td>
                     <td>${m.fill_rate == null ? '-' : m.fill_rate + '%'}</td><td>${m.pending}</td><td style="color:${m.missed_days ? 'var(--red)' : 'inherit'}">${m.missed_days}</td>
                     <td><span class="pill ${esc(m.state)}">${esc(m.state)}</span></td>
-                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${S.month}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
+                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${S.month}&asg=${m.assignment.id}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
                 </tbody></table>` : '<div class="meas">Nobody yet. Give people a KRA from the Assign tab.</div>'}</div>
                 <div class="card"><h3>Daily filling calendar</h3>
                 ${t.members.map((m) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><div style="width:170px;font-weight:700">${esc(m.assignment.full_name)}</div>

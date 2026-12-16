@@ -23,7 +23,9 @@
           "changes": [
             { "type": "fix", "text": "KRA: when weekly or monthly rows cannot be submitted yet, the page now says so and shows the day they open, instead of 'Submitted (0 rows)'. Each such row shows 'Submit opens …'." },
             { "type": "feat", "text": "KRA: a reviewer can click a missed (red ✗) day or week on the month sheet and allow a late fill for 1 to 7 days, with a reason; the person gets a Chat message and the sheet notes the late fill." },
-            { "type": "fix", "text": "KRA: days and weeks that closed before the KRA was given no longer count as missed, and a day or week is only marked missed once its fill window is over." }
+            { "type": "fix", "text": "KRA: days and weeks that closed before the KRA was given no longer count as missed, and a day or week is only marked missed once its fill window is over." },
+            { "type": "fix", "text": "KRA: an entry the reviewer returns can always be corrected for at least 2 days; a month the reviewer has closed can no longer change until it is reopened, so the approved marks match the sheet." },
+            { "type": "fix", "text": "KRA: the old HR Performance checklist no longer shows or changes KRA-online entries, and the Team 'Sheet' button opens the right sheet when a person's KRA was replaced mid-month." }
           ]
         }
       ]

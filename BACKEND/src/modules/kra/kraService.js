@@ -111,9 +111,10 @@ function createKraService(pool) {
                        approved_by, approved_at, approver_note
                   FROM hr_kra_month_results WHERE assignment_id = $1 AND month = $2::date`, [assignmentId, C.monthStart(month)]);
   }
+  /** A month the reviewer closed (reviewed) or approved is frozen until it is reopened. */
   async function monthLocked(assignmentId, month) {
     const r = await monthResult(assignmentId, month);
-    return !!(r && r.state === 'approved');
+    return !!(r && (r.state === 'approved' || r.state === 'reviewed'));
   }
 
   /** Late fills the reviewer allowed: Map "type|start" -> open_until. */
@@ -175,6 +176,9 @@ function createKraService(pool) {
     const today = C.todayIst();
     if (period.start > today) return false;
     if (today <= C.addDays(period.end, Number(asg.lock_after_days) || 0)) return true;
+    // A returned entry gets its own correction window from the day it was returned (at least 2 days).
+    if (entry && entry.entry_state === 'returned' && entry.reviewed_at
+      && today <= C.addDays(C.istDay(entry.reviewed_at), Math.max(2, Number(asg.lock_after_days) || 0))) return true;
     const u = unlocks && unlocks.get(`${period.type}|${period.start}`);
     return !!(u && u.open_until >= today);
   }
@@ -453,6 +457,8 @@ function createKraService(pool) {
     if (!f) throw notFound('File not found');
     const { e, asg } = await entryWithAsg(f.entry_id);
     if (!isSelf(a, asg) || !['draft', 'returned'].includes(e.entry_state)) throw forbidden('This file cannot be removed now');
+    const it = await one('SELECT frequency FROM hr_kra_assignment_items WHERE id = $1', [e.assignment_item_id]);
+    if (await monthLocked(asg.id, C.periodOf(it ? it.frequency : 'daily', e.entry_date).month)) throw bad('This month is already closed');
     await pool.query('DELETE FROM hr_kra_entry_files WHERE id = $1', [f.id]);
     return { ok: true };
   }
@@ -654,7 +660,7 @@ function createKraService(pool) {
       if (!canReview(a, asg)) throw forbidden(`You are not the reviewer for ${asg.full_name}`);
       const item = (await q(`SELECT ${ITEM_COLS} FROM hr_kra_assignment_items WHERE id = $1`, [e.assignment_item_id]))[0];
       const period = C.periodOf(item.frequency, e.entry_date);
-      if (await monthLocked(asg.id, period.month)) throw bad(`${asg.full_name}: ${period.month.slice(0, 7)} is already approved`);
+      if (await monthLocked(asg.id, period.month)) throw bad(`${asg.full_name}: ${period.month.slice(0, 7)} is already closed. Reopen it first.`);
       if (!['submitted', 'approved'].includes(e.entry_state)) throw bad(`${item.key_area}: not submitted yet`);
       const note = String(x.note || '').trim().slice(0, 1000);
       if (x.action === 'return') {
@@ -702,7 +708,7 @@ function createKraService(pool) {
     const asg = await assignmentFor(Number(body.user_id), day);
     if (!asg) throw notFound('No KRA assigned on this date');
     if (!canReview(a, asg)) throw forbidden('Only the reviewer can rate');
-    if (await monthLocked(asg.id, day)) throw bad('This month is already approved');
+    if (await monthLocked(asg.id, day)) throw bad('This month is already closed. Reopen it first.');
     const ratings = body.ratings && typeof body.ratings === 'object' ? body.ratings : {};
     for (const b of C.BEHAVIOURS) {
       if (!(b.key in ratings)) continue;
@@ -734,7 +740,7 @@ function createKraService(pool) {
     const today = C.todayIst();
     if (per.end >= today) throw bad('This period is not over yet; it can be filled normally');
     if (per.end < asg.start_date || (asg.end_date && per.start > asg.end_date)) throw bad('This period is outside the KRA dates');
-    if (await monthLocked(asg.id, per.month)) throw bad('That month is already approved. Reopen it first.');
+    if (await monthLocked(asg.id, per.month)) throw bad('That month is already closed. Reopen it first.');
     const reason = String(body.reason || '').trim().slice(0, 500);
     if (!reason) throw bad('Say why the late fill is allowed (leave, server down, …)');
     const days = Math.max(1, Math.min(7, parseInt(body.days, 10) || 2));
@@ -783,11 +789,14 @@ function createKraService(pool) {
     } else if (action === 'approve') {
       if (!canApprove(a, asg)) throw forbidden('Only the approver can approve the month');
       if (!cur || cur.state !== 'reviewed') throw bad('The reviewer has to close the month first');
-      await pool.query(`UPDATE hr_kra_month_results SET state = 'approved', approved_by = $2, approved_at = NOW(), approver_note = $3, updated_at = NOW()
-                         WHERE id = $1`, [cur.id, a.username, note || null]);
-      await event({ employee_user_id: asg.employee_user_id, assignment_id: asg.id, month: `${month}-01`, kind: 'month_approve', to_value: cur.total_marks, note, by_user: a.username });
+      if (m.pending_reviews) throw bad(`${m.pending_reviews} entries are still waiting for review. Reopen the month.`);
+      // Approve what the sheet shows now (the reviewed month is frozen, so this equals the reviewed totals).
+      await pool.query(`UPDATE hr_kra_month_results SET state = 'approved', approved_by = $2, approved_at = NOW(), approver_note = $3,
+                                section_marks = $4, total_marks = $5, fill_rate_pct = $6, updated_at = NOW()
+                         WHERE id = $1`, [cur.id, a.username, note || null, JSON.stringify(m.sections), m.total, m.fill_rate]);
+      await event({ employee_user_id: asg.employee_user_id, assignment_id: asg.id, month: `${month}-01`, kind: 'month_approve', to_value: m.total, note, by_user: a.username });
       await notify.send(pool, [asg.username], 'KRA month approved',
-        `✅ Your KRA for ${month} is approved: ${Number(cur.total_marks)} / ${m.total_marks}.`, `/kra.html#month?month=${month}`);
+        `✅ Your KRA for ${month} is approved: ${m.total} / ${m.total_marks}.`, `/kra.html#month?month=${month}`);
     } else if (action === 'reopen') {
       if (!(canApprove(a, asg) || (canReview(a, asg) && cur && cur.state === 'reviewed'))) throw forbidden();
       if (!cur || cur.state === 'open') throw bad('The month is already open');

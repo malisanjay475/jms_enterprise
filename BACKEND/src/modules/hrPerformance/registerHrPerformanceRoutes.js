@@ -311,6 +311,17 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
 
   // Templates made on the KRA online page (kra.html) carry a code; this page must not
   // rewrite them (it would drop their input types, targets and versions).
+  // KRA online (kra.html) owns assignments with kra_online = TRUE; the old checklist must not read or write them.
+  let kraOnlineCol = false;
+  async function notKraOnlineSql(alias = 'a') {
+    if (!kraOnlineCol) {
+      kraOnlineCol = !!(await q(
+        `SELECT 1 FROM information_schema.columns WHERE table_name = 'hr_kra_assignments' AND column_name = 'kra_online'`
+      ))[0];
+    }
+    return kraOnlineCol ? `AND NOT COALESCE(${alias}.kra_online, FALSE)` : '';
+  }
+
   async function isKraOnlineTemplate(templateId) {
     const row = (await q(
       `SELECT 1 FROM information_schema.columns WHERE table_name = 'hr_kra_templates' AND column_name = 'code'`
@@ -580,6 +591,7 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
       return { profile: null, assignments: [], summary: { daily_score: 0, daily_possible: 0, performance_percent: 0 } };
     }
 
+    const onlyLegacy = await notKraOnlineSql('a');
     const rows = await q(`
       SELECT a.id AS assignment_id,
              a.template_id,
@@ -610,6 +622,7 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
               AND e.entry_date = $2::date
        WHERE a.employee_user_id = $1
          AND COALESCE(a.is_active, TRUE) = TRUE
+         ${onlyLegacy}
        ORDER BY a.created_at DESC, ai.display_order ASC, ai.id ASC
     `, [targetUserId, entryDate]);
 
@@ -1684,6 +1697,7 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
         return res.status(400).json({ ok: false, error: 'No checklist entries provided' });
       }
 
+      const onlyLegacyWrite = await notKraOnlineSql('a');
       await client.query('BEGIN');
       for (const item of entries) {
         const assignmentItemId = Number(item.assignment_item_id);
@@ -1694,7 +1708,7 @@ module.exports = function registerHrPerformanceRoutes({ app, pool }) {
                   a.employee_user_id
              FROM hr_kra_assignment_items ai
              JOIN hr_kra_assignments a ON a.id = ai.assignment_id
-            WHERE ai.id = $1
+            WHERE ai.id = $1 ${onlyLegacyWrite}
             LIMIT 1`,
           [assignmentItemId]
         )).rows[0];
