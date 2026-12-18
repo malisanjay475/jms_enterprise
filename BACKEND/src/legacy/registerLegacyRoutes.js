@@ -20403,46 +20403,9 @@ app.get('/api/planning/job-card-print', async (req, res) => {
   }
 });
 
-let _jobCardLabelLogCols = null;
+// Table + v1.281.0 columns: src/modules/jobLabels/labelLogSchema.js (sync runs it too).
 async function ensureJobCardLabelLogTable() {
-  await q(`
-    CREATE TABLE IF NOT EXISTS job_card_label_print_log (
-      id SERIAL PRIMARY KEY,
-      label_uid TEXT UNIQUE NOT NULL,
-      order_no TEXT,
-      jc_no TEXT,
-      plan_id TEXT,
-      our_code TEXT,
-      machine_name TEXT,
-      mould_no TEXT,
-      mould_name TEXT,
-      client_name TEXT,
-      item_name TEXT,
-      colour TEXT,
-      label_no INTEGER,
-      total_labels INTEGER,
-      label_qty NUMERIC,
-      plan_qty NUMERIC,
-      sfg_std_packing NUMERIC,
-      qr_payload JSONB,
-      printed_by TEXT,
-      printed_at TIMESTAMP DEFAULT NOW(),
-      factory_id INTEGER
-    )
-  `);
-  if (!_jobCardLabelLogCols) {
-    // v1.281.0: QC status labels and the plan-qty limit (see issueJobLabels)
-    _jobCardLabelLogCols = q(`
-      ALTER TABLE job_card_label_print_log
-        ADD COLUMN IF NOT EXISTS qc_status TEXT,
-        ADD COLUMN IF NOT EXISTS source TEXT,
-        ADD COLUMN IF NOT EXISTS print_reason TEXT,
-        ADD COLUMN IF NOT EXISTS over_plan BOOLEAN DEFAULT false,
-        ADD COLUMN IF NOT EXISTS shift_text TEXT,
-        ADD COLUMN IF NOT EXISTS dpr_entry_id INTEGER
-    `).catch((e) => { _jobCardLabelLogCols = null; throw e; });
-  }
-  await _jobCardLabelLogCols;
+  await require('../modules/jobLabels/labelLogSchema').ensureLabelLogSchema(pool);
 }
 
 app.post('/api/planning/job-card-label-log', async (req, res) => {
@@ -20575,7 +20538,9 @@ function jobLabelClean(v) {
   return String(v ?? '').replace(/\s+/g, ' ').trim();
 }
 function jobLabelSafeId(v) {
-  return jobLabelClean(v).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  // No anchored -+ regex here (CodeQL: slow on long runs of '-').
+  const parts = jobLabelClean(v).slice(0, 200).split(/[^A-Za-z0-9_]+/).filter(Boolean);
+  return parts.join('-').slice(0, 80);
 }
 function jobLabelColourOf(item, header) {
   const rawName = jobLabelClean(item.raw_mould_item_name || item.mould_item_name || item.item_name || header.product_name);
@@ -20663,8 +20628,10 @@ async function issueJobLabels(job, opts, factoryId) {
   const qcStatus = JOB_LABEL_QC_STATUS[String(o.qcStatus || 'PENDING').toUpperCase()] || JOB_LABEL_QC_STATUS.PENDING;
   const reason = jobLabelClean(o.reason).slice(0, 300);
 
-  // One job at a time, so two prints at once cannot both take the last labels.
-  const lockKey = `job_labels:${jobLabelClean(job.or_jr_no)}|${jobLabelClean(job.jc_no)}|${jobLabelClean(job.plan_id)}|${factoryId || ''}`;
+  // One job at a time, so two prints at once cannot both take the last labels. The
+  // key is the job as the label log counts it (Job Card resolved from the plan).
+  const first = await jobLabelSummary(job, factoryId);
+  const lockKey = `job_labels:${first.order_no}|${first.jc_no}|${first.plan_id}|${factoryId || ''}`;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -20963,6 +20930,7 @@ app.get('/api/label-print-jobs', async (req, res) => {
     const rows = await q(
       `SELECT id, line, machine, qc_status, label_count, status, error, requested_by, printed_by,
               created_at, printed_at,
+              (status = 'PRINTING' AND claimed_at < NOW() - INTERVAL '3 minutes') AS stale,
               (SELECT l->>'jc_no' FROM jsonb_array_elements(labels) l LIMIT 1) AS jc_no,
               (SELECT l->>'item_name' FROM jsonb_array_elements(labels) l LIMIT 1) AS item_name,
               (SELECT l->>'colour' FROM jsonb_array_elements(labels) l LIMIT 1) AS colour

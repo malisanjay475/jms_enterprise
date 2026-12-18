@@ -1555,6 +1555,13 @@ async function resyncIdKeyedSequences() {
 }
 
 async function ensureSyncRuntimeSchema(config = {}) {
+    // Label log v1.281.0 columns must exist before the column cache is read, or synced
+    // labels lose qc_status / source / print_reason.
+    try {
+        await require('../src/modules/jobLabels/labelLogSchema').ensureLabelLogSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] Label log schema ensure failed:', e.message);
+    }
     // NPD tables are otherwise created on first page use; make them exist before the sweep
     // below, which skips (and never revisits) a missing table.
     try {
