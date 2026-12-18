@@ -19845,12 +19845,17 @@ app.get('/api/planning/job-cards', async (req, res) => {
 });
 
 // GET JOB CARD DETAILS (For Print)
-app.get('/api/planning/job-card-print', async (req, res) => {
-  try {
-    const { or_jr_no, jc_no, plan_id, our_code } = req.query;
-    if (!or_jr_no) return res.json({ ok: false, error: 'Missing OR/JR No' });
-
-    const factoryId = getFactoryId(req);
+// Job Card print data (header + items) for an OR/JR + Job Card or plan. Shared by
+// the Job Card print, the planning-board labels and the QC app labels. Throws an
+// error with .printStatus for answers the page should show as they are.
+function jobCardPrintError(status, message) {
+  const e = new Error(message);
+  e.printStatus = status;
+  return e;
+}
+async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {}, factoryId) {
+  {
+    if (!or_jr_no) throw jobCardPrintError(200, 'Missing OR/JR No');
     let resolvedJc = String(jc_no || '').trim();
     let resolvedJcDate = null;
     let linkedPlan = null;
@@ -19878,21 +19883,14 @@ app.get('/api/planning/job-card-print', async (req, res) => {
         factoryId
       );
       if (!hit || !String(hit.job_card_no || '').trim()) {
-        return res.status(404).json({
-          ok: false,
-          error:
-            'No Job Card linked for this plan. In OR–JR Status Master, put the batch id (Our Code or Plan ID from planning) into the Remarks column for this order, then try again.'
-        });
+        throw jobCardPrintError(404, 'No Job Card linked for this plan. In OR–JR Status Master, put the batch id (Our Code or Plan ID from planning) into the Remarks column for this order, then try again.');
       }
       resolvedJc = String(hit.job_card_no).trim();
       resolvedJcDate = hit.job_card_date || null;
     }
 
     if (!resolvedJc) {
-      return res.json({
-        ok: false,
-        error: 'Missing Job Card No. Pass jc_no, or plan_id + our_code to resolve via OR–JR Remarks.'
-      });
+      throw jobCardPrintError(200, 'Missing Job Card No. Pass jc_no, or plan_id + our_code to resolve via OR–JR Remarks.');
     }
 
     if (plan_id || our_code) {
@@ -19936,10 +19934,7 @@ app.get('/api/planning/job-card-print', async (req, res) => {
     if (plan_id || our_code) {
       const approvalPlan = linkedPlan;
       if (approvalPlan && String(approvalPlan.jc_approval_status || '').toUpperCase() !== 'APPROVED') {
-        return res.status(403).json({
-          ok: false,
-          error: 'This plan is not approved yet. Approve it from Planning Board > Pending Plan Approval before printing Job Card.'
-        });
+        throw jobCardPrintError(403, 'This plan is not approved yet. Approve it from Planning Board > Pending Plan Approval before printing Job Card.');
       }
     }
 
@@ -20392,14 +20387,23 @@ app.get('/api/planning/job-card-print', async (req, res) => {
       header.job_card_date = resolvedJcDate;
     }
 
-    res.json({ ok: true, data: { header, items } });
+    return { header, items };
+  }
+}
 
+app.get('/api/planning/job-card-print', async (req, res) => {
+  try {
+    const { or_jr_no, jc_no, plan_id, our_code } = req.query;
+    const data = await loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code }, getFactoryId(req));
+    res.json({ ok: true, data });
   } catch (e) {
+    if (e && e.printStatus) return res.status(e.printStatus).json({ ok: false, error: e.message });
     console.error('/api/planning/job-card-print', e);
     sendServerError(res, e);
   }
 });
 
+let _jobCardLabelLogCols = null;
 async function ensureJobCardLabelLogTable() {
   await q(`
     CREATE TABLE IF NOT EXISTS job_card_label_print_log (
@@ -20426,6 +20430,19 @@ async function ensureJobCardLabelLogTable() {
       factory_id INTEGER
     )
   `);
+  if (!_jobCardLabelLogCols) {
+    // v1.281.0: QC status labels and the plan-qty limit (see issueJobLabels)
+    _jobCardLabelLogCols = q(`
+      ALTER TABLE job_card_label_print_log
+        ADD COLUMN IF NOT EXISTS qc_status TEXT,
+        ADD COLUMN IF NOT EXISTS source TEXT,
+        ADD COLUMN IF NOT EXISTS print_reason TEXT,
+        ADD COLUMN IF NOT EXISTS over_plan BOOLEAN DEFAULT false,
+        ADD COLUMN IF NOT EXISTS shift_text TEXT,
+        ADD COLUMN IF NOT EXISTS dpr_entry_id INTEGER
+    `).catch((e) => { _jobCardLabelLogCols = null; throw e; });
+  }
+  await _jobCardLabelLogCols;
 }
 
 app.post('/api/planning/job-card-label-log', async (req, res) => {
@@ -20536,6 +20553,475 @@ app.get('/api/planning/job-card-label-log', async (req, res) => {
     res.json({ ok: true, data: rows, items: rows, count: rows.length });
   } catch (e) {
     console.error('/api/planning/job-card-label-log', e);
+    sendServerError(res, e);
+  }
+});
+
+// ── Identification labels with a QC status (planning board + QC app) ─────────────
+// Each label = one SFG bag (SFG STD PACKING pieces). Since v1.281.0 labels are issued
+// by the server so the total printed for a job cannot pass its plan qty: the planning
+// board prints "QC PENDING", the QC app prints "QC OK" / "QC HOLD" / "QC REJECT" after
+// a check and sends them to the label PC (print queue below). Only rows with a
+// `source` count against the plan qty: labels printed before v1.281.0 (the old button
+// printed the whole plan on every click) are not counted. Printing past the plan qty
+// needs the special right "planning.labels_over_plan" and a reason.
+const JOB_LABEL_QC_STATUS = { OK: 'QC OK', HOLD: 'QC HOLD', REJECT: 'QC REJECT', PENDING: 'QC PENDING' };
+
+function jobLabelNum(v) {
+  const n = Number(String(v ?? '').replace(/,/g, ''));
+  return Number.isFinite(n) ? n : 0;
+}
+function jobLabelClean(v) {
+  return String(v ?? '').replace(/\s+/g, ' ').trim();
+}
+function jobLabelSafeId(v) {
+  return jobLabelClean(v).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+}
+function jobLabelColourOf(item, header) {
+  const rawName = jobLabelClean(item.raw_mould_item_name || item.mould_item_name || item.item_name || header.product_name);
+  const parts = rawName.split(/\s+-\s+/);
+  const fromName = parts.length > 1 ? parts[parts.length - 1].trim() : '';
+  return jobLabelClean(item.colour || item.color || item.colour_1 || fromName || 'Default');
+}
+const jobLabelColourKey = (v) => jobLabelClean(v).toUpperCase().replace(/[^A-Z0-9]+/g, '');
+
+/** Plan, SFG std and colours of a job, plus what has been printed so far. */
+async function jobLabelSummary(job, factoryId) {
+  await ensureJobCardLabelLogTable();
+  const { header, items } = await loadJobCardPrintData(job, factoryId);
+  const h = header || {};
+  const sfgStd = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
+  if (!sfgStd) {
+    throw jobCardPrintError(400, 'SFG STD Packing is missing in Mould Master. Fill SFG STD PACKING first, then print labels.');
+  }
+  const rows = Array.isArray(items) && items.length ? items : [{ plan_qty: h.plan_qty || h.fg_qty || 0 }];
+  const colours = [];
+  rows.forEach((item) => {
+    const qty = jobLabelNum(item.plan_qty) || jobLabelNum(item.qty);
+    if (qty <= 0) return;
+    const colour = jobLabelColourOf(item, h);
+    const itemName = jobLabelClean(item.item_name || h.product_name || item.raw_mould_item_name);
+    const hit = colours.find((c) => jobLabelColourKey(c.colour) === jobLabelColourKey(colour));
+    if (hit) hit.plan_qty += qty;
+    else colours.push({ colour, item_name: itemName, plan_qty: qty });
+  });
+  let planQty = colours.reduce((s, c) => s + c.plan_qty, 0);
+  if (!planQty) planQty = jobLabelNum(h.plan_qty) || jobLabelNum(h.fg_qty);
+  if (!planQty) throw jobCardPrintError(400, 'Plan Qty is missing. Cannot calculate label quantity.');
+
+  const orderNo = jobLabelClean(h.or_jr_no || job.or_jr_no);
+  const jcNo = jobLabelClean(h.jc_no || job.jc_no);
+  const planId = jobLabelClean(job.plan_id || h.plan_id);
+  const printed = await q(
+    `SELECT COALESCE(SUM(label_qty), 0)::numeric AS qty, COUNT(*)::int AS labels
+       FROM job_card_label_print_log
+      WHERE source IS NOT NULL
+        AND TRIM(COALESCE(order_no, '')) = $1
+        AND TRIM(COALESCE(jc_no, '')) = $2
+        AND TRIM(COALESCE(plan_id, '')) = $3
+        AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`,
+    [orderNo, jcNo, planId, factoryId || null]
+  );
+  const printedQty = jobLabelNum(printed[0]?.qty);
+  const printedLabels = Number(printed[0]?.labels) || 0;
+  const remainingQty = Math.max(0, planQty - printedQty);
+  return {
+    header: h,
+    order_no: orderNo,
+    jc_no: jcNo,
+    plan_id: planId,
+    our_code: jobLabelClean(job.our_code || h.our_code),
+    sfg_std: sfgStd,
+    plan_qty: planQty,
+    total_labels: Math.ceil(planQty / sfgStd),
+    printed_qty: printedQty,
+    printed_labels: printedLabels,
+    remaining_qty: remainingQty,
+    remaining_labels: Math.ceil(remainingQty / sfgStd),
+    colours
+  };
+}
+
+function jobLabelCanOverPrint(auth) {
+  if (!auth || !auth.username) return false;
+  return accessEngine.hasRight(
+    { username: auth.username, role_code: auth.role, permissions: auth.permissions },
+    'planning.labels_over_plan'
+  );
+}
+
+/**
+ * Issue `count` labels for a job: checks the plan-qty limit, writes them to the label
+ * log and returns them. opts = { count, colour, qcStatus, source, reason, canOverPrint,
+ * printedBy, shiftText, dprEntryId, origin }. Throws jobCardPrintError for answers.
+ */
+async function issueJobLabels(job, opts, factoryId) {
+  const o = opts || {};
+  const count = parseInt(o.count, 10);
+  if (!Number.isInteger(count) || count < 1) throw jobCardPrintError(400, 'Enter how many labels to print.');
+  if (count > 500) throw jobCardPrintError(400, 'At most 500 labels in one print.');
+  const qcStatus = JOB_LABEL_QC_STATUS[String(o.qcStatus || 'PENDING').toUpperCase()] || JOB_LABEL_QC_STATUS.PENDING;
+  const reason = jobLabelClean(o.reason).slice(0, 300);
+
+  // One job at a time, so two prints at once cannot both take the last labels.
+  const lockKey = `job_labels:${jobLabelClean(job.or_jr_no)}|${jobLabelClean(job.jc_no)}|${jobLabelClean(job.plan_id)}|${factoryId || ''}`;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lockKey]);
+    const sum = await jobLabelSummary(job, factoryId);
+
+    let batch = null;
+    if (o.colour) {
+      const key = jobLabelColourKey(o.colour);
+      batch = sum.colours.find((c) => jobLabelColourKey(c.colour) === key)
+        || sum.colours.find((c) => key && (jobLabelColourKey(c.colour).includes(key) || key.includes(jobLabelColourKey(c.colour))));
+    }
+    if (!batch && sum.colours.length === 1) batch = sum.colours[0];
+    if (!batch && o.colour) batch = { colour: jobLabelClean(o.colour), item_name: jobLabelClean(sum.header.product_name) };
+    if (!batch && sum.colours.length > 1) {
+      throw jobCardPrintError(400, `This job has ${sum.colours.length} colours. Choose the colour to print.`);
+    }
+    if (!batch) batch = { colour: 'Default', item_name: jobLabelClean(sum.header.product_name) };
+
+    const overPlan = count > sum.remaining_labels;
+    if (overPlan) {
+      if (!o.canOverPrint) {
+        const left = sum.remaining_labels;
+        const e = jobCardPrintError(409, left > 0
+          ? `Only ${left} label${left === 1 ? '' : 's'} left for this job (plan ${sum.plan_qty} pcs, ${sum.printed_qty} pcs already printed). Ask PPC to print more.`
+          : `All labels for this job are printed (plan ${sum.plan_qty} pcs). Ask PPC to print more.`);
+        e.remainingLabels = left;
+        throw e;
+      }
+      if (!reason) {
+        const e = jobCardPrintError(428, `This prints more than the plan qty (${sum.remaining_labels} label${sum.remaining_labels === 1 ? '' : 's'} left). Type the reason for the extra labels.`);
+        e.remainingLabels = sum.remaining_labels;
+        throw e;
+      }
+    }
+
+    const runStamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+    const h = sum.header;
+    const labels = [];
+    let remainingQty = sum.remaining_qty;
+    for (let i = 0; i < count; i += 1) {
+      const labelNo = sum.printed_labels + i + 1;
+      const labelQty = remainingQty > 0 ? Math.min(sum.sfg_std, remainingQty) : sum.sfg_std;
+      remainingQty = Math.max(0, remainingQty - labelQty);
+      const uid = ['JMSLBL', jobLabelSafeId(sum.order_no || 'OR'), jobLabelSafeId(sum.jc_no || 'JC'),
+        jobLabelSafeId(sum.plan_id || sum.our_code || 'PLAN'), String(labelNo).padStart(3, '0'), runStamp].join('-');
+      const label = {
+        label_uid: uid,
+        order_no: sum.order_no,
+        jc_no: sum.jc_no,
+        plan_id: sum.plan_id,
+        our_code: sum.our_code,
+        machine_name: jobLabelClean(h.machine_name),
+        mould_no: jobLabelClean(h.mould_no),
+        mould_name: jobLabelClean(h.mould_name),
+        client_name: jobLabelClean(h.client_name || h.bom_type),
+        item_name: batch.item_name || jobLabelClean(h.product_name),
+        colour: batch.colour,
+        label_no: labelNo,
+        total_labels: sum.total_labels,
+        label_qty: labelQty,
+        plan_qty: sum.plan_qty,
+        sfg_std_packing: sum.sfg_std,
+        qc_status: qcStatus,
+        shift_text: jobLabelClean(o.shiftText || h.shift || h.shift_name).slice(0, 40)
+      };
+      label.qr_payload = { type: 'JMS_SFG_LABEL', ...label, generated_at: new Date().toISOString() };
+      labels.push(label);
+    }
+
+    for (const l of labels) {
+      await client.query(
+        `INSERT INTO job_card_label_print_log (
+           label_uid, order_no, jc_no, plan_id, our_code, machine_name, mould_no, mould_name,
+           client_name, item_name, colour, label_no, total_labels, label_qty, plan_qty,
+           sfg_std_packing, qr_payload, printed_by, factory_id,
+           qc_status, source, print_reason, over_plan, shift_text, dpr_entry_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19,$20,$21,$22,$23,$24,$25)`,
+        [l.label_uid, l.order_no, l.jc_no, l.plan_id, l.our_code, l.machine_name, l.mould_no, l.mould_name,
+          l.client_name, l.item_name, l.colour, l.label_no, l.total_labels, l.label_qty, l.plan_qty,
+          l.sfg_std_packing, JSON.stringify(l.qr_payload), jobLabelClean(o.printedBy).slice(0, 100) || 'User', factoryId || null,
+          l.qc_status, o.source === 'qc' ? 'qc' : 'board', overPlan ? reason : null, overPlan, l.shift_text || null,
+          Number.isInteger(o.dprEntryId) ? o.dprEntryId : null]
+      );
+    }
+    await client.query('COMMIT');
+    return { labels, summary: { ...sum, header: undefined }, over_plan: overPlan };
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch (_) { }
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+function sendJobLabelError(res, e, where) {
+  if (e && e.printStatus) {
+    return res.status(e.printStatus).json({
+      ok: false, error: e.message,
+      ...(e.remainingLabels !== undefined ? { remaining_labels: e.remainingLabels } : {})
+    });
+  }
+  console.error(where, e);
+  return sendServerError(res, e);
+}
+
+// GET /api/planning/job-card-labels/summary?or_jr_no&jc_no&plan_id&our_code
+// What the Print Label dialog shows: colours, plan qty, printed and left.
+app.get('/api/planning/job-card-labels/summary', async (req, res) => {
+  try {
+    const { or_jr_no, jc_no, plan_id, our_code } = req.query || {};
+    const sum = await jobLabelSummary({ or_jr_no, jc_no, plan_id, our_code }, getFactoryId(req));
+    res.json({ ok: true, data: { ...sum, header: undefined, can_over_print: jobLabelCanOverPrint(req.auth) } });
+  } catch (e) {
+    sendJobLabelError(res, e, '/api/planning/job-card-labels/summary');
+  }
+});
+
+// POST /api/planning/job-card-labels/issue
+// Body: { or_jr_no, jc_no, plan_id, our_code, colour, count, reason }
+// Planning board print: labels say QC PENDING. Returns the labels to print.
+app.post('/api/planning/job-card-labels/issue', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const out = await issueJobLabels(
+      { or_jr_no: b.or_jr_no, jc_no: b.jc_no, plan_id: b.plan_id, our_code: b.our_code },
+      {
+        count: b.count, colour: b.colour, reason: b.reason, qcStatus: 'PENDING', source: 'board',
+        canOverPrint: jobLabelCanOverPrint(req.auth),
+        printedBy: getRequestUsername(req) || b.printed_by || 'User'
+      },
+      getFactoryId(req)
+    );
+    res.json({ ok: true, data: out.labels, labels: out.labels, summary: out.summary, over_plan: out.over_plan });
+  } catch (e) {
+    sendJobLabelError(res, e, '/api/planning/job-card-labels/issue');
+  }
+});
+
+// ── Label print queue: the QC app asks, the label PC prints ──────────────────────
+// label_print_jobs stays on the server the QC app and the label PC use (factory LOCAL);
+// it is not synced. The labels themselves are in job_card_label_print_log, which syncs.
+let _labelPrintJobsReady = null;
+function ensureLabelPrintJobsTable() {
+  if (!_labelPrintJobsReady) {
+    _labelPrintJobsReady = (async () => {
+      await q(`
+        CREATE TABLE IF NOT EXISTS label_print_jobs (
+          id SERIAL PRIMARY KEY,
+          factory_id INTEGER,
+          line TEXT,
+          machine TEXT,
+          qc_status TEXT,
+          label_count INTEGER,
+          labels JSONB,
+          source TEXT,
+          requested_by TEXT,
+          status TEXT NOT NULL DEFAULT 'PENDING',
+          printed_by TEXT,
+          claimed_at TIMESTAMPTZ,
+          printed_at TIMESTAMPTZ,
+          error TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW()
+        )
+      `);
+      await q(`CREATE INDEX IF NOT EXISTS idx_label_print_jobs_pending ON label_print_jobs (factory_id, status, id)`);
+    })().catch((e) => { _labelPrintJobsReady = null; throw e; });
+  }
+  return _labelPrintJobsReady;
+}
+
+// The DPR entry a QC check was made on, and the job it belongs to.
+async function qcLabelEntry(b, factoryId) {
+  const entryId = parseInt(b.dpr_entry_id, 10);
+  const rows = await q(
+    `SELECT d.id, d.machine, d.dpr_date, d.shift, d.hour_slot, d.line, d.colour, d.good_qty, d.reject_qty,
+            d.plan_id, d.order_no, d.jobcard_no, pb.our_code, pb.order_no AS plan_order_no
+       FROM dpr_hourly d
+       LEFT JOIN LATERAL (
+         SELECT our_code, order_no FROM plan_board pb0
+          WHERE TRIM(COALESCE(pb0.plan_id, '')) = TRIM(COALESCE(d.plan_id, ''))
+            AND (pb0.factory_id = d.factory_id OR pb0.factory_id IS NULL OR d.factory_id IS NULL)
+          ORDER BY pb0.id DESC LIMIT 1
+       ) pb ON true
+      WHERE d.is_deleted = false
+        AND ($1::int IS NULL OR d.factory_id = $1 OR d.factory_id IS NULL)
+        AND (
+          ($2::int IS NOT NULL AND d.id = $2)
+          OR ($2::int IS NULL AND d.machine = $3 AND d.dpr_date = $4::date AND d.shift = $5 AND d.hour_slot = $6)
+        )
+      ORDER BY d.id DESC LIMIT 1`,
+    [factoryId || null, Number.isInteger(entryId) ? entryId : null,
+      b.machine || null, b.dpr_date || null, b.shift || null, b.hour_slot || null]
+  );
+  const d = rows[0];
+  if (!d) throw jobCardPrintError(404, 'DPR entry not found for this machine / hour.');
+  const orNo = jobLabelClean(d.order_no || d.plan_order_no);
+  if (!orNo) throw jobCardPrintError(400, 'This DPR entry has no order. Labels cannot be printed.');
+  return {
+    entry: d,
+    job: { or_jr_no: orNo, jc_no: jobLabelClean(d.jobcard_no), plan_id: jobLabelClean(d.plan_id), our_code: jobLabelClean(d.our_code) }
+  };
+}
+
+// POST /api/qc/labels/print
+// Body: { session, dpr_entry_id, machine, dpr_date, shift, hour_slot,
+//         qc_status: OK|HOLD|REJECT, qty (pieces), count?, dry_run? }
+// dry_run answers how many labels the qty makes and how many are left; otherwise the
+// labels are issued and queued for the label PC of this factory.
+app.post('/api/qc/labels/print', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const factoryId = getFactoryId(req);
+    const statusKey = String(b.qc_status || '').toUpperCase();
+    if (!['OK', 'HOLD', 'REJECT'].includes(statusKey)) {
+      return res.json({ ok: false, error: 'qc_status must be OK, HOLD or REJECT' });
+    }
+    const { entry, job } = await qcLabelEntry(b, factoryId);
+    const sum = await jobLabelSummary(job, factoryId);
+    const qty = Math.max(0, Math.round(jobLabelNum(b.qty)));
+    const suggested = qty > 0 ? Math.ceil(qty / sum.sfg_std) : 0;
+    const info = {
+      sfg_std: sum.sfg_std,
+      plan_qty: sum.plan_qty,
+      printed_qty: sum.printed_qty,
+      remaining_labels: sum.remaining_labels,
+      suggested_count: suggested,
+      max_count: Math.min(suggested || sum.remaining_labels, sum.remaining_labels),
+      colour: jobLabelClean(entry.colour),
+      qc_status: JOB_LABEL_QC_STATUS[statusKey]
+    };
+    if (b.dry_run) return res.json({ ok: true, data: info });
+
+    const count = parseInt(b.count, 10) || suggested;
+    if (suggested && count > suggested) {
+      return res.json({ ok: false, error: `${qty} pcs make ${suggested} label${suggested === 1 ? '' : 's'}; you cannot print more.` });
+    }
+    const who = qcVerifierName(b.session);
+    const out = await issueJobLabels(job, {
+      count,
+      colour: entry.colour,
+      qcStatus: statusKey,
+      source: 'qc',
+      canOverPrint: false,
+      printedBy: who,
+      shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
+      dprEntryId: entry.id
+    }, factoryId);
+
+    await ensureLabelPrintJobsTable();
+    const line = jobLabelClean((b.session && b.session.line) || entry.line).slice(0, 50);
+    const jobRows = await q(
+      `INSERT INTO label_print_jobs (factory_id, line, machine, qc_status, label_count, labels, source, requested_by)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, 'qc', $7) RETURNING id`,
+      [factoryId || null, line || null, entry.machine, JOB_LABEL_QC_STATUS[statusKey], out.labels.length,
+        JSON.stringify(out.labels.map(({ qr_payload, ...l }) => l)), who]
+    );
+    res.json({ ok: true, data: { job_id: jobRows[0].id, printed: out.labels.length, remaining_labels: Math.max(0, sum.remaining_labels - out.labels.length) } });
+  } catch (e) {
+    // The QC app reads the message from a 200 answer (its HTTP client drops 4xx bodies).
+    if (e && e.printStatus) {
+      return res.json({ ok: false, error: e.message, ...(e.remainingLabels !== undefined ? { remaining_labels: e.remainingLabels } : {}) });
+    }
+    sendJobLabelError(res, e, '/api/qc/labels/print');
+  }
+});
+
+// GET /api/qc/labels/jobs?machine= — the QC app's last print requests and their state.
+app.get('/api/qc/labels/jobs', async (req, res) => {
+  try {
+    await ensureLabelPrintJobsTable();
+    const factoryId = getFactoryId(req);
+    const rows = await q(
+      `SELECT id, line, machine, qc_status, label_count, status, error, requested_by, printed_by,
+              to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'DD-Mon HH24:MI') AS created,
+              to_char(printed_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS printed
+         FROM label_print_jobs
+        WHERE ($1::int IS NULL OR factory_id = $1 OR factory_id IS NULL)
+          AND ($2::text IS NULL OR machine = $2)
+        ORDER BY id DESC LIMIT 30`,
+      [factoryId || null, req.query.machine ? String(req.query.machine) : null]
+    );
+    res.json({ ok: true, data: rows });
+  } catch (e) {
+    console.error('/api/qc/labels/jobs', e);
+    sendServerError(res, e);
+  }
+});
+
+// Label PC (qc_label_station.html, signed in). ?lines=L1,L2 limits it to some lines.
+app.get('/api/label-print-jobs', async (req, res) => {
+  try {
+    await ensureLabelPrintJobsTable();
+    const factoryId = getFactoryId(req);
+    const lines = String(req.query.lines || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const rows = await q(
+      `SELECT id, line, machine, qc_status, label_count, status, error, requested_by, printed_by,
+              created_at, printed_at,
+              (SELECT l->>'jc_no' FROM jsonb_array_elements(labels) l LIMIT 1) AS jc_no,
+              (SELECT l->>'item_name' FROM jsonb_array_elements(labels) l LIMIT 1) AS item_name,
+              (SELECT l->>'colour' FROM jsonb_array_elements(labels) l LIMIT 1) AS colour
+         FROM label_print_jobs
+        WHERE ($1::int IS NULL OR factory_id = $1 OR factory_id IS NULL)
+          AND (cardinality($2::text[]) = 0 OR line = ANY($2::text[]))
+          AND (status IN ('PENDING', 'PRINTING', 'FAILED') OR created_at > NOW() - INTERVAL '1 day')
+        ORDER BY (status = 'PENDING') DESC, id DESC
+        LIMIT 100`,
+      [factoryId || null, lines]
+    );
+    res.json({ ok: true, data: rows });
+  } catch (e) {
+    console.error('/api/label-print-jobs', e);
+    sendServerError(res, e);
+  }
+});
+
+// Take a job to print. Only one label PC gets it; a job stuck in PRINTING for 3
+// minutes (PC closed mid-print) can be taken again.
+app.post('/api/label-print-jobs/:id/claim', async (req, res) => {
+  try {
+    await ensureLabelPrintJobsTable();
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'Bad job id' });
+    const who = getRequestUsername(req) || 'Label PC';
+    const rows = await q(
+      `UPDATE label_print_jobs
+          SET status = 'PRINTING', printed_by = $2, claimed_at = NOW(), error = NULL
+        WHERE id = $1
+          AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)
+          AND (status = 'PENDING' OR (status = 'PRINTING' AND claimed_at < NOW() - INTERVAL '3 minutes')
+               OR ($4::boolean AND status IN ('FAILED', 'PRINTED')))
+        RETURNING id, line, machine, qc_status, label_count, labels`,
+      [id, who, getFactoryId(req) || null, req.body && req.body.reprint === true]
+    );
+    if (!rows.length) return res.status(409).json({ ok: false, error: 'Another label PC is printing this job.' });
+    res.json({ ok: true, data: rows[0] });
+  } catch (e) {
+    console.error('/api/label-print-jobs/claim', e);
+    sendServerError(res, e);
+  }
+});
+
+app.post('/api/label-print-jobs/:id/done', async (req, res) => {
+  try {
+    await ensureLabelPrintJobsTable();
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'Bad job id' });
+    const ok = !(req.body && req.body.ok === false);
+    await q(
+      `UPDATE label_print_jobs
+          SET status = $2, printed_at = CASE WHEN $2 = 'PRINTED' THEN NOW() ELSE printed_at END, error = $3
+        WHERE id = $1 AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`,
+      [id, ok ? 'PRINTED' : 'FAILED', ok ? null : String((req.body && req.body.error) || 'Print failed').slice(0, 300), getFactoryId(req) || null]
+    );
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('/api/label-print-jobs/done', e);
     sendServerError(res, e);
   }
 });

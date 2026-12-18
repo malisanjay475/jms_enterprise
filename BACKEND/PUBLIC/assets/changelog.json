@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.280.1",
+  "latest": "1.281.0",
   "versions": [
+    {
+      "version": "1.281.0",
+      "date": "2026-12-18",
+      "title": "Identification labels with QC status",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "feat", "text": "Print Label has a new identification label: Mould Name added, no QR, and a big status box (QC PENDING from the planning board)." },
+            { "type": "feat", "text": "Print Label asks how many labels to print. Everyone together can print only the plan qty; PPC managers can print more with a reason, shown in the Label Log." }
+          ]
+        },
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "feat", "text": "New Quality > Label Print Station page for the QC label PC: it will print the QC app's labels by itself (QC app update follows)." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.280.1",
       "date": "2026-12-18",
