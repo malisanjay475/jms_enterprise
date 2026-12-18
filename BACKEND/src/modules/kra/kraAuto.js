@@ -5,25 +5,36 @@
 // there is nothing to measure in the period (the reviewer then decides the marks).
 // ctx = { userId, username, monthTotal(assignment, month) }.
 
+/* Tickets of one helpdesk desk this person fixed in the period, and how many inside the SLA. */
+async function deskSla(pool, ctx, from, to, desk) {
+  const { rows: [ok] } = await pool.query("SELECT to_regclass('public.it_tickets') IS NOT NULL AS ok");
+  if (!ok.ok) return { value: null, detail: { note: 'IT Helpdesk not installed' } };
+  const { rows: [col] } = await pool.query(
+    "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'it_tickets' AND column_name = 'desk') AS ok");
+  const deskSql = col.ok ? "AND COALESCE(desk, 'it') = $4" : "AND $4 = 'it'";
+  const { rows: [r] } = await pool.query(
+    `SELECT COUNT(*)::int AS resolved,
+            COUNT(*) FILTER (WHERE due_at IS NULL OR resolved_at <= due_at)::int AS in_sla
+       FROM it_tickets
+      WHERE kind = 'ticket'
+        AND LOWER(COALESCE(resolved_by, assigned_to, '')) = LOWER($1)
+        AND resolved_at IS NOT NULL
+        AND (resolved_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date
+        ${deskSql}`,
+    [ctx.username, from, to, desk]
+  );
+  if (!r.resolved) return { value: null, detail: { resolved: 0, note: desk === 'software' ? 'No queries resolved' : 'No tickets resolved' } };
+  return { value: Math.round((r.in_sla / r.resolved) * 10000) / 100, detail: { resolved: r.resolved, in_sla: r.in_sla } };
+}
+
 const SOURCES = {
   'it.sla_pct': {
-    label: 'IT Helpdesk: tickets resolved within SLA %',
-    async fn(pool, ctx, from, to) {
-      const { rows: [ok] } = await pool.query("SELECT to_regclass('public.it_tickets') IS NOT NULL AS ok");
-      if (!ok.ok) return { value: null, detail: { note: 'IT Helpdesk not installed' } };
-      const { rows: [r] } = await pool.query(
-        `SELECT COUNT(*)::int AS resolved,
-                COUNT(*) FILTER (WHERE due_at IS NULL OR resolved_at <= due_at)::int AS in_sla
-           FROM it_tickets
-          WHERE kind = 'ticket'
-            AND LOWER(COALESCE(resolved_by, assigned_to, '')) = LOWER($1)
-            AND resolved_at IS NOT NULL
-            AND (resolved_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date`,
-        [ctx.username, from, to]
-      );
-      if (!r.resolved) return { value: null, detail: { resolved: 0, note: 'No tickets resolved' } };
-      return { value: Math.round((r.in_sla / r.resolved) * 10000) / 100, detail: { resolved: r.resolved, in_sla: r.in_sla } };
-    }
+    label: 'IT Helpdesk (IT desk): tickets resolved within SLA %',
+    fn: (pool, ctx, from, to) => deskSla(pool, ctx, from, to, 'it')
+  },
+  'swq.sla_pct': {
+    label: 'Software Queries desk: queries resolved within SLA %',
+    fn: (pool, ctx, from, to) => deskSla(pool, ctx, from, to, 'software')
   },
   'team.avg_kra': {
     label: 'Average KRA score of the people I review %',
