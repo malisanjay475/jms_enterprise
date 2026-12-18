@@ -523,7 +523,15 @@ function registerItHelpdeskRoutes(app, pool) {
       'SELECT username FROM users WHERE LOWER(username) = LOWER($1) AND COALESCE(is_active, TRUE)', [String(b.username || '')]
     );
     if (!u) throw bad('User not found');
-    await checkTeamChange(a, u.username);
+    // Evaluate access as IT staff before granting the role. A chat-only
+    // employee's home factory is not an IT support assignment.
+    const { rows: [scope] } = await pool.query(
+      `SELECT ${core.factoryScopeSql({ joiningIT: true })} AS ids FROM users u
+        WHERE u.username = $1 AND COALESCE(u.is_active, TRUE)`, [u.username]
+    );
+    if (!scope?.ids.length) throw bad('Assign factory access in JMS before adding this user to IT');
+    if (!scope.ids.every(id => a.factory_ids.includes(id)))
+      throw forbidden('Team changes require access to all factories assigned to this user');
     const role = b.role === 'head' ? 'head' : 'member';
     await pool.query(
       `INSERT INTO it_team (username, role, skills, active, added_by) VALUES ($1, $2, $3, TRUE, $4)
