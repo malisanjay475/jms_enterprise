@@ -177,6 +177,10 @@
             const addMonth = (m, n) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
             const meterCls = (p) => (p == null ? '' : p >= 85 ? 'g' : p >= 60 ? 'a' : 'r');
             const hashParams = () => new URLSearchParams((location.hash.split('?')[1]) || '');
+            // Values from the link or an input are only used if they have the exact shape we expect.
+            const okDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+            const okMonth = (v) => (/^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+            const okId = (v) => (/^\d{1,10}$/.test(String(v || '')) ? String(v) : '');
 
             async function download(url, name) {
                 const headers = {};
@@ -213,7 +217,14 @@
                 const tab = (location.hash.slice(1).split('?')[0]) || 'my';
                 S.tab = tabsDef().some((t) => t.k === tab) ? tab : 'my';
                 renderTabs();
-                ({ my: loadMy, month: loadMonth, review: loadReview, team: loadTeam, templates: loadTemplates, assign: loadAssign }[S.tab])();
+                switch (S.tab) {
+                    case 'month': loadMonth(); break;
+                    case 'review': loadReview(); break;
+                    case 'team': loadTeam(); break;
+                    case 'templates': loadTemplates(); break;
+                    case 'assign': loadAssign(); break;
+                    default: loadMy();
+                }
             }
             window.addEventListener('hashchange', route);
             $('bRefresh').onclick = () => route();
@@ -221,8 +232,8 @@
             /* ---------------- My KRA ---------------- */
             async function loadMy() {
                 const p = hashParams();
-                S.date = p.get('date') || S.date || S.me.today;
-                const uid = p.get('user');
+                S.date = okDay(p.get('date')) || okDay(S.date) || S.me.today;
+                const uid = okId(p.get('user'));
                 $('view').innerHTML = '<div class="empty">Loading…</div>';
                 try {
                     S.view = await api(`/my?date=${S.date}${uid ? `&user_id=${uid}` : ''}`);
@@ -285,9 +296,9 @@
                 $('view').querySelectorAll('[data-d]').forEach((b) => b.onclick = () => {
                     const d = Number(b.dataset.d);
                     S.date = d === 0 ? v.today : addDays(v.date, d);
-                    setHash('my', { date: S.date, user: hashParams().get('user') });
+                    setHash('my', { date: S.date, user: okId(hashParams().get('user')) });
                 });
-                $('dPick').onchange = (e) => { if (e.target.value) { S.date = e.target.value; setHash('my', { date: S.date, user: hashParams().get('user') }); } };
+                $('dPick').onchange = (e) => { if (okDay(e.target.value)) { S.date = okDay(e.target.value); setHash('my', { date: S.date, user: okId(hashParams().get('user')) }); } };
                 bindRowControls();
                 if ($('bSave')) $('bSave').onclick = () => saveMy(false);
                 if ($('bSubmit')) $('bSubmit').onclick = () => saveMy(true);
@@ -413,9 +424,9 @@
             /* ---------------- Month sheet ---------------- */
             async function loadMonth() {
                 const p = hashParams();
-                S.month = p.get('month') || S.month || S.me.today.slice(0, 7);
-                const uid = p.get('user');
-                const asgId = p.get('asg');
+                S.month = okMonth(p.get('month')) || okMonth(S.month) || S.me.today.slice(0, 7);
+                const uid = okId(p.get('user'));
+                const asgId = okId(p.get('asg'));
                 $('view').innerHTML = '<div class="empty">Loading…</div>';
                 try {
                     const m = await api(`/month?month=${S.month}${asgId ? `&assignment_id=${asgId}` : uid ? `&user_id=${uid}` : ''}`);
@@ -432,7 +443,7 @@
                 <span style="flex:1"></span>${extra}</div>`;
             function bindMonthBar(uid) {
                 $('view').querySelectorAll('[data-m]').forEach((b) => b.onclick = () => { S.month = addMonth(S.month, Number(b.dataset.m)); setHash('month', { month: S.month, user: uid }); });
-                if ($('mPick')) $('mPick').onchange = (e) => { if (e.target.value) { S.month = e.target.value; setHash('month', { month: S.month, user: uid }); } };
+                if ($('mPick')) $('mPick').onchange = (e) => { if (okMonth(e.target.value)) { S.month = okMonth(e.target.value); setHash('month', { month: S.month, user: uid }); } };
             }
 
             function renderMonth(m, uid) {
@@ -580,12 +591,12 @@
                 try { team = await api(`/team?month=${S.me.today.slice(0, 7)}`); } catch (_) { return; }
                 const ppl = team.members.filter((m) => m.can_review);
                 if (!ppl.length) { $('behBox').innerHTML = '<div class="meas">Nobody to rate.</div>'; return; }
-                S.behUser = S.behUser || ppl[0].assignment.employee_user_id;
-                S.behDate = S.behDate || S.me.today;
+                S.behUser = okId(S.behUser) || ppl[0].assignment.employee_user_id;
+                S.behDate = okDay(S.behDate) || S.me.today;
                 $('behBox').innerHTML = `<div class="bar"><select class="inp" id="bhU">${ppl.map((m) => `<option value="${m.assignment.employee_user_id}" ${m.assignment.employee_user_id == S.behUser ? 'selected' : ''}>${esc(m.assignment.full_name)}</option>`).join('')}</select>
-                    <input type="date" class="inp" id="bhD" value="${S.behDate}" max="${S.me.today}"></div><div id="bhRows"></div>`;
-                $('bhU').onchange = (e) => { S.behUser = e.target.value; behRows(); };
-                $('bhD').onchange = (e) => { S.behDate = e.target.value; behRows(); };
+                    <input type="date" class="inp" id="bhD" value="${esc(S.behDate)}" max="${esc(S.me.today)}"></div><div id="bhRows"></div>`;
+                $('bhU').onchange = (e) => { S.behUser = okId(e.target.value); behRows(); };
+                $('bhD').onchange = (e) => { if (!okDay(e.target.value)) return; S.behDate = okDay(e.target.value); behRows(); };
                 behRows();
             }
             async function behRows() {
@@ -607,13 +618,13 @@
 
             /* ---------------- Team ---------------- */
             async function loadTeam() {
-                S.month = hashParams().get('month') || S.month || S.me.today.slice(0, 7);
+                S.month = okMonth(hashParams().get('month')) || okMonth(S.month) || S.me.today.slice(0, 7);
                 $('view').innerHTML = '<div class="empty">Loading…</div>';
                 let t;
                 try { t = await api(`/team?month=${S.month}`); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 const s = t.summary;
                 const dayCount = new Date(Date.UTC(Number(S.month.slice(0, 4)), Number(S.month.slice(5)), 0)).getUTCDate();
-                $('view').innerHTML = `<div class="bar"><button class="btn sm" data-tm="-1"><i class="bi bi-chevron-left"></i></button><input type="month" class="inp" id="tmPick" value="${S.month}"><button class="btn sm" data-tm="1"><i class="bi bi-chevron-right"></i></button></div>
+                $('view').innerHTML = `<div class="bar"><button class="btn sm" data-tm="-1"><i class="bi bi-chevron-left"></i></button><input type="month" class="inp" id="tmPick" value="${esc(S.month)}"><button class="btn sm" data-tm="1"><i class="bi bi-chevron-right"></i></button></div>
                 <div class="stats">
                     <div class="stat"><div class="l">Team average</div><div class="v">${s.avg_pct == null ? '-' : s.avg_pct + '%'}</div><div class="meter" style="margin-top:6px"><i class="${meterCls(s.avg_pct)}" style="width:${s.avg_pct || 0}%"></i></div></div>
                     <div class="stat"><div class="l">Entries waiting review</div><div class="v">${s.pending}</div></div>
@@ -628,14 +639,14 @@
                     <td style="width:140px"><div class="meter"><i class="${meterCls(m.pct)}" style="width:${m.pct || 0}%"></i></div><div class="meas">${m.pct == null ? '' : m.pct + '%'}</div></td>
                     <td>${m.fill_rate == null ? '-' : m.fill_rate + '%'}</td><td>${m.pending}</td><td style="color:${m.missed_days ? 'var(--red)' : 'inherit'}">${m.missed_days}</td>
                     <td><span class="pill ${esc(m.state)}">${esc(m.state)}</span></td>
-                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${S.month}&asg=${m.assignment.id}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
+                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${esc(S.month)}&asg=${m.assignment.id}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
                 </tbody></table>` : '<div class="meas">Nobody yet. Give people a KRA from the Assign tab.</div>'}</div>
                 <div class="card"><h3>Daily filling calendar</h3>
                 ${t.members.map((m) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><div style="width:170px;font-weight:700">${esc(m.assignment.full_name)}</div>
                     <div class="cal" style="grid-template-columns:repeat(${dayCount},18px)">${Object.entries(m.calendar).map(([d, st]) => `<i class="${st}" title="${ddd(d)}: ${st}">${Number(d.slice(8))}</i>`).join('')}</div></div>`).join('')}
                 <div class="legend"><span style="--c:var(--ok)">Filled</span><span style="--c:var(--amb)">Waiting for review</span><span style="--c:var(--red)">Missed</span><span style="--c:#93c5fd">Today</span><span style="--c:#fde68a">Can still be filled</span><span style="--c:#e2e8f0">Sunday</span></div></div>`;
                 $('view').querySelectorAll('[data-tm]').forEach((b) => b.onclick = () => { S.month = addMonth(S.month, Number(b.dataset.tm)); setHash('team', { month: S.month }); });
-                $('tmPick').onchange = (e) => { if (e.target.value) { S.month = e.target.value; setHash('team', { month: S.month }); } };
+                $('tmPick').onchange = (e) => { if (okMonth(e.target.value)) { S.month = okMonth(e.target.value); setHash('team', { month: S.month }); } };
             }
 
             /* ---------------- Templates ---------------- */

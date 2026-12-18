@@ -46,7 +46,15 @@ function registerKraRoutes(app, pool) {
     }
   };
   const B = (req) => req.body || {};
-  const Q = (req) => req.query || {};
+  // Query values are always plain strings: ?a=1&a=2 (an array) or a[x]=1 (an object) keeps only the first string.
+  const Q = (req) => {
+    const out = {};
+    for (const [k, v] of Object.entries(req.query || {})) {
+      const one = Array.isArray(v) ? v[0] : v;
+      if (typeof one === 'string') out[k] = one;
+    }
+    return out;
+  };
 
   app.get('/api/kra/me', wrap((a) => S.me(a)));
   app.get('/api/kra/people', wrap((a) => {
