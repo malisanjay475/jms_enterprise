@@ -48,6 +48,23 @@
         .bb-label.pf .cnw b { position: absolute; top: 50%; transform: translateY(-50%); font-size: 2em; }
         .bb-label.pf .inv { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; }
         .bb-label.pf .ivd { display: grid; grid-template-columns: 52% 1fr; align-items: center; }
+        /* IN-DIY label (DUA Lima): same boxes as the customer's sample; heading fixed per party,
+           EAN No one digit per box, the EAN barcode with its number under it. */
+        .bb-label.ind { padding: 3.75mm 4mm 4mm 4mm; }
+        .bb-label.ind .ib { height: 100%; box-sizing: border-box; border: 0.3mm solid #000; display: grid;
+            grid-template-rows: 14.1fr 8.9fr 16.4fr 10.4fr 16.6fr 25.9fr; }
+        .bb-label.ind .ib > div { display: grid; border-top: 0.25mm solid #000; min-height: 0; }
+        .bb-label.ind .ib > div:first-child { border-top: 0; }
+        .bb-label.ind .ib > div > div { display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; border-left: 0.25mm solid #000; overflow: hidden; white-space: nowrap; min-width: 0; }
+        .bb-label.ind .ib > div > div:first-child { border-left: 0; }
+        .bb-label.ind .hd { font-size: 34pt; font-weight: 900; }
+        .bb-label.ind .nm { font-size: 13pt; font-weight: 400; }
+        .bb-label.ind .dg { font-size: 13pt; font-weight: 400; }
+        .bb-label.ind .k { font-size: 7.5pt; }
+        .bb-label.ind .v { font-size: 12.5pt; }
+        .bb-label.ind .bc svg { height: 11mm; max-width: 92%; }
+        .bb-label.ind .bc span { font-size: 7.5pt; margin-top: 0.6mm; }
         .bb-party-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #dbeafe; border-radius: 6px; padding: 1px 6px; }
 
         #printArea { display: none; }
@@ -130,6 +147,7 @@
 
     <div id="printArea"></div>
 
+    <script src="/assets/vendor/jsdelivr/jsbarcode@3.11.5/JsBarcode.all.min.js"></script>
     <script src="/assets/app.min.js?v=1583"></script>
     <script>
         JPSMS.auth.requireAuth();
@@ -157,7 +175,27 @@
                 + r('CASE LOT', d.pack_qty) + r('INNER_PACK', d.inner_pack) + r('COLORS', d.colors) + r('MRP', d.mrp)
                 + '</table></div>';
         }
+        /* IN-DIY label (DUA Lima): name, EAN and inner from the master; PO No, Quantity and
+           the cartons typed here. "INNER 12/72" = inner from the master / quantity. */
+        function indiyLabelHtml(d, n, total) {
+            const ean = String(d.barcode_no || '').trim();
+            const qty = String(d.quantity || '').trim();
+            const row = (cols, cells) => '<div style="grid-template-columns:' + cols + '">' + cells.map(c => '<div' + (c[1] ? ' class="' + c[1] + '"' : '') + '>' + c[0] + '</div>').join('') + '</div>';
+            const digits = ean.split('');
+            return '<div class="bb-label ind"><div class="ib">'
+                + row('1fr', [[esc(d.label_heading || 'IN-DIY'), 'hd']])
+                + row('1fr', [[esc(d.item_name), 'nm']])
+                + row('repeat(' + Math.max(1, digits.length) + ',1fr)', (digits.length ? digits : ['']).map(c => [esc(c), 'dg']))
+                + row('26.4% 1fr', [['PO NO.', 'k'], [esc(d.po_no), 'v']])
+                + row('26.4% 20.6% 1fr', [['QUANTITY', 'k'], [esc(qty), 'v'], [esc('INNER ' + (d.inner_pack || '') + (qty ? '/' + qty : '')), 'v']])
+                + row('12.3% 14.1% 20.6% 1fr', [['Total<br>CTN', 'k'], [String(total), 'v'],
+                    ['<span class="k">CTN No.</span><span class="v" style="margin-top:1.5mm">' + n + '/' + total + '</span>', ''],
+                    [ean ? '<svg data-code="' + esc(ean) + '"></svg><span>' + esc(ean) + '</span>' : '', 'bc']])
+                + '</div></div>';
+        }
+        const isIndiy = d => !!(d && d.party_name && d.label_format === 'indiy');
         function labelHtml(d, n, total) {
+            if (isIndiy(d)) return indiyLabelHtml(d, n, total);
             if (d.party_name) return partyLabelHtml(d, n, total);
             const r =(k, v, cls) => '<tr' + (cls ? ' class="i"' : '') + '><td class="k">' + k + '</td><td colspan="2" class="' + (cls || '') + '">' + esc(v) + '</td></tr>';
             return '<div class="bb-label"><table>'
@@ -169,7 +207,19 @@
         }
         /* the label has no barcode graphic: shrink any text that does not fit its cell */
         function drawBarcodes(root) {
-            (root || document).querySelectorAll('.bb-label').forEach(lab => {
+            // IN-DIY: the EAN barcode (EAN-13 / EAN-8 when the number is one, else Code 128)
+            (root || document).querySelectorAll('.bb-label.ind svg[data-code]').forEach(svg => {
+                const code = svg.getAttribute('data-code');
+                if (!window.JsBarcode) return;
+                const fmt = /^\d{13}$/.test(code) ? 'EAN13' : /^\d{8}$/.test(code) ? 'EAN8' : 'CODE128';
+                const opts = { displayValue: false, margin: 0, height: 60, width: 2 };
+                try { JsBarcode(svg, code, { ...opts, format: fmt }); } catch (_e) { JsBarcode(svg, code, { ...opts, format: 'CODE128' }); }
+            });
+            (root || document).querySelectorAll('.bb-label.ind .nm, .bb-label.ind .v').forEach(el => {
+                let f = parseFloat(getComputedStyle(el).fontSize), i = 0;
+                while (i++ < 40 && f > 7 && el.scrollWidth > el.clientWidth + 1) { f -= 1; el.style.fontSize = f + 'px'; }
+            });
+            (root || document).querySelectorAll('.bb-label:not(.ind)').forEach(lab => {
                 const tbl = lab.querySelector('table');
                 const tds = [...lab.querySelectorAll('td')];
                 // 1) each cell: shrink until its text fits the width
@@ -211,7 +261,8 @@
         function printValues() {
             const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
             const out = { po_no: poValue() };
-            if (current && current.party_name) { out.invoice_no = v('inInvoice'); out.invoice_date = toLabelDate(v('inInvDate')); }
+            if (isIndiy(current)) out.quantity = v('inQty');
+            else if (current && current.party_name) { out.invoice_no = v('inInvoice'); out.invoice_date = toLabelDate(v('inInvDate')); }
             return out;
         }
         function renderPreview() {
@@ -226,7 +277,13 @@
             document.querySelectorAll('.bb-pick').forEach((el, k) => el.classList.toggle('on', k === i));
             const input = (id, val, extra) => `<input id="${id}" class="form-control" style="max-width:320px" value="${esc(val)}" ${extra || ''}>`;
             let kv;
-            if (current.party_name) {
+            if (isIndiy(current)) {
+                // IN-DIY label: name, EAN and inner from the master; PO No, Quantity and cartons typed here
+                kv = [['Party', `<span class="bb-party-tag">${esc(current.party_name)}</span> IN-DIY label`, 1],
+                    ['PO No.', input('inPo', current.last_po_no || '', 'title="PO No for this print"'), 1],
+                    ['Quantity', input('inQty', '', 'type="number" min="0" placeholder="e.g. 72"'), 1],
+                    ['Name', current.item_name], ['EAN No.', current.barcode_no], ['Inner', current.inner_pack]];
+            } else if (current.party_name) {
                 // Party label: everything from the master except PO No, Invoice No and Invoice Date
                 // (they start with this party's last print today - one invoice usually has several articles)
                 kv = [['Party', `<span class="bb-party-tag">${esc(current.party_name)}</span>`, 1], ['Consignee', current.consignee_name],
@@ -243,7 +300,7 @@
                     ['MRP', current.mrp], ['Pack Qty.', current.pack_qty]];
             }
             document.getElementById('kv').innerHTML = kv.map(([k, v, html]) => `<div>${k}</div><div>${html ? v : (esc(v) || '-')}</div>`).join('');
-            ['inPo', 'inInvoice', 'inInvDate'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', renderPreview); });
+            ['inPo', 'inInvoice', 'inInvDate', 'inQty'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', renderPreview); });
             document.getElementById('details').style.display = '';
             renderPreview();
             document.getElementById('inTotal').focus();
@@ -305,7 +362,9 @@
             const to = parseInt(document.getElementById('inTo').value, 10) || total;
             if (from < 1 || to > total || from > to) return JPSMS.toast(`From / To must be within 1 to ${total}`, 'error');
             const pv = printValues();
-            if (current.party_name && !pv.invoice_no && !confirm('Invoice No is empty. Print anyway?')) return;
+            if (isIndiy(current)) {
+                if (!pv.quantity) return JPSMS.toast('Enter the Quantity', 'error');
+            } else if (current.party_name && !pv.invoice_no && !confirm('Invoice No is empty. Print anyway?')) return;
             if (to - from + 1 > 300 && !confirm(`Print ${to - from + 1} labels?`)) return;
             await sendPrint({ master_id: current.id, total_cartons: total, from_carton: from, to_carton: to, ...pv }, method);
         }
@@ -325,7 +384,7 @@
             document.getElementById('histBody').innerHTML = list.length ? list.map(h => `<tr>
                 <td style="white-space:nowrap">${esc(new Date(h.printed_at).toLocaleString('en-IN'))}</td>
                 <td>${esc(h.printed_by)}</td><td><b>${esc(h.barcode_no)}</b></td><td>${h.party_name ? `<span class="bb-party-tag">${esc(h.party_name)}</span> ` : ''}${esc(h.item_name)}</td><td>${esc(h.po_no)}</td>
-                <td style="white-space:nowrap">${esc(h.invoice_no)}${h.invoice_date ? ' (' + esc(h.invoice_date) + ')' : ''}</td>
+                <td style="white-space:nowrap">${h.label_format === 'indiy' ? 'Qty ' + esc(h.quantity) : esc(h.invoice_no) + (h.invoice_date ? ' (' + esc(h.invoice_date) + ')' : '')}</td>
                 <td style="white-space:nowrap">${h.from_carton === 1 && h.to_carton === h.total_cartons ? 'All ' + h.total_cartons : `${h.from_carton}-${h.to_carton} of ${h.total_cartons}`}</td>
                 <td>${h.method === 'prn' ? 'PRN' : h.method === 'direct' ? 'TSC direct' : 'Print'}</td>
                 <td style="white-space:nowrap"><button class="btn btn-sm btn-outline" title="Print again" onclick="reprint(${h.id},'print',${h.total_cartons})"><i class="bi bi-printer"></i></button>
