@@ -124,13 +124,13 @@ function ensureSchema(pool) {
 /** The signed-in user (verified session only) with role and IT membership. */
 // Match JMS factory access: explicit assignments limit remote-login accounts too.
 // A LOCAL node can only serve its configured factory.
-function factoryScopeSql() {
+function factoryScopeSql({ joiningIT = false } = {}) {
   const local = Number(localFactoryId());
   const localClause = isLocal() ? (Number.isSafeInteger(local) && local > 0 ? `AND f.id = ${local}` : 'AND FALSE') : '';
   return `ARRAY(SELECT f.id::int FROM factories f WHERE f.is_active ${localClause}
     AND (LOWER(u.role_code) = 'superadmin' OR u.username = 'superadmin'
       OR EXISTS (SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id AND uf.factory_id = f.id)
-      OR (u.role_code = 'chat_user' AND u.factory_id = f.id AND NOT EXISTS (
+      OR (${joiningIT ? 'FALSE' : 'TRUE'} AND u.role_code = 'chat_user' AND u.factory_id = f.id AND NOT EXISTS (
         SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id)
         AND NOT EXISTS (SELECT 1 FROM it_team staff WHERE LOWER(staff.username) = LOWER(u.username) AND staff.active))
       OR (u.global_access IS TRUE AND NOT EXISTS (
