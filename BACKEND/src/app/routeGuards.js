@@ -44,6 +44,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/chat(\/|$)/, need: 'session' },
   // Visitor management staff side (the public visitor form is /api/visit, no session).
   { method: '*', path: /^\/api\/visitors(\/|$)/, need: 'session' },
+  // KRA online: who you are decides whose KRA you fill, review and approve.
+  { method: '*', path: /^\/api\/kra(\/|$)/, need: 'session' },
   // Points the Modbus collector at factory-LAN IPs.
   { method: 'PUT', path: /^\/api\/machine-data\/config\/[^/]+\/?$/, need: 'admin' },
   // DPR data changes. These handlers took the actor's role from the request body

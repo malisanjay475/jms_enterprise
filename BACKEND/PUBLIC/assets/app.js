@@ -1675,6 +1675,20 @@ function escHtml(value) {
             ]
         },
         {
+            // KRA online: everyone fills their own KRA; reviewers, approvers and KRA managers
+            // see their tabs inside kra.html (decided by the server). Not in PATH_APP_MAP.
+            id: 'kra_online',
+            label: 'KRA',
+            icon: 'bi-bullseye',
+            href: 'kra.html',
+            items: [
+                { id: 'kra_my', label: 'My KRA', icon: 'bi-pencil-square', href: 'kra.html#my' },
+                { id: 'kra_month', label: 'Month Sheet', icon: 'bi-table', href: 'kra.html#month' },
+                { id: 'kra_review', label: 'Review', icon: 'bi-check2-square', href: 'kra.html#review' },
+                { id: 'kra_team', label: 'Team', icon: 'bi-people', href: 'kra.html#team' }
+            ]
+        },
+        {
             // Visitor management (MAIN only). Everyone sees visitors who come to meet them
             // and approves them. Book / Gate / Settings show by the roles visitors.html
             // remembers in localStorage 'jms_vm_role' (booker, security, admin).
