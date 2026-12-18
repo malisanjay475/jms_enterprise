@@ -122,10 +122,36 @@ function ensureSchema(pool) {
 }
 
 /** The signed-in user (verified session only) with role and IT membership. */
+// Match JMS factory access: explicit assignments limit remote-login accounts too.
+// A LOCAL node can only serve its configured factory.
+function factoryScopeSql() {
+  const local = Number(localFactoryId());
+  const localClause = isLocal() ? (Number.isSafeInteger(local) && local > 0 ? `AND f.id = ${local}` : 'AND FALSE') : '';
+  return `ARRAY(SELECT f.id::int FROM factories f WHERE f.is_active ${localClause}
+    AND (LOWER(u.role_code) = 'superadmin' OR u.username = 'superadmin'
+      OR EXISTS (SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id AND uf.factory_id = f.id)
+      OR (u.role_code = 'chat_user' AND u.factory_id = f.id AND NOT EXISTS (
+        SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM it_team staff WHERE LOWER(staff.username) = LOWER(u.username) AND staff.active))
+      OR (u.global_access IS TRUE AND NOT EXISTS (
+        SELECT 1 FROM user_factories uf JOIN factories af ON af.id = uf.factory_id
+        WHERE uf.user_id = u.id AND af.is_active)))
+    ORDER BY f.id)`;
+}
+
+function mayRead(a, t, internal = false) {
+  if (!a || (internal && !a.is_it)) return false;
+  // Historical app tickets without a factory remain visible to MAIN superadmins only.
+  if (t.factory_id == null) return !!a.superadmin && !isLocal();
+  if (!a.factory_ids.includes(Number(t.factory_id))) return false;
+  if (t.kind === 'task') return a.is_head || (a.is_it && lower(t.assigned_to) === lower(a.username));
+  return a.is_it || lower(t.raised_by) === lower(a.username);
+}
+
 async function loadActor(pool, username) {
   if (!username) return null;
   const { rows: [u] } = await pool.query(
-    `SELECT u.username, u.role_code, u.factory_id, COALESCE(u.is_active, TRUE) AS active
+    `SELECT u.username, u.role_code, u.factory_id, ${factoryScopeSql()} AS factory_ids, COALESCE(u.is_active, TRUE) AS active
        FROM users u WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]
   ).catch(() => ({ rows: [] }));
   if (!u || !u.active) return null;
@@ -138,6 +164,7 @@ async function loadActor(pool, username) {
     username: u.username,
     role_code: u.role_code,
     factory_id: u.factory_id || null,
+    factory_ids: u.factory_ids,
     superadmin,
     is_head: !!head,
     is_it: !!(head || t)
@@ -147,7 +174,7 @@ async function loadActor(pool, username) {
 /** Active IT people, heads first. */
 async function teamList(pool) {
   const { rows } = await pool.query(
-    `SELECT username, role, skills FROM it_team WHERE active ORDER BY (role = 'head') DESC, LOWER(username)`
+    `SELECT it.username, it.role, it.skills, ${factoryScopeSql()} AS factory_ids FROM it_team it JOIN users u ON LOWER(u.username) = LOWER(it.username) WHERE it.active AND COALESCE(u.is_active, TRUE) ORDER BY (it.role = 'head') DESC, LOWER(it.username)`
   );
   return rows;
 }
@@ -187,5 +214,5 @@ module.exports = {
   STATUSES, OPEN_STATUSES, FINAL_STATUSES, STATUS_LABEL, PRIORITIES, PRIORITY_LABEL, SLA_HOURS, CATEGORIES,
   AUTO_CLOSE_DAYS, REOPEN_DAYS, MAX_PHOTO_CHARS,
   isLocal, localFactoryId, clean, cleanText, lower,
-  ensureSchema, loadActor, teamList, headUsernames, slaDue, nextTicketNo
+  factoryScopeSql, mayRead, ensureSchema, loadActor, teamList, headUsernames, slaDue, nextTicketNo
 };
