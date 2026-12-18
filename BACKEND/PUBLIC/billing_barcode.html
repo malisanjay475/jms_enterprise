@@ -51,20 +51,21 @@
         /* IN-DIY label (DUA Lima): same boxes as the customer's sample; heading fixed per party,
            EAN No one digit per box, the EAN barcode with its number under it. */
         .bb-label.ind { padding: 3.75mm 4mm 4mm 4mm; }
-        .bb-label.ind .ib { height: 100%; box-sizing: border-box; border: 0.3mm solid #000; display: grid;
+        .bb-label.ind .ib { height: 100%; box-sizing: border-box; border: 0.4mm solid #000; display: grid; color: #000; font-weight: 800;
             grid-template-rows: 14.1fr 8.9fr 16.4fr 10.4fr 16.6fr 25.9fr; }
-        .bb-label.ind .ib > div { display: grid; border-top: 0.25mm solid #000; min-height: 0; }
+        .bb-label.ind .ib > div { display: grid; border-top: 0.35mm solid #000; min-height: 0; }
         .bb-label.ind .ib > div:first-child { border-top: 0; }
         .bb-label.ind .ib > div > div { display: flex; flex-direction: column; align-items: center; justify-content: center;
-            text-align: center; border-left: 0.25mm solid #000; overflow: hidden; white-space: nowrap; min-width: 0; }
+            text-align: center; border-left: 0.35mm solid #000; overflow: hidden; white-space: nowrap; min-width: 0; line-height: 1.05; }
         .bb-label.ind .ib > div > div:first-child { border-left: 0; }
         .bb-label.ind .hd { font-size: 34pt; font-weight: 900; }
-        .bb-label.ind .nm { font-size: 13pt; font-weight: 400; }
-        .bb-label.ind .dg { font-size: 13pt; font-weight: 400; }
-        .bb-label.ind .k { font-size: 7.5pt; }
-        .bb-label.ind .v { font-size: 12.5pt; }
-        .bb-label.ind .bc svg { height: 11mm; max-width: 92%; }
-        .bb-label.ind .bc span { font-size: 7.5pt; margin-top: 0.6mm; }
+        /* v1.280.1: big, heavy text; a long name wraps to two lines and shrinks to fit */
+        .bb-label.ind .ib > div > div.nm { font-size: 19pt; white-space: normal; padding: 0 2mm; word-break: break-word; }
+        .bb-label.ind .dg { font-size: 26pt; }
+        .bb-label.ind .k { font-size: 10pt; }
+        .bb-label.ind .v { font-size: 20pt; }
+        .bb-label.ind .bc svg { height: 13mm; max-width: 92%; }
+        .bb-label.ind .bc span { font-size: 12pt; margin-top: 0.6mm; }
         .bb-party-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #dbeafe; border-radius: 6px; padding: 1px 6px; }
 
         #printArea { display: none; }
@@ -215,9 +216,11 @@
                 const opts = { displayValue: false, margin: 0, height: 60, width: 2 };
                 try { JsBarcode(svg, code, { ...opts, format: fmt }); } catch (_e) { JsBarcode(svg, code, { ...opts, format: 'CODE128' }); }
             });
-            (root || document).querySelectorAll('.bb-label.ind .nm, .bb-label.ind .v').forEach(el => {
+            // IN-DIY: shrink any text that does not fit its box (the name may use two lines)
+            (root || document).querySelectorAll('.bb-label.ind .nm, .bb-label.ind .v, .bb-label.ind .dg').forEach(el => {
                 let f = parseFloat(getComputedStyle(el).fontSize), i = 0;
-                while (i++ < 40 && f > 7 && el.scrollWidth > el.clientWidth + 1) { f -= 1; el.style.fontSize = f + 'px'; }
+                const over = () => el.scrollWidth > el.clientWidth + 1 || (el.classList.contains('nm') && el.scrollHeight > el.clientHeight + 1);
+                while (i++ < 60 && f > 7 && over()) { f -= 1; el.style.fontSize = f + 'px'; }
             });
             (root || document).querySelectorAll('.bb-label:not(.ind)').forEach(lab => {
                 const tbl = lab.querySelector('table');
