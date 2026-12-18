@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.280.0",
+  "version": "1.280.1",
   "description": "",
   "main": "index.js",
   "scripts": {
