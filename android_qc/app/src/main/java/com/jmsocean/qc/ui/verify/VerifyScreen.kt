@@ -195,7 +195,8 @@ fun VerifyScreen(
                                 onVerify = { g, r, rmk -> vm.submit(slot, g, r, rmk) },
                                 onHold = { holdFor = slot },
                                 onDeviation = { deviationFor = slot },
-                                onReject = { rejectFor = slot }
+                                onReject = { rejectFor = slot },
+                                onLabels = labelsFor(slot)?.let { (st, q) -> { vm.offerLabels(slot, st, q) } }
                             )
                         }
                     }
@@ -224,6 +225,14 @@ fun VerifyScreen(
                 vm.submitReject(slot, reason)
                 rejectFor = null
             }
+        )
+    }
+
+    s.labelOffer?.let { offer ->
+        LabelPrintDialog(
+            offer = offer,
+            onDismiss = { vm.dismissLabels() },
+            onPrint = { n -> vm.printLabels(n) }
         )
     }
 
@@ -277,7 +286,8 @@ private fun SlotCard(
     onVerify: (Int, Int, String) -> Unit,
     onHold: () -> Unit,
     onDeviation: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onLabels: (() -> Unit)? = null
 ) {
     val st = slot.verify_status ?: ""
     val (badgeText, badgeColor) = when {
@@ -333,8 +343,15 @@ private fun SlotCard(
                 )
             }
 
-            if (slot.qc_verified && !expanded) {
-                TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) { Text("Re-verify") }
+            if ((slot.qc_verified && !expanded) || onLabels != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (slot.qc_verified && !expanded) {
+                        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) { Text("Re-verify") }
+                    }
+                    if (onLabels != null) {
+                        TextButton(onClick = onLabels, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("🏷 Print labels", fontWeight = FontWeight.Bold) }
+                    }
+                }
             }
 
             if (expanded) {
@@ -401,6 +418,74 @@ private fun SlotCard(
             }
         }
     }
+}
+
+/** Which labels a checked entry prints: Hold -> QC HOLD, Rejected -> QC REJECT, else QC OK. */
+private fun labelsFor(slot: VerifySlot): Pair<String, Int>? = when {
+    slot.qc_hold -> "HOLD" to (slot.sup_good_qty ?: 0)
+    slot.qc_verified && (slot.verify_status ?: "").equals("Rejected", ignoreCase = true) -> "REJECT" to (slot.sup_good_qty ?: 0)
+    slot.qc_verified -> "OK" to (slot.qc_good_qty ?: slot.sup_good_qty ?: 0)
+    else -> null
+}?.takeIf { it.second > 0 }
+
+@Composable
+private fun LabelPrintDialog(
+    offer: LabelOffer,
+    onDismiss: () -> Unit,
+    onPrint: (Int) -> Unit
+) {
+    val info = offer.info
+    val max = info?.max_count ?: 0
+    var count by remember(offer.slot.dpr_entry_id, offer.status, info) { mutableStateOf(if (max > 0) max.toString() else "") }
+    val n = count.toIntOrNull() ?: 0
+    val statusColor = when (offer.status) { "REJECT" -> Crit; "HOLD" -> Warn; else -> Good }
+    AlertDialog(
+        onDismissRequest = { if (!offer.sending) onDismiss() },
+        title = { Text("Print labels · ${offer.slot.hour_slot}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().border(2.dp, statusColor, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("QC ${offer.status}", color = statusColor, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold) }
+                when {
+                    offer.loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Checking the plan qty…", fontSize = 13.sp)
+                    }
+                    info != null -> {
+                        Text("${offer.qty} pcs ÷ SFG std ${info.sfg_std.toInt()} = ${info.suggested_count} label${if (info.suggested_count == 1) "" else "s"}", fontSize = 14.sp)
+                        Text(
+                            "Plan ${info.plan_qty.toInt()} pcs · ${info.remaining_labels} label${if (info.remaining_labels == 1) "" else "s"} left for this job",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (max > 0) OutlinedTextField(
+                            value = count, onValueChange = { count = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Labels to print (max $max)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = n < 1 || n > max,
+                            modifier = Modifier.fillMaxWidth()
+                        ) else Text(
+                            "All labels for this job are printed. Ask PPC to print more.",
+                            color = Crit, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                offer.error?.let { Text(it, color = Crit, fontSize = 13.sp) }
+                Text("Prints on the QC label PC.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onPrint(n) },
+                enabled = !offer.loading && !offer.sending && info != null && n in 1..max
+            ) {
+                if (offer.sending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                else Text(if (n > 0) "Print $n" else "Print")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !offer.sending) { Text("Not now") } }
+    )
 }
 
 @Composable

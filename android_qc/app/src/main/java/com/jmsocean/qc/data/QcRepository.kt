@@ -273,6 +273,18 @@ class QcRepository(private val session: SessionStore) {
         "Verify ${items.firstOrNull()?.machine ?: ""} ${items.firstOrNull()?.hour_slot ?: ""} (${items.size} entries)"
     )
 
+    /** Labels for a checked entry. Not queued offline: the label PC must print now. */
+    suspend fun labelPrint(
+        req: com.jmsocean.qc.data.remote.LabelPrintRequest
+    ): Result<JsonElement?> = runCatching {
+        val body = json.encodeToString(com.jmsocean.qc.data.remote.LabelPrintRequest.serializer(), req)
+        val env = api.postJson("api/qc/labels/print", body.toRequestBody("application/json".toMediaTypeOrNull()))
+        if (!env.ok) error(env.error ?: "Label print failed")
+        env.data
+    }
+
+    fun labelSession() = sessionRef()
+
     suspend fun placeHold(
         machine: String,
         date: String,
