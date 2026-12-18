@@ -161,8 +161,8 @@
             $('lsBody').innerHTML = rows.length ? rows.map(r => {
                 const t = new Date(r.created_at);
                 const time = isNaN(t) ? '' : t.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-                const again = (r.status === 'FAILED' || r.status === 'PRINTED')
-                    ? '<button class="btn btn-outline btn-sm" data-reprint="' + r.id + '">' + (r.status === 'FAILED' ? 'Try again' : 'Print again') + '</button>'
+                const again = (r.status === 'FAILED' || r.status === 'PRINTED' || r.stale)
+                    ? '<button class="btn btn-outline btn-sm" data-reprint="' + r.id + '">' + (r.status === 'PRINTED' ? 'Print again' : 'Try again') + '</button>'
                     : (r.status === 'PENDING' ? '<button class="btn btn-primary btn-sm" data-print="' + r.id + '">Print</button>' : '');
                 return '<tr><td>' + r.id + '</td><td>' + esc(time) + '</td><td>' + esc(r.line) + '</td><td>' + esc(r.machine) + '</td><td>' + esc(r.jc_no)
                     + '</td><td>' + esc(r.item_name) + (r.colour ? '<br><span class="ls-hint">' + esc(r.colour) + '</span>' : '')
@@ -174,7 +174,7 @@
 
         async function manual(id, reprint) {
             if (busy) return;
-            if (reprint && !confirm('Print these labels again? They are not counted again in the Label Log.')) return;
+            if (reprint === 'confirm' && !confirm('Print these labels again? They are not counted again in the Label Log.')) return;
             busy = true;
             try { await runJob(id, reprint); } catch (e) { alert('Print failed: ' + (e.message || e)); } finally { busy = false; poll(); }
         }
@@ -182,7 +182,7 @@
             const b = e.target.closest('button');
             if (!b) return;
             if (b.dataset.print) manual(Number(b.dataset.print), false);
-            if (b.dataset.reprint) manual(Number(b.dataset.reprint), true);
+            if (b.dataset.reprint) manual(Number(b.dataset.reprint), b.textContent.includes('Print again') ? 'confirm' : true);
         });
 
         async function poll() {
@@ -195,7 +195,8 @@
                 let rows = r.data || [];
                 render(rows);
                 lastOk = Date.now();
-                const pending = rows.filter(x => x.status === 'PENDING').sort((a, b) => a.id - b.id);
+                // PENDING, plus jobs a label PC took but never finished (closed mid-print)
+                const pending = rows.filter(x => x.status === 'PENDING' || x.stale).sort((a, b) => a.id - b.id);
                 const canAuto = $('lsAuto').checked && (!SILENT || $('lsPrinter').value);
                 if (SILENT && !$('lsPrinter').value) setState('Choose the label printer', 'bad');
                 else setState($('lsAuto').checked ? 'Waiting for labels' : 'Auto print is off', $('lsAuto').checked ? 'on' : '');
