@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.280.2",
+  "latest": "1.281.0",
   "versions": [
+    {
+      "version": "1.281.0",
+      "date": "2026-12-18",
+      "title": "Factory-wise IT Helpdesk",
+      "modules": [
+        {
+          "app": "it_helpdesk",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Filter tickets by factory and see priorities, assignments and deadlines together."
+            },
+            {
+              "type": "security",
+              "text": "Helpdesk access follows factory and IT role permissions. IT Heads can review access by user."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.280.2",
       "date": "2026-12-18",
