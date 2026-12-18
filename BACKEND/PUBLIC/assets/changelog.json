@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.278.0",
+  "latest": "1.278.1",
   "versions": [
+    {
+      "version": "1.278.1",
+      "date": "2026-12-18",
+      "title": "KRA: safer links",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "security", "text": "KRA: a KRA link with a wrong date or month in it is now ignored and the page opens today's date or month, so a changed link cannot run anything in your login." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.278.0",
       "date": "2026-12-17",
