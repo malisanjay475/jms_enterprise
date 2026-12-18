@@ -252,15 +252,26 @@ function eanBarcode(code) {
 
 /* IN-DIY label (DUA Lima), drawn 150 x 100 landscape like the customer's sample and then
    turned for the 100 x 150 mm roll (rotateTsplPortrait). Rows: heading, article name,
-   EAN digits one per box, PO NO., QUANTITY | qty | INNER inner/qty, Total CTN | CTN No. | barcode. */
+   EAN digits one per box, PO NO., QUANTITY | qty | INNER inner/qty, Total CTN | CTN No. | barcode.
+   v1.280.1: big, heavy fonts ("5" = 32 x 48 dots for values, "3" for captions); a value
+   that does not fit drops to the next smaller font; the name takes one or two lines and
+   the biggest font that fits. */
+const TSPL_FONT = { 2: [12, 20], 3: [16, 24], 4: [24, 32], 5: [32, 48] }; // [width, height] in dots
 function indiyTsplLabel(d, cartonNo, total) {
   const t = k => tsplText(d[k]);
   const X0 = 32; const X1 = 1168; const W = X1 - X0;
   const XA = 332; const XS = 172; const XM = 566;
   const yH = 30; const yN = 143; const yD = 214; const yP = 345; const yQ = 428; const yB = 561; const yE = 768;
-  const center = (x, w, y, h, font, text, mul = 1) => `BLOCK ${x},${y},${w},${h},"${font}",0,${mul},${mul},0,2,"${text}"`;
+  const block = (x, w, y, h, font, text, mul = 1, space = 0) => `BLOCK ${x},${y},${w},${h},"${font}",0,${mul},${mul},${space},2,"${text}"`;
+  /* one value centred in its cell (x..x+w, y..y+h): the biggest font from the list that fits */
+  const fit = (x, w, y, h, text, fonts = [5, 4, 3, 2]) => {
+    const s = String(text == null ? '' : text);
+    const f = fonts.find(n => s.length * TSPL_FONT[n][0] <= w - 16) || fonts[fonts.length - 1];
+    const fh = TSPL_FONT[f][1];
+    return block(x, w, y + Math.max(0, Math.round((h - fh) / 2)), fh + 4, f, tsplText(s));
+  };
   const ean = String(d.barcode_no || '').trim();
-  const name = String(d.item_name || '');
+  const name = String(d.item_name || '').trim();
   const inner = String(d.inner_pack || '').trim();
   const qty = String(d.quantity || '').trim();
   const lines = [
@@ -269,45 +280,58 @@ function indiyTsplLabel(d, cartonNo, total) {
     'DIRECTION 1',
     'REFERENCE 0,0',
     'CLS',
-    `BOX ${X0},${yH},${X1},${yE},2`,
-    center(X0, W, yH + 8, 100, '5', tsplText(d.label_heading || 'IN-DIY'), 2),
-    `BAR ${X0},${yN},${W},2`,
-    center(X0, W, yN + (name.length > 45 ? 23 : 19), 36, name.length > 45 ? '3' : '4', t('item_name')),
-    `BAR ${X0},${yD},${W},2`,
+    `BOX ${X0},${yH},${X1},${yE},3`,
+    block(X0, W, yH + 8, 100, '5', tsplText(d.label_heading || 'IN-DIY'), 2),
+    `BAR ${X0},${yN},${W},3`,
   ];
-  // EAN No: one digit per box across the whole width
+  // Name: one line in the biggest font that fits, else two lines (word wrap)
+  const nh = yD - yN;
+  const one = [5, 4].find(n => name.length * TSPL_FONT[n][0] <= W - 24);
+  if (one) {
+    lines.push(block(X0, W, yN + Math.round((nh - TSPL_FONT[one][1]) / 2), TSPL_FONT[one][1] + 4, one, t('item_name')));
+  } else {
+    // two lines: allow ~10% for word wrap
+    const two = [4, 3].find(n => name.length * TSPL_FONT[n][0] <= (W - 24) * 1.8) || 2;
+    const lh = TSPL_FONT[two][1];
+    lines.push(block(X0 + 8, W - 16, yN + Math.max(1, Math.round((nh - lh * 2 - 3) / 2)), lh * 2 + 6, two, t('item_name'), 1, 3));
+  }
+  lines.push(`BAR ${X0},${yD},${W},3`);
+  // EAN No: one digit per box across the whole width, double-size digits when the boxes allow
   const chars = ean.split('');
   const cw = W / Math.max(1, chars.length);
+  const big = cw >= 70;
   chars.forEach((ch, i) => {
     const x = Math.round(X0 + cw * i);
-    if (i > 0) lines.push(`BAR ${x},${yD},2,${yP - yD}`);
-    lines.push(center(x, Math.round(cw), yD + 49, 36, '4', tsplText(ch)));
+    if (i > 0) lines.push(`BAR ${x},${yD},3,${yP - yD}`);
+    lines.push(big
+      ? block(x, Math.round(cw), yD + Math.round((yP - yD - 64) / 2), 68, '4', tsplText(ch), 2)
+      : block(x, Math.round(cw), yD + Math.round((yP - yD - 48) / 2), 52, '5', tsplText(ch)));
   });
-  lines.push(`BAR ${X0},${yP},${W},2`);
-  lines.push(center(X0, XA - X0, yP + 31, 24, '2', 'PO NO.'));
-  lines.push(center(XA, X1 - XA, yP + 25, 36, '4', t('po_no')));
-  lines.push(`BAR ${X0},${yQ},${W},2`);
-  lines.push(center(X0, XA - X0, yQ + 56, 24, '2', 'QUANTITY'));
-  lines.push(center(XA, XM - XA, yQ + 50, 36, '4', tsplText(qty)));
-  lines.push(center(XM, X1 - XM, yQ + 50, 36, '4', tsplText(`INNER ${inner}${qty ? '/' + qty : ''}`)));
-  lines.push(`BAR ${X0},${yB},${W},2`);
-  lines.push(center(X0, XS - X0, yB + 78, 24, '2', 'Total'));
-  lines.push(center(X0, XS - X0, yB + 102, 24, '2', 'CTN'));
-  lines.push(center(XS, XA - XS, yB + 86, 36, '4', String(total)));
-  lines.push(center(XA, XM - XA, yB + 60, 24, '2', 'CTN No.'));
-  lines.push(center(XA, XM - XA, yB + 100, 36, '4', `${cartonNo}/${total}`));
+  lines.push(`BAR ${X0},${yP},${W},3`);
+  lines.push(fit(X0, XA - X0, yP, yQ - yP, 'PO NO.', [3, 2]));
+  lines.push(fit(XA, X1 - XA, yP, yQ - yP, d.po_no));
+  lines.push(`BAR ${X0},${yQ},${W},3`);
+  lines.push(fit(X0, XA - X0, yQ, yB - yQ, 'QUANTITY', [3, 2]));
+  lines.push(fit(XA, XM - XA, yQ, yB - yQ, qty));
+  lines.push(fit(XM, X1 - XM, yQ, yB - yQ, `INNER ${inner}${qty ? '/' + qty : ''}`));
+  lines.push(`BAR ${X0},${yB},${W},3`);
+  lines.push(block(X0, XS - X0, yB + 75, 28, '3', 'Total'));
+  lines.push(block(X0, XS - X0, yB + 105, 28, '3', 'CTN'));
+  lines.push(fit(XS, XA - XS, yB, yE - yB, String(total)));
+  lines.push(block(XA, XM - XA, yB + 52, 28, '3', 'CTN No.'));
+  lines.push(fit(XA, XM - XA, yB + 40, yE - yB - 60, `${cartonNo}/${total}`));
   // the barcode, centred in the right cell, with the EAN No under it
   if (ean) {
     const bc = eanBarcode(ean);
     let narrow = 3;
     while (narrow > 1 && bc.modules * narrow > X1 - XM - 40) narrow--;
     const bx = Math.max(XM + 10, Math.round(XM + (X1 - XM - bc.modules * narrow) / 2));
-    lines.push(`BARCODE ${bx},${yB + 28},"${bc.type}",110,0,0,${narrow},${narrow},"${tsplText(bc.data)}"`);
-    lines.push(center(XM, X1 - XM, yB + 150, 28, '3', tsplText(ean)));
+    lines.push(`BARCODE ${bx},${yB + 20},"${bc.type}",122,0,0,${narrow},${narrow},"${tsplText(bc.data)}"`);
+    lines.push(block(XM, X1 - XM, yB + 150, 36, '4', tsplText(ean)));
   }
-  lines.push(`BAR ${XA},${yP},2,${yE - yP}`);
-  lines.push(`BAR ${XM},${yQ},2,${yE - yQ}`);
-  lines.push(`BAR ${XS},${yB},2,${yE - yB}`);
+  lines.push(`BAR ${XA},${yP},3,${yE - yP}`);
+  lines.push(`BAR ${XM},${yQ},3,${yE - yQ}`);
+  lines.push(`BAR ${XS},${yB},3,${yE - yB}`);
   lines.push('PRINT 1,1');
   return rotateTsplPortrait(lines).join('\r\n') + '\r\n';
 }
