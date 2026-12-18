@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.278.1",
+  "latest": "1.279.0",
   "versions": [
+    {
+      "version": "1.279.0",
+      "date": "2026-12-18",
+      "title": "IN-DIY carton label for DUA Lima",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "feature",
+              "text": "New IN-DIY label format (100 x 150 mm) for a party such as DUA Lima: fixed heading, name, EAN No digit by digit, PO No, Quantity, INNER inner/quantity, Total CTN, CTN No 1/N..N/N and the EAN barcode with its number. Choose the format on the party in Billing Printing Master; Quantity is typed at print."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.278.1",
       "date": "2026-12-18",

@@ -98,14 +98,14 @@
                 <div class="form-group"><label class="form-label" id="l_barcode_no">Barcode No. *</label><input id="f_barcode_no" class="form-control"></div>
             </div>
             <div class="form-group"><label class="form-label" id="l_item_name">Item Name</label><input id="f_item_name" class="form-control"></div>
-            <div class="form-group fmt-party"><label class="form-label">Article Desc</label><input id="f_article_desc" class="form-control" placeholder="PLASTIC ARTICLES"></div>
+            <div class="form-group fmt-party fmt-cons"><label class="form-label">Article Desc</label><input id="f_article_desc" class="form-control" placeholder="PLASTIC ARTICLES"></div>
             <div class="bm-grid2">
-                <div class="form-group"><label class="form-label">MRP</label><input id="f_mrp" class="form-control" placeholder="RS. 237"></div>
-                <div class="form-group"><label class="form-label" id="l_pack_qty">Pack Qty.</label><input id="f_pack_qty" class="form-control" placeholder="24 PCS"></div>
-                <div class="form-group fmt-party"><label class="form-label">Inner Pack</label><input id="f_inner_pack" class="form-control" placeholder="NO INNER"></div>
-                <div class="form-group fmt-party"><label class="form-label">Colors</label><input id="f_colors" class="form-control" placeholder="MIX"></div>
+                <div class="form-group fmt-mrp"><label class="form-label">MRP</label><input id="f_mrp" class="form-control" placeholder="RS. 237"></div>
+                <div class="form-group fmt-mrp"><label class="form-label" id="l_pack_qty">Pack Qty.</label><input id="f_pack_qty" class="form-control" placeholder="24 PCS"></div>
+                <div class="form-group fmt-party"><label class="form-label" id="l_inner_pack">Inner Pack</label><input id="f_inner_pack" class="form-control" placeholder="NO INNER"></div>
+                <div class="form-group fmt-party fmt-cons"><label class="form-label">Colors</label><input id="f_colors" class="form-control" placeholder="MIX"></div>
             </div>
-            <div class="bm-hint fmt-party">PO No, Invoice No and Invoice Date are typed on the Billing Barcode page for each print.</div>
+            <div class="bm-hint fmt-party" id="rowHint">PO No, Invoice No and Invoice Date are typed on the Billing Barcode page for each print.</div>
             <div class="bm-row" style="justify-content:flex-end;margin-top:10px">
                 <button class="btn btn-outline" onclick="closeModal('rowModal')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveRow()">Save</button>
@@ -118,10 +118,17 @@
             <h3 style="margin-top:0" id="partyTitle">Add Party</h3>
             <div class="form-group"><label class="form-label">Party Name * <span class="bm-hint">(cannot be changed later)</span></label>
                 <input id="p_party_name" class="form-control" placeholder="BAAZAR STYLE RETAIL"></div>
-            <div class="form-group"><label class="form-label">Consignor (name)</label><input id="p_consignor_name" class="form-control"></div>
-            <div class="form-group"><label class="form-label">Consignor Address</label><textarea id="p_consignor_address" class="form-control" rows="2"></textarea></div>
-            <div class="form-group"><label class="form-label">Consignee (name) *</label><input id="p_consignee_name" class="form-control"></div>
-            <div class="form-group"><label class="form-label">Consignee Address</label><textarea id="p_consignee_address" class="form-control" rows="2"></textarea></div>
+            <div class="form-group"><label class="form-label">Label Format</label>
+                <select id="p_label_format" class="form-control" onchange="applyPartyFormat()">
+                    <option value="">Consignor / Consignee label (Baazar Style)</option>
+                    <option value="indiy">IN-DIY label (DUA Lima)</option>
+                </select></div>
+            <div class="form-group pf-indiy"><label class="form-label">Heading (fixed on every label)</label><input id="p_label_heading" class="form-control" placeholder="IN-DIY"></div>
+            <div class="bm-hint pf-indiy" style="margin-bottom:8px">IN-DIY label: Name, EAN No and Inner come from the rows below; PO No, Quantity and Total CTN are typed on the Billing Barcode page. 100 x 150 mm.</div>
+            <div class="form-group pf-cons"><label class="form-label">Consignor (name)</label><input id="p_consignor_name" class="form-control"></div>
+            <div class="form-group pf-cons"><label class="form-label">Consignor Address</label><textarea id="p_consignor_address" class="form-control" rows="2"></textarea></div>
+            <div class="form-group pf-cons"><label class="form-label">Consignee (name) *</label><input id="p_consignee_name" class="form-control"></div>
+            <div class="form-group pf-cons"><label class="form-label">Consignee Address</label><textarea id="p_consignee_address" class="form-control" rows="2"></textarea></div>
             <div class="bm-row" style="justify-content:flex-end;margin-top:10px">
                 <button class="btn btn-outline" onclick="closeModal('partyModal')">Cancel</button>
                 <button class="btn btn-primary" onclick="saveParty()">Save</button>
@@ -135,7 +142,7 @@
         JPSMS.renderShell('bill_master');
 
         const FIELDS = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty', 'party_name', 'article_desc', 'inner_pack', 'colors'];
-        const PARTY_FIELDS = ['party_name', 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address'];
+        const PARTY_FIELDS = ['party_name', 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address', 'label_format', 'label_heading'];
         const HEADERS = ['Client Name', 'Vendor Name', 'Po No.', 'ASN No.', 'ITEM NAME', 'BARCODE NO.', 'MRP', 'PACK QTY.', 'PARTY', 'ARTICLE_DESC', 'INNER_PACK', 'COLORS'];
         /* Consignor of a new party: the last party's consignor (it is usually us) */
         const DEFAULT_CONSIGNOR = { name: 'JOYO PLASTICS', address: 'SURVEY NO. 79/1A , 82 AND 83, VILLAGE DUNGRA, VAPI,\nVALSAD-GUJARAT-396193' };
@@ -171,9 +178,9 @@
             const res = await JPSMS.api.request('/billing-barcode/parties', { skipLoader: true });
             parties = res.data || [];
             document.getElementById('partyBody').innerHTML = parties.length ? parties.map((p, i) => `<tr>
-                <td><b>${esc(p.party_name)}</b></td>
-                <td class="bm-addr"><b>${esc(p.consignor_name)}</b>\n${esc(p.consignor_address)}</td>
-                <td class="bm-addr"><b>${esc(p.consignee_name)}</b>\n${esc(p.consignee_address)}</td>
+                <td><b>${esc(p.party_name)}</b>${p.label_format === 'indiy' ? '<br><span class="bm-party-tag">' + esc(p.label_heading || 'IN-DIY') + ' label</span>' : ''}</td>
+                ${p.label_format === 'indiy' ? '<td colspan="2" class="bm-hint">IN-DIY label (no consignor / consignee)</td>' : `<td class="bm-addr"><b>${esc(p.consignor_name)}</b>\n${esc(p.consignor_address)}</td>
+                <td class="bm-addr"><b>${esc(p.consignee_name)}</b>\n${esc(p.consignee_address)}</td>`}
                 <td>${p.articles}</td>
                 <td><button class="btn btn-sm btn-outline" title="Edit" onclick="openParty(${i})"><i class="bi bi-pencil"></i></button>
                     <button class="btn btn-sm btn-outline" title="Remove" onclick="removeParty(${i})"><i class="bi bi-trash"></i></button></td>
@@ -188,13 +195,21 @@
             document.getElementById('partyTitle').textContent = partyEdit ? 'Edit Party' : 'Add Party';
             PARTY_FIELDS.forEach(f => { document.getElementById('p_' + f).value = p[f] || ''; });
             document.getElementById('p_party_name').readOnly = partyEdit;
+            applyPartyFormat();
             showModal('partyModal');
+        }
+        function applyPartyFormat() {
+            const indiy = document.getElementById('p_label_format').value === 'indiy';
+            document.querySelectorAll('#partyModal .pf-indiy').forEach(el => { el.style.display = indiy ? '' : 'none'; });
+            document.querySelectorAll('#partyModal .pf-cons').forEach(el => { el.style.display = indiy ? 'none' : ''; });
+            const h = document.getElementById('p_label_heading');
+            if (indiy && !h.value.trim()) h.value = 'IN-DIY';
         }
         async function saveParty() {
             const body = {};
             PARTY_FIELDS.forEach(f => { body[f] = document.getElementById('p_' + f).value; });
             if (!body.party_name.trim()) return JPSMS.toast('Party Name is required', 'error');
-            if (!body.consignee_name.trim()) return JPSMS.toast('Consignee name is required', 'error');
+            if (body.label_format !== 'indiy' && !body.consignee_name.trim()) return JPSMS.toast('Consignee name is required', 'error');
             if (!partyEdit && parties.some(p => p.party_name.toLowerCase() === body.party_name.trim().toLowerCase())
                 && !confirm('This party is already in the list. Overwrite its consignor / consignee?')) return;
             await JPSMS.api.post('/billing-barcode/parties', body);
@@ -210,11 +225,21 @@
 
         /* ---- Rows ---- */
         function applyFormat() {
-            const party = !!document.getElementById('f_party_name').value;
+            const pname = document.getElementById('f_party_name').value;
+            const party = !!pname;
+            const p = parties.find(x => x.party_name === pname);
+            const indiy = !!(p && p.label_format === 'indiy');
             document.querySelectorAll('#rowModal .fmt-metro').forEach(el => { el.style.display = party ? 'none' : ''; });
             document.querySelectorAll('#rowModal .fmt-party').forEach(el => { el.style.display = party ? '' : 'none'; });
+            // IN-DIY uses only Name, EAN No and Inner from the master
+            document.querySelectorAll('#rowModal .fmt-cons, #rowModal .fmt-mrp').forEach(el => { el.style.display = indiy ? 'none' : (el.classList.contains('fmt-cons') && !party ? 'none' : ''); });
             document.getElementById('l_barcode_no').textContent = party ? 'EAN No. *' : 'Barcode No. *';
-            document.getElementById('l_item_name').textContent = party ? 'Article' : 'Item Name';
+            document.getElementById('l_item_name').textContent = indiy ? 'Name' : party ? 'Article' : 'Item Name';
+            document.getElementById('l_inner_pack').textContent = indiy ? 'Inner (qty per inner, e.g. 12)' : 'Inner Pack';
+            document.getElementById('f_inner_pack').placeholder = indiy ? '12' : 'NO INNER';
+            document.getElementById('rowHint').textContent = indiy
+                ? 'PO No, Quantity and Total CTN are typed on the Billing Barcode page for each print. The label prints INNER <inner>/<quantity>.'
+                : 'PO No, Invoice No and Invoice Date are typed on the Billing Barcode page for each print.';
             document.getElementById('l_pack_qty').textContent = party ? 'Case Lot' : 'Pack Qty.';
             document.getElementById('f_pack_qty').placeholder = party ? '40 SET' : '24 PCS';
         }
