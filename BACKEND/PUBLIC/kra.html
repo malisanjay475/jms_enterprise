@@ -217,9 +217,14 @@
                 const tab = (location.hash.slice(1).split('?')[0]) || 'my';
                 S.tab = tabsDef().some((t) => t.k === tab) ? tab : 'my';
                 renderTabs();
-                const loaders = { my: loadMy, month: loadMonth, review: loadReview, team: loadTeam, templates: loadTemplates, assign: loadAssign };
-                const load = Object.prototype.hasOwnProperty.call(loaders, S.tab) ? loaders[S.tab] : loadMy;
-                load();
+                switch (S.tab) {
+                    case 'month': loadMonth(); break;
+                    case 'review': loadReview(); break;
+                    case 'team': loadTeam(); break;
+                    case 'templates': loadTemplates(); break;
+                    case 'assign': loadAssign(); break;
+                    default: loadMy();
+                }
             }
             window.addEventListener('hashchange', route);
             $('bRefresh').onclick = () => route();
@@ -589,7 +594,7 @@
                 S.behUser = okId(S.behUser) || ppl[0].assignment.employee_user_id;
                 S.behDate = okDay(S.behDate) || S.me.today;
                 $('behBox').innerHTML = `<div class="bar"><select class="inp" id="bhU">${ppl.map((m) => `<option value="${m.assignment.employee_user_id}" ${m.assignment.employee_user_id == S.behUser ? 'selected' : ''}>${esc(m.assignment.full_name)}</option>`).join('')}</select>
-                    <input type="date" class="inp" id="bhD" value="${S.behDate}" max="${S.me.today}"></div><div id="bhRows"></div>`;
+                    <input type="date" class="inp" id="bhD" value="${esc(S.behDate)}" max="${esc(S.me.today)}"></div><div id="bhRows"></div>`;
                 $('bhU').onchange = (e) => { S.behUser = okId(e.target.value); behRows(); };
                 $('bhD').onchange = (e) => { if (!okDay(e.target.value)) return; S.behDate = okDay(e.target.value); behRows(); };
                 behRows();
@@ -619,7 +624,7 @@
                 try { t = await api(`/team?month=${S.month}`); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 const s = t.summary;
                 const dayCount = new Date(Date.UTC(Number(S.month.slice(0, 4)), Number(S.month.slice(5)), 0)).getUTCDate();
-                $('view').innerHTML = `<div class="bar"><button class="btn sm" data-tm="-1"><i class="bi bi-chevron-left"></i></button><input type="month" class="inp" id="tmPick" value="${S.month}"><button class="btn sm" data-tm="1"><i class="bi bi-chevron-right"></i></button></div>
+                $('view').innerHTML = `<div class="bar"><button class="btn sm" data-tm="-1"><i class="bi bi-chevron-left"></i></button><input type="month" class="inp" id="tmPick" value="${esc(S.month)}"><button class="btn sm" data-tm="1"><i class="bi bi-chevron-right"></i></button></div>
                 <div class="stats">
                     <div class="stat"><div class="l">Team average</div><div class="v">${s.avg_pct == null ? '-' : s.avg_pct + '%'}</div><div class="meter" style="margin-top:6px"><i class="${meterCls(s.avg_pct)}" style="width:${s.avg_pct || 0}%"></i></div></div>
                     <div class="stat"><div class="l">Entries waiting review</div><div class="v">${s.pending}</div></div>
@@ -634,7 +639,7 @@
                     <td style="width:140px"><div class="meter"><i class="${meterCls(m.pct)}" style="width:${m.pct || 0}%"></i></div><div class="meas">${m.pct == null ? '' : m.pct + '%'}</div></td>
                     <td>${m.fill_rate == null ? '-' : m.fill_rate + '%'}</td><td>${m.pending}</td><td style="color:${m.missed_days ? 'var(--red)' : 'inherit'}">${m.missed_days}</td>
                     <td><span class="pill ${esc(m.state)}">${esc(m.state)}</span></td>
-                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${S.month}&asg=${m.assignment.id}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
+                    <td style="white-space:nowrap"><a class="btn sm" href="#month?user=${m.assignment.employee_user_id}&month=${esc(S.month)}&asg=${m.assignment.id}">Sheet</a> <a class="btn sm" href="#my?user=${m.assignment.employee_user_id}">Day view</a></td></tr>`).join('')}
                 </tbody></table>` : '<div class="meas">Nobody yet. Give people a KRA from the Assign tab.</div>'}</div>
                 <div class="card"><h3>Daily filling calendar</h3>
                 ${t.members.map((m) => `<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><div style="width:170px;font-weight:700">${esc(m.assignment.full_name)}</div>
