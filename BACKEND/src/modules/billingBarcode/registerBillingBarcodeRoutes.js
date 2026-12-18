@@ -35,7 +35,7 @@
  *
  * IN-DIY format (v1.279.0): a party with label_format 'indiy' (DUA Lima) prints the
  * IN-DIY carton label instead (100 x 150 mm): the party's fixed heading (IN-DIY), the
- * article name, the EAN No digit by digit, PO No, Quantity, "INNER <inner>/<quantity>",
+ * article name, the EAN No digit by digit, PO No, Quantity, "INNER <inner>",
  * Total CTN, CTN No x/N and the EAN barcode with its number under it. Name, EAN and inner
  * come from the master row; PO No, Quantity and the cartons are typed at print time.
  */
@@ -252,7 +252,7 @@ function eanBarcode(code) {
 
 /* IN-DIY label (DUA Lima), drawn 150 x 100 landscape like the customer's sample and then
    turned for the 100 x 150 mm roll (rotateTsplPortrait). Rows: heading, article name,
-   EAN digits one per box, PO NO., QUANTITY | qty | INNER inner/qty, Total CTN | CTN No. | barcode.
+   EAN digits one per box, PO NO., QUANTITY | qty | INNER inner, Total CTN | CTN No. | barcode.
    v1.280.1: big, heavy fonts ("5" = 32 x 48 dots for values, "3" for captions); a value
    that does not fit drops to the next smaller font; the name takes one or two lines and
    the biggest font that fits. */
@@ -313,7 +313,7 @@ function indiyTsplLabel(d, cartonNo, total) {
   lines.push(`BAR ${X0},${yQ},${W},3`);
   lines.push(fit(X0, XA - X0, yQ, yB - yQ, 'QUANTITY', [3, 2]));
   lines.push(fit(XA, XM - XA, yQ, yB - yQ, qty));
-  lines.push(fit(XM, X1 - XM, yQ, yB - yQ, `INNER ${inner}${qty ? '/' + qty : ''}`));
+  lines.push(fit(XM, X1 - XM, yQ, yB - yQ, `INNER ${inner}`));
   lines.push(`BAR ${X0},${yB},${W},3`);
   lines.push(block(X0, XS - X0, yB + 75, 28, '3', 'Total'));
   lines.push(block(X0, XS - X0, yB + 105, 28, '3', 'CTN'));
