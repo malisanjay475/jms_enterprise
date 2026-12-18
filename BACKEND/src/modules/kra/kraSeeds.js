@@ -53,7 +53,7 @@ const IT_TEAM_TEMPLATES = [
       row('A', '1', 'Software', 'Module Implementation', 'Implementations done', 'monthly', 'count', '>=', 2, 'implementations', 20),
       row('A', '2', 'Software', 'User Training & Adoption', 'Active use of the module', 'monthly', 'percent', '>=', 90, '%', 15),
       row('A', '3', 'Software', 'Development Tasks', 'Tasks done on time (Project Tracker)', 'weekly', 'percent', '>=', 90, '%', 25),
-      row('A', '4', 'Software', 'Software Support Queries', 'Queries closed within SLA', 'weekly', 'percent', '>=', 90, '%', 15),
+      row('A', '4', 'Software', 'Software Support Queries', 'Queries closed within SLA (from the Software desk)', 'weekly', 'auto', '>=', 90, '%', 15, { auto_source: 'swq.sla_pct' }),
       row('A', '5', 'Software', 'Testing & Data Accuracy', 'Issues after go-live', 'weekly', 'percent', '<=', 5, '%', 10, { target_value: '< 5%' }),
       row('A', '6', 'Software', 'Documentation', 'Documents written (attach them)', 'monthly', 'count', '>=', 2, 'docs', 10, { needs_proof: true }),
       ...behaviourRows('7–10')

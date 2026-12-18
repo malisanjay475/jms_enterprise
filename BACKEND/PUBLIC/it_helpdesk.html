@@ -121,6 +121,14 @@
         .chartBox { position: relative; height: 240px; }
         @media (max-width: 640px) { .tk { grid-template-columns: 1fr; } .tk .rt { align-items: flex-start; flex-direction: row; flex-wrap: wrap; } .pris { grid-template-columns: repeat(2, 1fr); } }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+        .desks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+        .desks button { text-align: left; border: 1.5px solid var(--line, #e2e8f0); background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit }
+        .desks button b { display: block; font-size: 14px }
+        .desks button small { color: var(--mute, #64748b); font-size: 12px }
+        .desks button.on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px #bfdbfe }
+        .badge.desk-software { background: #ede9fe; color: #5b21b6 }
+        .badge.desk-it { background: #e0f2fe; color: #075985 }
+        @media (max-width: 560px) { .desks { grid-template-columns: 1fr } }
     </style>
 </head>
 
@@ -129,11 +137,12 @@
         <div class="hd">
             <div>
                 <h1><i class="bi bi-headset"></i> IT Helpdesk</h1>
-                <div class="sub" id="sub">Raise an IT problem and follow it until it is fixed.</div>
+                <div class="sub" id="sub">Raise an IT problem or a software query and follow it until it is fixed.</div>
             </div>
             <div class="tools">
                 <button class="btn" id="bRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
                 <button class="btn" id="bTask" hidden><i class="bi bi-list-check"></i> Give a Task</button>
+                <button class="btn" id="bRaiseSw"><i class="bi bi-code-square"></i> Software Query</button>
                 <button class="btn pri" id="bRaise"><i class="bi bi-plus-lg"></i> Raise a Ticket</button>
             </div>
         </div>
@@ -146,8 +155,11 @@
         <div class="md">
             <h2 id="rTitle">Raise an IT Ticket</h2>
             <div class="sub" style="color:var(--mute)" id="rSub">Tell IT what is wrong. You will get updates in JMS Chat.</div>
+            <div class="fld" id="wDesk"><label>What do you need help with? *</label><div class="desks" id="fDesks"></div></div>
             <div class="fld"><label for="fTitle">Problem in short *</label><input class="inp" id="fTitle" maxlength="160" placeholder="e.g. Printer in Planning office not printing"></div>
-            <div class="fld" id="wCat"><label>Category</label><div class="cats" id="fCats"></div></div>
+            <div class="fld" id="wCat"><label id="lCat">Category</label><div class="cats" id="fCats"></div></div>
+            <div class="fld" id="wQt" hidden><label>Type of query *</label><div class="cats" id="fQts"></div></div>
+            <div class="fld" id="wMod" hidden><label for="fMod">Which screen / module (optional)</label><input class="inp" id="fMod" maxlength="60" placeholder="e.g. DPR, Planning, Order Tracker, Billing"></div>
             <div class="fld"><label>Priority *</label><div class="pris" id="fPris"></div></div>
             <div class="fld"><label for="fDesc">Details</label><textarea class="inp" id="fDesc" maxlength="4000" placeholder="What happens, since when, any error message…"></textarea></div>
             <div class="row" id="wLoc">
@@ -195,8 +207,14 @@
             const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
             const api = (url, opt = {}) => JPSMS.api.request('/it' + url, { skipLoader: true, ...opt });
             const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
-            const S = { me: null, meta: null, tab: 'mine', rows: [], names: {}, f: { status: 'active', priority: '', category: '', assignee: '', factory: '', q: '' },
-                counts: {}, team: [], dash: null, range: 'month', from: '', to: '', dfac: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '' };
+            const S = { me: null, meta: null, tab: 'mine', rows: [], names: {}, f: { status: 'active', priority: '', category: '', assignee: '', factory: '', q: '', desk: '' },
+                counts: {}, team: [], dash: null, range: 'month', from: '', to: '', dfac: '', ddesk: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '', desk: 'it', qt: '' };
+            const DESKS = ['it', 'software'];
+            const deskOf = d => DESKS.includes(d) ? d : 'it';
+            const deskMeta = d => (S.meta?.desks || []).find(x => x.code === deskOf(d)) || { code: 'it', label: 'IT desk', categories: S.meta?.categories || [], priorities: S.meta?.priorities || [] };
+            const bothDesks = () => !!S.me && (S.me.is_head || (S.meta?.my_desks || []).length > 1);
+            const dBadge = d => `<span class="badge desk-${deskOf(d)}">${deskOf(d) === 'software' ? 'Software' : 'IT'}</span>`;
+            const hrs = h => h < 24 ? h + ' h' : (h / 24) + ' day' + (h > 24 ? 's' : '');
             const nm = u => u ? (S.names[u] && S.names[u] !== u ? `${S.names[u]}` : u) : '';
             const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
             const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
@@ -218,13 +236,13 @@
                 return m < 0 ? `overdue ${t}` : `${t} left`;
             }
             const sBadge = r => `<span class="badge s-${esc(r.status)}">${esc(r.status_label || r.status)}</span>`;
-            const pBadge = p => `<span class="badge pr-${esc(p)}">${esc((S.meta?.priorities || []).find(x => x.code === p)?.label || p)}</span>`;
+            const pBadge = (p, d) => `<span class="badge pr-${esc(p)}">${esc((deskMeta(d).priorities || []).find(x => x.code === p)?.label || (deskOf(d) === 'software' && p === 'critical' ? 'P1 · Work stopped' : p))}</span>`;
             const open = s => ['open', 'assigned', 'in_progress', 'waiting_user'].includes(s);
 
             /* ---------- tabs ---------- */
             function tabsDef() {
                 const t = [{ k: 'mine', l: 'My Tickets', i: 'bi-ticket-detailed' }];
-                if (S.me?.is_it) t.push({ k: 'queue', l: 'IT Queue', i: 'bi-inboxes' }, { k: 'assigned', l: 'My Work', i: 'bi-person-workspace' }, { k: 'tasks', l: 'IT Tasks', i: 'bi-list-check' });
+                if (S.me?.is_it) t.push({ k: 'queue', l: (S.meta?.my_desks || []).length === 1 && S.meta.my_desks[0] === 'software' && !S.me.is_head ? 'Software Queue' : 'Queue', i: 'bi-inboxes' }, { k: 'assigned', l: 'My Work', i: 'bi-person-workspace' }, { k: 'tasks', l: 'IT Tasks', i: 'bi-list-check' });
                 if (S.me?.is_head) t.push({ k: 'dashboard', l: 'Dashboard', i: 'bi-speedometer2' }, { k: 'team', l: 'IT Team', i: 'bi-people' });
                 return t;
             }
@@ -252,7 +270,7 @@
                 $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>';
                 bindFilters();
                 const qs = new URLSearchParams({ view: S.tab, status: S.f.status });
-                ['priority', 'category', 'assignee', 'factory', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
+                ['priority', 'category', 'assignee', 'factory', 'q', 'desk'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
                 try {
                     const r = await api('/tickets?' + qs.toString());
                     S.rows = r.rows; Object.assign(S.names, r.names || {});
@@ -273,10 +291,15 @@
             function filterBar() {
                 const st = [['active', 'Active'], ['overdue', 'Overdue'], ...(S.tab === 'queue' ? [['unassigned', 'Unassigned']] : []), ['resolved', 'Resolved'], ['done', 'Done'], ['', 'All']];
                 const it = S.me?.is_it && S.tab !== 'mine';
+                const showDesk = S.tab === 'mine' || bothDesks();
+                const dm = S.f.desk ? [deskMeta(S.f.desk)] : (S.meta.desks || []);
+                const pris = []; dm.forEach(d => d.priorities.forEach(p => { if (!pris.some(x => x.code === p.code)) pris.push(S.f.desk ? p : { code: p.code, label: (S.meta.priorities.find(x => x.code === p.code) || p).label }); }));
+                const cats = [...new Set(dm.flatMap(d => d.categories))];
                 return `<div class="bar">
                     <div class="chips" id="fSt">${st.map(([k, l]) => `<button data-st="${k}" class="${S.f.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-                    <select class="inp" id="fPri"><option value="">All priorities</option>${(S.meta.priorities || []).map(p => `<option value="${p.code}" ${S.f.priority === p.code ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
-                    <select class="inp" id="fCat"><option value="">All categories</option>${(S.meta.categories || []).map(c => `<option ${S.f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+                    ${showDesk ? `<select class="inp" id="fDesk"><option value="">All desks</option>${(S.meta.desks || []).map(d => `<option value="${d.code}" ${S.f.desk === d.code ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}
+                    <select class="inp" id="fPri"><option value="">All priorities</option>${pris.map(p => `<option value="${p.code}" ${S.f.priority === p.code ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+                    <select class="inp" id="fCat"><option value="">All categories</option>${cats.map(c => `<option ${S.f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
                     ${it && S.tab !== 'assigned' ? `<select class="inp" id="fAs"><option value="">Anyone</option><option value="-" ${S.f.assignee === '-' ? 'selected' : ''}>Not assigned</option>${S.team.map(t => `<option value="${esc(t.username)}" ${S.f.assignee === t.username ? 'selected' : ''}>${esc(nm(t.username))}</option>`).join('')}</select>` : ''}
                     <input class="inp" id="fQ" placeholder="Search no, title, person…" value="${esc(S.f.q)}" style="flex:0 1 230px">
                 </div>`;
@@ -285,6 +308,7 @@
             function bindFilters() {
                 $('fSt').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { S.f.status = b.dataset.st; load(); } };
                 $('fPri').onchange = e => { S.f.priority = e.target.value; load(); };
+                if ($('fDesk')) $('fDesk').onchange = e => { S.f.desk = e.target.value; S.f.category = ''; S.f.priority = ''; load(); };
                 $('fCat').onchange = e => { S.f.category = e.target.value; load(); };
                 if ($('fAs')) $('fAs').onchange = e => { S.f.assignee = e.target.value; load(); };
                 $('fQ').oninput = e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.f.q = e.target.value.trim(); load().then(() => { const q = $('fQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 400); };
@@ -292,7 +316,7 @@
             function renderList() {
                 const L = $('list');
                 if (!S.rows.length) {
-                    L.innerHTML = `<div class="empty"><i class="bi bi-emoji-smile" style="font-size:26px"></i><br>${S.tab === 'mine' ? 'No tickets here. Raise one when something IT is not working.' : 'Nothing here.'}</div>`;
+                    L.innerHTML = `<div class="empty"><i class="bi bi-emoji-smile" style="font-size:26px"></i><br>${S.tab === 'mine' ? 'No tickets here. Raise one when something IT or a software screen is not working.' : 'Nothing here.'}</div>`;
                     return;
                 }
                 L.innerHTML = S.rows.map(r => `
@@ -300,7 +324,9 @@
                         <div>
                             <div class="t1"><span class="no">${esc(r.ticket_no)}</span>${r.kind === 'task' ? '<span class="badge task">Task</span>' : ''}${esc(r.title)}</div>
                             <div class="t2">
-                                <span><i class="bi bi-tag"></i> ${esc(r.category)}</span>
+                                ${bothDesks() || S.tab === 'mine' ? dBadge(r.desk) : ''}
+                                <span><i class="bi bi-tag"></i> ${esc(r.category)}${r.module ? ` · ${esc(r.module)}` : ''}</span>
+                                ${r.query_type_label ? `<span><i class="bi bi-question-diamond"></i> ${esc(r.query_type_label)}</span>` : ''}
                                 ${r.kind === 'ticket' ? `<span><i class="bi bi-person"></i> ${esc(nm(r.raised_by))}</span>` : `<span><i class="bi bi-person-check"></i> from ${esc(nm(r.assigned_by || r.raised_by))}</span>`}
                                 ${r.factory_name ? `<span><i class="bi bi-building"></i> ${esc(r.factory_name)}</span>` : ''}
                                 ${r.location ? `<span><i class="bi bi-geo-alt"></i> ${esc(r.location)}</span>` : ''}
@@ -310,7 +336,7 @@
                             </div>
                         </div>
                         <div class="rt">
-                            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pBadge(r.priority)} ${sBadge(r)} ${r.overdue ? '<span class="badge od">Overdue</span>' : ''}</div>
+                            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pBadge(r.priority, r.desk)} ${sBadge(r)} ${r.overdue ? '<span class="badge od">Overdue</span>' : ''}</div>
                             <div class="t2">${r.assigned_to ? `<span><i class="bi bi-person-gear"></i> ${esc(nm(r.assigned_to))}</span>` : '<span>Not assigned</span>'}
                             ${open(r.status) && r.due_at ? `<span style="${r.overdue ? 'color:#b91c1c;font-weight:700' : ''}">${left(r.due_at)}</span>` : ''}
                             ${r.rating ? `<span>${'★'.repeat(r.rating)}</span>` : ''}</div>
@@ -338,6 +364,7 @@
                 reopened: () => 'reopened it',
                 priority: e => `changed priority ${esc(e.from_value)} → <b>${esc(e.to_value)}</b>`,
                 category: e => `changed category to <b>${esc(e.to_value)}</b>`,
+                forward: e => `moved it to the <b>${esc(deskMeta(e.to_value).label)}</b>`,
                 due: e => `changed due time to <b>${ist(e.to_value)}</b>`,
                 rating: e => `rated <b>${'★'.repeat(Number(e.to_value) || 0)}</b>`,
                 comment: e => e.internal ? 'added an internal note' : 'commented',
@@ -350,13 +377,18 @@
                     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
                         <div><div class="no" style="font-family:ui-monospace,Consolas,monospace;color:var(--mute);font-weight:700">${esc(t.ticket_no)} ${t.kind === 'task' ? '<span class="badge task">Task</span>' : ''}</div>
                         <h2>${esc(t.title)}</h2>
-                        <div style="display:flex;gap:5px;flex-wrap:wrap">${pBadge(t.priority)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap">${dBadge(t.desk)} ${pBadge(t.priority, t.desk)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
                         <button class="btn sm" data-close="dtOvl" aria-label="Close"><i class="bi bi-x-lg"></i></button>
                     </div>
                     <div class="meta">
                         <div><span>${t.kind === 'task' ? 'Given by' : 'Raised by'}</span><b>${esc(nm(t.kind === 'task' ? (t.assigned_by || t.raised_by) : t.raised_by))}</b></div>
                         <div><span>With</span><b>${t.assigned_to ? esc(nm(t.assigned_to)) : 'Not assigned'}</b></div>
-                        <div><span>Category</span><b>${esc(t.category)}</b></div>
+                        <div><span>${t.desk === 'software' ? 'About' : 'Category'}</span><b>${esc(t.category)}</b></div>
+                        ${t.module ? `<div><span>Screen / module</span><b>${esc(t.module)}</b></div>` : ''}
+                        ${t.query_type_label ? `<div><span>Type</span><b>${esc(t.query_type_label)}</b></div>` : ''}
+                        ${t.app_version ? `<div><span>Version</span><b>${esc(t.app_version)}</b></div>` : ''}
+                        ${t.root_cause_label ? `<div><span>Root cause</span><b>${esc(t.root_cause_label)}</b></div>` : ''}
+                        ${t.sla_paused_minutes ? `<div><span>Clock paused</span><b>${t.sla_paused_minutes < 60 ? t.sla_paused_minutes + ' min' : Math.round(t.sla_paused_minutes / 6) / 10 + ' h'} (waiting on user)</b></div>` : ''}
                         ${t.factory_name ? `<div><span>Factory</span><b>${esc(t.factory_name)}</b></div>` : ''}
                         ${t.location ? `<div><span>Where</span><b>${esc(t.location)}</b></div>` : ''}
                         ${t.contact ? `<div><span>Phone</span><b>${esc(t.contact)}</b></div>` : ''}
@@ -368,6 +400,7 @@
                         ${t.rating ? `<div><span>Rating</span><b style="color:#eab308">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</b></div>` : ''}
                     </div>
                     ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
+                    ${t.page_url ? `<div style="font-size:12px;color:var(--mute);margin-top:6px"><i class="bi bi-link-45deg"></i> Page: ${esc(t.page_url)}</div>` : ''}
                     ${t.resolution ? `<div class="desc" style="margin-top:8px;background:#f0fdf4;border-color:#bbf7d0"><b>Fix:</b> ${esc(t.resolution)}</div>` : ''}
                     <div class="acts">
                         ${btn('take', 'Take it', 'pri', 'bi-hand-index')}
@@ -377,6 +410,7 @@
                         ${btn('assign', 'Assign / hand over', '', 'bi-person-plus')}
                         ${btn('priority', 'Priority', '', 'bi-lightning')}
                         ${btn('category', 'Category', '', 'bi-tag')}
+                        ${btn('forward', t.desk === 'software' ? 'Move to IT desk' : 'Move to Software desk', '', 'bi-arrow-left-right')}
                         ${btn('due', 'Due time', '', 'bi-calendar-event')}
                         ${c.close && t.status === 'resolved' && t.raised_by && (t.raised_by || '').toLowerCase() === (S.me.username || '').toLowerCase() ? '<button class="btn sm ok" data-act="confirm"><i class="bi bi-hand-thumbs-up"></i> Yes, it is fixed</button>' : btn('close', 'Close', '', 'bi-lock')}
                         ${btn('rate', 'Rate', '', 'bi-star')}
@@ -443,13 +477,22 @@
                 const need = () => { const v = $('aNote').value.trim(); if (!v) { toast('Please write a note', 'warning'); return null; } return v; };
                 if (k === 'take') return act(t, { action: 'take' }, 'It is yours now');
                 if (k === 'start') return act(t, { action: 'start' }, 'Work started');
-                if (k === 'resolve') return ask(`<h2>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h2>${note('What was done')}`, () => { const v = need(); if (v) act(t, { action: 'resolve', note: v }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                if (k === 'resolve') {
+                    const rc = t.desk === 'software' && t.kind === 'ticket';
+                    return ask(`<h2>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h2>${rc ? `<div class="fld"><label for="aRc">Root cause (why it happened) *</label><select class="inp" id="aRc"><option value="">Pick…</option>${(S.meta.root_causes || []).map(x => `<option value="${x.code}">${esc(x.label)}</option>`).join('')}</select></div>` : ''}${note('What was done')}`,
+                        () => { if (rc && !$('aRc').value) return toast('Pick the root cause', 'warning'); const v = need(); if (v) act(t, { action: 'resolve', note: v, root_cause: rc ? $('aRc').value : undefined }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                }
+                if (k === 'forward') {
+                    const to = t.desk === 'software' ? 'it' : 'software';
+                    return ask(`<h2>Move to the ${esc(deskMeta(to).label)}</h2><div style="color:var(--mute)">It becomes unassigned there and gets that desk's fix time from now.</div>${note('Why', true, to === 'it' ? 'e.g. PC / network problem, not a software issue' : 'e.g. JMS screen error, needs the software team')}`,
+                        async () => { const v = need(); if (!v) return; try { await post(`/tickets/${encodeURIComponent(t.ticket_no)}/action`, { action: 'forward', desk: to, note: v }); toast(`Moved to the ${deskMeta(to).label}`, 'success'); hide('askOvl'); if (S.me.is_head || (S.meta.my_desks || []).includes(to) || (t.raised_by || '').toLowerCase() === (S.me.username || '').toLowerCase()) openTicket(t.ticket_no); else hide('dtOvl'); load(); } catch (e) { toast(e.message, 'error'); } }, 'Move');
+                }
                 if (k === 'wait') return ask(`<h2>Ask the user</h2>${note('What do you need from them', true, 'e.g. Please restart the PC and tell me if the error comes again')}`, () => { const v = need(); if (v) act(t, { action: 'wait', note: v }, 'Sent to the user'); }, 'Send');
-                if (k === 'assign') return ask(`<h2>Assign / hand over</h2><div class="fld"><label for="aTo">IT person *</label><select class="inp" id="aTo">${S.team.map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
+                if (k === 'assign') return ask(`<h2>Assign / hand over</h2><div class="fld"><label for="aTo">Person on the ${esc(deskMeta(t.desk).label)} *</label><select class="inp" id="aTo">${teamFor(t.desk).map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
                     () => act(t, { action: 'assign', to: $('aTo').value, note: $('aNote').value.trim() }, 'Assigned'), 'Assign');
-                if (k === 'priority') return ask(`<h2>Change priority</h2><div class="fld"><select class="inp" id="aPri">${S.meta.priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${p.label} (fix in ${p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day(s)'})</option>`).join('')}</select></div>${note('Why', false)}`,
+                if (k === 'priority') return ask(`<h2>Change priority</h2><div class="fld"><select class="inp" id="aPri">${deskMeta(t.desk).priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${esc(p.label)} (fix in ${hrs(p.sla_hours)})</option>`).join('')}</select></div>${note('Why', false)}`,
                     () => act(t, { action: 'priority', priority: $('aPri').value, note: $('aNote').value.trim() }, 'Priority changed'));
-                if (k === 'category') return ask(`<h2>Change category</h2><div class="fld"><select class="inp" id="aCat">${S.meta.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
+                if (k === 'category') return ask(`<h2>Change category</h2><div class="fld"><select class="inp" id="aCat">${deskMeta(t.desk).categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
                     () => act(t, { action: 'category', category: $('aCat').value }, 'Category changed'));
                 if (k === 'due') return ask(`<h2>Change due time</h2><div class="fld"><input class="inp" type="datetime-local" id="aDue" value="${localInput(t.due_at)}"></div>${note('Why', false)}`,
                     () => { if (!$('aDue').value) return toast('Pick a time', 'warning'); act(t, { action: 'due', due_at: new Date($('aDue').value).toISOString(), note: $('aNote').value.trim() }, 'Due time changed'); });
@@ -470,27 +513,43 @@
             }
 
             /* ---------- raise / task ---------- */
-            function openRaise(kind) {
-                S.raiseKind = kind; S.photo = null; S.pri = 'medium'; S.cat = kind === 'task' ? 'Other' : '';
-                const task = kind === 'task';
-                $('rTitle').textContent = task ? 'Give a Task to IT' : 'Raise an IT Ticket';
-                $('rSub').textContent = task ? 'The IT person gets it in JMS Chat and in their IT Helpdesk.' : 'Tell IT what is wrong. You will get every update in JMS Chat.';
-                $('fTitle').placeholder = task ? 'e.g. Install antivirus on all Planning PCs' : 'e.g. Printer in Planning office not printing';
-                ['fTitle', 'fDesc', 'fLoc', 'fContact', 'fBehalf', 'fDue'].forEach(id => { $(id).value = ''; });
-                $('wTask').hidden = !task; $('wLoc').hidden = task; $('wPhoto').hidden = task;
-                $('wBehalf').hidden = task || !S.me?.is_it;
-                $('fAssignee').innerHTML = S.team.map(m => `<option value="${esc(m.username)}">${esc(nm(m.username))}${m.open ? ` · ${m.open} open` : ''}</option>`).join('');
+            /* IT people who work on a desk (heads work on both) */
+            const teamFor = d => S.team.filter(m => m.role === 'head' || m.desk === 'both' || deskOf(m.desk) === deskOf(d));
+            function openRaise(kind, desk) {
+                S.raiseKind = kind; S.photo = null; S.pri = 'medium'; S.qt = '';
+                S.desk = deskOf(desk || (kind === 'task' ? 'it' : (S.f.desk || 'it')));
+                S.cat = kind === 'task' ? deskMeta(S.desk).categories.slice(-1)[0] : '';
+                ['fTitle', 'fDesc', 'fLoc', 'fContact', 'fBehalf', 'fDue', 'fMod'].forEach(id => { $(id).value = ''; });
                 $('fPhotoPrev').style.display = 'none'; $('bPhotoX').hidden = true;
-                paintPick();
+                paintRaise();
                 show('raiseOvl');
                 setTimeout(() => $('fTitle').focus(), 50);
             }
-            function paintPick() {
-                $('fPris').innerHTML = S.meta.priorities.map(p => `<button type="button" data-p="${p.code}" class="${p.code} ${S.pri === p.code ? 'on' : ''}">${p.label}<small>${S.raiseKind === 'task' ? '' : 'fix in ' + (p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day' + (p.sla_hours > 24 ? 's' : ''))}</small></button>`).join('');
-                $('fCats').innerHTML = S.meta.categories.map(c => `<button type="button" data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('');
+            function paintRaise() {
+                const task = S.raiseKind === 'task', sw = S.desk === 'software';
+                $('rTitle').textContent = task ? (sw ? 'Give a Task (Software desk)' : 'Give a Task to IT') : (sw ? 'Raise a Software Query' : 'Raise an IT Ticket');
+                $('rSub').textContent = task ? 'The person gets it in JMS Chat and in their IT Helpdesk.' : sw ? 'Tell the software team what is wrong or what you need in JMS / ERP. Updates come in JMS Chat.' : 'Tell IT what is wrong. You will get every update in JMS Chat.';
+                $('fTitle').placeholder = task ? (sw ? 'e.g. Add a filter to the Order Tracker' : 'e.g. Install antivirus on all Planning PCs') : sw ? 'e.g. DPR page shows an error when I save' : 'e.g. Printer in Planning office not printing';
+                $('lCat').textContent = sw ? 'Which software *' : 'Category';
+                $('wQt').hidden = !sw || task; $('wMod').hidden = !sw;
+                $('wTask').hidden = !task; $('wLoc').hidden = task; $('wPhoto').hidden = task;
+                $('wBehalf').hidden = task || !S.me?.is_it;
+                $('fAssignee').innerHTML = teamFor(S.desk).map(m => `<option value="${esc(m.username)}">${esc(nm(m.username))}${m.open ? ` · ${m.open} open` : ''}</option>`).join('');
+                paintPick();
             }
+            function paintPick() {
+                const dm = deskMeta(S.desk);
+                if (!dm.priorities.some(p => p.code === S.pri)) S.pri = 'medium';
+                $('fDesks').innerHTML = [['it', 'IT problem', 'PC, network, printer, email, CCTV, phone'], ['software', 'Software query', 'JMS, ERP, reports, app: error, how-to, access, change']]
+                    .map(([k, l, h]) => `<button type="button" data-d="${k}" class="${S.desk === k ? 'on' : ''}"><b>${l}</b><small>${h}</small></button>`).join('');
+                $('fPris').innerHTML = dm.priorities.map(p => `<button type="button" data-p="${p.code}" class="${p.code} ${S.pri === p.code ? 'on' : ''}">${esc(p.label)}<small>${S.raiseKind === 'task' ? '' : 'fix in ' + hrs(p.sla_hours)}</small></button>`).join('');
+                $('fCats').innerHTML = dm.categories.map(c => `<button type="button" data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('');
+                $('fQts').innerHTML = (S.meta.query_types || []).map(q => `<button type="button" data-q="${q.code}" class="${S.qt === q.code ? 'on' : ''}">${esc(q.label)}</button>`).join('');
+            }
+            $('fDesks').onclick = e => { const b = e.target.closest('[data-d]'); if (b && b.dataset.d !== S.desk) { S.desk = deskOf(b.dataset.d); S.cat = ''; S.qt = ''; paintRaise(); } };
             $('fPris').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { S.pri = b.dataset.p; paintPick(); } };
             $('fCats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.cat = b.dataset.c; paintPick(); } };
+            $('fQts').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { S.qt = b.dataset.q; paintPick(); } };
             $('bPhoto').onclick = () => $('fPhoto').click();
             $('fPhoto').onchange = async e => {
                 const f = e.target.files[0]; if (!f) return;
@@ -511,8 +570,14 @@
             $('bSubmit').onclick = async () => {
                 const title = $('fTitle').value.trim();
                 if (title.length < 3) return toast('Write the problem in short', 'warning');
-                if (S.raiseKind === 'ticket' && !S.cat) return toast('Pick a category', 'warning');
-                const body = { kind: S.raiseKind, title, description: $('fDesc').value.trim(), category: S.cat || 'Other', priority: S.pri };
+                const sw = S.desk === 'software';
+                if (S.raiseKind === 'ticket' && !S.cat) return toast(sw ? 'Pick which software' : 'Pick a category', 'warning');
+                if (S.raiseKind === 'ticket' && sw && !S.qt) return toast('Pick the type of query', 'warning');
+                const body = { kind: S.raiseKind, desk: S.desk, title, description: $('fDesc').value.trim(), category: S.cat || (sw ? 'Other software' : 'Other'), priority: S.pri };
+                if (sw) {
+                    body.module = $('fMod').value.trim(); body.query_type = S.qt || undefined;
+                    try { const ref = document.referrer ? new URL(document.referrer) : null; if (ref && ref.origin === location.origin && !/it_helpdesk/.test(ref.pathname)) body.page_url = ref.pathname + ref.search; } catch (_) { }
+                }
                 if (S.raiseKind === 'task') {
                     body.assigned_to = $('fAssignee').value;
                     if ($('fDue').value) body.due_at = new Date($('fDue').value).toISOString();
@@ -524,7 +589,7 @@
                 try {
                     const r = await post('/tickets', body);
                     hide('raiseOvl');
-                    toast(`${S.raiseKind === 'task' ? 'Task' : 'Ticket'} ${r.ticket.ticket_no} created`, 'success');
+                    toast(`${S.raiseKind === 'task' ? 'Task' : sw ? 'Software query' : 'Ticket'} ${r.ticket.ticket_no} created`, 'success');
                     go(S.raiseKind === 'task' ? 'tasks' : (body.on_behalf_of ? 'queue' : 'mine'));
                     openTicket(r.ticket.ticket_no);
                 } catch (e) { toast(e.message, 'error'); }
@@ -571,16 +636,20 @@
                 $('view').innerHTML = `<div class="bar">
                     <div class="chips" id="dR">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom']].map(([k, l]) => `<button data-r="${k}" class="${S.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
                     <input type="date" class="inp" id="dFrom" value="${esc(S.from)}"> <span>to</span> <input type="date" class="inp" id="dTo" value="${esc(S.to)}">
+                    <select class="inp" id="dDesk"><option value="">Both desks</option>${(S.meta.desks || []).map(d => `<option value="${d.code}" ${S.ddesk === d.code ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>
                     <select class="inp" id="dFac"><option value="">All factories</option></select>
                     <button class="btn" id="dXls" style="margin-left:auto"><i class="bi bi-file-earmark-excel"></i> Excel</button>
                 </div><div id="dash"><div class="empty">Loading…</div></div>`;
                 $('dR').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { S.range = b.dataset.r; loadDash(); } };
                 $('dFrom').onchange = $('dTo').onchange = () => { S.range = 'custom'; S.from = okDay($('dFrom').value) || S.from; S.to = okDay($('dTo').value) || S.to; loadDash(); };
                 $('dXls').onclick = exportXls;
+                $('dDesk').onchange = e => { S.ddesk = e.target.value; loadDash(); };
                 try {
                     const qs = new URLSearchParams({ from: S.from, to: S.to });
                     if (S.dfac) qs.set('factory', S.dfac);
+                    if (S.ddesk) qs.set('desk', S.ddesk);
                     const d = await api('/dashboard?' + qs);
+                    try { d.sla = S.ddesk === 'software' ? await api(`/sla-report?desk=software&from=${S.from}&to=${S.to}`) : null; } catch (_) { d.sla = null; }
                     S.dash = d; Object.assign(S.names, d.names || {});
                     $('dFac').innerHTML = '<option value="">All factories</option>' + d.factory_list.map(f => `<option value="${f.id}" ${String(S.dfac) === String(f.id) ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
                     $('dFac').onchange = e => { S.dfac = e.target.value; loadDash(); };
@@ -631,9 +700,17 @@
                     <div class="two">
                         <div class="card"><h3>Tickets by category</h3>${d.categories.map(c => `<div class="hbar"><span class="l">${esc(c.k)}</span><span class="b"><i style="width:${Math.round(100 * c.n / maxCat)}%"></i></span><span class="n">${c.n}</span></div>`).join('') || '<div style="color:var(--mute)">No tickets in this period.</div>'}</div>
                         <div class="card"><h3>By priority &amp; factory</h3><table class="g"><tr><th>Priority</th><th>Raised</th><th>Fixed</th><th>SLA kept</th></tr>
-                            ${['critical', 'high', 'medium', 'low'].map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p)}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
+                            ${(S.ddesk ? deskMeta(S.ddesk).priorities.map(x => x.code) : ['critical', 'high', 'medium', 'low']).map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p, S.ddesk || 'it')}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
                         </table><table class="g" style="margin-top:10px"><tr><th>Factory</th><th>Raised</th></tr>${d.factories.map(f => `<tr><td>${esc(f.name)}</td><td>${f.n}</td></tr>`).join('') || '<tr><td colspan="2">-</td></tr>'}</table></div>
-                    </div>`;
+                    </div>
+                    ${d.sla ? `<div class="two">
+                        <div class="card"><h3>Software queries — why they happened (root cause)</h3><table class="g"><tr><th style="text-align:left">Root cause</th><th>Fixed</th><th>In SLA</th><th>Avg fix (h)</th></tr>
+                            ${d.sla.root_causes.map(r => `<tr><td style="text-align:left">${esc(r.label)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td><td>${r.avg_fix_h ?? '-'}</td></tr>`).join('') || '<tr><td colspan="4">Nothing fixed in this period.</td></tr>'}</table></div>
+                        <div class="card"><h3>Software queries — by type and software</h3><table class="g"><tr><th style="text-align:left">Type</th><th>Fixed</th><th>In SLA</th></tr>
+                            ${d.sla.query_types.map(r => `<tr><td style="text-align:left">${esc(r.label)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td></tr>`).join('') || '<tr><td colspan="3">-</td></tr>'}</table>
+                            <table class="g" style="margin-top:10px"><tr><th style="text-align:left">Software</th><th>Fixed</th><th>In SLA</th></tr>
+                            ${d.sla.categories.map(r => `<tr><td style="text-align:left">${esc(r.k)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td></tr>`).join('') || '<tr><td colspan="3">-</td></tr>'}</table></div>
+                    </div>` : ''}`;
                 $('dash').querySelectorAll('[data-user]').forEach(r => r.onclick = () => openActivity(r.dataset.user));
                 drawChart(d);
             }
@@ -685,8 +762,8 @@
                 const mm = new Map(d.monthly.filter(r => r.username).map(r => [`${r.username.toLowerCase()}|${r.month}`, r.n]));
                 add('Month wise', d.people.map(p => { const o = { 'IT person': nm(p.username) }; months.forEach(m => { o[m] = mm.get(`${p.username.toLowerCase()}|${m}`) || 0; }); return o; }));
                 try {
-                    const r = await api(`/tickets?view=all&status=&from=${S.from}&to=${S.to}&limit=1000${S.dfac ? '&factory=' + S.dfac : ''}`);
-                    add('Tickets', r.rows.map(t => ({ No: t.ticket_no, Type: t.kind, Title: t.title, Category: t.category, Priority: t.priority_label, Status: t.status_label, Factory: t.factory_name, 'Raised by': t.raised_by, 'Assigned to': t.assigned_to || '', Raised: ist(t.created_at), Due: ist(t.due_at), Fixed: t.resolved_at ? ist(t.resolved_at) : '', 'SLA met': t.sla_met == null ? '' : (t.sla_met ? 'Yes' : 'No'), Rating: t.rating || '', Fix: t.resolution || '' })));
+                    const r = await api(`/tickets?view=all&status=&from=${S.from}&to=${S.to}&limit=1000${S.dfac ? '&factory=' + S.dfac : ''}${S.ddesk ? '&desk=' + S.ddesk : ''}`);
+                    add('Tickets', r.rows.map(t => ({ No: t.ticket_no, Desk: t.desk_label || '', Type: t.kind, Title: t.title, Category: t.category, Module: t.module || '', 'Query type': t.query_type_label || '', 'Root cause': t.root_cause_label || '', Priority: t.priority_label, Status: t.status_label, Factory: t.factory_name, 'Raised by': t.raised_by, 'Assigned to': t.assigned_to || '', Raised: ist(t.created_at), Due: ist(t.due_at), Fixed: t.resolved_at ? ist(t.resolved_at) : '', 'SLA met': t.sla_met == null ? '' : (t.sla_met ? 'Yes' : 'No'), Rating: t.rating || '', Fix: t.resolution || '' })));
                 } catch (_) { }
                 XLSX.writeFile(wb, `IT_Helpdesk_${S.from}_to_${S.to}.xlsx`);
             }
@@ -701,22 +778,26 @@
                         ${r.editable ? `<div class="card"><h3>Add a person to the IT team</h3><div class="bar" style="margin:0">
                             <input class="inp" id="tUser" list="tUsers" placeholder="Search username…" style="flex:0 1 240px"><datalist id="tUsers"></datalist>
                             <select class="inp" id="tRole"><option value="member">IT member</option><option value="head">IT Head</option></select>
+                            <select class="inp" id="tDesk"><option value="it">IT desk</option><option value="software">Software desk</option><option value="both">Both desks</option></select>
                             <input class="inp" id="tSkills" placeholder="Skills, e.g. Network, Printers, ERP" style="flex:1 1 220px">
                             <button class="btn pri" id="tAdd"><i class="bi bi-person-plus"></i> Add</button></div></div>`
                         : `<div class="card" style="color:var(--mute)">The IT team list is changed on the main server (MAIN). It reaches the factory servers by sync.</div>`}
                         <div class="card"><h3>IT team (${r.team.length})</h3><table class="g">
-                            <tr><th>Person</th><th>Role</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
-                            ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td><td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
-                            ${r.editable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="6">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
+                            <tr><th>Person</th><th>Role</th><th>Desk</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
+                            ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td>
+                            <td>${r.editable && m.role !== 'head' ? `<select class="inp" data-desk="${esc(m.username)}" data-role2="${esc(m.role)}" data-skills="${esc(m.skills)}">${[['it', 'IT desk'], ['software', 'Software desk'], ['both', 'Both']].map(([k, l]) => `<option value="${k}" ${(m.desk || 'it') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : (m.role === 'head' ? 'Both' : m.desk === 'both' ? 'Both' : m.desk === 'software' ? 'Software desk' : 'IT desk')}</td>
+                            <td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
+                            ${r.editable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}" data-desk0="${esc(m.desk || 'it')}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="7">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
                         </table></div>`;
                     if (r.editable) {
                         let tt = null;
                         $('tUser').oninput = e => { clearTimeout(tt); const q = e.target.value.trim(); if (q.length < 2) return; tt = setTimeout(async () => { try { const u = await api('/users?q=' + encodeURIComponent(q)); $('tUsers').innerHTML = u.users.map(x => `<option value="${esc(x.username)}">${esc((u.names || {})[x.username] || x.role_code || '')}</option>`).join(''); } catch (_) { } }, 300); };
                         $('tAdd').onclick = async () => {
                             const username = $('tUser').value.trim(); if (!username) return toast('Pick a user', 'warning');
-                            try { await post('/team', { username, role: $('tRole').value, skills: $('tSkills').value.trim() }); toast('Added to IT team', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
+                            try { await post('/team', { username, role: $('tRole').value, skills: $('tSkills').value.trim(), desk: $('tDesk').value }); toast('Added to IT team', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
                         };
-                        $('view').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { try { await post('/team', { username: b.dataset.role, role: b.dataset.to, skills: b.dataset.skills }); boot(true); } catch (e) { toast(e.message, 'error'); } });
+                        $('view').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { try { await post('/team', { username: b.dataset.role, role: b.dataset.to, skills: b.dataset.skills, desk: b.dataset.desk0 }); boot(true); } catch (e) { toast(e.message, 'error'); } });
+                        $('view').querySelectorAll('[data-desk]').forEach(sel => sel.onchange = async () => { try { await post('/team', { username: sel.dataset.desk, role: sel.dataset.role2, skills: sel.dataset.skills, desk: sel.value }); toast('Desk changed', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); } });
                         $('view').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
                             if (!confirm(`Remove ${b.dataset.rm} from the IT team? Their tickets stay as they are.`)) return;
                             try { await post(`/team/${encodeURIComponent(b.dataset.rm)}/remove`); toast('Removed', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
@@ -753,18 +834,21 @@
                         try { const t = await api('/team'); S.team = t.team; Object.assign(S.names, t.names || {}); } catch (_) { }
                     }
                     $('bTask').hidden = !S.me.is_head;
-                    $('sub').textContent = S.me.is_head ? 'IT Head: tickets, tasks, your team and their tracking.' : S.me.is_it ? 'IT team: pick up tickets, fix them and keep users updated.' : 'Raise an IT problem and follow it until it is fixed. Updates come in JMS Chat.';
+                    $('sub').textContent = S.me.is_head ? 'IT Head: IT tickets, software queries, tasks, your team and their tracking.' : S.me.is_it ? 'Pick up tickets on your desk, fix them and keep users updated.' : 'Raise an IT problem or a software query and follow it until it is fixed. Updates come in JMS Chat.';
                 } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
                 const h = (location.hash || '').slice(1);
-                if (h === 'raise') { go('mine'); openRaise('ticket'); }
+                const qDesk = new URLSearchParams(location.search).get('desk');
+                if (!keepTab && DESKS.includes(qDesk)) S.f.desk = qDesk;
+                if (h === 'raise' || h === 'raise-software') { go('mine'); openRaise('ticket', h === 'raise-software' ? 'software' : 'it'); }
                 else go(keepTab ? S.tab : (h || (S.me.is_it ? 'queue' : 'mine')));
                 const t = new URLSearchParams(location.search).get('t');
                 if (t && !keepTab) openTicket(t);
             }
-            $('bRaise').onclick = () => openRaise('ticket');
+            $('bRaise').onclick = () => openRaise('ticket', 'it');
+            $('bRaiseSw').onclick = () => openRaise('ticket', 'software');
             $('bTask').onclick = () => openRaise('task');
             $('bRefresh').onclick = () => load();
-            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'raise') openRaise('ticket'); else if (h && h !== S.tab) go(h); });
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'raise' || h === 'raise-software') openRaise('ticket', h === 'raise-software' ? 'software' : 'it'); else if (h && h !== S.tab) go(h); });
             setInterval(() => { if (!document.hidden && !document.querySelector('.ovl.on') && S.tab !== 'dashboard' && S.tab !== 'team') load(); }, 60000);
 
             if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
