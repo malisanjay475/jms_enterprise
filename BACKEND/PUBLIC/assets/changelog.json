@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.280.1",
+  "latest": "1.280.2",
   "versions": [
+    {
+      "version": "1.280.2",
+      "date": "2026-12-18",
+      "title": "Fixed Inner on Dua Lima labels",
+      "modules": [
+        {
+          "app": "billing_barcode",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Dua Lima labels show Inner exactly as saved in the master, even when you change Quantity."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.280.1",
       "date": "2026-12-18",
