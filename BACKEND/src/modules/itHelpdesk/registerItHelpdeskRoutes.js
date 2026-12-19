@@ -99,7 +99,42 @@ function registerItHelpdeskRoutes(app, pool) {
   }
 
   const onDesk = (a, t) => a.is_it && (a.is_head || (a.desks || []).includes(deskOf(t.desk)));
-  const canSee = (a, t) => onDesk(a, t) || lower(t.raised_by) === lower(a.username);
+  const canSee = core.mayRead;
+
+  function permitted(a, requested) {
+    if (requested == null || requested === '') return a.factory_ids;
+    const id = Number(requested);
+    if (!a.factory_ids.includes(id)) throw forbidden('Factory not available for your account');
+    return [id];
+  }
+
+  // Only integer IDs from the server-side actor are used in reporting SQL.
+  function factorySql(a, requested, alias = 't') {
+    const ids = permitted(a, requested);
+    if (!ids.length || !ids.every(Number.isSafeInteger)) return 'AND FALSE';
+    const legacy = a.superadmin && !core.isLocal() && !requested ? ` OR ${alias}.factory_id IS NULL` : '';
+    return `AND (${alias}.factory_id IN (${ids.join(',')})${legacy})`;
+  }
+
+  async function scopedTeam(a) {
+    const members = await core.teamList(pool);
+    return members.map(m => ({
+      ...m, factory_ids: m.factory_ids.filter(id => a.factory_ids.includes(id)),
+      manageable: m.factory_ids.every(id => a.factory_ids.includes(id))
+    })).filter(m => m.factory_ids.length);
+  }
+
+  async function checkTarget(db, username, id, requireIT = false) {
+    const target = await core.loadActor(db, username);
+    if (!target || !target.factory_ids.includes(id) || (requireIT && !target.is_it))
+      throw forbidden('Choose a user with access to this factory');
+  }
+
+  async function checkTeamChange(a, username) {
+    const target = await core.loadActor(pool, username);
+    if (!target || !target.factory_ids.length || !target.factory_ids.every(id => a.factory_ids.includes(id)))
+      throw forbidden('Team changes require access to all factories assigned to this user');
+  }
 
   function decorate(t, fac) {
     const open = core.OPEN_STATUSES.includes(t.status);
@@ -111,7 +146,7 @@ function registerItHelpdeskRoutes(app, pool) {
       root_cause_label: t.root_cause ? (core.ROOT_CAUSE_LABEL[t.root_cause] || t.root_cause) : '',
       status_label: core.STATUS_LABEL[t.status] || t.status,
       priority_label: core.priorityLabel(t.desk, t.priority),
-      factory_name: t.factory_id ? (fac[t.factory_id] || `Factory ${t.factory_id}`) : '',
+      factory_name: t.factory_id ? (fac[t.factory_id] || `Factory ${t.factory_id}`) : 'Unassigned factory',
       overdue: open && t.due_at && new Date(t.due_at) < new Date(),
       sla_met: t.resolved_at && t.due_at ? new Date(t.resolved_at) <= new Date(t.due_at) : null
     };
@@ -153,7 +188,9 @@ function registerItHelpdeskRoutes(app, pool) {
   H.me = async (a) => ({
     ok: true,
     me: { username: a.username, is_it: a.is_it, is_head: a.is_head, superadmin: a.superadmin },
-    team: a.is_it ? await core.teamList(pool) : [],
+    team: a.is_it ? await scopedTeam(a) : [],
+    factories: (await pool.query('SELECT id, name FROM factories WHERE id = ANY($1::int[]) ORDER BY name', [a.factory_ids])).rows,
+    default_factory: a.factory_ids.includes(a.factory_id) ? a.factory_id : a.factory_ids[0],
     categories: core.CATEGORIES,
     priorities: core.PRIORITIES.map((p) => ({ code: p, label: core.PRIORITY_LABEL[p], sla_hours: core.SLA_HOURS[p] })),
     statuses: core.STATUSES.map((s) => ({ code: s, label: core.STATUS_LABEL[s] })),
@@ -172,8 +209,11 @@ function registerItHelpdeskRoutes(app, pool) {
 
   H.list = async (a, q) => {
     const view = ['mine', 'queue', 'tasks', 'assigned', 'all'].includes(q.view) ? q.view : (a.is_it ? 'queue' : 'mine');
-    const where = [];
-    const args = [];
+    const legacy = a.superadmin && !core.isLocal() && !q.factory;
+    const where = [legacy ? '(t.factory_id = ANY($1::int[]) OR t.factory_id IS NULL)' : 't.factory_id = ANY($1::int[])'];
+    if (!a.is_head) where.push("(t.kind <> 'task' OR LOWER(t.assigned_to) = LOWER($2))");
+    const args = [permitted(a, q.factory)];
+    if (!a.is_head) args.push(a.username);
     const arg = (v) => { args.push(v); return `$${args.length}`; };
     if (view === 'mine') where.push(`LOWER(t.raised_by) = LOWER(${arg(a.username)})`, "t.kind = 'ticket'");
     else {
@@ -199,8 +239,7 @@ function registerItHelpdeskRoutes(app, pool) {
       if (q.assignee === '-') where.push('t.assigned_to IS NULL');
       else where.push(`LOWER(t.assigned_to) = LOWER(${arg(String(q.assignee))})`);
     }
-    const fid = parseInt(q.factory, 10);
-    if (Number.isFinite(fid) && a.is_it) where.push(`t.factory_id = ${arg(fid)}`);
+
     if (DAY_RE.test(q.from || '')) where.push(`(t.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${arg(q.from)}::date`);
     if (DAY_RE.test(q.to || '')) where.push(`(t.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${arg(q.to)}::date`);
     const s = clean(q.q, 100);
@@ -272,8 +311,11 @@ function registerItHelpdeskRoutes(app, pool) {
         due = d;
       } else due = new Date(Date.now() + 24 * 3600 * 1000);
     }
-    let factoryId = core.isLocal() ? core.localFactoryId() : (source === 'app' ? null : getFactoryId(req));
-    if (!factoryId) factoryId = a.factory_id || null;
+    const requested = b.factory_id ?? (source === 'app' ? null : getFactoryId(req));
+    const factoryId = requested == null ? (a.factory_ids.includes(a.factory_id) ? a.factory_id : a.factory_ids[0]) : Number(requested);
+    if (!a.factory_ids.includes(factoryId)) throw forbidden('Choose an authorised factory');
+    if (raisedBy !== a.username) await checkTarget(pool, raisedBy, factoryId);
+    if (assignee) await checkTarget(pool, assignee, factoryId, true);
     const t = await inTx(async (db) => {
       const no = await core.nextTicketNo(db, desk);
       const { rows: [row] } = await db.query(
@@ -341,6 +383,7 @@ function registerItHelpdeskRoutes(app, pool) {
           if (!d.assign) throw forbidden('You cannot assign this ticket now');
           const to = await isTeamMember(db, b.to, desk);
           if (!to) throw bad(`Pick a person who works on the ${core.DESK_LABEL[desk]}`);
+          await checkTarget(db, to, t.factory_id, true);
           if (lower(to) === lower(t.assigned_to)) throw bad(`Already with ${to}`);
           set.assigned_to = to; set.assigned_by = by; set.assigned_at = new Date();
           events.push({ kind: 'assigned', from: t.assigned_to, to, note, by });
@@ -534,13 +577,15 @@ function registerItHelpdeskRoutes(app, pool) {
   };
 
   // ---------------- team ----------------
-  H.team = async (a) => {
+  H.team = async (a, q) => {
     if (!a.is_it) throw forbidden('Only the IT team can see this');
-    const rows = await core.teamList(pool);
+    const ids = permitted(a, q.factory);
+    const rows = (await scopedTeam(a)).filter(m => m.factory_ids.some(id => ids.includes(id)));
     const { rows: load } = await pool.query(
       `SELECT LOWER(assigned_to) AS u, COUNT(*)::int AS open,
               COUNT(*) FILTER (WHERE due_at < NOW())::int AS overdue
-         FROM it_tickets WHERE status = ANY($1) AND assigned_to IS NOT NULL GROUP BY 1`, [core.OPEN_STATUSES]
+         FROM it_tickets WHERE status = ANY($1) AND assigned_to IS NOT NULL AND factory_id = ANY($2::int[])
+           AND (kind <> 'task' OR $3 OR LOWER(assigned_to) = LOWER($4)) GROUP BY 1`, [core.OPEN_STATUSES, ids, a.is_head, a.username]
     );
     const lm = new Map(load.map((r) => [r.u, r]));
     return {
@@ -558,6 +603,15 @@ function registerItHelpdeskRoutes(app, pool) {
       'SELECT username FROM users WHERE LOWER(username) = LOWER($1) AND COALESCE(is_active, TRUE)', [String(b.username || '')]
     );
     if (!u) throw bad('User not found');
+    // Evaluate access as IT staff before granting the role. A chat-only
+    // employee's home factory is not an IT support assignment.
+    const { rows: [scope] } = await pool.query(
+      `SELECT ${core.factoryScopeSql({ joiningIT: true })} AS ids FROM users u
+        WHERE u.username = $1 AND COALESCE(u.is_active, TRUE)`, [u.username]
+    );
+    if (!scope?.ids.length) throw bad('Assign factory access in JMS before adding this user to IT');
+    if (!scope.ids.every(id => a.factory_ids.includes(id)))
+      throw forbidden('Team changes require access to all factories assigned to this user');
     const role = b.role === 'head' ? 'head' : 'member';
     const desk = core.TEAM_DESKS.includes(b.desk) ? b.desk : 'it';
     await pool.query(
@@ -573,17 +627,38 @@ function registerItHelpdeskRoutes(app, pool) {
     if (!a.is_head) throw forbidden('Only the IT Head can change the team');
     if (core.isLocal()) throw bad('Change the IT team on the main server (MAIN)');
     if (lower(username) === lower(a.username) && !a.superadmin) throw bad('You cannot remove yourself');
+    await checkTeamChange(a, username);
     await pool.query('UPDATE it_team SET active = FALSE, updated_at = NOW() WHERE LOWER(username) = LOWER($1)', [username]);
     return { ok: true };
+  };
+
+  // Read-only directory. Never return the user's assignments outside the viewer's scope.
+  H.access = async (a, q) => {
+    if (!a.is_head) throw forbidden('Only IT Heads can review user access');
+    const ids = permitted(a, q.factory);
+    const offset = Math.max(0, Math.min(1000000, parseInt(q.offset, 10) || 0));
+    const { rows } = await pool.query(
+      `SELECT u.username, CASE WHEN LOWER(u.role_code) = 'superadmin' THEN 'superadmin'
+               WHEN it.role = 'head' THEN 'head' WHEN it.username IS NOT NULL THEN 'member'
+               ELSE 'employee' END AS access_role,
+              ARRAY(SELECT f.name FROM factories f WHERE f.id = ANY($1::int[])
+                    AND f.id = ANY(${core.factoryScopeSql()}::int[]) ORDER BY f.name) AS sites
+         FROM users u LEFT JOIN it_team it ON LOWER(it.username) = LOWER(u.username) AND it.active
+        WHERE COALESCE(u.is_active, TRUE) AND ${core.factoryScopeSql()} && $1::int[]
+          AND u.username ILIKE $2
+        ORDER BY LOWER(u.username), u.id LIMIT 26 OFFSET $3`,
+      [ids, `%${clean(q.q, 60)}%`, offset]
+    );
+    return { ok: true, rows: rows.slice(0, 25), more: rows.length > 25 };
   };
 
   H.users = async (a, q) => {
     if (!a.is_it) throw forbidden('Only the IT team can search users');
     const s = clean(q.q, 60);
     const { rows } = await pool.query(
-      `SELECT username, role_code FROM users
-        WHERE COALESCE(is_active, TRUE) AND ($1 = '' OR username ILIKE $2)
-        ORDER BY LOWER(username) LIMIT 30`, [s, `%${s}%`]
+      `SELECT username, role_code FROM users u
+        WHERE ${core.factoryScopeSql()} && $3::int[] AND COALESCE(is_active, TRUE) AND ($1 = '' OR username ILIKE $2)
+        ORDER BY LOWER(username) LIMIT 30`, [s, `%${s}%`, permitted(a, q.factory)]
     );
     return { ok: true, users: rows, names: await names(rows.map((r) => r.username)) };
   };
@@ -593,9 +668,8 @@ function registerItHelpdeskRoutes(app, pool) {
     if (!a.is_head) throw forbidden('Only the IT Head can see the dashboard');
     const from = DAY_RE.test(q.from || '') ? q.from : monthStart();
     const to = DAY_RE.test(q.to || '') ? q.to : istToday();
-    const fid = parseInt(q.factory, 10);
     const desk = core.DESKS.includes(q.desk) ? q.desk : '';
-    const facSql = (Number.isFinite(fid) ? `AND t.factory_id = ${fid}` : '') + (desk ? ` AND COALESCE(t.desk, 'it') = '${desk}'` : '');
+    const facSql = factorySql(a, q.factory) + (desk ? ` AND COALESCE(t.desk, 'it') = '${desk}'` : '');
     const D = (col) => `(${col} AT TIME ZONE 'Asia/Kolkata')::date`;
     const inRange = (col) => `${D(col)} BETWEEN $1::date AND $2::date`;
     const args = [from, to];
@@ -618,10 +692,10 @@ function registerItHelpdeskRoutes(app, pool) {
           FROM it_tickets t WHERE TRUE ${facSql}`, args),
       pool.query(`
         WITH people AS (
-          SELECT username FROM it_team WHERE active
-          UNION SELECT assigned_to FROM it_tickets WHERE assigned_to IS NOT NULL
+          SELECT it.username FROM it_team it JOIN users u ON LOWER(it.username) = LOWER(u.username) WHERE it.active AND ${core.factoryScopeSql()} && ARRAY[${permitted(a,q.factory).map(Number).join(",")}]::int[]
+          UNION SELECT assigned_to FROM it_tickets t WHERE assigned_to IS NOT NULL ${facSql}
                   AND (status = ANY('{open,assigned,in_progress,waiting_user}') OR ${inRange('resolved_at')})
-          UNION SELECT resolved_by FROM it_tickets WHERE resolved_by IS NOT NULL AND ${inRange('resolved_at')}
+          UNION SELECT resolved_by FROM it_tickets t WHERE resolved_by IS NOT NULL ${facSql} AND ${inRange('resolved_at')}
         ), p AS (SELECT DISTINCT ON (LOWER(username)) username FROM people WHERE username IS NOT NULL)
         SELECT p.username,
                (SELECT role FROM it_team x WHERE LOWER(x.username) = LOWER(p.username) AND x.active) AS role,
@@ -640,7 +714,7 @@ function registerItHelpdeskRoutes(app, pool) {
                ROUND(AVG(t.rating) FILTER (WHERE LOWER(COALESCE(t.resolved_by, t.assigned_to)) = LOWER(p.username) AND ${inRange('t.closed_at')})::numeric, 1) AS avg_rating,
                COUNT(t.rating) FILTER (WHERE LOWER(COALESCE(t.resolved_by, t.assigned_to)) = LOWER(p.username) AND ${inRange('t.closed_at')})::int AS ratings,
                SUM(t.reopen_count) FILTER (WHERE LOWER(COALESCE(t.resolved_by, t.assigned_to)) = LOWER(p.username) AND ${inRange('t.created_at')})::int AS reopened,
-               (SELECT COUNT(*)::int FROM it_ticket_events e WHERE LOWER(e.by_user) = LOWER(p.username) AND ${inRange('e.created_at')}) AS actions
+               (SELECT COUNT(*)::int FROM it_ticket_events e WHERE LOWER(e.by_user) = LOWER(p.username) AND ${inRange('e.created_at')} ${factorySql(a,q.factory,'e')}) AS actions
           FROM p LEFT JOIN it_tickets t ON TRUE ${facSql}
          GROUP BY p.username
          ORDER BY open_now DESC, resolved DESC, LOWER(p.username)`, args),
@@ -680,7 +754,7 @@ function registerItHelpdeskRoutes(app, pool) {
       categories: cats.rows,
       priorities: pris.rows,
       factories: facs.rows.map((r) => ({ ...r, name: r.k ? (fac[r.k] || `Factory ${r.k}`) : 'No factory' })),
-      factory_list: Object.entries(fac).map(([id, name]) => ({ id: Number(id), name })),
+      factory_list: Object.entries(fac).filter(([id]) => a.factory_ids.includes(Number(id))).map(([id, name]) => ({ id: Number(id), name })),
       names: nm
     };
   };
@@ -696,7 +770,7 @@ function registerItHelpdeskRoutes(app, pool) {
     const from = DAY_RE.test(q.from || '') ? q.from : monthStart();
     const to = DAY_RE.test(q.to || '') ? q.to : istToday();
     const base = `FROM it_tickets t WHERE t.kind = 'ticket' AND COALESCE(t.desk, 'it') = $1 AND t.resolved_at IS NOT NULL
-                    AND (t.resolved_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date`;
+                    AND (t.resolved_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $2::date AND $3::date ${factorySql(a, q.factory)}`;
     const agg = `COUNT(*)::int AS fixed, COUNT(*) FILTER (WHERE t.due_at IS NULL OR t.resolved_at <= t.due_at)::int AS in_sla,
                  ROUND(AVG(EXTRACT(EPOCH FROM (t.resolved_at - t.created_at)) / 3600 - COALESCE(t.sla_paused_minutes, 0) / 60.0)::numeric, 1) AS avg_fix_h`;
     const args = [desk, from, to];
@@ -730,6 +804,8 @@ function registerItHelpdeskRoutes(app, pool) {
               t.ticket_no, t.title, t.kind AS ticket_kind, t.priority, t.status
          FROM it_ticket_events e JOIN it_tickets t ON t.sync_id = e.ticket_sync_id
         WHERE (e.created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+          ${factorySql(a, q.factory)}
+          ${a.is_head ? '' : "AND (t.kind <> 'task' OR LOWER(t.assigned_to) = LOWER($3))"}
           AND ($3 = '' OR LOWER(e.by_user) = LOWER($3))
         ORDER BY e.created_at DESC LIMIT 1000`, [from, to, user]
     );
@@ -754,12 +830,13 @@ function registerItHelpdeskRoutes(app, pool) {
     app.post(`${base}/tickets`, wrap((a, req) => H.create(a, req.body || {}, req, source)));
     app.post(`${base}/tickets/:ref/action`, wrap((a, req) => H.action(a, req.params.ref, req.body || {})));
     app.post(`${base}/tickets/:ref/comment`, wrap((a, req) => H.comment(a, req.params.ref, req.body || {})));
-    app.get(`${base}/team`, wrap((a) => H.team(a)));
+    app.get(`${base}/team`, wrap((a, req) => H.team(a, req.query || {})));
     app.get(`${base}/users`, wrap((a, req) => H.users(a, req.query || {})));
     app.get(`${base}/dashboard`, wrap((a, req) => H.dashboard(a, req.query || {})));
     app.get(`${base}/activity`, wrap((a, req) => H.activity(a, req.query || {})));
     app.get(`${base}/sla-report`, wrap((a, req) => H.slaReport(a, req.query || {})));
   }
+  app.get('/api/it/access', wrap((a, req) => H.access(a, req.query || {})));
   app.post('/api/it/team', wrap((a, req) => H.teamSave(a, req.body || {})));
   app.post('/api/it/team/:username/remove', wrap((a, req) => H.teamRemove(a, req.params.username)));
 }

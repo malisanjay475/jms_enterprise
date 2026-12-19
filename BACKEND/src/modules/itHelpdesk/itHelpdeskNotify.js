@@ -100,12 +100,15 @@ async function bell(db, username, text, ticketNo) {
   );
 }
 
-async function send(db, recipients, text, ticketNo) {
+async function send(db, recipients, text, ticket, internal = false) {
+  const ticketNo = ticket.ticket_no;
   const seen = new Set();
   for (const u of recipients) {
     const k = core.lower(u);
     if (!k || k === 'system' || seen.has(k)) continue;
     seen.add(k);
+    const actor = await core.loadActor(db, u);
+    if (!core.mayRead(actor, ticket, internal)) continue;
     await bell(db, u, text, ticketNo).catch((err) => console.warn('[it-helpdesk] bell:', err.message));
     await chatDm(db, u, `${text}\n\n— IT Helpdesk · ${ticketNo}`, ticketNo).catch((err) => console.warn('[it-helpdesk] chat:', err.message));
   }
@@ -231,7 +234,7 @@ async function notifyEvents(db) {
     await db.query('INSERT INTO it_notify_done (event_sync_id) VALUES ($1) ON CONFLICT DO NOTHING', [r.e_sync_id]);
     const e = { kind: r.e_kind, from_value: r.from_value, to_value: r.to_value, note: r.note, internal: r.internal, by_user: r.by_user };
     try {
-      for (const m of await messagesFor(db, e, r)) await send(db, m.to, m.text, r.ticket_no);
+      for (const m of await messagesFor(db, e, r)) await send(db, m.to, m.text, r, e.internal);
     } catch (err) { console.warn('[it-helpdesk] notify:', err.message); }
   }
 }
@@ -250,7 +253,7 @@ async function notifyOverdue(db) {
     const what = t.kind === 'task' ? 'Task' : core.deskOf(t.desk) === 'software' ? 'Software query' : 'Ticket';
     await send(db, [t.assigned_to, ...heads],
       `⏰ OVERDUE · ${what} ${t.ticket_no} (${core.priorityLabel(t.desk, t.priority)})\n${t.title}\nWas due ${fmt(t.due_at)} · ${t.assigned_to ? `with ${t.assigned_to}` : 'not assigned yet'}`,
-      t.ticket_no).catch((err) => console.warn('[it-helpdesk] overdue:', err.message));
+      t).catch((err) => console.warn('[it-helpdesk] overdue:', err.message));
   }
   await escalateSoftware(db, heads);
 }
@@ -274,7 +277,7 @@ async function escalateSoftware(db, heads) {
     await db.query('INSERT INTO it_overdue_done (ticket_sync_id, due_at) VALUES ($1, $2) ON CONFLICT DO NOTHING', [t.sync_id, t.late_at]);
     await send(db, [...heads, t.assigned_to],
       `🚨 ESCALATED · Software query ${t.ticket_no} (${core.priorityLabel(t.desk, t.priority)})\n${t.title}\nWell past its target (${fmt(t.due_at)}) · ${t.assigned_to ? `with ${t.assigned_to}` : 'not assigned yet'}`,
-      t.ticket_no).catch((err) => console.warn('[it-helpdesk] escalate:', err.message));
+      t).catch((err) => console.warn('[it-helpdesk] escalate:', err.message));
   }
 }
 
