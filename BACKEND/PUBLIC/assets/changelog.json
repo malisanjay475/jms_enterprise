@@ -36,7 +36,7 @@
           "changes": [
             {
               "type": "feat",
-              "text": "New Quality > Label Print Station page for the QC label PC: it will print the QC app's labels by itself (QC app update follows)."
+              "text": "New Quality > Label Print Station page for the QC label PC: it prints the QC app's labels by itself."
             },
             {
               "type": "feat",
