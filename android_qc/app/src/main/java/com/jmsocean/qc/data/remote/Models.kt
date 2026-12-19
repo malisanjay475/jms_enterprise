@@ -411,6 +411,36 @@ data class VerifySubmitRequest(
     val dpr_entry_id: Int? = null
 )
 
+/** POST /api/qc/labels/print — labels for one checked DPR entry, printed on the label PC. */
+@Serializable
+data class LabelPrintRequest(
+    val session: SessionRef,
+    val dpr_entry_id: Int?,
+    val machine: String,
+    val dpr_date: String,
+    val shift: String,
+    val hour_slot: String,
+    /** OK, HOLD or REJECT — printed big on the label as QC OK / QC HOLD / QC REJECT. */
+    val qc_status: String,
+    /** Pieces checked; labels = qty / SFG std. */
+    val qty: Int,
+    val count: Int? = null,
+    val dry_run: Boolean = false
+)
+
+/** dry_run answer: how many labels the qty makes and how many the plan still allows. */
+@Serializable
+data class LabelPrintInfo(
+    val sfg_std: Double = 0.0,
+    val plan_qty: Double = 0.0,
+    val printed_qty: Double = 0.0,
+    val remaining_labels: Int = 0,
+    val suggested_count: Int = 0,
+    val max_count: Int = 0,
+    val colour: String? = null,
+    val qc_status: String? = null
+)
+
 /** One entry inside a "Verify both" call. */
 @Serializable
 data class VerifyBatchItem(

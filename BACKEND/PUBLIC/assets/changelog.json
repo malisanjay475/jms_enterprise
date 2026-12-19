@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.281.0",
+  "latest": "1.281.1",
   "versions": [
+    {
+      "version": "1.281.1",
+      "date": "2026-12-18",
+      "title": "QC app prints labels",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "feat", "text": "QC app 1.12.0: after Verify, Hold or Reject, Print labels sends QC OK / QC HOLD / QC REJECT labels to the QC label PC. Checked entries also get a Print labels button." },
+            { "type": "feat", "text": "JMS Label Printer 1.4.0: App > QC Label Print Station prints the QC labels straight to the label printer, no print dialog." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.281.0",
       "date": "2026-12-18",
