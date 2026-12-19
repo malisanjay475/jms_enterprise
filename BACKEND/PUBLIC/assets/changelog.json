@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.281.1",
+  "latest": "1.283.0",
   "versions": [
+    {
+      "version": "1.283.0",
+      "date": "2026-12-19",
+      "title": "QC labels print straight to the TSC printer",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "JMS Label Printer 1.5.0: QC labels from the phone go straight to the TSC printer as exact dots (203 / 300 dpi), with no print dialog or driver scaling."
+            },
+            {
+              "type": "feat",
+              "text": "Label Print Station: printer setup for the 50 x 50 mm roll (resolution, gap, darkness, speed, move right / down, turn 180°), Calibrate and Print test label."
+            },
+            {
+              "type": "improvement",
+              "text": "The Label Printer app opens again on the page used last, can start with Windows, and keeps checking for QC labels when minimised."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.281.1",
       "date": "2026-12-18",
