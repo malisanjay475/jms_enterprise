@@ -69,6 +69,7 @@
                 <div class="form-group" data-across hidden><label class="form-label" for="sAcross">Labels across the roll</label>
                     <select id="sAcross" class="form-control"><option value="1">1 (one 50 x 50 label)</option><option value="2">2 (50 x 50 + 50 x 50)</option></select></div>
                 <div class="form-group" data-across hidden><label class="form-label" for="sColGap">Space between the 2 labels (mm)</label><input id="sColGap" type="number" step="0.5" min="0" max="10" class="form-control"></div>
+                <div class="form-group" data-scale hidden><label class="form-label" for="sScale">Print size (%, smaller if borders are cut)</label><input id="sScale" type="number" step="1" min="80" max="100" class="form-control"></div>
                 <div class="form-group"><label class="form-label" for="sGap">Gap between labels (mm)</label><input id="sGap" type="number" step="0.5" min="0" max="10" class="form-control"></div>
                 <div class="form-group"><label class="form-label" for="sDensity">Darkness (0-15)</label><input id="sDensity" type="number" step="1" min="0" max="15" class="form-control"></div>
                 <div class="form-group"><label class="form-label" for="sSpeed">Speed (2-6)</label><input id="sSpeed" type="number" step="1" min="2" max="6" class="form-control"></div>
@@ -172,6 +173,10 @@
             const has2 = Object.prototype.hasOwnProperty.call(set, 'across');
             document.querySelectorAll('[data-across]').forEach(el => { el.hidden = !has2; });
             if (has2) { $('sAcross').value = String(set.across); $('sColGap').value = set.colGapMm; }
+            // JMS Label Printer 1.6.2+: print size
+            const hasScale = Object.prototype.hasOwnProperty.call(set, 'scalePct');
+            document.querySelectorAll('[data-scale]').forEach(el => { el.hidden = !hasScale; });
+            if (hasScale) $('sScale').value = set.scalePct;
             Object.entries(S_FIELDS).forEach(([id, k]) => { $(id).value = set[k]; });
             $('sFlip').checked = !!set.flip;
         }
@@ -182,6 +187,7 @@
             const save = async () => {
                 const patch = { flip: $('sFlip').checked };
                 if (!$('sAcross').closest('[data-across]').hidden) { patch.across = Number($('sAcross').value); patch.colGapMm = Number($('sColGap').value); }
+                if (!$('sScale').closest('[data-scale]').hidden) patch.scalePct = Number($('sScale').value);
                 Object.entries(S_FIELDS).forEach(([id, k]) => { patch[k] = Number($(id).value); });
                 showSetup(await APP.setQcSettings(patch));
             };

@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.284.4",
+  "latest": "1.284.5",
   "versions": [
+    {
+      "version": "1.284.5",
+      "date": "2026-12-19",
+      "title": "QC labels fit inside the label edges",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "JMS Label Printer 1.6.2: Label Print Station setup has Print size (%). On the 2-across 50 x 50 roll the label is drawn at 93 % so no border is cut, and the right label sits 50 mm in (Space between the 2 labels = 0), measured with a ruler test print."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.284.4",
       "date": "2026-12-19",

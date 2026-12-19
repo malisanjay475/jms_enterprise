@@ -253,7 +253,8 @@ async function renderLabel(html, set) {
   try {
     await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     pw.webContents.setZoomFactor(zoom);
-    await pw.webContents.insertCSS('html,body{overflow:hidden !important}');
+    await pw.webContents.insertCSS('html,body{overflow:hidden !important}'
+      + (set.scalePct < 100 ? `body{transform:scale(${set.scalePct / 100});transform-origin:0 0}` : ''));
     await new Promise(r => setTimeout(r, 300));
     let img = await pw.webContents.capturePage();
     if (!img || img.isEmpty()) img = painted;
