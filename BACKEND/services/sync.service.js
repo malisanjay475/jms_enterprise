@@ -2988,6 +2988,24 @@ async function upsertData(table, data) {
     }
 }
 
+// Columns that never leave MAIN through sync. Two-factor login (src/app/twoFactor.js)
+// is MAIN-only: LOCAL servers don't ask for a code, and the (encrypted) TOTP secrets
+// stay on MAIN. Leaving them out of the pulled row also means a LOCAL's upsert never
+// touches its own copies of these columns.
+const PULL_OMIT_COLUMNS = {
+    users: ['totp_secret', 'totp_enabled', 'totp_enabled_at', 'totp_last_step']
+};
+
+function omitPrivateColumns(table, rows) {
+    const omit = PULL_OMIT_COLUMNS[table];
+    if (!omit || !Array.isArray(rows)) return rows;
+    return rows.map((row) => {
+        const copy = { ...row };
+        for (const col of omit) delete copy[col];
+        return copy;
+    });
+}
+
 async function getChanges(table, since, targetFactoryId, afterId) {
     if (!(await tableExistsPublic(table))) {
         return [];
@@ -3041,7 +3059,7 @@ async function getChanges(table, since, targetFactoryId, afterId) {
     sql += hasId ? ` ORDER BY id ASC LIMIT ${limit}` : ` ORDER BY updated_at ASC LIMIT ${limit}`;
 
     const rows = await pool.query(sql, params);
-    return rows.rows;
+    return omitPrivateColumns(table, rows.rows);
 }
 
 // Pages by the serial id (deleted_at is only a filter), like getChanges does for rows.
@@ -4071,6 +4089,7 @@ module.exports = {
         normalizePullFactoryScope,
         localPullFactoryParam,
         getChanges,
+        omitPrivateColumns,
         getDeletionChanges,
         pushDeletionChanges,
         pullDeletionChanges,

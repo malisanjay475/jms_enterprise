@@ -436,6 +436,12 @@ function escHtml(value) {
                 try { localStorage.removeItem('jpsms_user'); } catch (_e) { }
                 exports.auth.logout();
             }
+            // Role must use two-factor login and this user hasn't set it up yet: the
+            // login session only opens the 2FA setup page.
+            if (res.status === 403 && data && data.code === 'TWOFA_ENROLL_REQUIRED'
+                && !/(login|twofa)\.html$/i.test(window.location.pathname || '')) {
+                window.location.href = '/twofa.html';
+            }
             if (!res.ok) throw new Error(data.error || 'Request failed');
             return data;
         } catch (err) {
@@ -570,6 +576,23 @@ function escHtml(value) {
         });
     }
 
+    // Saves a successful login answer (POST /api/login or /api/login/2fa).
+    async function storeLogin(res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Login failed');
+        localStorage.setItem('token', 'dummy-token-for-now'); // Simulating token
+        localStorage.setItem('user', JSON.stringify(res.data));
+        localStorage.setItem('jpsms_login_at', String(Date.now()));
+        localStorage.setItem('jpsms_allowed_factories', JSON.stringify(res.factories || []));
+        localStorage.setItem('jpsms_can_all_factories', res.can_select_all_factories ? 'true' : 'false');
+        localStorage.removeItem(ACCESS_STORE_KEY);
+        await loadAccess();
+        return {
+            user: res.data,
+            factories: res.factories || [],
+            twofaEnrollRequired: res.twofa_enroll_required === true
+        };
+    }
+
     // --- Auth ---
     exports.auth = {
         getLoginGeo,
@@ -586,18 +609,21 @@ function escHtml(value) {
                 if (Number.isFinite(geo.acc) && geo.acc >= 0) payload.geo_acc = geo.acc;
             }
             const res = await exports.api.post('/login', payload);
-            if (res.ok) {
-                localStorage.setItem('token', 'dummy-token-for-now'); // Simulating token
-                localStorage.setItem('user', JSON.stringify(res.data));
-                localStorage.setItem('jpsms_login_at', String(Date.now()));
-                localStorage.setItem('jpsms_allowed_factories', JSON.stringify(res.factories || []));
-                localStorage.setItem('jpsms_can_all_factories', res.can_select_all_factories ? 'true' : 'false');
-                localStorage.removeItem(ACCESS_STORE_KEY);
-                await loadAccess();
-                return { user: res.data, factories: res.factories || [] };
-            } else {
-                throw new Error(res.error || 'Login failed');
+            // Two-factor login: the password was right, now the authenticator code is
+            // needed (POST /api/login/2fa via verifyTwoFactor). No session yet.
+            if (res && res.twofa_required) return { twofaRequired: true, message: res.error || '' };
+            return storeLogin(res);
+        },
+        // Second login step: a 6-digit authenticator code or a one-time recovery code.
+        // The server remembers the first step in a 5-minute HttpOnly cookie.
+        verifyTwoFactor: async (code) => {
+            const res = await exports.api.post('/login/2fa', { code: String(code || '').trim() });
+            if (res && !res.ok && res.twofa_expired) {
+                const err = new Error(res.error || 'Please enter your password again.');
+                err.twofaExpired = true;
+                throw err;
             }
+            return storeLogin(res);
         },
         logout: () => {
             // End the server session too (its HttpOnly cookie can't be cleared from JS).
@@ -636,7 +662,8 @@ function escHtml(value) {
                             <button id="jms-devices-close" style="border:none;background:transparent;font-size:1.4rem;cursor:pointer;line-height:1;">&times;</button>
                         </div>
                         <div id="jms-devices-list" style="color:#555;font-size:0.9rem;">Loading…</div>
-                        <div style="margin-top:18px;text-align:right;">
+                        <div style="margin-top:18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                            <a href="/twofa.html" style="font-size:0.9rem;color:#024c81;text-decoration:none;"><i class="bi bi-shield-lock"></i> Two-factor login</a>
                             <button id="jms-logout-others" class="btn" style="padding:9px 16px;background:#dc2626;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.9rem;">Log out from all other devices</button>
                         </div>
                     </div>`;

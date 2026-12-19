@@ -282,6 +282,22 @@
             color: #7d95a6;
         }
 
+        /* Two-factor code step (shown after a correct password when 2FA is on). */
+        #twofaForm { display: none; }
+        body.twofa-step #loginForm { display: none; }
+        body.twofa-step #twofaForm { display: block; }
+        #u_code { letter-spacing: 0.3em; font-weight: 700; }
+        .twofa-back {
+            display: block;
+            width: 100%;
+            margin-top: 12px;
+            border: none;
+            background: transparent;
+            color: #7d95a6;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
         .sign-in-btn {
             position: relative;
             width: 100%;
@@ -530,6 +546,32 @@
                 <div id="login-error" class="login-error" role="alert" aria-live="assertive"></div>
             </form>
 
+            <form id="twofaForm" novalidate onsubmit="event.preventDefault(); verifyCode();">
+                <div class="form-group">
+                    <label class="form-label" for="u_code">Authenticator code</label>
+                    <div class="input-shell">
+                        <i class="bi bi-shield-lock field-icon"></i>
+                        <input id="u_code" name="code" class="form-control" placeholder="6-digit code"
+                            autocomplete="one-time-code" inputmode="text" autocapitalize="none"
+                            autocorrect="off" spellcheck="false" maxlength="20">
+                    </div>
+                    <p class="forgot-hint" style="margin:8px 0 0;">
+                        Open your authenticator app and enter the code for JMS. Lost your phone?
+                        Enter one of your recovery codes instead.
+                    </p>
+                </div>
+
+                <button id="verifyBtn" type="submit" class="btn btn-primary sign-in-btn">
+                    <span>Verify</span>
+                    <i class="bi bi-arrow-right"></i>
+                </button>
+                <button type="button" class="twofa-back" onclick="backToPassword()">
+                    <i class="bi bi-arrow-left"></i> Use a different account
+                </button>
+
+                <div id="twofa-error" class="login-error" role="alert" aria-live="assertive"></div>
+            </form>
+
             <div class="auth-foot">
                 <i class="bi bi-shield-check"></i>
                 <span>Secure connection · Authorised staff only</span>
@@ -551,8 +593,12 @@
     <script src="/assets/app.min.js?v=1583"></script>
     <script>
         let pendingUser = null;
+        // The user's role must use two-factor login and it isn't set up yet: after login,
+        // go to the 2FA setup page instead of the app.
+        let pendingEnroll = false;
 
         function showErr(msg) {
+            if (document.body.classList.contains('twofa-step')) return showCodeErr(msg);
             const box = document.getElementById('login-error');
             document.body.classList.toggle('has-error', !!msg);
             ['u_name', 'u_pass'].forEach(id => {
@@ -569,6 +615,47 @@
             box.classList.remove('shake');
             void box.offsetWidth; // restart the shake animation
             box.classList.add('show', 'shake');
+        }
+
+        function showCodeErr(msg) {
+            const box = document.getElementById('twofa-error');
+            if (!msg) {
+                box.classList.remove('show', 'shake');
+                box.textContent = '';
+                return;
+            }
+            box.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i><span></span>';
+            box.querySelector('span').textContent = msg;
+            box.classList.remove('shake');
+            void box.offsetWidth;
+            box.classList.add('show', 'shake');
+        }
+
+        function showCodeStep(message) {
+            document.body.classList.add('twofa-step');
+            document.querySelector('.auth-subtitle').textContent =
+                message || 'Enter the 6-digit code from your authenticator app.';
+            const input = document.getElementById('u_code');
+            input.value = '';
+            showCodeErr('');
+            input.focus();
+        }
+
+        function backToPassword() {
+            document.body.classList.remove('twofa-step');
+            document.querySelector('.auth-subtitle').textContent = 'Sign in with your JMS username and password.';
+            document.getElementById('u_pass').value = '';
+            showErr('');
+            setLoading(false);
+            document.getElementById('u_pass').focus();
+        }
+
+        function setVerifying(loading) {
+            const btn = document.getElementById('verifyBtn');
+            btn.disabled = loading;
+            btn.innerHTML = loading
+                ? '<i class="bi bi-arrow-repeat spin"></i><span>Checking…</span>'
+                : '<span>Verify</span><i class="bi bi-arrow-right"></i>';
         }
 
         function setLoading(loading) {
@@ -634,6 +721,10 @@
             JPSMS.factories.setCurrentScope(factoryId, factoryName);
             JPSMS.factories.setWriteScope(factoryId, factoryName);
 
+            if (pendingEnroll) {
+                window.location.href = '/twofa.html?enroll=1';
+                return;
+            }
             redirectByRole(pendingUser || JPSMS.auth.getUser());
         }
 
@@ -681,12 +772,13 @@
             localStorage.removeItem('jpsms_write_factory_id');
             localStorage.removeItem('jpsms_write_factory_name');
             setLoading(false);
+            setVerifying(false);
+            if (document.body.classList.contains('twofa-step')) backToPassword();
         }
 
         async function login() {
             const username = document.getElementById('u_name').value.trim();
             const password = document.getElementById('u_pass').value;
-            const remember = document.getElementById('rememberMe').checked;
 
             if (!username || !password) {
                 showErr('Please enter username and password.');
@@ -698,31 +790,68 @@
 
             try {
                 const result = await JPSMS.auth.login(username, password);
-                pendingUser = result.user || result;
-                const factories = result.factories || [];
-
-                if (remember) {
-                    localStorage.setItem('jpsms_remember_user', username);
-                } else {
-                    localStorage.removeItem('jpsms_remember_user');
-                }
-
-                if (factories.length > 1) {
+                if (result.twofaRequired) {
                     setLoading(false);
-                    showFactoryModal(factories);
+                    showCodeStep(result.message);
                     return;
                 }
-
-                if (factories.length === 1) {
-                    completeLogin(factories[0].id, factories[0].name);
-                    return;
-                }
-
-                completeLogin(null, null);
+                afterLogin(result);
             } catch (error) {
                 showErr(error.message || 'Login failed.');
                 setLoading(false);
             }
+        }
+
+        async function verifyCode() {
+            const code = document.getElementById('u_code').value.trim();
+            if (!code) {
+                showCodeErr('Please enter the code.');
+                return;
+            }
+            showCodeErr('');
+            setVerifying(true);
+            try {
+                const result = await JPSMS.auth.verifyTwoFactor(code);
+                afterLogin(result);
+            } catch (error) {
+                setVerifying(false);
+                if (error.twofaExpired) {
+                    backToPassword();
+                    showErr(error.message);
+                    return;
+                }
+                showCodeErr(error.message || 'That code is not valid.');
+                const input = document.getElementById('u_code');
+                input.select();
+            }
+        }
+
+        function afterLogin(result) {
+            const username = document.getElementById('u_name').value.trim();
+            const remember = document.getElementById('rememberMe').checked;
+            pendingUser = result.user || result;
+            pendingEnroll = result.twofaEnrollRequired === true;
+            const factories = result.factories || [];
+
+            if (remember) {
+                localStorage.setItem('jpsms_remember_user', username);
+            } else {
+                localStorage.removeItem('jpsms_remember_user');
+            }
+
+            if (factories.length > 1) {
+                setVerifying(false);
+                setLoading(false);
+                showFactoryModal(factories);
+                return;
+            }
+
+            if (factories.length === 1) {
+                completeLogin(factories[0].id, factories[0].name);
+                return;
+            }
+
+            completeLogin(null, null);
         }
 
         function initRememberedUser() {

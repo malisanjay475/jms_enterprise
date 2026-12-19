@@ -6,6 +6,7 @@ const { getFactoryId } = require('./requestContext');
 const sseManager = require('./sseManager');
 const { createAuthMiddleware } = require('./auth');
 const { routeGuardMiddleware } = require('./routeGuards');
+const { enrollOnlyGate } = require('./twoFactor');
 const { createPrivateUploadGuard, canonicalRequestPath } = require('./uploadSafety');
 const { apiLimiter } = require('./registerCoreMiddleware');
 const { createReadinessCheck } = require('./healthCheck');
@@ -202,6 +203,8 @@ function registerRoutes(app, deps) {
   // client-sent X-User-Name with the verified user), then hard-lock the dangerous
   // endpoints. Both must run before any route below.
   app.use('/api', createAuthMiddleware(pool));
+  // A 2FA enrollment-only session (TWOFA_REQUIRED_ROLES) opens nothing but the 2FA setup.
+  app.use('/api', enrollOnlyGate);
   // Off unless AUTH_REQUIRE_SESSION=1 (sessionPolicy.js): then non-public API calls need a session.
   app.use('/api', requireSessionMiddleware);
   // General API rate limit, keyed on the verified user (or client IP) — needs req.auth.
@@ -252,7 +255,13 @@ function registerRoutes(app, deps) {
   // so every request carries a verified identity (step towards requiring login).
   app.get('/api/session', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, authenticated: Boolean(req.auth), username: req.auth ? req.auth.username : null });
+    res.json({
+      ok: true,
+      authenticated: Boolean(req.auth),
+      username: req.auth ? req.auth.username : null,
+      // Only with a 2FA enrollment-only session (TWOFA_REQUIRED_ROLES).
+      ...(req.auth && req.auth.twofaEnrollOnly ? { twofa_enroll_required: true } : {})
+    });
   });
 
   app.get('/api/version', (req, res) => {
