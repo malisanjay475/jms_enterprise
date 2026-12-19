@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.283.1",
+  "latest": "1.283.2",
   "versions": [
+    {
+      "version": "1.283.2",
+      "date": "2026-12-19",
+      "title": "Label Print Station only prints by itself in the app",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Label Print Station no longer marks phone jobs PRINTED when it was only opened in a browser: it prints by itself only in JMS Label Printer 1.5, and a browser print asks whether the labels really printed."
+            },
+            {
+              "type": "fix",
+              "text": "QC labels no longer fall back to the billing printer: the station picks the TSC printer the first time and each label PC keeps its own printer."
+            },
+            {
+              "type": "improvement",
+              "text": "The station shows which server it takes jobs from, so each factory's label PC matches the server its QC phones use."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.283.1",
       "date": "2026-12-19",
