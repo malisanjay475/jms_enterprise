@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.284.0",
+  "latest": "1.284.1",
   "versions": [
+    {
+      "version": "1.284.1",
+      "date": "2026-12-19",
+      "title": "Factory servers start up quickly again",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "A factory server no longer freezes for about 40 seconds after every restart: it now remembers which website files it has already compressed and does the compressing in the background, so pages keep loading while it starts."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.284.0",
       "date": "2026-12-19",
