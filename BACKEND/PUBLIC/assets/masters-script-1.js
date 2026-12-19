@@ -465,6 +465,11 @@
     }
 
     function currentUserCanVerifyStep(step) {
+      // Special right "masters.verify_<step>" (User Management); the role rules below are the fallback.
+      return JPSMS.auth.hasRight('masters.verify_' + step.key, () => currentUserCanVerifyStepByRole(step));
+    }
+
+    function currentUserCanVerifyStepByRole(step) {
       const u = JPSMS.auth.getUser() || {};
       const role = String(u.role_code || '').toLowerCase();
       // admin AND superadmin can complete any step, including NKB Authorise.

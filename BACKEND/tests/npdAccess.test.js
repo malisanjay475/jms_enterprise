@@ -347,3 +347,30 @@ describe('NPD OR - JR Number value', () => {
     expect(cleanStages({ or_jr_number: 'x'.repeat(300) }).or_jr_number.length).toBe(100);
   });
 });
+
+describe('NPD columns and powers come from User Management rights', () => {
+  const withRights = (role_code, rights) => ({ username: 'p', role_code, permissions: { __rights: rights } });
+
+  test('any person can be given only the Purchase columns', () => {
+    const u = withRights('store_keeper', { 'npd.cols_purchase': true });
+    expect(roleDepts(u)).toEqual(['Purchase']);
+    expect(editableStageKeys(u)).toEqual(STAGES.filter((s) => s.depts.includes('Purchase')).map((s) => s.key));
+  });
+
+  test('a Purchase role keeps its columns until they are unticked', () => {
+    expect(editableStageKeys({ username: 'p', role_code: 'purchase_executive' })).toEqual(['packing_receiving']);
+    expect(editableStageKeys(withRights('purchase_executive', { 'npd.cols_purchase': false }))).toEqual([]);
+  });
+
+  test('add-only, files and H.O work can be given to anyone', () => {
+    const u = withRights('store_keeper', { 'npd.add_items': true, 'npd.files': true });
+    expect(canAddItems(u)).toBe(true);
+    expect(canManageFiles(u)).toBe(true);
+    expect(canEditSheet(u)).toBe(false);
+    expect(canAddItems(withRights('sales_coordinator', { 'npd.add_items': false }))).toBe(false);
+  });
+
+  test('every department has its own right', () => {
+    expect(Object.values(DEPT_ROLES).every((k) => /^npd\.cols_/.test(k))).toBe(true);
+  });
+});

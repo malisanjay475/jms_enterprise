@@ -28,6 +28,7 @@
 
 const { getFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
+const accessEngine = require('../access/accessEngine');
 const { buildTonnageWorkbook } = require('./tonnageWorkbook');
 const packingProgress = require('./packingProgress');
 const { allocateParts, buildParts } = require('./orderParts');
@@ -1322,7 +1323,6 @@ function registerOrderTrackerRoutes(app, pool) {
      Records pieces of a plan's part taken from WIP stock (qty 0 clears it). Order
      Tracker and the Machine Timeline popup count them as made. Signed-in planners,
      PPC managers, Admin and Superadmin only. */
-  const WIP_ROLE = r => /^(superadmin|admin)$/.test(r) || /ppc|plan/.test(r);
   app.post('/api/order-tracker/plan-wip', async (req, res) => {
     try {
       const username = req.auth && req.auth.username;
@@ -1330,9 +1330,9 @@ function registerOrderTrackerRoutes(app, pool) {
       const u = (await pool.query(
         `SELECT u.username, u.role_code, r.label AS role_label
            FROM users u LEFT JOIN roles r ON r.code = u.role_code WHERE u.username = $1 LIMIT 1`, [username])).rows[0];
-      const roles = u ? [u.role_code, u.role_label].map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')) : [];
-      if (!roles.some(WIP_ROLE)) {
-        return res.status(403).json({ ok: false, error: 'Only planners, PPC, Admin and Superadmin can record WIP stock' });
+      // Special right "planning.order_wip" in User Management (default: planner / PPC roles, admin).
+      if (!u || !accessEngine.hasRight(u, 'planning.order_wip')) {
+        return res.status(403).json({ ok: false, error: 'You do not have the right to record WIP stock.' });
       }
       const b = req.body || {};
       const planId = String(b.plan_id || '').trim();

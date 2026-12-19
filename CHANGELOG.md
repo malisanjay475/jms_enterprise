@@ -11,6 +11,47 @@ part of your PR. On release, the `[Unreleased]` items move under the new version
 > Note: historical machine-readable release data also lives in `RELEASE_MANIFEST.json` and the
 > per-release changelog used by the deploy tooling. This file is the human-readable summary.
 
+## [1.276.0] - 2026-12-16
+
+### Added
+- **NPD column rights** (`rightsRegistry.js` `NPD_DEPTS`, group "NPD · columns a person can edit"): one special right per NPD department (`npd.cols_toolroom`, `npd.cols_moulding`, `npd.cols_planning`, `npd.cols_ppc_team`, `npd.cols_qc`, `npd.cols_packing`, `npd.cols_purchase`, `npd.cols_production`, `npd.cols_wh`, `npd.cols_ho`). `registerNpdRoutes.js` `roleDepts()` now reads these rights instead of the hard-coded `DEPT_ROLES` lists, and each right's description lists the columns it opens. Defaults are the old department roles, so nobody's access changes on upgrade.
+- **More NPD rights**: `npd.add_items` (was the Sales Co-ordinator role pattern), `npd.files` (was QC roles), `npd.ho_work` (was the Sales Co-ordinator H.O pattern: factory, trial colours, see every product).
+- **`planning.restore_completed`**: the Restore button on Completed Plans was a browser-only role check (Planner, PPC managers, superadmin); it is now a right, also checked on `POST /api/planning/restore-plan`. Admin gets it too.
+
+## [1.275.0] - 2026-12-15
+
+### Added
+- **Access Center in User Management** (`users.html`, rewritten): tabs Users (search, role and status filters), Roles (editable role templates) and Who can do what (users x special rights matrix with the source of each answer, CSV/Excel export). The user editor has Login & role, Factories, Apps & pages, Actions and Special rights sections, Copy access from a user and Reset to role.
+- **Special rights registry** (`src/modules/access/rightsRegistry.js`): 31 rights in 8 groups (DPR, Planning, Masters mould verification, Quality, Shifting, Maintenance, NPD, HR) replacing every hard-coded role list in the server. Each right keeps the old role list as its default, so nobody loses or gains access on upgrade.
+- **Access engine** (`src/modules/access/accessEngine.js`): answer order is Superadmin (always yes) -> the person's own Allow/Deny (`users.permissions.__rights`) -> role template (`roles.permissions.__rights`) -> Admin (yes) -> the old default role list. Users and roles are cached in memory, refreshed every 60 s and on every save.
+- **Per-page ticks** (`permissions.__pages`): every `PUBLIC/*.html` page is found on disk and can be allowed or blocked per person or per role; an allowed page also opens for the Supervisor / QC Supervisor / Shifting Supervisor app roles and shows in the side menu.
+- APIs: `GET /api/access/me` (any login), `GET /api/access/catalog` and `/api/access/report` (user managers), `POST /api/access/roles/save|delete` (Admin, main server only). `roles` gets `permissions`, `description`, `is_active`, `updated_at`; roles `hr_manager`, `employee`, `jms_supervisor` are added if missing.
+- Browser: `JPSMS.auth.hasRight(key, fallback)`, `JPSMS.auth.loadAccess()`; DPR, Quality, FPA, Maintenance, Planning, Masters, Supervisor app, Excel View and HR Interview pages use it.
+
+### Changed
+- Server checks moved to rights: DPR delete / row delete / back-date, plan delete, create priority, Extra Qty, order hold, Order Tracker WIP, PPC and Moulding approval, the six mould verification steps, QC hold release and verify, FPA approve, QC entry and FPA photo delete, QC memo actions, shifting close, maintenance manage / alerts, One Page Report edit, Job Active review, NPD sheet edit, all HRMS modules, KRA Performance, Interview Panel and interview file downloads.
+- A user manager who is not an Admin cannot give a special right they do not have themselves.
+
+### Known limits
+- QC / FPA notifications are still sent to roles, not to people with the right.
+- With several PM2 workers, a change can take up to 60 s to reach the other workers.
+
+## [1.274.1] - 2026-12-15
+
+### Security
+- User Management (`/api/users/save|delete|password`, and the unused `/api/admin/users/*` copies): only an Admin or Superadmin can create, change, reset or delete an Admin, or give the Admin role; only a Superadmin can do it for a Superadmin. A user manager who is not an Admin cannot change their own role or rights. Rules live in `src/app/userAccessGuards.js`.
+- `POST /api/roles/create` needs Admin (was: anyone with User Management access).
+- KRA Performance employee form (`/api/hr-performance/employees`): needs a verified login (it trusted the `X-User-Name` header), never sets or changes `users.role_code` (HR could make anyone Admin or Superadmin), and cannot change or delete an Admin / Superadmin login unless the actor is one.
+
+### Fixed
+- Saving an employee in KRA Performance no longer resets their role to Employee / HR Manager / Admin and no longer wipes their other factory access.
+
+## [1.270.2] - 2026-12-15
+
+### Security
+- Admin and superadmin web sessions last 12 hours (sliding) instead of 7 days; `AUTH_ADMIN_SESSION_TTL_HOURS` overrides it (168 = old behaviour). Other roles and chat-app sessions are unchanged.
+- `docker-compose.vps-v1-isolated.yml` passes `AUTH_REQUIRE_SESSION`, `AUTH_SESSION_TTL_HOURS`, `AUTH_ADMIN_SESSION_TTL_HOURS` and `ASSEMBLY_DEVICE_KEY` from the server `.env` (all default empty = unchanged).
+
 ## [1.270.1] - 2026-12-15
 
 ### Security

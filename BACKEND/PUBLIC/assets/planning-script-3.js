@@ -8998,11 +8998,11 @@
 
             // PERMANENT DELETE - admin/superadmin + ppc_ass_manager / ppc_manager
             // (the server enforces the same set on /api/planning/delete).
-            if (window.JPSMS && window.JPSMS.auth && (function () {
+            if (window.JPSMS && window.JPSMS.auth && JPSMS.auth.hasRight('planning.delete_plan', function () {
               const u = JPSMS.auth.getUser() || {};
               const r = String(u.role_code || u.role || '').toLowerCase();
               return JPSMS.auth.hasRole('admin') || ['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
-            })()) {
+            })) {
               actionHtml += `
                 <button class="btn icon mini master-action-btn delete" 
                    title="Delete Plan Permanently"
@@ -10254,136 +10254,116 @@
         return labels;
       };
 
+      // Print Label (v1.281.0): the server issues the labels, so everyone together can
+      // print only the plan qty; PPC (right "planning.labels_over_plan") can print more
+      // with a reason. Labels say QC PENDING; the QC app prints QC OK / HOLD / REJECT.
       window.printJobLabels = async function (or, jc, opts) {
-        const win = window.open('', '_blank', 'width=980,height=900');
-        if (!win) return alert('Pop-up blocked. Please allow pop-ups for label printing.');
-        win.document.write(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>Preparing Labels</title>
-            <style>
-              body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Arial, sans-serif; color: #0f172a; background: #f8fafc; }
-              .box { border: 1px solid #cbd5e1; background: #fff; padding: 22px 28px; font-weight: 900; box-shadow: 0 18px 50px rgba(15,23,42,.12); }
-            </style>
-          </head>
-          <body><div class="box">Preparing labels...</div></body>
-          </html>
-        `);
-        win.document.close();
+        const o = opts && typeof opts === 'object' ? opts : {};
+        const api = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : window.api;
+        const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const job = { or_jr_no: or || '', jc_no: jc || '', plan_id: o.planId || '', our_code: o.ourCode || '' };
+        const qs = Object.keys(job).filter((k) => job[k]).map((k) => `${k}=${encodeURIComponent(job[k])}`).join('&');
+        let sum;
         try {
-          if (typeof toast === 'function') toast('Preparing QR Labels...', 'info');
-          const o = { ...(opts || {}), or, jc };
-          const { header, items } = await window.getJobCardPrintPayload(or, jc, opts);
-          const labels = window.buildJobCardLabels(header, items, o);
-          const api = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : window.api;
-          try {
-            await api.post('/planning/job-card-label-log', { labels });
-          } catch (logErr) {
-            console.warn('Label log failed:', logErr);
-          }
-
-          const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-          const labelJson = JSON.stringify(labels).replace(/</g, '\\u003c');
-          const labelCardList = labels.map((l, idx) => `
-            <section class="label">
-              <div class="label-title">IDENTIFICATION LABEL</div>
-              <div class="label-row"><div class="k">M/C No:-</div><div class="v strong">${esc(l.machine_name)}</div></div>
-              <div class="label-row"><div class="k">Job NO:-</div><div class="v strong">${esc(l.jc_no || l.plan_id)}</div></div>
-              <div class="label-row item-row"><div class="k item-key">Item Name</div><div class="v item-name-cell">${esc(l.item_name)}</div></div>
-              <div class="label-row"><div class="k">Mould :-</div><div class="v strong">${esc(l.mould_no || l.mould_name)}</div></div>
-              <div class="label-row"><div class="k">Color :-</div><div class="v strong">${esc(l.colour)}</div></div>
-              <div class="lower-grid">
-                <div class="qr-cell"><div id="qr-${idx}" class="qr"></div></div>
-                <div class="side-grid">
-                  <div class="side-row"><div class="k side-key">SFG std :-</div><div class="sfg-std-value">${esc(l.sfg_std_packing)}</div></div>
-                  <div class="side-row"><div class="k side-key">Shift :-</div><div class="v strong">${esc(header.shift || header.shift_name || '')}</div></div>
-                  <div class="side-row"><div class="k side-key">Label</div><div class="v strong">${l.label_no}/${l.total_labels}</div></div>
-                </div>
-              </div>
-            </section>
-          `);
-          const labelSheets = [];
-          // One 50 x 50 mm label per page (single-label roll).
-          for (let i = 0; i < labelCardList.length; i += 1) {
-            labelSheets.push(`
-              <div class="label-sheet">
-                ${labelCardList[i]}
-              </div>
-            `);
-          }
-
-          const title = esc(header.jc_no || jc || '');
-          win.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <title>QR Labels - ${title}</title>
-              <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
-              <style>
-                @page { size: 50mm 50mm; margin: 0; }
-                * { box-sizing: border-box; }
-                html, body { width: 50mm; margin: 0; padding: 0; }
-                body { font-family: Arial, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                .label-sheet { width: 50mm; height: 50mm; position: relative; page-break-after: always; break-after: page; overflow: hidden; }
-                .label { width: 48mm; height: 48mm; padding: 0; overflow: hidden; position: absolute; top: 1mm; left: 1mm; background: #fff; border: 1.25px solid #000; display: grid; grid-template-rows: 3.15mm 3.45mm 3.45mm 8.05mm 3.45mm 3.45mm 1fr; }
-                .label-title { display: flex; align-items: center; justify-content: center; min-height: 0; border-bottom: 1.05px solid #000; font-size: 6.15px; line-height: 1; font-weight: 900; letter-spacing: 0; overflow: hidden; }
-                .label-row { display: grid; grid-template-columns: 11.7mm 1fr; min-height: 0; border-bottom: 1.05px solid #000; }
-                .label-row > div, .side-row > div { min-width: 0; min-height: 0; padding: .12mm .42mm; display: flex; align-items: center; overflow: hidden; color: #000; }
-                .k { border-right: 1.05px solid #000; font-size: 6.4px; line-height: .98; font-weight: 900; white-space: nowrap; }
-                .v { font-size: 6.75px; line-height: .98; overflow-wrap: anywhere; }
-                .strong { font-weight: 900; }
-                .item-key { font-size: 6.05px; }
-                .item-name-cell { white-space: normal; word-break: normal; overflow-wrap: anywhere; align-content: center; line-height: 1.02; font-size: 6.35px; font-weight: 900; }
-                .lower-grid { min-height: 0; display: grid; grid-template-columns: 23.5mm 1fr; overflow: hidden; }
-                .qr-cell { min-height: 0; display: flex; align-items: center; justify-content: center; padding: .55mm; border-right: 1.05px solid #000; overflow: hidden; }
-                .qr { width: 21.2mm; height: 21.2mm; display: flex; align-items: center; justify-content: center; background:#fff; overflow:hidden; }
-                .qr img, .qr canvas { width: 21.2mm !important; height: 21.2mm !important; image-rendering: pixelated; display:block; }
-                .side-grid { min-height: 0; display: grid; grid-template-rows: repeat(3, 1fr); overflow: hidden; }
-                .side-row { min-height: 0; display: grid; grid-template-columns: 11.3mm 1fr; border-bottom: 1.05px solid #000; overflow: hidden; }
-                .side-row:last-child { border-bottom: 0; }
-                .side-key { font-size: 6.15px; white-space: nowrap; }
-                .sfg-std-value { justify-content: center; font-size: 9.9px; line-height: 1; font-weight: 900; text-align: center; }
-              </style>
-            </head>
-            <body>
-              ${labelSheets.join('')}
-              <script>
-                const labels = ${labelJson};
-                function renderQrLabels() {
-                  if (!window.QRCode) return setTimeout(renderQrLabels, 150);
-                  labels.forEach((label, idx) => {
-                    const node = document.getElementById('qr-' + idx);
-                    if (!node) return;
-                    new QRCode(node, {
-                      text: label.scan_url || label.scan_code || label.label_uid,
-                      width: 170,
-                      height: 170,
-                      colorDark: '#000000',
-                      colorLight: '#ffffff',
-                      correctLevel: QRCode.CorrectLevel.Q
-                    });
-                  });
-                  setTimeout(() => {
-                    window.focus();
-                    window.print();
-                  }, 900);
-                }
-                renderQrLabels();
-              <\/script>
-            </body>
-            </html>
-          `);
-          win.document.close();
+          const r = await api.get(`/planning/job-card-labels/summary?${qs}`);
+          if (!r || r.ok === false) throw new Error((r && r.error) || 'Could not read the job');
+          sum = r.data || {};
         } catch (e) {
-          console.error(e);
-          if (win && !win.closed) {
-            win.document.open();
-            win.document.write('<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:24px"><h3>Label print failed</h3><p>' + String(e.message || e).replace(/[&<>]/g, '') + '</p></body></html>');
-            win.document.close();
-          }
-          alert('Error printing labels: ' + e.message);
+          alert('Print Label: ' + (e.message || e));
+          return;
         }
+        if (typeof window.JmsJobLabel === 'undefined') {
+          alert('Label layout did not load. Reload the page (Ctrl+F5) and try again.');
+          return;
+        }
+
+        const left = Number(sum.remaining_labels) || 0;
+        const canOver = !!sum.can_over_print;
+        const colours = Array.isArray(sum.colours) ? sum.colours : [];
+        document.getElementById('pjcLabelDlg')?.remove();
+        const wrap = document.createElement('div');
+        wrap.id = 'pjcLabelDlg';
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+        wrap.innerHTML = `
+          <div role="dialog" aria-modal="true" aria-labelledby="pjcLblTitle" style="background:#fff;border-radius:14px;max-width:430px;width:100%;padding:20px 22px;box-shadow:0 24px 60px rgba(15,23,42,.25);font-family:inherit;color:#0f172a">
+            <h3 id="pjcLblTitle" style="margin:0 0 4px;font-size:1.1rem;font-weight:800">Print labels</h3>
+            <div style="color:#475569;font-size:.85rem;margin-bottom:14px">${esc(sum.jc_no || jc || '')} · ${esc(sum.order_no || or || '')}</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center">
+              <div style="background:#f1f5f9;border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">PLAN</div><div style="font-weight:800">${esc(sum.plan_qty)} pcs</div><div style="font-size:.72rem;color:#64748b">${esc(sum.total_labels)} labels</div></div>
+              <div style="background:#f1f5f9;border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">PRINTED</div><div style="font-weight:800">${esc(sum.printed_qty)} pcs</div><div style="font-size:.72rem;color:#64748b">${esc(sum.printed_labels)} labels</div></div>
+              <div style="background:${left > 0 ? '#ecfdf5' : '#fef2f2'};border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">LEFT</div><div style="font-weight:800;color:${left > 0 ? '#047857' : '#b91c1c'}">${esc(left)} labels</div><div style="font-size:.72rem;color:#64748b">SFG std ${esc(sum.sfg_std)}</div></div>
+            </div>
+            ${colours.length > 1 ? `
+              <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblColour">Colour</label>
+              <select id="pjcLblColour" class="form-control" style="width:100%;margin-bottom:12px">
+                ${colours.map((c) => `<option value="${esc(c.colour)}">${esc(c.colour)} (${esc(c.plan_qty)} pcs)</option>`).join('')}
+              </select>` : ''}
+            <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblCount">Labels to print</label>
+            <input id="pjcLblCount" type="number" min="1" step="1" class="form-control" style="width:100%;margin-bottom:6px" value="${left > 0 ? left : (canOver ? 1 : 0)}">
+            <div id="pjcLblHint" style="font-size:.78rem;color:#64748b;min-height:1.1em;margin-bottom:8px"></div>
+            <div id="pjcLblReasonWrap" style="display:none">
+              <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblReason">Reason for extra labels</label>
+              <textarea id="pjcLblReason" class="form-control" rows="2" maxlength="300" style="width:100%;margin-bottom:8px" placeholder="Label torn, bag re-packed"></textarea>
+            </div>
+            <div id="pjcLblErr" role="alert" style="color:#b91c1c;font-size:.82rem;min-height:1.1em;margin-bottom:8px"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button type="button" class="btn" id="pjcLblCancel">Cancel</button>
+              <button type="button" class="btn btn-primary" id="pjcLblGo" style="font-weight:800">Print</button>
+            </div>
+          </div>`;
+        document.body.appendChild(wrap);
+        const $ = (id) => wrap.querySelector('#' + id);
+        const close = () => wrap.remove();
+        const refresh = () => {
+          const n = parseInt($('pjcLblCount').value, 10) || 0;
+          const over = n > left;
+          $('pjcLblReasonWrap').style.display = over && canOver ? 'block' : 'none';
+          $('pjcLblErr').textContent = '';
+          $('pjcLblHint').textContent = over
+            ? (canOver ? `${n - left} more than the plan qty. A reason is needed.` : `Only ${left} label${left === 1 ? '' : 's'} left. Ask PPC to print more.`)
+            : `Labels ${Number(sum.printed_labels || 0) + 1} to ${Number(sum.printed_labels || 0) + n} of ${sum.total_labels}, marked QC PENDING.`;
+          $('pjcLblGo').disabled = n < 1 || (over && !canOver);
+        };
+        $('pjcLblCount').addEventListener('input', refresh);
+        $('pjcLblCancel').addEventListener('click', close);
+        wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+        wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+        refresh();
+        $('pjcLblCount').focus();
+
+        $('pjcLblGo').addEventListener('click', async () => {
+          const n = parseInt($('pjcLblCount').value, 10) || 0;
+          const reason = ($('pjcLblReason').value || '').trim();
+          if (n < 1) { $('pjcLblErr').textContent = 'Enter how many labels to print.'; return; }
+          if (n > left && canOver && !reason) { $('pjcLblErr').textContent = 'Type the reason for the extra labels.'; $('pjcLblReason').focus(); return; }
+          // Open the print window inside the click, or the browser blocks it.
+          const win = window.open('', '_blank', 'width=520,height=640');
+          if (!win) { $('pjcLblErr').textContent = 'Pop-up blocked. Allow pop-ups for this site.'; return; }
+          win.document.write('<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;display:grid;place-items:center;min-height:90vh"><b>Preparing labels...</b></body></html>');
+          win.document.close();
+          $('pjcLblGo').disabled = true;
+          try {
+            const body = { ...job, count: n, reason };
+            const colourSel = $('pjcLblColour');
+            if (colourSel) body.colour = colourSel.value;
+            const r = await api.post('/planning/job-card-labels/issue', body);
+            if (!r || r.ok === false) throw new Error((r && r.error) || 'Print failed');
+            const labels = r.labels || r.data || [];
+            win.document.open();
+            win.document.write(window.JmsJobLabel.documentHtml(labels, { title: sum.jc_no || jc }));
+            win.document.close();
+            setTimeout(() => {
+              try { window.JmsJobLabel.fit(win.document); } catch (_) { }
+              try { win.focus(); win.print(); } catch (_) { }
+            }, 400);
+            close();
+            if (typeof window.toast === 'function') window.toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to print`, 'success');
+          } catch (e) {
+            try { win.close(); } catch (_) { }
+            $('pjcLblErr').textContent = e.message || String(e);
+            $('pjcLblGo').disabled = false;
+          }
+        });
       };
 
       window.showJobCardLabelLog = async function (or, jc, opts) {
@@ -10446,9 +10426,11 @@
               <td>${esc(r.colour)}</td>
               <td>${esc(r.label_no)}/${esc(r.total_labels)}</td>
               <td>${esc(r.label_qty)}</td>
+              <td>${esc(r.qc_status || '')}${r.source === 'qc' ? ' · QC app' : ''}</td>
               <td>${esc(r.printed_by)}</td>
+              <td>${r.over_plan ? '<b>Extra:</b> ' : ''}${esc(r.print_reason || '')}</td>
             </tr>
-          `).join('') : '<tr><td colspan="10" style="text-align:center; padding:28px; color:#64748b">No label print log found.</td></tr>';
+          `).join('') : '<tr><td colspan="12" style="text-align:center; padding:28px; color:#64748b">No label print log found.</td></tr>';
           const win = window.open('', '_blank', 'width=1200,height=800');
           if (!win) return alert('Pop-up blocked. Please allow pop-ups for label log.');
           win.document.write(`
@@ -10462,7 +10444,7 @@
               td:nth-child(2) { font-family: Consolas, monospace; font-size: 11px; }
             </style></head><body>
             <h2>Label Print Log</h2>
-            <table><thead><tr><th>Printed At</th><th>Label UID</th><th>OR No</th><th>JC No</th><th>Machine</th><th>Mould</th><th>Colour</th><th>No</th><th>Qty</th><th>Printed By</th></tr></thead><tbody>${htmlRows}</tbody></table>
+            <table><thead><tr><th>Printed At</th><th>Label UID</th><th>OR No</th><th>JC No</th><th>Machine</th><th>Mould</th><th>Colour</th><th>No</th><th>Qty</th><th>Status</th><th>Printed By</th><th>Reason</th></tr></thead><tbody>${htmlRows}</tbody></table>
             </body></html>
           `);
           win.document.close();

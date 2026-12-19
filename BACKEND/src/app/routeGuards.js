@@ -44,6 +44,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/chat(\/|$)/, need: 'session' },
   // Visitor management staff side (the public visitor form is /api/visit, no session).
   { method: '*', path: /^\/api\/visitors(\/|$)/, need: 'session' },
+  // KRA online: who you are decides whose KRA you fill, review and approve.
+  { method: '*', path: /^\/api\/kra(\/|$)/, need: 'session' },
   // Points the Modbus collector at factory-LAN IPs.
   { method: 'PUT', path: /^\/api\/machine-data\/config\/[^/]+\/?$/, need: 'admin' },
   // DPR data changes. These handlers took the actor's role from the request body
@@ -90,7 +92,8 @@ const GUARDED_ROUTES = [
   { method: 'POST', path: /^\/api\/admin\/close-plant\/?$/, need: 'session' },
   { method: 'DELETE', path: /^\/api\/admin\/close-plant\/[^/]+\/?$/, need: 'session' },
   { method: 'POST', path: /^\/api\/sync\/(force-full-push|push-uploads)\/?$/, need: 'session' },
-  { method: 'POST', path: /^\/api\/roles\/create\/?$/, need: 'manageUsers' },
+  // New roles: Admin only (Dec-2026 access audit).
+  { method: 'POST', path: /^\/api\/roles\/create\/?$/, need: 'admin' },
   { method: 'POST', path: /^\/api\/settings\/?$/, need: 'session' },
   { method: 'POST', path: /^\/api\/notifications\/send\/?$/, need: 'session' },
   { method: 'POST', path: /^\/api\/hr\/(operators|upload-operators|operators\/delete)\/?$/, need: 'session' },
@@ -108,7 +111,16 @@ const GUARDED_ROUTES = [
   // them; they are for an admin chasing a data problem, not for anyone on the internet.
   { method: 'GET', path: /^\/api\/debug(\/|$)/, need: 'admin' },
   { method: 'GET', path: /^\/api\/dpr\/debug\/?$/, need: 'admin' },
-  { method: 'GET', path: /^\/api\/planning\/debug-jc-link\/?$/, need: 'admin' }
+  { method: 'GET', path: /^\/api\/planning\/debug-jc-link\/?$/, need: 'admin' },
+  // Dec-2026 access audit: the HR employee form creates, edits and deletes logins and
+  // took the actor from the X-User-Name header. It needs a verified login.
+  { method: '*', path: /^\/api\/hr-performance\/employees(\/|$)/, need: 'session' },
+  // Access Center (User Management): own rights for everyone logged in; the catalog and
+  // report for user managers; role templates for Admins.
+  { method: 'GET', path: /^\/api\/access\/me\/?$/, need: 'session' },
+  { method: 'GET', path: /^\/api\/access\/(catalog|report)\/?$/, need: 'manageUsers' },
+  { method: 'POST', path: /^\/api\/access\/roles\/(save|delete)\/?$/, need: 'admin' },
+  { method: '*', path: /^\/api\/access(\/|$)/, need: 'admin' }
 ];
 
 // Express routes case-insensitively by default and answers HEAD with the GET handler,

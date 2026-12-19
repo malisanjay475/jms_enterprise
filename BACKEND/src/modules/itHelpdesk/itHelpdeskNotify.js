@@ -112,9 +112,10 @@ async function send(db, recipients, text, ticketNo) {
 }
 
 // ---------------- who hears what ----------------
-async function teamUsernames(db) {
-  const { rows } = await db.query('SELECT username FROM it_team WHERE active');
-  return rows.map((r) => r.username);
+/** Active team members who work on that desk (heads work on both). */
+async function teamUsernames(db, desk = 'it') {
+  const { rows } = await db.query('SELECT username, role, desk FROM it_team WHERE active');
+  return rows.filter((r) => core.worksOn(r, desk)).map((r) => r.username);
 }
 
 async function messagesFor(db, e, t) {
@@ -127,12 +128,16 @@ async function messagesFor(db, e, t) {
   const out = [];
   const add = (to, text) => out.push({ to, text });
   const track = '\nTrack it in JMS Chat (☰ → 🛠 IT Help) or JMS → IT Helpdesk.';
+  const desk = core.deskOf(t.desk);
+  const sw = desk === 'software';
+  const what = sw ? 'software query' : 'IT ticket';
+  const P = (p) => core.priorityLabel(desk, p);
 
   switch (e.kind) {
     case 'created':
       if (t.kind !== 'ticket') break;
-      add([raiser], `🎫 Your IT ticket ${no} is received.\n${t.title}\nPriority: ${P(t.priority)} · ${t.category}\nTarget fix by: ${fmt(t.due_at)}${track}`);
-      add(not(await teamUsernames(db)), `🆕 New IT ticket ${no} · ${P(t.priority)}\n${t.title}\nFrom: ${raiser}${t.location ? ` · ${t.location}` : ''}${t.contact ? ` · 📞 ${t.contact}` : ''}\nCategory: ${t.category}\nFix by: ${fmt(t.due_at)}`);
+      add([raiser], `🎫 Your ${what} ${no} is received.\n${t.title}\nPriority: ${P(t.priority)} · ${t.category}\nTarget fix by: ${fmt(t.due_at)}${track}`);
+      add(not(await teamUsernames(db, desk)), `🆕 New ${what} ${no} · ${P(t.priority)}\n${t.title}\nFrom: ${raiser}${t.location ? ` · ${t.location}` : ''}${t.contact ? ` · 📞 ${t.contact}` : ''}\n${sw ? `About: ${t.category}${t.module ? ` · ${t.module}` : ''}` : `Category: ${t.category}`}\nFix by: ${fmt(t.due_at)}`);
       break;
     case 'assigned':
       if (t.kind === 'task') {
@@ -157,13 +162,13 @@ async function messagesFor(db, e, t) {
       break;
     case 'comment':
     case 'photo': {
-      const what = e.kind === 'photo' && !e.note ? '📷 added a photo' : (e.note || '').slice(0, 800);
-      if (e.internal) { add(not([assignee]), `🔒 Internal note on ${head} by ${by}:\n${what}`); break; }
+      const msg = e.kind === 'photo' && !e.note ? '📷 added a photo' : (e.note || '').slice(0, 800);
+      if (e.internal) { add(not([assignee]), `🔒 Internal note on ${head} by ${by}:\n${msg}`); break; }
       if (core.lower(by) === core.lower(raiser)) {
-        add(not(assignee ? [assignee] : await teamUsernames(db)), `💬 ${raiser} on ${head}:\n${what}`);
+        add(not(assignee ? [assignee] : await teamUsernames(db, desk)), `💬 ${raiser} on ${head}:\n${msg}`);
       } else {
-        add(not([raiser]), `💬 ${by} (IT) on ${head}:\n${what}\nReply in IT Help.`);
-        if (assignee && core.lower(assignee) !== core.lower(by)) add(not([assignee]), `💬 ${by} on ${head}:\n${what}`);
+        add(not([raiser]), `💬 ${by} (IT) on ${head}:\n${msg}\nReply in IT Help.`);
+        if (assignee && core.lower(assignee) !== core.lower(by)) add(not([assignee]), `💬 ${by} on ${head}:\n${msg}`);
       }
       break;
     }
@@ -173,6 +178,12 @@ async function messagesFor(db, e, t) {
     case 'due':
       add(not([assignee]), `📅 ${head}: due time changed to ${fmt(e.to_value)} by ${by}.`);
       break;
+    case 'forward': {
+      const toDesk = core.deskOf(e.to_value);
+      add(not([raiser]), `↪️ ${head} was moved to the ${core.DESK_LABEL[toDesk]} by ${by}.\n${e.note || ''}\nNew target fix by: ${fmt(t.due_at)}`);
+      add(not(await teamUsernames(db, toDesk)), `↪️ ${head} came to the ${core.DESK_LABEL[toDesk]} from ${by}.\n${e.note || ''}\nPriority: ${P(t.priority)} · Fix by: ${fmt(t.due_at)}`);
+      break;
+    }
     case 'rating':
       add(not([t.resolved_by || assignee]), `⭐ ${raiser} rated ${head}: ${'★'.repeat(Number(e.to_value) || 0)}${'☆'.repeat(5 - (Number(e.to_value) || 0))}${e.note ? `\n“${e.note}”` : ''}`);
       break;
@@ -236,10 +247,34 @@ async function notifyOverdue(db) {
   const heads = await core.headUsernames(db);
   for (const t of rows) {
     await db.query('INSERT INTO it_overdue_done (ticket_sync_id, due_at) VALUES ($1, $2) ON CONFLICT DO NOTHING', [t.sync_id, t.due_at]);
-    const what = t.kind === 'task' ? 'Task' : 'Ticket';
+    const what = t.kind === 'task' ? 'Task' : core.deskOf(t.desk) === 'software' ? 'Software query' : 'Ticket';
     await send(db, [t.assigned_to, ...heads],
-      `⏰ OVERDUE · ${what} ${t.ticket_no} (${P(t.priority)})\n${t.title}\nWas due ${fmt(t.due_at)} · ${t.assigned_to ? `with ${t.assigned_to}` : 'not assigned yet'}`,
+      `⏰ OVERDUE · ${what} ${t.ticket_no} (${core.priorityLabel(t.desk, t.priority)})\n${t.title}\nWas due ${fmt(t.due_at)} · ${t.assigned_to ? `with ${t.assigned_to}` : 'not assigned yet'}`,
       t.ticket_no).catch((err) => console.warn('[it-helpdesk] overdue:', err.message));
+  }
+  await escalateSoftware(db, heads);
+}
+
+/*
+ * Software desk: a second alert to the head(s) at 150% of the SLA time. The key in
+ * it_overdue_done is the 150% moment, so it differs from the due_at key of the first alert.
+ */
+async function escalateSoftware(db, heads) {
+  const { rows } = await db.query(
+    `SELECT t.*, t.due_at + (t.due_at - t.created_at - make_interval(mins => COALESCE(t.sla_paused_minutes, 0))) / 2 AS late_at
+       FROM it_tickets t
+      WHERE t.kind = 'ticket' AND COALESCE(t.desk, 'it') = 'software' AND t.status = ANY($1)
+        AND t.due_at + (t.due_at - t.created_at - make_interval(mins => COALESCE(t.sla_paused_minutes, 0))) / 2 < NOW()
+        AND t.due_at > NOW() - INTERVAL '4 days'
+        AND NOT EXISTS (SELECT 1 FROM it_overdue_done d WHERE d.ticket_sync_id = t.sync_id
+                         AND d.due_at = t.due_at + (t.due_at - t.created_at - make_interval(mins => COALESCE(t.sla_paused_minutes, 0))) / 2)
+      LIMIT 100`, [core.OPEN_STATUSES]
+  );
+  for (const t of rows) {
+    await db.query('INSERT INTO it_overdue_done (ticket_sync_id, due_at) VALUES ($1, $2) ON CONFLICT DO NOTHING', [t.sync_id, t.late_at]);
+    await send(db, [...heads, t.assigned_to],
+      `🚨 ESCALATED · Software query ${t.ticket_no} (${core.priorityLabel(t.desk, t.priority)})\n${t.title}\nWell past its target (${fmt(t.due_at)}) · ${t.assigned_to ? `with ${t.assigned_to}` : 'not assigned yet'}`,
+      t.ticket_no).catch((err) => console.warn('[it-helpdesk] escalate:', err.message));
   }
 }
 

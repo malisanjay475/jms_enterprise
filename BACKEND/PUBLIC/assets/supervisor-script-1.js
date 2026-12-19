@@ -770,7 +770,9 @@
     const BACKDATE_ROLES = ['sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager', 'planner', 'admin', 'superadmin'];
     function canBackDate() {
       if (isAllLineAccess()) return true;
-      return BACKDATE_ROLES.includes(String(session.role_code || '').trim().toLowerCase());
+      // Special right "dpr.backdate" (User Management); the role list is the fallback.
+      const byRole = () => BACKDATE_ROLES.includes(String(session.role_code || '').trim().toLowerCase());
+      return (window.JPSMS && JPSMS.auth && JPSMS.auth.hasRight) ? JPSMS.auth.hasRight('dpr.backdate', byRole) : byRole();
     }
 
     /* Refresh line access + global_access from the server so a stale cached session
