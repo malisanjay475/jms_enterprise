@@ -113,6 +113,7 @@ function buildMenu() {
       label: 'App',
       submenu: [
         { label: 'Billing Barcode', click: openJms },
+        { label: 'QC Label Print Station', click: () => win && win.loadURL(serverUrl() + '/qc_label_station.html') },
         { label: 'Reload', accelerator: 'F5', click: () => win && win.webContents.reload() },
         { label: 'Change server (Main / Factory)...', click: () => openSetup() },
         { label: 'Check for update', click: () => checkForUpdate(true) },
@@ -153,7 +154,8 @@ function rawPrint(printer, text) {
 
 ipcMain.handle('lp:info', event => {
   if (!fromJms(event)) return null;
-  return { version: pkg.version, printer: readCfg().printer || '', server: serverUrl() };
+  const c = readCfg();
+  return { version: pkg.version, printer: c.printer || '', qcPrinter: c.qcPrinter || '', server: serverUrl() };
 });
 ipcMain.handle('lp:printers', async event => {
   if (!fromJms(event)) return [];
@@ -173,6 +175,48 @@ ipcMain.handle('lp:printRaw', async (event, text) => {
   await rawPrint(printer, text);
   return true;
 });
+/* ---------- QC identification labels (qc_label_station.html, since 1.4.0) ----------
+   The page sends ready label HTML (one 50 x 50 mm label per page). It is shown in a
+   hidden window with scripts off and printed silently to the QC label printer. */
+ipcMain.handle('lp:setQcPrinter', (event, name) => {
+  if (!fromJms(event)) return false;
+  writeCfg({ qcPrinter: String(name || '') });
+  return true;
+});
+let htmlPrinting = Promise.resolve();
+ipcMain.handle('lp:printHtml', (event, opts) => {
+  if (!fromJms(event)) throw new Error('Not allowed');
+  const o = opts || {};
+  const html = String(o.html || '');
+  if (!html || html.length > 10 * 1024 * 1024) throw new Error('Nothing to print');
+  const c = readCfg();
+  const printer = c.qcPrinter || c.printer;
+  if (!printer) throw new Error('Choose the label printer first');
+  const mm = v => Math.max(10, Math.min(300, Number(v) || 50)) * 1000; // microns
+  const run = () => new Promise((resolve, reject) => {
+    const pw = new BrowserWindow({
+      show: false, width: 400, height: 400,
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    const done = (err) => { if (!pw.isDestroyed()) pw.destroy(); if (err) reject(err); else resolve(true); };
+    pw.webContents.once('did-fail-load', (_e, _c, desc) => done(new Error(desc || 'Label page did not load')));
+    pw.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        pw.webContents.print({
+          silent: true, deviceName: printer, printBackground: true,
+          margins: { marginType: 'none' },
+          pageSize: { width: mm(o.widthMm), height: mm(o.heightMm) },
+        }, (ok, reason) => done(ok ? null : new Error(reason || 'Print failed')));
+      }, 200);
+    });
+    pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  });
+  // one job at a time, in order
+  const p = htmlPrinting.then(run, run);
+  htmlPrinting = p.catch(() => {});
+  return p;
+});
+
 /* ---------- print preview (own window; the Windows print dialog has no preview) ----------
    The page lays the labels out in its print area (@page 150 x 100 mm) and calls
    printPreview(). We render that to a PDF, show it in a preview window with printer +

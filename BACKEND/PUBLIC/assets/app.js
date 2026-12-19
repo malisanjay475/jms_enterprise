@@ -1593,6 +1593,7 @@ function escHtml(value) {
                 { id: 'qc_fpa', label: 'FPA', icon: 'bi-clipboard-check', href: 'fpa.html' },
                 { id: 'qc_setup_rep', label: 'Setup STD vs Actual', icon: 'bi-rulers', href: 'qc_setup_report.html' },
                 { id: 'qc_memo', label: 'MEMO', icon: 'bi-journal-text', href: 'qc_memo.html' },
+                { id: 'qc_labels', label: 'Label Print Station', icon: 'bi-printer', href: 'qc_label_station.html' },
                 { id: 'qc_app', label: 'Supervisor App', icon: 'bi-phone', href: 'QCSupervisor.html' }
             ]
         },
@@ -1668,6 +1669,7 @@ function escHtml(value) {
             items: [
                 { id: 'it_mine', label: 'My Tickets', icon: 'bi-ticket-detailed', href: 'it_helpdesk.html#mine' },
                 { id: 'it_raise', label: 'Raise a Ticket', icon: 'bi-plus-circle', href: 'it_helpdesk.html#raise' },
+                { id: 'it_raise_sw', label: 'Raise a Software Query', icon: 'bi-code-square', href: 'it_helpdesk.html#raise-software' },
                 { id: 'it_queue', label: 'IT Queue', icon: 'bi-inboxes', href: 'it_helpdesk.html#queue', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
                 { id: 'it_tasks', label: 'IT Tasks', icon: 'bi-list-check', href: 'it_helpdesk.html#tasks', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
                 { id: 'it_dash', label: 'IT Head Dashboard', icon: 'bi-speedometer2', href: 'it_helpdesk.html#dashboard', visibleIf: (user) => isSuperadminUser(user) || localStorage.getItem('jms_it_role') === 'head' },
