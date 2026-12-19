@@ -114,6 +114,7 @@
             <div class="pm-actions">
                 <button class="btn btn-outline" id="btnExport"><i class="bi bi-download"></i> Export Excel</button>
                 <button class="btn btn-outline pm-edit" id="btnFillEan"><i class="bi bi-upc"></i> Fill EAN from ERP</button>
+                <button class="btn btn-outline" id="btnDeleteAll" style="display:none; color:#b91c1c; border-color:#fca5a5"><i class="bi bi-trash3"></i> Delete all</button>
                 <button class="btn btn-outline pm-edit" id="btnImport"><i class="bi bi-upload"></i> Import Excel</button>
                 <button class="btn btn-primary pm-edit" id="btnAdd"><i class="bi bi-plus-lg"></i> <span id="btnAddLabel">Add item</span></button>
             </div>
@@ -301,7 +302,7 @@
             const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             const fmt = (n, d = 0) => (n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
             const pph = (c) => (Number(c) > 0 ? Math.round(3600 / Number(c)) : null);
-            const S = { tab: 'items', page: 1, limit: 100, filter: 'all', canEdit: false, rows: [], stations: [], editId: null, stEditId: null, file: null };
+            const S = { tab: 'items', page: 1, limit: 100, filter: 'all', canEdit: false, canDeleteAll: false, rows: [], stations: [], editId: null, stEditId: null, file: null };
 
             function open(id) { $(id).classList.add('active'); const f = $(id).querySelector('input:not([type=hidden]):not([hidden]), select'); if (f) setTimeout(() => f.focus(), 30); }
             function close(id) { $(id).classList.remove('active'); }
@@ -327,6 +328,7 @@
                 $('btnAddLabel').textContent = tab === 'items' ? 'Add item' : tab === 'packers' ? 'Add packer' : tab === 'reasons' ? 'Add reason' : 'Add station';
                 $('btnImport').style.display = tab === 'items' && S.canEdit ? '' : 'none';
                 $('btnFillEan').style.display = tab === 'items' && S.canEdit ? '' : 'none';
+                $('btnDeleteAll').style.display = tab === 'items' && S.canDeleteAll ? '' : 'none';
                 $('btnExport').style.display = tab === 'items' ? '' : 'none';
                 if (tab === 'stations') loadStations();
                 if (tab === 'packers') loadWorkers();
@@ -586,6 +588,25 @@
                 } catch (e) { JPSMS.toast(e.message, 'error'); }
             };
 
+            /* ---------- Delete all item standards (Superadmin) ---------- */
+            $('btnDeleteAll').onclick = async () => {
+                try {
+                    const pre = await api('/packing/standards/delete-all', { method: 'POST', body: '{}' });
+                    if (!pre.count) { JPSMS.toast('There are no item packing standards to delete in this factory', 'info'); return; }
+                    const typed = prompt(`Delete ALL ${pre.count.toLocaleString('en-IN')} item packing standard rows of this factory?
+
+Stations, packers and reasons are not touched. You can import the Excel again afterwards.
+
+Type DELETE to confirm.`);
+                    if (typed === null) return;
+                    if (typed.trim().toUpperCase() !== 'DELETE') { JPSMS.toast('Not deleted: you did not type DELETE', 'info'); return; }
+                    const res = await api('/packing/standards/delete-all?commit=1', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) });
+                    JPSMS.toast(`${res.deleted.toLocaleString('en-IN')} row(s) deleted`, 'success');
+                    S.page = 1;
+                    loadRows();
+                } catch (e) { }
+            };
+
             /* ---------- EAN from the ERP Variant Master ---------- */
             $('btnFillEan').onclick = async () => {
                 try {
@@ -756,6 +777,7 @@
                 try {
                     const meta = await api('/packing/meta');
                     S.canEdit = !!meta.can_edit;
+                    S.canDeleteAll = !!meta.can_delete_all && !!meta.factory_id;
                     if (!S.canEdit) {
                         $('readOnlyNote').style.display = 'block';
                         $('readOnlyNote').innerHTML = meta.is_local
@@ -768,6 +790,7 @@
                 } catch (e) { }
                 document.querySelectorAll('.pm-edit').forEach(b => b.style.display = S.canEdit ? '' : 'none');
                 $('btnAdd').style.display = S.canEdit ? '' : 'none';
+                $('btnDeleteAll').style.display = S.tab === 'items' && S.canDeleteAll ? '' : 'none';
                 await loadStations();
                 loadRows();
                 loadSettings();

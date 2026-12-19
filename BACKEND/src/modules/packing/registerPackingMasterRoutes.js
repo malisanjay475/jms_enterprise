@@ -25,6 +25,7 @@ const multer = require('multer');
 const XLSX = require('xlsx');
 const { getFactoryId, getRequestUsername, normalizeFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
+const { isSuperadminUser } = require('../access/accessEngine');
 
 const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } });
@@ -325,6 +326,7 @@ function registerPackingMasterRoutes(app, pool) {
     res.json({
       ok: true,
       can_edit: !isLocalServer() && canEditMasters(req.auth),
+      can_delete_all: !isLocalServer() && isSuperadminUser(req.auth),
       is_local: isLocalServer(),
       factory_id: readFactory(req)
     });
@@ -781,6 +783,34 @@ function registerPackingMasterRoutes(app, pool) {
           WHERE v.k = s.item_key AND v.pg = LOWER(s.party_group)
             AND s.factory_id = $1 AND s.is_active AND s.ean = ''`, [w.factoryId, w.user]);
       res.json({ ok: true, committed: true, filled: r.rowCount || 0 });
+    } catch (err) { sendServerError(res, err); }
+  });
+
+  /**
+   * POST /api/packing/standards/delete-all[?commit=1]
+   * Superadmin only: removes every item packing standard of the selected factory
+   * in one go (for a fresh import). Rows are switched off (is_active = FALSE), the
+   * same as the single-row Remove, so the factory servers get it through sync and
+   * a later import brings the rows back. Without commit it only counts.
+   */
+  app.post('/api/packing/standards/delete-all', async (req, res) => {
+    try {
+      const w = requireWriter(req, res); if (!w) return;
+      if (!isSuperadminUser(req.auth)) return res.status(403).json({ ok: false, error: 'Only Superadmin can delete all item packing standards.' });
+      await ensureTables();
+      const commit = String(req.query.commit || req.body?.commit || '') === '1';
+      if (!commit) {
+        const c = await pool.query('SELECT COUNT(*)::int AS n FROM packing_item_standards WHERE factory_id = $1 AND is_active', [w.factoryId]);
+        return res.json({ ok: true, committed: false, count: c.rows[0].n });
+      }
+      if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') {
+        return res.status(400).json({ ok: false, error: 'Type DELETE to confirm.' });
+      }
+      const r = await pool.query(
+        `UPDATE packing_item_standards SET is_active = FALSE, updated_by = $2, updated_at = NOW()
+          WHERE factory_id = $1 AND is_active`, [w.factoryId, w.user]);
+      console.log(`[Packing] ${w.user} deleted all item packing standards of factory ${w.factoryId}: ${r.rowCount || 0} rows`);
+      res.json({ ok: true, committed: true, deleted: r.rowCount || 0 });
     } catch (err) { sendServerError(res, err); }
   });
 
