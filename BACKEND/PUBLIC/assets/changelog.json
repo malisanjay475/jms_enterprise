@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.283.0",
+  "latest": "1.283.1",
   "versions": [
+    {
+      "version": "1.283.1",
+      "date": "2026-12-19",
+      "title": "Bigger text on the identification label",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "Identification label: the IDENTIFICATION LABEL title is gone, the machine number is much bigger and all other text is bigger (QC app and Planning Board labels)."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.283.0",
       "date": "2026-12-19",
