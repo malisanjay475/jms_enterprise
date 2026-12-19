@@ -11,18 +11,78 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.281.1",
+  "latest": "1.282.0",
   "versions": [
     {
-      "version": "1.281.1",
-      "date": "2026-12-18",
-      "title": "QC app prints labels",
+      "version": "1.282.0",
+      "date": "2026-12-19",
+      "title": "QC status labels and the Software Queries desk",
       "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Print Label has a new identification label: Mould Name added, no QR, and a big status box (QC PENDING from the planning board)."
+            },
+            {
+              "type": "feat",
+              "text": "Print Label asks how many labels to print. Everyone together can print only the plan qty; PPC managers can print more with a reason, shown in the Label Log."
+            }
+          ]
+        },
         {
           "app": "quality",
           "changes": [
-            { "type": "feat", "text": "QC app 1.12.0: after Verify, Hold or Reject, Print labels sends QC OK / QC HOLD / QC REJECT labels to the QC label PC. Checked entries also get a Print labels button." },
-            { "type": "feat", "text": "JMS Label Printer 1.4.0: App > QC Label Print Station prints the QC labels straight to the label printer, no print dialog." }
+            {
+              "type": "feat",
+              "text": "New Quality > Label Print Station page for the QC label PC: it will print the QC app's labels by itself (QC app update follows)."
+            },
+            {
+              "type": "feat",
+              "text": "QC app 1.12.0: after Verify, Hold or Reject, Print labels sends QC OK / QC HOLD / QC REJECT labels to the QC label PC. Checked entries also get a Print labels button."
+            },
+            {
+              "type": "feat",
+              "text": "JMS Label Printer 1.4.0: App > QC Label Print Station prints the QC labels straight to the label printer, no print dialog."
+            }
+          ]
+        },
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "IT Helpdesk: new Software Query button (and menu item) to ask the software team about JMS, ERP, reports or the app: pick the software, the type (error, how-to, access, change) and the screen. Queries get SQ numbers."
+            },
+            {
+              "type": "feat",
+              "text": "IT Helpdesk: software queries have their own fix times (P1 work stopped 4 h, P2 blocked 1 day, P3 how-to / change 3 days), and the clock stops while the team is waiting for your reply."
+            },
+            {
+              "type": "feat",
+              "text": "IT Helpdesk: the IT Head puts each team member on the IT desk, the Software desk or both; each person sees only their desk's queue, and a ticket can be moved to the other desk with a note."
+            },
+            {
+              "type": "feat",
+              "text": "IT Helpdesk: a software query is resolved with its root cause (bug, training, wrong data, access, change ...); the dashboard shows root causes and the SLA for the Software desk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.281.1",
+      "date": "2026-12-18",
+      "title": "IT team factory assignment check",
+      "modules": [
+        {
+          "app": "it_helpdesk",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "IT Heads are prompted to assign factory access before adding a chat-only account to IT."
+            }
           ]
         }
       ]
@@ -30,19 +90,35 @@
     {
       "version": "1.281.0",
       "date": "2026-12-18",
-      "title": "Identification labels with QC status",
+      "title": "Factory-wise IT Helpdesk",
       "modules": [
         {
-          "app": "planning",
+          "app": "it_helpdesk",
           "changes": [
-            { "type": "feat", "text": "Print Label has a new identification label: Mould Name added, no QR, and a big status box (QC PENDING from the planning board)." },
-            { "type": "feat", "text": "Print Label asks how many labels to print. Everyone together can print only the plan qty; PPC managers can print more with a reason, shown in the Label Log." }
+            {
+              "type": "feat",
+              "text": "Filter tickets by factory and see priorities, assignments and deadlines together."
+            },
+            {
+              "type": "security",
+              "text": "Helpdesk access follows factory and IT role permissions. IT Heads can review access by user."
+            }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "version": "1.280.2",
+      "date": "2026-12-18",
+      "title": "Fixed Inner on Dua Lima labels",
+      "modules": [
         {
-          "app": "quality",
+          "app": "billing_barcode",
           "changes": [
-            { "type": "feat", "text": "New Quality > Label Print Station page for the QC label PC: it will print the QC app's labels by itself (QC app update follows)." }
+            {
+              "type": "fix",
+              "text": "Dua Lima labels show Inner exactly as saved in the master, even when you change Quantity."
+            }
           ]
         }
       ]
@@ -59,22 +135,6 @@
               "type": "improvement",
               "text": "The DUA Lima IN-DIY carton label prints bigger, bolder text and thicker lines (screen print and TSC PRN). A long name wraps to two lines and shrinks to fit its box."
             }
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.280.0",
-      "date": "2026-12-18",
-      "title": "IT Helpdesk: Software Queries desk",
-      "modules": [
-        {
-          "app": "all",
-          "changes": [
-            { "type": "feat", "text": "IT Helpdesk: new Software Query button (and menu item) to ask the software team about JMS, ERP, reports or the app: pick the software, the type (error, how-to, access, change) and the screen. Queries get SQ numbers." },
-            { "type": "feat", "text": "IT Helpdesk: software queries have their own fix times (P1 work stopped 4 h, P2 blocked 1 day, P3 how-to / change 3 days), and the clock stops while the team is waiting for your reply." },
-            { "type": "feat", "text": "IT Helpdesk: the IT Head puts each team member on the IT desk, the Software desk or both; each person sees only their desk's queue, and a ticket can be moved to the other desk with a note." },
-            { "type": "feat", "text": "IT Helpdesk: a software query is resolved with its root cause (bug, training, wrong data, access, change ...); the dashboard shows root causes and the SLA for the Software desk." }
           ]
         }
       ]

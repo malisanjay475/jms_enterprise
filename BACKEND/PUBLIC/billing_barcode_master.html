@@ -238,7 +238,7 @@
             document.getElementById('l_inner_pack').textContent = indiy ? 'Inner (qty per inner, e.g. 12)' : 'Inner Pack';
             document.getElementById('f_inner_pack').placeholder = indiy ? '12' : 'NO INNER';
             document.getElementById('rowHint').textContent = indiy
-                ? 'PO No, Quantity and Total CTN are typed on the Billing Barcode page for each print. The label prints INNER <inner>/<quantity>.'
+                ? 'PO No, Quantity and Total CTN are typed on the Billing Barcode page for each print. Inner prints exactly as saved here, regardless of Quantity.'
                 : 'PO No, Invoice No and Invoice Date are typed on the Billing Barcode page for each print.';
             document.getElementById('l_pack_qty').textContent = party ? 'Case Lot' : 'Pack Qty.';
             document.getElementById('f_pack_qty').placeholder = party ? '40 SET' : '24 PCS';
