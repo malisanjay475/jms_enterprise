@@ -1593,6 +1593,7 @@ function escHtml(value) {
                 { id: 'qc_fpa', label: 'FPA', icon: 'bi-clipboard-check', href: 'fpa.html' },
                 { id: 'qc_setup_rep', label: 'Setup STD vs Actual', icon: 'bi-rulers', href: 'qc_setup_report.html' },
                 { id: 'qc_memo', label: 'MEMO', icon: 'bi-journal-text', href: 'qc_memo.html' },
+                { id: 'qc_labels', label: 'Label Print Station', icon: 'bi-printer', href: 'qc_label_station.html' },
                 { id: 'qc_app', label: 'Supervisor App', icon: 'bi-phone', href: 'QCSupervisor.html' }
             ]
         },

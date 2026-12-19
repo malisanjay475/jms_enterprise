@@ -85,6 +85,9 @@ const RIGHTS = [
   { key: 'planning.restore_completed', group: 'planning', label: 'Restore completed plans',
     desc: 'Use the Restore button on Completed Plans to put a plan back on the board.',
     roles: ['planner', 'srppcmanager', 'ppcmanager', 'ppcassmanager'] },
+  { key: 'planning.labels_over_plan', group: 'planning', label: 'Print labels past the plan qty',
+    desc: 'Print more identification labels than the plan qty allows (a reason is asked and kept in the Label Log).',
+    roles: PPC },
   { key: 'planning.order_wip', group: 'planning', label: 'Order Tracker – WIP actions',
     desc: 'Record WIP stock used for a plan on the Order Tracker.', roles: [], rolePattern: 'ppc|plan', matchLabel: true },
 
