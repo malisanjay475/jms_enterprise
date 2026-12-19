@@ -7,6 +7,11 @@
  * dots and sent as one TSPL BITMAP per label. Every job also sets the label size,
  * gap, darkness, speed and offset, so the print does not depend on the Windows
  * driver's paper settings. No Electron here: main.js renders, this file builds bytes.
+ *
+ * 1.6.0: rolls with 2 labels across (50x50 + 50x50). The printer's page is then the
+ * whole row (2 x 50 mm + the space between) and labels fill left, then right.
+ * Gap 0 = use the gap the printer measured with Calibrate; a fixed GAP that is a
+ * little off makes the print creep into the gap.
  */
 
 const DPMM = { 203: 8, 300: 12, 600: 24 }; // TSC dots per mm
@@ -32,6 +37,9 @@ function cleanSettings(s, printerName) {
     widthMm: num(o.widthMm, 50, 10, 120),
     heightMm: num(o.heightMm, 50, 10, 200),
     gapMm: num(o.gapMm, 2, 0, 10),
+    // 1.6.0: labels across the roll (50x50 + 50x50 = 2) and the space between them
+    across: Number(o.across) === 2 ? 2 : 1,
+    colGapMm: num(o.colGapMm, 2, 0, 10),
     offsetXmm: num(o.offsetXmm, 0, -5, 5),
     offsetYmm: num(o.offsetYmm, 0, -5, 5),
     density: Math.round(num(o.density, 10, 0, 15)),
@@ -68,13 +76,20 @@ function toTsplBits(bgra, w, h, threshold, cropLeft) {
   return { wb, h, data: out };
 }
 
+/** Width of the printer's page: one label, or the whole row of labels across. */
+function rowWidthMm(set) {
+  const n = set.across === 2 ? 2 : 1;
+  return Math.round((n * set.widthMm + (n - 1) * (set.colGapMm || 0)) * 100) / 100;
+}
+
 /** Commands that set up the printer for this label stock (sent with every job). */
 function setupCommands(set) {
   const { dpmm } = dotsFor(set);
   const shift = Math.round(set.offsetYmm * dpmm);
   return [
-    `SIZE ${set.widthMm} mm,${set.heightMm} mm`,
-    `GAP ${set.gapMm} mm,0 mm`,
+    `SIZE ${rowWidthMm(set)} mm,${set.heightMm} mm`,
+    // gap 0: keep the gap the printer measured with Calibrate (GAPDETECT)
+    ...(set.gapMm > 0 ? [`GAP ${set.gapMm} mm,0 mm`] : []),
     `DIRECTION ${set.flip ? 0 : 1},0`,
     'REFERENCE 0,0',
     'OFFSET 0 mm',
@@ -88,19 +103,27 @@ function setupCommands(set) {
 }
 
 /**
- * One print job: setup + for each label CLS, BITMAP, PRINT 1. `labels` are
- * { bgra, w, h } at dotsFor(set) size.
+ * One print job: setup + for each row CLS, one BITMAP per label across, PRINT 1.
+ * `labels` are { bgra, w, h } at dotsFor(set) size. On a 2-across roll an odd last
+ * label prints on the left and the right one stays blank.
  */
 function buildJob(labels, set) {
-  const { dpmm } = dotsFor(set);
+  const { dpmm, w } = dotsFor(set);
   const offX = Math.round(set.offsetXmm * dpmm);
+  const across = set.across === 2 ? 2 : 1;
+  const step = w + Math.round((set.colGapMm || 0) * dpmm); // left edge of the next label
   const parts = [Buffer.from(setupCommands(set), 'latin1')];
-  for (const l of labels) {
-    const bits = toTsplBits(l.bgra, l.w, l.h, set.threshold, offX < 0 ? -offX : 0);
-    const x = offX > 0 ? offX : 0;
-    parts.push(Buffer.from(`CLS\r\nBITMAP ${x},0,${bits.wb},${bits.h},0,`, 'latin1'));
-    parts.push(bits.data);
-    parts.push(Buffer.from('\r\nPRINT 1,1\r\n', 'latin1'));
+  for (let i = 0; i < labels.length; i += across) {
+    parts.push(Buffer.from('CLS\r\n', 'latin1'));
+    for (let c = 0; c < across && i + c < labels.length; c++) {
+      const l = labels[i + c];
+      const left = c * step + offX;
+      const bits = toTsplBits(l.bgra, l.w, l.h, set.threshold, left < 0 ? -left : 0);
+      parts.push(Buffer.from(`BITMAP ${Math.max(0, left)},0,${bits.wb},${bits.h},0,`, 'latin1'));
+      parts.push(bits.data);
+      parts.push(Buffer.from('\r\n', 'latin1'));
+    }
+    parts.push(Buffer.from('PRINT 1,1\r\n', 'latin1'));
   }
   return Buffer.concat(parts);
 }
@@ -110,4 +133,4 @@ function calibrateJob(set) {
   return Buffer.from(setupCommands(set) + 'GAPDETECT\r\n', 'latin1');
 }
 
-module.exports = { DPMM, dpiFor, cleanSettings, dotsFor, toTsplBits, setupCommands, buildJob, calibrateJob };
+module.exports = { DPMM, dpiFor, cleanSettings, dotsFor, rowWidthMm, toTsplBits, setupCommands, buildJob, calibrateJob };

@@ -1,8 +1,8 @@
 {
   "name": "jms-label-printer",
   "productName": "JMS Label Printer",
-  "version": "1.5.0",
-  "versionCode": 10500,
+  "version": "1.6.0",
+  "versionCode": 10600,
   "description": "JMS Billing Barcode - prints carton labels straight to the TSC printer, data from the main JMS server",
   "main": "main.js",
   "scripts": {
