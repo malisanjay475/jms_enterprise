@@ -9,6 +9,7 @@ const helmet = require('helmet');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const morgan = require('morgan');
 const { DailyLogStream } = require('./dailyLogStream');
+const { createSlowRequestLogger } = require('./slowRequestLog');
 const { safeKeyEqual } = require('../utils/safeKeyEqual');
 
 // Request log: one file per day (logs/access-YYYY-MM-DD.log), 14 days kept. The old
@@ -106,6 +107,8 @@ function registerCoreMiddleware(app) {
   // Request logging — combined format to file, dev format to console
   app.use(morgan('combined', { stream: accessLogStream }));
   app.use(morgan('dev', { skip: (_req, res) => res.statusCode < 400 }));
+  // Requests slower than SLOW_REQUEST_MS (default 3 s) → one "[slow]" console line each.
+  app.use(createSlowRequestLogger());
 
   app.use(helmet({
     // HSTS only on MAIN, which is always served over HTTPS (Traefik, jmsocean.cloud).
