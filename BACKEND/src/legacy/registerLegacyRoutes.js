@@ -260,12 +260,19 @@ module.exports = function registerLegacyRoutes({ app, pool, config, services }) 
       if (!Number.isFinite(vc)) {
         return res.status(400).json({ ok: false, error: 'versionCode (integer) required' });
       }
-      fs.renameSync(tempPath, path.join(feed.dir, feed.apk));
+      const target = path.join(feed.dir, feed.apk);
+      fs.renameSync(tempPath, target);
       published = true;
+      // size + sha256 let an app check that a factory server's copy of the installer is
+      // the published one before installing it (Label Printer 1.6.1 updates from its own
+      // server first and falls back to MAIN when the copy is old or partial).
+      const bytes = fs.readFileSync(target);
       const meta = {
         versionCode: vc,
         versionName: String(versionName || vc),
         apk: feed.apk,
+        size: bytes.length,
+        sha256: require('crypto').createHash('sha256').update(bytes).digest('hex'),
         notes: String(notes || ''),
         publishedAt: new Date().toISOString()
       };

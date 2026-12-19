@@ -371,24 +371,74 @@ ipcMain.handle('lp:setServer', (event, url) => {
 });
 
 /* ---------- self-update ---------- */
+/**
+ * Where to look for updates: the server this PC uses (the factory LOCAL, on the
+ * local network, fast) first, then MAIN over the internet. A LOCAL copies MAIN's
+ * feed and can be behind or half-way through a copy, so its installer is used only
+ * when it matches the size/sha256 MAIN published; otherwise MAIN is tried.
+ */
+function updateSources() {
+  const own = serverOrigin();
+  return own === UPDATE_SERVER ? [UPDATE_SERVER] : [own, UPDATE_SERVER];
+}
+
+/** Newest usable installer from one source, or null when it has nothing newer/valid. */
+async function fetchUpdateFrom(origin, mainMeta) {
+  const base = origin + '/qc-app/labelprinter/';
+  const res = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(origin + ': no update feed (HTTP ' + res.status + ')');
+  const meta = await res.json();
+  const latest = parseInt(meta.versionCode, 10) || 0;
+  if (latest <= (pkg.versionCode || 0)) return { meta, latest, buf: null };
+  // A LOCAL must offer the same build MAIN published (when MAIN told us which one).
+  if (mainMeta && mainMeta.sha256 && meta.sha256 !== mainMeta.sha256) throw new Error(origin + ': copy is not the published build yet');
+  if (win && !win.isDestroyed()) win.setTitle(`JMS Label Printer ${pkg.version} - downloading update ${meta.versionName || latest}...`);
+  const file = String(meta.apk || 'jms-label-printer-setup.exe').replace(/[^A-Za-z0-9_.-]/g, '');
+  const dl = await fetch(base + file + '?v=' + latest, { cache: 'no-store' });
+  if (!dl.ok) throw new Error(origin + ': download failed (HTTP ' + dl.status + ')');
+  const buf = Buffer.from(await dl.arrayBuffer());
+  if (buf.length < 1024 * 1024 || buf.slice(0, 2).toString() !== 'MZ') throw new Error(origin + ': downloaded file is not an installer');
+  if (meta.size && buf.length !== Number(meta.size)) throw new Error(origin + ': installer is incomplete (still copying?)');
+  if (meta.sha256 && require('crypto').createHash('sha256').update(buf).digest('hex') !== meta.sha256) {
+    throw new Error(origin + ': installer does not match the published build');
+  }
+  return { meta, latest, buf };
+}
+
 async function checkForUpdate(manual) {
   if (updating) return;
   try {
-    const base = UPDATE_SERVER + '/qc-app/labelprinter/';
-    const res = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) throw new Error('no update feed yet (HTTP ' + res.status + ')');
-    const meta = await res.json();
-    const latest = parseInt(meta.versionCode, 10) || 0;
-    if (latest <= (pkg.versionCode || 0)) {
+    // MAIN's version.json is small: read it first (when reachable) to know which build
+    // is current, then download the installer from the nearest source that has it.
+    let mainMeta = null;
+    try {
+      const r = await fetch(UPDATE_SERVER + '/qc-app/labelprinter/version.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      if (r.ok) mainMeta = await r.json();
+    } catch (_) { /* offline from MAIN: the LOCAL alone decides */ }
+    if (mainMeta && (parseInt(mainMeta.versionCode, 10) || 0) <= (pkg.versionCode || 0)) {
       if (manual) dialog.showMessageBox(win, { message: `You have the latest version (${pkg.version}).` });
       return;
     }
     updating = true;
-    const file = String(meta.apk || 'jms-label-printer-setup.exe').replace(/[^A-Za-z0-9_.-]/g, '');
-    const dl = await fetch(base + file + '?v=' + latest, { cache: 'no-store' });
-    if (!dl.ok) throw new Error('download failed (HTTP ' + dl.status + ')');
-    const buf = Buffer.from(await dl.arrayBuffer());
-    if (buf.length < 1024 * 1024 || buf.slice(0, 2).toString() !== 'MZ') throw new Error('downloaded file is not an installer');
+    let got = null;
+    const errors = [];
+    for (const origin of updateSources()) {
+      try {
+        got = await fetchUpdateFrom(origin, origin === UPDATE_SERVER ? null : mainMeta);
+        if (got.buf) break;
+        got = null;
+      } catch (e) { errors.push(e.message); }
+    }
+    if (win && !win.isDestroyed()) win.setTitle(`JMS Label Printer ${pkg.version}`);
+    if (!got) {
+      updating = false;
+      if (manual) {
+        if (errors.length) dialog.showMessageBox(win, { type: 'warning', message: 'Update check failed', detail: errors.join('\n') });
+        else dialog.showMessageBox(win, { message: `You have the latest version (${pkg.version}).` });
+      }
+      return;
+    }
+    const { meta, latest, buf } = got;
     const setup = path.join(os.tmpdir(), `JMS-Label-Printer-Setup-${latest}.exe`);
     fs.writeFileSync(setup, buf);
     await dialog.showMessageBox(win, {

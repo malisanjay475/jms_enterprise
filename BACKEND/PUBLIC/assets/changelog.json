@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.284.3",
+  "latest": "1.284.4",
   "versions": [
+    {
+      "version": "1.284.4",
+      "date": "2026-12-19",
+      "title": "App updates reach factory PCs over the local network",
+      "modules": [
+        {
+          "app": "platform",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Factory servers now finish copying big app installers (QC, Shifting, Chat APKs and the Label Printer exe) on a slow internet line: one copy at a time, streamed with a 2-minute no-data limit instead of 30 seconds, and no restart for app files."
+            },
+            {
+              "type": "fix",
+              "text": "A factory server lists a new app version only after its installer has arrived, so phones and PCs no longer get the old installer behind a new version number."
+            },
+            {
+              "type": "improvement",
+              "text": "JMS Label Printer 1.6.1 downloads updates from its own factory server first (seconds on the local network) and checks the installer against the published size and checksum, falling back to the internet server."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.284.3",
       "date": "2026-12-19",
