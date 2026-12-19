@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.284.1",
+  "latest": "1.284.2",
   "versions": [
+    {
+      "version": "1.284.2",
+      "date": "2026-12-19",
+      "title": "Packing Masters Excel can be imported again",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "The item packing standard Excel downloaded from Packing Masters can now be imported back: its 'Cycle Time (sec/pc)' column was not recognised, so the import stopped with 'Columns not found: cycle'."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.284.1",
       "date": "2026-12-19",
