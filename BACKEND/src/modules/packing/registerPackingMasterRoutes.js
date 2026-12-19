@@ -79,16 +79,23 @@ const HEADER_ALIASES = {
   party: ['partygroup', 'party group', 'party', 'client']
 };
 
-/* Map the sheet's header row to our fields. Returns { map, missing }. */
+/*
+ * Map the sheet's header row to our fields. Returns { map, missing }.
+ * Reads both the ERP layout (ItemCode, Store, CycleTime ...) and JMS's own
+ * export (Item Code, Station, "Cycle Time (sec/pc)" ...): a unit in brackets
+ * is ignored, so "Cycle Time (sec/pc)" counts as "Cycle Time".
+ */
 function mapHeaders(headerRow) {
   const norm = (h) => String(h ?? '').toLowerCase().replace(/[^a-z ()]/g, '').replace(/\s+/g, ' ').trim();
+  const squash = (s) => s.replace(/[ ()]/g, '');
+  const noUnit = (s) => s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   const map = {};
   headerRow.forEach((h, i) => {
     const n = norm(h);
-    const squashed = n.replace(/ /g, '');
+    const forms = new Set([squash(n), squash(noUnit(n))]);
     for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
       if (map[field] !== undefined) continue;
-      if (aliases.some(a => a === n || a.replace(/ /g, '') === squashed)) { map[field] = i; break; }
+      if (aliases.some(a => forms.has(squash(a)))) { map[field] = i; break; }
     }
   });
   const missing = ['item_code', 'item_name', 'station', 'cycle', 'persons', 'party'].filter(f => map[f] === undefined);
@@ -873,7 +880,7 @@ function registerPackingMasterRoutes(app, pool) {
       }
       const a = analyseImportRows(sheetRows);
       if (a.missingHeaders.length) {
-        return res.status(400).json({ ok: false, error: `Columns not found: ${a.missingHeaders.join(', ')}. Expected ItemCode, ItemName, Store, CycleTime, Persons, PartyGroup.` });
+        return res.status(400).json({ ok: false, error: `Columns not found: ${a.missingHeaders.join(', ')}. Expected ItemCode, ItemName, Store, CycleTime, Persons, PartyGroup (or the JMS export: Item Code, Item Name, Station, Cycle Time, Persons, Party Group).` });
       }
       const commit = String(req.query.commit || req.body?.commit || '') === '1';
 
