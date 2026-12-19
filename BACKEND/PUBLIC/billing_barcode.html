@@ -177,7 +177,7 @@
                 + '</table></div>';
         }
         /* IN-DIY label (DUA Lima): name, EAN and inner from the master; PO No, Quantity and
-           the cartons typed here. "INNER 12/72" = inner from the master / quantity. */
+           the cartons typed here. */
         function indiyLabelHtml(d, n, total) {
             const ean = String(d.barcode_no || '').trim();
             const qty = String(d.quantity || '').trim();
@@ -188,7 +188,7 @@
                 + row('1fr', [[esc(d.item_name), 'nm']])
                 + row('repeat(' + Math.max(1, digits.length) + ',1fr)', (digits.length ? digits : ['']).map(c => [esc(c), 'dg']))
                 + row('26.4% 1fr', [['PO NO.', 'k'], [esc(d.po_no), 'v']])
-                + row('26.4% 20.6% 1fr', [['QUANTITY', 'k'], [esc(qty), 'v'], [esc('INNER ' + (d.inner_pack || '') + (qty ? '/' + qty : '')), 'v']])
+                + row('26.4% 20.6% 1fr', [['QUANTITY', 'k'], [esc(qty), 'v'], [esc('INNER ' + (d.inner_pack || '')), 'v']])
                 + row('12.3% 14.1% 20.6% 1fr', [['Total<br>CTN', 'k'], [String(total), 'v'],
                     ['<span class="k">CTN No.</span><span class="v" style="margin-top:1.5mm">' + n + '/' + total + '</span>', ''],
                     [ean ? '<svg data-code="' + esc(ean) + '"></svg><span>' + esc(ean) + '</span>' : '', 'bc']])
