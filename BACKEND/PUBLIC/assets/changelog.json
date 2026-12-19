@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.283.2",
+  "latest": "1.284.0",
   "versions": [
+    {
+      "version": "1.284.0",
+      "date": "2026-12-19",
+      "title": "Delete all item packing standards (Superadmin)",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Packing Masters has a Delete all button for Superadmin that removes every item packing standard row of the selected factory in one go (type DELETE to confirm), so the Excel can be imported fresh; stations, packers and reasons are not touched."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.283.2",
       "date": "2026-12-19",
