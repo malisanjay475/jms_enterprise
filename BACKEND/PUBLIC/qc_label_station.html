@@ -37,6 +37,7 @@
         <div class="page-header">
             <h1><i class="bi bi-printer"></i> Label Print Station</h1>
             <p class="ls-hint" style="margin:4px 0 0">Keep this page open on the QC label PC. When QC presses Print in the QC app, the labels print here by themselves.</p>
+            <p class="ls-hint" id="lsServer" style="margin:2px 0 0"></p>
         </div>
 
         <div class="card">
@@ -117,6 +118,10 @@
         const LS_AUTO = 'jms_label_station_auto';
         let busy = false;
         let lastOk = 0;
+        // Phones send jobs to the server they are logged in to (the factory LOCAL),
+        // so every factory needs its own label PC on its own server and printer.
+        $('lsServer').textContent = 'Jobs from this server: ' + location.host
+            + '. QC phones must be logged in to the same server (factory) to print here.';
 
         $('lsLines').value = localStorage.getItem(LS_LINES) || '';
         $('lsAuto').checked = localStorage.getItem(LS_AUTO) !== '0';
@@ -136,11 +141,17 @@
                 sel.disabled = true;
                 $('lsAppHint').textContent = APP
                     ? 'Update the JMS Label Printer app (App > Check for update) to print without the print dialog.'
-                    : 'Open this page in the JMS Label Printer app to print without the print dialog. In a browser, choose the TSC printer, paper 50 x 50 mm, margins none.';
+                    : 'Labels print by themselves only in the JMS Label Printer app (1.5) on the label PC. Here, press Print on a job, choose the TSC printer, paper 50 x 50 mm, margins none.';
                 return;
             }
             const [list, info] = await Promise.all([APP.printers(), APP.info()]);
-            const cur = (info && (info.qcPrinter || info.printer)) || '';
+            // Only the printer chosen for QC labels: falling back to the billing printer
+            // sent QC labels to the wrong printer. First time, pick a TSC printer if there is one.
+            let cur = (info && info.qcPrinter) || '';
+            if (!cur) {
+                const tsc = list.find(p => /TSC|TTP|TEd{3}|MHd{3}/i.test(p.name));
+                if (tsc) { cur = tsc.name; await APP.setQcPrinter(cur); }
+            }
             sel.innerHTML = '<option value="">Choose the label printer</option>' + list.map(p =>
                 '<option value="' + esc(p.name) + '"' + (p.name === cur ? ' selected' : '') + '>' + esc(p.name) + (p.isDefault ? ' (default)' : '') + '</option>').join('');
             sel.addEventListener('change', async () => { await APP.setQcPrinter(sel.value); poll(); });
@@ -203,6 +214,8 @@
             } else {
                 frame.contentWindow.focus();
                 frame.contentWindow.print();
+                // window.print() returns the same way whether the person printed or cancelled.
+                if (!confirm('Did the labels print correctly on the TSC printer?')) throw new Error('Not printed (print dialog)');
             }
         }
 
@@ -265,11 +278,13 @@
                 lastOk = Date.now();
                 // PENDING, plus jobs a label PC took but never finished (closed mid-print)
                 const pending = rows.filter(x => x.status === 'PENDING' || x.stale).sort((a, b) => a.id - b.id);
-                const canAuto = $('lsAuto').checked && (!SILENT || $('lsPrinter').value);
-                if (SILENT && !$('lsPrinter').value) setState('Choose the label printer', 'bad');
+                // Auto print only inside the JMS Label Printer app: a browser can only open the
+                // print dialog, which used to mark jobs PRINTED with nothing on paper.
+                const canAuto = $('lsAuto').checked && SILENT && !!$('lsPrinter').value;
+                if (!SILENT) setState(pending.length ? pending.length + ' waiting: open this page in JMS Label Printer 1.5 to print by itself' : 'Cannot print by itself here: open this page in JMS Label Printer 1.5', 'bad');
+                else if (!$('lsPrinter').value) setState('Choose the label printer', 'bad');
                 else setState($('lsAuto').checked ? 'Waiting for labels' : 'Auto print is off', $('lsAuto').checked ? 'on' : '');
-                // In a browser the print dialog waits for a person, so one job per round.
-                for (const job of (canAuto ? pending.slice(0, SILENT ? 10 : 1) : [])) {
+                for (const job of (canAuto ? pending.slice(0, 10) : [])) {
                     setState('Printing job ' + job.id + '...', 'on');
                     try { await runJob(job.id, false); } catch (e) { console.warn('label job', job.id, e); }
                 }
