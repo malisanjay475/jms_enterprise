@@ -13,5 +13,9 @@ contextBridge.exposeInMainWorld('jmsLabelPrinter', {
   printPreview: opts => ipcRenderer.invoke('lp:printPreview', opts),
   setQcPrinter: name => ipcRenderer.invoke('lp:setQcPrinter', name),
   printHtml: opts => ipcRenderer.invoke('lp:printHtml', opts),
+  qcSettings: () => ipcRenderer.invoke('lp:qcSettings'),
+  setQcSettings: s => ipcRenderer.invoke('lp:setQcSettings', s),
+  printLabels: opts => ipcRenderer.invoke('lp:printLabels', opts),
+  calibrate: () => ipcRenderer.invoke('lp:calibrate'),
   setServer: url => ipcRenderer.invoke('lp:setServer', url),
 });
