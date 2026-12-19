@@ -40,6 +40,10 @@ function cleanSettings(s, printerName) {
     // 1.6.0: labels across the roll (50x50 + 50x50 = 2) and the space between them
     across: Number(o.across) === 2 ? 2 : 1,
     colGapMm: num(o.colGapMm, 2, 0, 10),
+    // 1.6.2: draw the 50 mm design smaller (top-left anchored) when the printer cannot
+    // reach the label's edges. Owner's 2-across roll: labels ~49 mm wide, print starts
+    // ~1.75 mm in, so 93 % keeps every border on the label (ruler test 19-Dec-2026).
+    scalePct: Math.round(num(o.scalePct, 100, 80, 100)),
     offsetXmm: num(o.offsetXmm, 0, -5, 5),
     offsetYmm: num(o.offsetYmm, 0, -5, 5),
     density: Math.round(num(o.density, 10, 0, 15)),
