@@ -1,8 +1,9 @@
 /*
- * Identification label (50 x 50 mm, one per SFG bag) - one look for every place that
+  * Identification label (50 x 50 mm, one per SFG bag) - one look for every place that
  * prints it: Planning Board > Print Label (QC PENDING) and the QC label PC
  * (qc_label_station.html: QC OK / QC HOLD / QC REJECT from the QC app).
  * No QR (owner, 18-Dec-2026): the status box at the bottom is the big part.
+ * 19-Dec-2026 (owner): no "IDENTIFICATION LABEL" title, machine number bigger, all text bigger.
  *
  * window.JmsJobLabel.documentHtml(labels, { autoPrint }) -> a full HTML page, one
  * label per 50 x 50 mm page. Labels come from the server (issueJobLabels).
@@ -29,20 +30,20 @@
     .label-sheet { width: 50mm; height: 50mm; position: relative; page-break-after: always; break-after: page; overflow: hidden; }
     .label-sheet:last-child { page-break-after: auto; break-after: auto; }
     .label { position: absolute; top: 1mm; left: 1mm; width: 48mm; height: 48mm; border: 1.3px solid #000; background: #fff; overflow: hidden;
-      display: grid; grid-template-rows: 3.3mm 3.5mm 3.5mm 6.2mm 3.5mm 3.5mm 3.5mm 6.4mm 1fr; }
-    .title { display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #000; font-size: 6.4px; font-weight: 900; letter-spacing: .2px; }
-    .row { display: grid; grid-template-columns: 12.4mm 1fr; border-bottom: 1px solid #000; min-height: 0; }
+      display: grid; grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 4.2mm 4.2mm 7mm 1fr; }
+    .row { display: grid; grid-template-columns: 14.8mm 1fr; border-bottom: 1px solid #000; min-height: 0; }
     .row > div { min-width: 0; padding: 0 .5mm; display: flex; align-items: center; overflow: hidden; }
-    .k { border-right: 1px solid #000; font-size: 6.2px; font-weight: 900; white-space: nowrap; }
-    .v { font-size: 7px; font-weight: 900; line-height: 1; white-space: nowrap; }
-    .v.big { font-size: 8.6px; }
-    .v.wrap { white-space: normal; overflow-wrap: anywhere; line-height: 1.05; font-size: 6.8px; }
+    .k { border-right: 1px solid #000; font-size: 7.4px; font-weight: 900; white-space: nowrap; }
+    .v { font-size: 9px; font-weight: 900; line-height: 1; white-space: nowrap; }
+    .v.big { font-size: 15px; }
+    .row.mc .k { font-size: 8.4px; }
+    .v.wrap { white-space: normal; overflow-wrap: anywhere; line-height: 1.05; font-size: 8.6px; }
     .info { display: grid; grid-template-columns: 1fr 1.25fr 1fr; border-bottom: 1px solid #000; min-height: 0; }
     .info > div { min-width: 0; border-right: 1px solid #000; display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; padding: 0 .3mm; }
     .info > div:last-child { border-right: 0; }
-    .info .ik { font-size: 5.2px; font-weight: 900; line-height: 1; white-space: nowrap; }
-    .info .iv { font-size: 8.4px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
-    .info .iv.small { font-size: 6.6px; }
+    .info .ik { font-size: 6.6px; font-weight: 900; line-height: 1; white-space: nowrap; }
+    .info .iv { font-size: 11px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
+    .info .iv.small { font-size: 8.6px; }
     .status { display: flex; align-items: center; justify-content: center; min-height: 0; font-weight: 900; white-space: nowrap; letter-spacing: .3px; line-height: 1; }
     .st-ok { font-size: 7.4mm; }
     .st-hold { font-size: 6.6mm; margin: .7mm; border: 1.1mm double #000; }
@@ -56,8 +57,7 @@
     const shift = String(l.shift_text || '').trim();
     return `
       <section class="label">
-        <div class="title">IDENTIFICATION LABEL</div>
-        <div class="row"><div class="k">M/C No:-</div><div class="v big">${esc(l.machine_name)}</div></div>
+        <div class="row mc"><div class="k">M/C No:-</div><div class="v big">${esc(l.machine_name)}</div></div>
         <div class="row"><div class="k">Job No:-</div><div class="v">${esc(l.jc_no || l.plan_id)}</div></div>
         <div class="row"><div class="k">Item Name</div><div class="v wrap">${esc(l.item_name)}</div></div>
         <div class="row"><div class="k">Mould Name</div><div class="v">${esc(l.mould_name)}</div></div>
