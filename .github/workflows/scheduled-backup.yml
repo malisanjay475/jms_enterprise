@@ -59,6 +59,9 @@ jobs:
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         env:
           DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
+          # age PUBLIC key(s) the offsite copies are encrypted to (docs/BACKUP-ENCRYPTION.md).
+          # Not a secret, but a secret or a repo variable both work. Empty = plaintext + WARNING.
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT || vars.BACKUP_AGE_RECIPIENT }}
         with:
           host: ${{ secrets.HOSTINGER_SSH_HOST }}
           username: ${{ secrets.HOSTINGER_SSH_USER }}
@@ -70,7 +73,7 @@ jobs:
           # 29-Sep while Drive was rate-limiting.
           command_timeout: 130m
           script_stop: true
-          envs: DEPLOY_PATH
+          envs: DEPLOY_PATH,BACKUP_AGE_RECIPIENT
           script: |
             set -eo pipefail
             cd "$DEPLOY_PATH"

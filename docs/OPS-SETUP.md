@@ -37,6 +37,13 @@ and backups failed from 28-Sep-2026). The backup log warns while this is unset.
    ```
    Same Google account = same Drive folder; existing backups stay where they are.
 
+### 1c. Encrypt the Drive copies (recommended)
+Without this, the database dump on Drive is plaintext: anyone with access to the
+Drive account (or the rclone token on the VPS) can read it. Make an age key pair,
+keep the private key offline, and give the public key to the backup as
+`BACKUP_AGE_RECIPIENT`. Full steps, restore and rollback:
+[BACKUP-ENCRYPTION.md](BACKUP-ENCRYPTION.md).
+
 ## 2. Alert emails (Gmail app password) — 5 min
 1. On a Gmail account, enable 2-Step Verification.
 2. Create an App Password (Google Account → Security → App passwords → Mail).
