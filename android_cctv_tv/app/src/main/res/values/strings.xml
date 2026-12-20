@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CCTV Viewer</string>
+    <string name="empty">No DVR configured.\nPress BACK and choose Settings.</string>
+    <string name="fs_hint">LEFT / RIGHT: change camera    UP / DOWN: HD / SD    BACK: grid</string>
+</resources>

@@ -95,11 +95,14 @@ const _qcAppFeeds = {
   qc: { dir: _qcAppDir, apk: 'jms-qc.apk' },
   shifting: { dir: path.join(_qcAppDir, 'shifting'), apk: 'jms-shifting.apk' },
   chat: { dir: path.join(_qcAppDir, 'chat'), apk: 'jms-chat.apk' },
+  // CCTV Viewer for Android TV (android_cctv_tv/): live DVR/NVR cameras on the factory TVs
+  cctv: { dir: path.join(_qcAppDir, 'cctv'), apk: 'jms-cctv-tv.apk' },
   // Windows desktop app (LABEL_PRINTER_APP): same feed, but the file is the installer .exe
   labelprinter: { dir: path.join(_qcAppDir, 'labelprinter'), apk: 'jms-label-printer-setup.exe', ext: 'exe' }
 };
 fs.mkdirSync(_qcAppFeeds.shifting.dir, { recursive: true });
 fs.mkdirSync(_qcAppFeeds.chat.dir, { recursive: true });
+fs.mkdirSync(_qcAppFeeds.cctv.dir, { recursive: true });
 fs.mkdirSync(_qcAppFeeds.labelprinter.dir, { recursive: true });
 // multer writes the file BEFORE the route checks the credentials, so it must not go
 // straight to the served name: a failed login used to leave an attacker's APK in place
@@ -210,7 +213,8 @@ module.exports = function registerLegacyRoutes({ app, pool, config, services }) 
      QC ANDROID APP — SELF-UPDATE PUBLISH
      Admin uploads a new APK; server stores it + writes version.json.
      The app reads /qc-app/version.json (static) and installs /qc-app/jms-qc.apk.
-     app=shifting publishes the Shifting app to /qc-app/shifting/ instead.
+     app=shifting publishes the Shifting app to /qc-app/shifting/ instead
+     (app=chat → /qc-app/chat/, app=cctv → /qc-app/cctv/, app=labelprinter → /qc-app/labelprinter/).
      Additive + isolated: no existing behaviour changes.
      ============================================================ */
   app.post('/api/qc-app/publish', uploadQcApk.single('apk'), async (req, res) => {
@@ -221,7 +225,7 @@ module.exports = function registerLegacyRoutes({ app, pool, config, services }) 
     try {
       const { username, password, versionCode, versionName, notes } = req.body || {};
       const feed = _qcAppFeeds[String(req.body?.app || 'qc').toLowerCase()];
-      if (!feed) return res.status(400).json({ ok: false, error: 'app must be "qc", "shifting", "chat" or "labelprinter"' });
+      if (!feed) return res.status(400).json({ ok: false, error: 'app must be "qc", "shifting", "chat", "cctv" or "labelprinter"' });
       // Each feed takes only its own kind of file: .apk for the phone apps, .exe for the desktop app.
       if (req.file && !new RegExp(`\\.${feed.ext || 'apk'}$`, 'i').test(String(req.file.originalname || ''))) {
         return res.status(400).json({ ok: false, error: `This app needs a .${feed.ext || 'apk'} file` });
