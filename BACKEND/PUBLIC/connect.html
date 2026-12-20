@@ -61,7 +61,7 @@
         .cxo { position: fixed; inset: 0; background: rgba(15, 23, 42, .5); display: none; z-index: 3000; align-items: flex-start; justify-content: center; padding: 40px 12px; overflow-y: auto; }
         .cxo.on { display: flex; }
         .dlg { background: #fff; border-radius: 16px; width: min(520px, 100%); padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); color: var(--cx-ink); font-size: 13.5px; }
-        .dlg h3 { margin: 0 0 14px; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .dlg h2.dt { margin: 0 0 14px; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
         .dlg .row { display: grid; gap: 5px; margin-bottom: 12px; }
         .dlg .row > span { font-weight: 700; font-size: 12.5px; color: #334155; }
         .dlg .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -172,7 +172,7 @@
     <!-- new / schedule dialog -->
     <div class="cxo" id="newOvl" role="dialog" aria-modal="true" aria-labelledby="newTitle">
         <div class="dlg">
-            <h3 id="newTitle"><i class="bi bi-calendar-plus"></i> <span>Schedule a meeting</span></h3>
+            <h2 class="dt" id="newTitle"><i class="bi bi-calendar-plus"></i> <span>Schedule a meeting</span></h2>
             <div class="row"><span>Title</span><input class="inp" id="nTitle" maxlength="120" placeholder="e.g. Daily production review"></div>
             <div class="two" id="nWhenRow">
                 <div class="row"><span>Date and time</span><input class="inp" id="nWhen" type="datetime-local"></div>
@@ -204,7 +204,7 @@
     <!-- meeting ready dialog -->
     <div class="cxo" id="readyOvl" role="dialog" aria-modal="true" aria-labelledby="readyTitle">
         <div class="dlg">
-            <h3 id="readyTitle"><i class="bi bi-check-circle" style="color:var(--cx-ok)"></i> Meeting ready</h3>
+            <h2 class="dt" id="readyTitle"><i class="bi bi-check-circle" style="color:var(--cx-ok)"></i> Meeting ready</h2>
             <div id="readyBody"></div>
             <div class="foot">
                 <button class="btn" data-close>Close</button>
@@ -216,7 +216,7 @@
     <!-- invite during a call -->
     <div class="cxo" id="invOvl" role="dialog" aria-modal="true" aria-labelledby="invTitle" style="z-index:3100">
         <div class="dlg">
-            <h3 id="invTitle"><i class="bi bi-person-plus"></i> Add people</h3>
+            <h2 class="dt" id="invTitle"><i class="bi bi-person-plus"></i> Add people</h2>
             <div class="row"><span>Meeting link</span><div class="linkbox"><span id="invLink"></span><button class="btn" id="invCopy"><i class="bi bi-copy"></i> Copy</button></div></div>
             <div class="row" id="invRow"><span>Invite from JMS</span>
                 <div class="chips" id="iChips"></div>
