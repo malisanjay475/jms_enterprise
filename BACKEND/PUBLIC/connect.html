@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JMS Connect - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <style>
+        :root { --cx-line: #e2e8f0; --cx-ink: #0f172a; --cx-mute: #56637a; --cx-acc: #2563eb; --cx-ok: #15803d; --cx-red: #dc2626; }
+        .cx { flex: 1 1 auto; min-width: 0; padding: 4px 10px 24px; color: var(--cx-ink); font-size: 13.5px; }
+        .cx *, .cxo *, .call * { box-sizing: border-box; }
+        .cx [hidden], .cxo [hidden], .call [hidden], .call[hidden] { display: none !important; }
+        .cx button, .cx input, .cx select, .cxo button, .cxo input, .cxo select, .call button, .call input { font-family: inherit; }
+        .cx :focus-visible, .cxo :focus-visible, .call :focus-visible { outline: 2px solid var(--cx-acc); outline-offset: 2px; }
+        .hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+        .hd h1 { font-family: 'Outfit', sans-serif; font-size: 24px; font-weight: 800; margin: 0; display: flex; gap: 10px; align-items: center; }
+        .hd .sub { color: var(--cx-mute); font-size: 13px; margin-top: 3px; }
+        .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--cx-line); margin-bottom: 16px; }
+        .tabs button { border: 0; background: none; padding: 9px 14px; font-weight: 700; font-size: 13.5px; color: var(--cx-mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 7px; align-items: center; }
+        .tabs button.on { color: var(--cx-ink); border-bottom-color: var(--cx-ink); }
+        .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+        .act { display: flex; gap: 12px; align-items: flex-start; text-align: left; background: #fff; border: 1px solid var(--cx-line); border-radius: 14px; padding: 16px; cursor: pointer; transition: border-color .15s, box-shadow .15s; color: var(--cx-ink); }
+        .act:hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(15, 23, 42, .08); }
+        .act:disabled { opacity: .5; cursor: not-allowed; }
+        .act .ic { flex: 0 0 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; color: #fff; }
+        .act b { display: block; font-size: 15px; margin-bottom: 3px; }
+        .act span { color: var(--cx-mute); font-size: 12.5px; line-height: 1.35; }
+        .join { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid var(--cx-line); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
+        .join label { font-weight: 700; margin-right: 4px; }
+        .inp { border: 1px solid #cbd5e1; border-radius: 9px; padding: 8px 11px; font-size: 13.5px; background: #fff; color: var(--cx-ink); min-width: 0; }
+        .join .inp { flex: 1 1 220px; max-width: 340px; letter-spacing: .04em; }
+        .btn.ok { background: var(--cx-ok); color: #fff; border-color: var(--cx-ok); }
+        .btn.red { background: var(--cx-red); color: #fff; border-color: var(--cx-red); }
+        h2.sec { font-size: 14px; font-weight: 800; margin: 4px 0 8px; display: flex; align-items: center; gap: 8px; }
+        .list { display: grid; gap: 8px; }
+        .mt { display: flex; gap: 12px; align-items: center; background: #fff; border: 1px solid var(--cx-line); border-radius: 12px; padding: 11px 14px; flex-wrap: wrap; }
+        .mt .when { flex: 0 0 auto; min-width: 92px; font-weight: 700; font-size: 12.5px; color: var(--cx-mute); }
+        .mt .when.live { color: var(--cx-ok); }
+        .mt .what { flex: 1 1 220px; min-width: 0; }
+        .mt .what b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mt .what small { color: var(--cx-mute); }
+        .mt .go { display: flex; gap: 6px; }
+        .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cx-ok); margin-right: 5px; animation: pulse 1.6s infinite; }
+        @keyframes pulse { 50% { opacity: .35; } }
+        .empty { color: var(--cx-mute); background: #fff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 18px; text-align: center; }
+        .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: #e2e8f0; color: #334155; vertical-align: 1px; }
+        .badge.share { background: #ede9fe; color: #5b21b6; }
+        .badge.inv { background: #fef3c7; color: #92400e; }
+        table.log { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--cx-line); border-radius: 12px; overflow: hidden; }
+        table.log th, table.log td { padding: 9px 11px; border-bottom: 1px solid #eef2f7; text-align: left; font-size: 13px; vertical-align: top; }
+        table.log th { background: #f8fafc; font-size: 12px; color: var(--cx-mute); font-weight: 700; }
+        table.log tr.joins td { background: #f8fafc; padding: 6px 11px 10px 32px; }
+        table.log .joinrow { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; padding: 3px 0; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+        .local-note { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; padding: 14px; border-radius: 12px; }
+
+        /* dialogs */
+        .cxo { position: fixed; inset: 0; background: rgba(15, 23, 42, .5); display: none; z-index: 3000; align-items: flex-start; justify-content: center; padding: 40px 12px; overflow-y: auto; }
+        .cxo.on { display: flex; }
+        .dlg { background: #fff; border-radius: 16px; width: min(520px, 100%); padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); color: var(--cx-ink); font-size: 13.5px; }
+        .dlg h3 { margin: 0 0 14px; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+        .dlg .row { display: grid; gap: 5px; margin-bottom: 12px; }
+        .dlg .row > span { font-weight: 700; font-size: 12.5px; color: #334155; }
+        .dlg .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .dlg .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .chip { display: inline-flex; align-items: center; gap: 5px; background: #eff6ff; color: #1e40af; border-radius: 14px; padding: 3px 6px 3px 10px; font-size: 12.5px; font-weight: 600; }
+        .chip button { border: 0; background: none; cursor: pointer; color: inherit; padding: 0 2px; font-size: 14px; line-height: 1; }
+        .pick { border: 1px solid var(--cx-line); border-radius: 10px; max-height: 190px; overflow-y: auto; margin-top: 6px; }
+        .pick button { display: flex; width: 100%; gap: 8px; align-items: center; border: 0; background: #fff; padding: 7px 10px; cursor: pointer; text-align: left; font-size: 13px; }
+        .pick button:hover { background: #f1f5f9; }
+        .pick small { color: var(--cx-mute); }
+        .linkbox { display: flex; gap: 6px; align-items: center; background: #f1f5f9; border-radius: 10px; padding: 9px 11px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+        .linkbox span { flex: 1; }
+        .radio { display: flex; gap: 14px; flex-wrap: wrap; }
+        .radio label { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; }
+
+        /* lobby + call (full screen, dark) */
+        .call { position: fixed; inset: 0; z-index: 2500; background: #0b1220; color: #e5e7eb; display: flex; flex-direction: column; font-size: 13.5px; }
+        .lobby { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 28px; align-items: center; padding: 28px clamp(16px, 5vw, 64px); max-width: 1180px; width: 100%; margin: 0 auto; overflow-y: auto; }
+        .lobby .pv { position: relative; aspect-ratio: 16/9; background: #1e293b; border-radius: 16px; overflow: hidden; display: grid; place-items: center; }
+        .lobby .pv video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .lobby .pv .msg { color: #94a3b8; text-align: center; padding: 20px; }
+        .lobby .pvbar { position: absolute; bottom: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; }
+        .lobby h2 { font-family: 'Outfit', sans-serif; font-size: 26px; margin: 0 0 6px; color: #fff; }
+        .lobby .who { color: #94a3b8; margin-bottom: 18px; }
+        .lobby .jbtns { display: flex; gap: 10px; flex-wrap: wrap; }
+        .rb { width: 50px; height: 50px; border-radius: 50%; border: 0; background: #334155; color: #fff; font-size: 20px; cursor: pointer; display: grid; place-items: center; transition: background .15s; position: relative; }
+        .rb:hover { background: #475569; }
+        .rb.off { background: #dc2626; }
+        .rb.on { background: #2563eb; }
+        .rb.hand.on { background: #f59e0b; color: #111827; }
+        .rb.leave { background: #dc2626; width: 64px; border-radius: 25px; }
+        .rb .n { position: absolute; top: -3px; right: -3px; background: #f59e0b; color: #111; border-radius: 9px; font-size: 10.5px; font-weight: 800; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; }
+        .bigbtn { border: 0; border-radius: 26px; padding: 12px 26px; font-weight: 800; font-size: 15px; cursor: pointer; background: #2563eb; color: #fff; }
+        .bigbtn.ghost { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
+        .bigbtn:disabled { opacity: .5; cursor: not-allowed; }
+        .ctop { display: flex; align-items: center; gap: 12px; padding: 10px 16px; min-height: 46px; }
+        .ctop b { font-size: 15px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ctop .code { color: #94a3b8; font-size: 12.5px; }
+        .ctop .tm { margin-left: auto; color: #94a3b8; font-variant-numeric: tabular-nums; }
+        .cmain { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 0 12px; }
+        .stagewrap { flex: 1; min-width: 0; display: flex; gap: 10px; }
+        .stage { flex: 1; min-width: 0; background: #000; border-radius: 14px; position: relative; overflow: hidden; display: grid; place-items: center; }
+        .stage video { width: 100%; height: 100%; object-fit: contain; }
+        .stage .lbl { position: absolute; left: 12px; bottom: 12px; background: rgba(0, 0, 0, .6); padding: 4px 10px; border-radius: 8px; font-weight: 600; }
+        .stage .mine { text-align: center; color: #cbd5e1; padding: 20px; }
+        .grid { flex: 1; min-width: 0; display: grid; gap: 10px; align-content: center; justify-content: center; }
+        .stagewrap.has-stage .grid { flex: 0 0 220px; grid-template-columns: 1fr !important; align-content: start; overflow-y: auto; }
+        .tile { position: relative; background: #1e293b; border-radius: 14px; overflow: hidden; aspect-ratio: 16/9; display: grid; place-items: center; outline: 3px solid transparent; transition: outline-color .15s; }
+        .tile.speaking { outline-color: #22c55e; }
+        .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .tile.me video { transform: scaleX(-1); }
+        .tile .av { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 800; color: #fff; }
+        .tile .nm { position: absolute; left: 8px; bottom: 8px; background: rgba(0, 0, 0, .55); padding: 3px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 600; display: flex; gap: 6px; align-items: center; max-width: calc(100% - 16px); }
+        .tile .nm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tile .flags { position: absolute; top: 8px; right: 8px; display: flex; gap: 5px; }
+        .tile .flags i { background: rgba(0, 0, 0, .55); border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; font-size: 13px; }
+        .tile .flags .hand { background: #f59e0b; color: #111; }
+        .tile .st { position: absolute; top: 8px; left: 8px; font-size: 11.5px; background: rgba(0, 0, 0, .55); padding: 2px 8px; border-radius: 7px; color: #fbbf24; }
+        .side { flex: 0 0 320px; background: #fff; color: var(--cx-ink); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; }
+        .side .sh { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--cx-line); font-weight: 800; font-size: 15px; }
+        .side .sh button { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--cx-mute); }
+        .side .sb { flex: 1; overflow-y: auto; padding: 10px 14px; }
+        .side .sf { padding: 10px; border-top: 1px solid var(--cx-line); display: flex; gap: 6px; }
+        .side .sf input { flex: 1; }
+        .cm { margin-bottom: 10px; }
+        .cm .h { font-size: 12px; color: var(--cx-mute); }
+        .cm .h b { color: var(--cx-ink); margin-right: 6px; }
+        .cm .b { white-space: pre-wrap; word-break: break-word; }
+        .pp { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f1f5f9; }
+        .pp .av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px; flex: 0 0 32px; }
+        .pp .n { flex: 1; min-width: 0; }
+        .pp .n small { color: var(--cx-mute); display: block; }
+        .pp i { color: var(--cx-mute); }
+        .cbar { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; flex-wrap: wrap; }
+        .cbar .sp { flex: 1; }
+        body.in-call .jc-fab, body.in-call .jc-sharefab { display: none !important; }
+        .toastc { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 9px 16px; border-radius: 10px; z-index: 2600; font-weight: 600; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+        .menu { position: absolute; bottom: 60px; right: 0; background: #fff; color: var(--cx-ink); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); padding: 6px; min-width: 210px; z-index: 5; }
+        .menu button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; text-align: left; }
+        .menu button:hover { background: #f1f5f9; }
+        .menu button.red { color: var(--cx-red); }
+        @media (max-width: 860px) {
+            .lobby { grid-template-columns: 1fr; }
+            .side { position: absolute; inset: 56px 8px 84px 8px; z-index: 4; flex: none; }
+            .stagewrap { flex-direction: column; }
+            .stagewrap.has-stage .grid { flex: 0 0 120px; grid-auto-flow: column; grid-template-columns: none !important; grid-auto-columns: 160px; overflow-x: auto; }
+            .rb { width: 44px; height: 44px; font-size: 18px; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="cx" id="cx">
+        <div class="hd">
+            <div>
+                <h1 class="page-title"><i class="bi bi-camera-video"></i> JMS Connect</h1>
+                <div class="sub">Meetings and screen sharing inside JMS. Remote help for PCs comes with the JMS Connect desktop app.</div>
+            </div>
+        </div>
+        <div class="tabs" id="tabs">
+            <button data-t="home" class="on"><i class="bi bi-house"></i> Meetings</button>
+            <button data-t="log"><i class="bi bi-clock-history"></i> Session log</button>
+        </div>
+        <div id="view"></div>
+    </div>
+
+    <!-- new / schedule dialog -->
+    <div class="cxo" id="newOvl" role="dialog" aria-modal="true" aria-labelledby="newTitle">
+        <div class="dlg">
+            <h3 id="newTitle"><i class="bi bi-calendar-plus"></i> <span>Schedule a meeting</span></h3>
+            <div class="row"><span>Title</span><input class="inp" id="nTitle" maxlength="120" placeholder="e.g. Daily production review"></div>
+            <div class="two" id="nWhenRow">
+                <div class="row"><span>Date and time</span><input class="inp" id="nWhen" type="datetime-local"></div>
+                <div class="row"><span>Duration</span>
+                    <select class="inp" id="nDur">
+                        <option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option>
+                        <option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row"><span>Who can join</span>
+                <div class="radio">
+                    <label><input type="radio" name="nAcc" value="jms" checked> Anyone in JMS with the link</label>
+                    <label><input type="radio" name="nAcc" value="invited"> Only people I invite</label>
+                </div>
+            </div>
+            <div class="row"><span>Invite people <small style="font-weight:400;color:var(--cx-mute)">(they get a JMS notification and a JMS Chat message)</small></span>
+                <div class="chips" id="nChips"></div>
+                <input class="inp" id="nFind" placeholder="Search by name or username" autocomplete="off">
+                <div class="pick" id="nPick" hidden></div>
+            </div>
+            <div class="foot">
+                <button class="btn" data-close>Cancel</button>
+                <button class="btn btn-primary" id="nSave"><i class="bi bi-check2"></i> <span>Schedule</span></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- meeting ready dialog -->
+    <div class="cxo" id="readyOvl" role="dialog" aria-modal="true" aria-labelledby="readyTitle">
+        <div class="dlg">
+            <h3 id="readyTitle"><i class="bi bi-check-circle" style="color:var(--cx-ok)"></i> Meeting ready</h3>
+            <div id="readyBody"></div>
+            <div class="foot">
+                <button class="btn" data-close>Close</button>
+                <button class="btn btn-primary" id="readyJoin"><i class="bi bi-camera-video"></i> Join now</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- invite during a call -->
+    <div class="cxo" id="invOvl" role="dialog" aria-modal="true" aria-labelledby="invTitle" style="z-index:3100">
+        <div class="dlg">
+            <h3 id="invTitle"><i class="bi bi-person-plus"></i> Add people</h3>
+            <div class="row"><span>Meeting link</span><div class="linkbox"><span id="invLink"></span><button class="btn" id="invCopy"><i class="bi bi-copy"></i> Copy</button></div></div>
+            <div class="row" id="invRow"><span>Invite from JMS</span>
+                <div class="chips" id="iChips"></div>
+                <input class="inp" id="iFind" placeholder="Search by name or username" autocomplete="off">
+                <div class="pick" id="iPick" hidden></div>
+            </div>
+            <div class="foot">
+                <button class="btn" data-close>Close</button>
+                <button class="btn btn-primary" id="iSend"><i class="bi bi-send"></i> Send invites</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="call" id="call" hidden></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script>
+        (function () {
+            const $ = id => document.getElementById(id);
+            const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
+            const lc = s => String(s || '').toLowerCase();
+            const tms = x => new Date(x).getTime();
+            const COLORS = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#059669', '#0891b2', '#4f46e5', '#b45309'];
+            const colorOf = u => { let h = 0; for (const ch of lc(u)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+            const initials = n => String(n || '?').trim().split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+            const linkOf = code => `${location.origin}/connect.html?m=${code}`;
+            const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+            const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+            const dur = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${m} min` : m ? `${m} min` : `${s} s`; };
+
+            /* ---------- API ---------- */
+            function headers() {
+                const h = { 'Content-Type': 'application/json' };
+                const token = localStorage.getItem('token');
+                if (token) h.Authorization = `Bearer ${token}`;
+                try { const u = JSON.parse(localStorage.getItem('user') || '{}'); if (u.username) h['X-User-Name'] = u.username; } catch (_) { }
+                return h;
+            }
+            async function api(method, url, body, opt = {}) {
+                const res = await fetch('/api/connect' + url, { method, headers: headers(), credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined, keepalive: !!opt.keepalive });
+                let data = {};
+                try { data = await res.json(); } catch (_) { }
+                if (!res.ok || data.ok === false) {
+                    const e = new Error(data.error || `Request failed (${res.status})`);
+                    e.status = res.status; e.data = data;
+                    throw e;
+                }
+                return data;
+            }
+            const say = e => toast(e && e.message ? e.message : String(e), 'error');
+
+            const S = { me: null, max: 8, tab: 'home', meetings: [], log: null, logAll: false, names: {} };
+
+            /* ---------- home ---------- */
+            function setTab(t) {
+                S.tab = t;
+                document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+                render();
+                if (t === 'log') loadLog();
+            }
+            document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { history.replaceState(null, '', b.dataset.t === 'log' ? '#log' : location.pathname); setTab(b.dataset.t); });
+
+            function render() {
+                const v = $('view');
+                if (S.local) { v.innerHTML = `<div class="local-note"><b>JMS Connect works on the main JMS server.</b><br>Open <a href="${esc(S.local)}/connect.html" target="_blank" rel="noopener">${esc(S.local.replace(/^https?:\/\//, ''))}/connect.html</a> to start or join meetings.</div>`; return; }
+                if (!S.me) { v.innerHTML = '<div class="empty">Loading…</div>'; return; }
+                if (S.tab === 'log') return renderLog();
+                const host = S.me.can_host;
+                v.innerHTML = `
+                    <div class="actions">
+                        <button class="act" id="aNew" ${host ? '' : 'disabled title="You do not have the right to start meetings"'}><div class="ic" style="background:#2563eb"><i class="bi bi-camera-video"></i></div><div><b>New meeting</b><span>Start now and share the link. Up to ${S.max} people with camera, mic and screen.</span></div></button>
+                        <button class="act" id="aShare" ${host && canShare ? '' : `disabled title="${canShare ? 'You do not have the right to start meetings' : 'This browser cannot share the screen (use Chrome or Edge on a PC)'}"`}><div class="ic" style="background:#7c3aed"><i class="bi bi-display"></i></div><div><b>Share my screen</b><span>Show your screen to others. They watch in the browser, no install.</span></div></button>
+                        <button class="act" id="aSched" ${host ? '' : 'disabled title="You do not have the right to start meetings"'}><div class="ic" style="background:#059669"><i class="bi bi-calendar-plus"></i></div><div><b>Schedule</b><span>Pick a time and invite people. They get a JMS notification and a chat message.</span></div></button>
+                    </div>
+                    <div class="join">
+                        <label for="jCode"><i class="bi bi-box-arrow-in-right"></i> Join with a code</label>
+                        <input class="inp" id="jCode" placeholder="abc-defg-hij or paste the link" autocomplete="off">
+                        <button class="btn btn-primary" id="jGo">Join</button>
+                    </div>
+                    <h2 class="sec"><i class="bi bi-calendar-event"></i> Live and upcoming</h2>
+                    <div class="list" id="mList"></div>`;
+                $('aNew').onclick = () => startInstant();
+                $('aShare').onclick = () => startShare();
+                $('aSched').onclick = () => openNew();
+                const go = () => { const c = normCode($('jCode').value); if (!c) return toast('Type the meeting code, e.g. abc-defg-hij', 'error'); openLobby(c); };
+                $('jGo').onclick = go;
+                $('jCode').onkeydown = e => { if (e.key === 'Enter') go(); };
+                renderList();
+            }
+
+            function normCode(v) {
+                let s = String(v || '').trim();
+                const m = s.match(/[?&]m=([A-Za-z-\s]+)/);
+                if (m) s = m[1];
+                s = s.toLowerCase().replace(/[^a-z]/g, '');
+                return s.length === 10 ? `${s.slice(0, 3)}-${s.slice(3, 7)}-${s.slice(7)}` : '';
+            }
+
+            function renderList() {
+                const box = $('mList');
+                if (!box) return;
+                if (!S.meetings.length) { box.innerHTML = '<div class="empty">No meetings yet. Meetings you start, schedule or are invited to show here.</div>'; return; }
+                box.innerHTML = S.meetings.map(m => {
+                    const live = m.people_now > 0;
+                    const when = live ? `<span class="dot"></span>Live · ${m.people_now}` : m.scheduled_for ? ist(m.scheduled_for) : 'Any time';
+                    return `<div class="mt">
+                        <div class="when ${live ? 'live' : ''}">${when}</div>
+                        <div class="what"><b>${esc(m.title)} ${m.kind === 'share' ? '<span class="badge share">Screen share</span>' : ''} ${m.access === 'invited' ? '<span class="badge inv">Invited only</span>' : ''}</b>
+                            <small>${m.is_host ? 'You are the host' : 'Host: ' + esc(m.host_name || m.host)} · ${esc(m.code)}${m.duration_min ? ' · ' + m.duration_min + ' min' : ''}</small></div>
+                        <div class="go">
+                            <button class="btn" data-copy="${esc(m.code)}" title="Copy link"><i class="bi bi-link-45deg"></i></button>
+                            ${m.is_host && !live ? `<button class="btn" data-cancel="${esc(m.code)}" title="${m.first_started_at ? 'Close this meeting link' : 'Cancel meeting'}"><i class="bi bi-x-lg"></i></button>` : ''}
+                            <button class="btn ${live ? 'ok' : 'btn-primary'}" data-join="${esc(m.code)}">${live ? 'Join' : m.is_host ? 'Start' : 'Open'}</button>
+                        </div></div>`;
+                }).join('');
+                box.querySelectorAll('[data-join]').forEach(b => b.onclick = () => openLobby(b.dataset.join));
+                box.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(linkOf(b.dataset.copy)));
+                box.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+                    if (!confirm('Close this meeting? Its link will stop working.')) return;
+                    try { await api('POST', `/meetings/${b.dataset.cancel}/end`); loadList(); } catch (e) { say(e); }
+                });
+            }
+
+            async function loadList() {
+                try { const d = await api('GET', '/meetings'); S.meetings = d.meetings || []; renderList(); } catch (e) { /* shown on next action */ }
+            }
+
+            function copy(text) {
+                (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Link copied', 'success'))
+                    .catch(() => { prompt('Copy this link:', text); });
+            }
+
+            /* ---------- session log ---------- */
+            function renderLog() {
+                const v = $('view');
+                const d = S.log;
+                v.innerHTML = `<div class="bar">
+                        ${S.me.can_view_all ? `<label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="lAll" ${S.logAll ? 'checked' : ''}> Everyone's meetings</label>` : ''}
+                        <span style="color:var(--cx-mute)">Every meeting and screen share: who joined, when and for how long.</span>
+                        <button class="btn" id="lRef" style="margin-left:auto"><i class="bi bi-arrow-clockwise"></i> Refresh</button></div>
+                    <div id="lBody">${d ? '' : '<div class="empty">Loading…</div>'}</div>`;
+                $('lRef').onclick = loadLog;
+                if ($('lAll')) $('lAll').onchange = e => { S.logAll = e.target.checked; loadLog(); };
+                if (!d) return;
+                if (!d.meetings.length) { $('lBody').innerHTML = '<div class="empty">No meetings yet.</div>'; return; }
+                $('lBody').innerHTML = `<div style="overflow-x:auto"><table class="log"><thead><tr><th>Started</th><th>Meeting</th><th>Host</th><th>People</th><th>Length</th><th></th></tr></thead><tbody>
+                    ${d.meetings.map((m, i) => `<tr>
+                        <td>${ist(m.first_started_at)}</td>
+                        <td><b>${esc(m.title)}</b> ${m.kind === 'share' ? '<span class="badge share">Screen share</span>' : ''}<br><small style="color:var(--cx-mute)">${esc(m.code)}${m.closed_at ? ' · ' + (m.close_reason === 'cancelled' ? 'cancelled' : 'closed') : ''}</small></td>
+                        <td>${esc(m.host_name)}</td><td>${m.people}</td><td>${dur(m.seconds)}</td>
+                        <td><button class="btn" data-x="${i}"><i class="bi bi-chevron-down"></i> Joins</button></td></tr>
+                        <tr class="joins" id="lj${i}" hidden><td colspan="6">${m.joins.map(j => `<div class="joinrow"><b>${esc(j.name)}</b><span>${ist(j.joined_at)} → ${j.left_at ? ist(j.left_at) : '<span style="color:var(--cx-ok)">in now</span>'}</span><span>${dur(j.seconds)}</span>${j.shared_screen ? '<span class="badge share">shared screen</span>' : ''}</div>`).join('')}</td></tr>`).join('')}
+                    </tbody></table></div>`;
+                $('lBody').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { const r = $('lj' + b.dataset.x); r.hidden = !r.hidden; });
+            }
+            async function loadLog() {
+                S.log = null; if (S.tab === 'log') renderLog();
+                try { S.log = await api('GET', `/history${S.logAll ? '?all=1' : ''}`); } catch (e) { say(e); S.log = { meetings: [] }; }
+                if (S.tab === 'log') renderLog();
+            }
+
+            /* ---------- people picker (schedule + invite) ---------- */
+            function picker(findId, pickId, chipsId) {
+                const chosen = new Map();
+                let timer = null;
+                const drawChips = () => {
+                    $(chipsId).innerHTML = [...chosen.values()].map(p => `<span class="chip">${esc(p.name)}<button data-u="${esc(p.username)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');
+                    $(chipsId).querySelectorAll('button').forEach(b => b.onclick = () => { chosen.delete(lc(b.dataset.u)); drawChips(); });
+                };
+                $(findId).oninput = () => {
+                    clearTimeout(timer);
+                    const q = $(findId).value.trim();
+                    if (!q) { $(pickId).hidden = true; return; }
+                    timer = setTimeout(async () => {
+                        try {
+                            const d = await api('GET', `/people?q=${encodeURIComponent(q)}`);
+                            const list = (d.people || []).filter(p => !chosen.has(lc(p.username)));
+                            $(pickId).innerHTML = list.length ? list.map(p => `<button data-u="${esc(p.username)}" data-n="${esc(p.name)}"><i class="bi bi-person"></i> ${esc(p.name)} ${p.name !== p.username ? `<small>${esc(p.username)}</small>` : ''}</button>`).join('') : '<div style="padding:8px 10px;color:var(--cx-mute)">Nobody found</div>';
+                            $(pickId).hidden = false;
+                            $(pickId).querySelectorAll('button').forEach(b => b.onclick = () => { chosen.set(lc(b.dataset.u), { username: b.dataset.u, name: b.dataset.n }); $(findId).value = ''; $(pickId).hidden = true; drawChips(); $(findId).focus(); });
+                        } catch (e) { say(e); }
+                    }, 220);
+                };
+                return { list: () => [...chosen.values()].map(p => p.username), reset: () => { chosen.clear(); drawChips(); $(findId).value = ''; $(pickId).hidden = true; } };
+            }
+            const newPick = picker('nFind', 'nPick', 'nChips');
+            const invPick = picker('iFind', 'iPick', 'iChips');
+
+            document.querySelectorAll('.cxo').forEach(o => {
+                o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) o.classList.remove('on'); });
+            });
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.cxo.on').forEach(o => o.classList.remove('on')); });
+
+            function openNew() {
+                document.body.appendChild($('newOvl'));
+                newPick.reset();
+                $('nTitle').value = '';
+                const d = new Date(Date.now() + 60 * 60000); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
+                const pad = n => String(n).padStart(2, '0');
+                $('nWhen').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                document.querySelector('input[name="nAcc"][value="jms"]').checked = true;
+                $('newOvl').classList.add('on');
+                setTimeout(() => $('nTitle').focus(), 50);
+            }
+            $('nSave').onclick = async () => {
+                const when = $('nWhen').value;
+                if (!when) return toast('Pick a date and time', 'error');
+                $('nSave').disabled = true;
+                try {
+                    const d = await api('POST', '/meetings', {
+                        kind: 'meeting', title: $('nTitle').value, scheduled_for: new Date(when).toISOString(), duration_min: Number($('nDur').value),
+                        access: document.querySelector('input[name="nAcc"]:checked').value, invite: newPick.list()
+                    });
+                    $('newOvl').classList.remove('on');
+                    showReady(d.meeting, d.invited);
+                    loadList();
+                } catch (e) { say(e); } finally { $('nSave').disabled = false; }
+            };
+
+            function showReady(m, invited) {
+                $('readyTitle').innerHTML = `<i class="bi bi-check-circle" style="color:var(--cx-ok)"></i> ${m.scheduled_for ? 'Meeting scheduled' : 'Meeting ready'}`;
+                $('readyBody').innerHTML = `<p style="margin:0 0 10px"><b>${esc(m.title)}</b>${m.scheduled_for ? ' · ' + ist(m.scheduled_for) : ''}</p>
+                    <div class="row"><span>Share this link</span><div class="linkbox"><span>${esc(linkOf(m.code))}</span><button class="btn" id="rCopy"><i class="bi bi-copy"></i> Copy</button></div></div>
+                    <p style="margin:0;color:var(--cx-mute)">Code: <b>${esc(m.code)}</b>${invited && invited.length ? ` · invited ${invited.length} ${invited.length === 1 ? 'person' : 'people'}` : ''}</p>`;
+                $('rCopy').onclick = () => copy(linkOf(m.code));
+                document.body.appendChild($('readyOvl'));
+                $('readyJoin').onclick = () => { $('readyOvl').classList.remove('on'); openLobby(m.code); };
+                $('readyOvl').classList.add('on');
+            }
+
+            async function startInstant() {
+                try {
+                    const d = await api('POST', '/meetings', { kind: 'meeting' });
+                    loadList();
+                    openLobby(d.meeting.code);
+                } catch (e) { say(e); }
+            }
+
+            // Ask for the screen first (the browser needs the click), then make the share.
+            async function startShare() {
+                let screen;
+                try { screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
+                catch (e) { if (e && e.name !== 'NotAllowedError') say(e); return; }
+                try {
+                    const d = await api('POST', '/meetings', { kind: 'share' });
+                    loadList();
+                    await enterCall(d.meeting.code, { mic: false, cam: false, screen });
+                    if (C) showInvite();
+                } catch (e) { screen.getTracks().forEach(t => t.stop()); say(e); }
+            }
+
+            /* ================= lobby ================= */
+            let L = null; // { code, info, mic, cam, stream }
+            async function openLobby(code) {
+                let info;
+                try { info = await api('GET', `/meetings/${code}`); } catch (e) { return say(e); }
+                const m = info.meeting;
+                if (m.closed_at) return toast(m.close_reason === 'cancelled' ? 'The host cancelled this meeting.' : 'This meeting has ended.', 'error');
+                history.replaceState(null, '', `?m=${code}`);
+                const share = m.kind === 'share';
+                L = { code, info, mic: !share, cam: !share, stream: null };
+                const box = $('call');
+                document.body.appendChild(box);
+                box.hidden = false;
+                document.body.style.overflow = 'hidden';
+                document.body.classList.add('in-call');
+                const who = info.participants.length ? `In now: ${info.participants.map(p => esc(p.name)).join(', ')}` : 'Nobody is here yet';
+                box.innerHTML = `<div class="ctop"><b><i class="bi bi-camera-video"></i> JMS Connect</b><span class="tm"></span><button class="rb" id="lbX" title="Back" style="width:38px;height:38px;font-size:16px"><i class="bi bi-x-lg"></i></button></div>
+                    <div class="lobby">
+                        <div class="pv" id="lbPv"><div class="msg" id="lbMsg">${share ? '<i class="bi bi-display" style="font-size:42px"></i><br>You are joining a screen share. Mic and camera stay off unless you turn them on.' : 'Starting camera…'}</div><video id="lbVid" autoplay playsinline muted hidden></video>
+                            <div class="pvbar"><button class="rb" id="lbMic" title="Microphone"></button><button class="rb" id="lbCam" title="Camera"></button></div></div>
+                        <div><h2>${esc(m.title)}</h2>
+                            <div class="who">${m.is_host ? 'You are the host' : 'Host: ' + esc(info.names[m.host] || m.host)} · ${esc(m.code)}<br>${who}</div>
+                            <div class="jbtns"><button class="bigbtn" id="lbJoin" ${info.meeting.full ? 'disabled' : ''}>${info.meeting.full ? 'Meeting is full' : 'Join now'}</button>
+                                <button class="bigbtn ghost" id="lbCopy"><i class="bi bi-link-45deg"></i> Copy link</button></div>
+                        </div>
+                    </div>`;
+                const drawBtns = () => {
+                    $('lbMic').className = 'rb ' + (L.mic ? '' : 'off'); $('lbMic').innerHTML = `<i class="bi bi-mic${L.mic ? '' : '-mute'}-fill"></i>`;
+                    $('lbCam').className = 'rb ' + (L.cam ? '' : 'off'); $('lbCam').innerHTML = `<i class="bi bi-camera-video${L.cam ? '' : '-off'}-fill"></i>`;
+                    $('lbMic').setAttribute('aria-pressed', String(L.mic)); $('lbCam').setAttribute('aria-pressed', String(L.cam));
+                };
+                const preview = async () => {
+                    if (!L) return;
+                    const v = $('lbVid');
+                    if (L.cam) {
+                        try {
+                            if (!L.stream || !L.stream.getVideoTracks().length) L.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+                            v.srcObject = L.stream; v.hidden = false; $('lbMsg').hidden = true;
+                        } catch (e) { L.cam = false; drawBtns(); $('lbMsg').hidden = false; $('lbMsg').innerHTML = '<i class="bi bi-camera-video-off" style="font-size:36px"></i><br>Camera is blocked or not found. You can still join.'; }
+                    } else {
+                        if (L.stream) { L.stream.getTracks().forEach(t => t.stop()); L.stream = null; }
+                        v.hidden = true; v.srcObject = null; $('lbMsg').hidden = false;
+                        if (!share) $('lbMsg').innerHTML = '<i class="bi bi-camera-video-off" style="font-size:36px"></i><br>Camera is off';
+                    }
+                };
+                drawBtns();
+                $('lbMic').onclick = () => { L.mic = !L.mic; drawBtns(); };
+                $('lbCam').onclick = () => { L.cam = !L.cam; drawBtns(); preview(); };
+                $('lbCopy').onclick = () => copy(linkOf(code));
+                $('lbX').onclick = closeLobby;
+                $('lbJoin').onclick = async () => {
+                    $('lbJoin').disabled = true;
+                    const opts = { mic: L.mic, cam: L.cam, camStream: L.stream };
+                    L.stream = null;
+                    try { await enterCall(code, opts); } catch (e) { say(e); $('lbJoin').disabled = false; }
+                };
+                preview();
+            }
+            function closeLobby() {
+                if (L && L.stream) L.stream.getTracks().forEach(t => t.stop());
+                L = null;
+                $('call').hidden = true; $('call').innerHTML = '';
+                document.body.style.overflow = '';
+                document.body.classList.remove('in-call');
+                history.replaceState(null, '', location.pathname);
+                loadList();
+            }
+
+            /* ================= call ================= */
+            let C = null;
+            async function enterCall(code, opts) {
+                const C0 = { code, peers: {}, tiles: {}, list: [], names: {}, mic: false, cam: false, sharing: false, hand: false,
+                    micTrack: null, camTrack: null, screenTrack: null, seq: 0, chatSeq: 0, chat: [], side: null, unread: 0, levels: {} };
+                // microphone first (so the join already says whether my mic is on)
+                if (opts.mic) {
+                    try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); C0.micTrack = s.getAudioTracks()[0]; C0.mic = true; }
+                    catch (e) { toast('Microphone is blocked or not found. You joined muted.', 'error'); }
+                }
+                if (opts.cam && opts.camStream && opts.camStream.getVideoTracks()[0]) { C0.camTrack = opts.camStream.getVideoTracks()[0]; C0.cam = true; }
+                if (opts.screen) { C0.screenTrack = opts.screen.getVideoTracks()[0]; C0.sharing = true; }
+                let d;
+                try { d = await api('POST', `/meetings/${code}/join`, { mic: C0.mic, cam: C0.cam }); }
+                catch (e) { [C0.micTrack, C0.camTrack, C0.screenTrack].forEach(t => t && t.stop()); throw e; }
+                if (L && L.stream) L.stream.getTracks().forEach(t => t.stop());
+                L = null;
+                C = C0;
+                C.meeting = d.meeting; C.me = d.me; C.ice = d.ice || []; C.seq = d.seq || 0; C.names = d.names || {}; C.startedAt = Date.now();
+                history.replaceState(null, '', `?m=${code}`);
+                if (C.screenTrack) { C.screenTrack.onended = () => stopShare(); api('POST', `/meetings/${code}/state`, { sharing: true }).catch(() => { }); }
+                buildCallUi();
+                if (C.micTrack) watchLevel(lc(C.me.username), C.micTrack);
+                sync(d.participants || []);
+                poll();
+                C.clock = setInterval(drawClock, 1000);
+            }
+
+            function nameOf(u) { return C && C.names[u] ? C.names[u] : u; }
+            const isMe = u => C && lc(u) === lc(C.me.username);
+
+            function buildCallUi() {
+                const box = $('call');
+                document.body.appendChild(box);
+                box.hidden = false;
+                document.body.style.overflow = 'hidden';
+                document.body.classList.add('in-call');
+                box.innerHTML = `
+                    <div class="ctop"><b>${esc(C.meeting.title)}</b><span class="code">${esc(C.code)}</span><span class="tm" id="cClock">0:00</span></div>
+                    <div class="cmain">
+                        <div class="stagewrap" id="cWrap"><div class="stage" id="cStage" hidden></div><div class="grid" id="cGrid"></div></div>
+                        <div class="side" id="cSide" hidden></div>
+                    </div>
+                    <div class="cbar">
+                        <button class="rb" id="cMic" title="Microphone (Ctrl+D)"></button>
+                        <button class="rb" id="cCam" title="Camera (Ctrl+E)"></button>
+                        <button class="rb" id="cShare" title="${canShare ? 'Share screen' : 'Screen share needs Chrome or Edge on a PC'}" ${canShare ? '' : 'disabled'}><i class="bi bi-display"></i></button>
+                        <button class="rb hand" id="cHand" title="Raise hand"><i class="bi bi-hand-index-thumb"></i></button>
+                        <button class="rb" id="cChat" title="Chat"><i class="bi bi-chat-dots"></i></button>
+                        <button class="rb" id="cPeople" title="People"><i class="bi bi-people"></i></button>
+                        <button class="rb" id="cAdd" title="Add people / copy link"><i class="bi bi-person-plus"></i></button>
+                        <span style="position:relative"><button class="rb leave" id="cLeave" title="Leave"><i class="bi bi-telephone-x-fill"></i></button>
+                            <div class="menu" id="cLeaveMenu" hidden><button id="cLeaveMe"><i class="bi bi-box-arrow-right"></i> Leave meeting</button><button class="red" id="cEndAll"><i class="bi bi-x-octagon"></i> End for everyone</button></div></span>
+                    </div>`;
+                $('cMic').onclick = toggleMic;
+                $('cCam').onclick = toggleCam;
+                $('cShare').onclick = () => C.sharing ? stopShare() : startScreen();
+                $('cHand').onclick = () => setState({ hand: !C.hand });
+                $('cChat').onclick = () => openSide(C.side === 'chat' ? null : 'chat');
+                $('cPeople').onclick = () => openSide(C.side === 'people' ? null : 'people');
+                $('cAdd').onclick = showInvite;
+                $('cLeave').onclick = () => { if (C.meeting.is_host) $('cLeaveMenu').hidden = !$('cLeaveMenu').hidden; else leave(); };
+                $('cLeaveMe').onclick = () => leave();
+                $('cEndAll').onclick = async () => {
+                    if (!confirm('End the meeting for everyone?')) return;
+                    try { await api('POST', `/meetings/${C.code}/end`); } catch (e) { say(e); }
+                    finish('You ended the meeting', true);
+                };
+                drawBar();
+            }
+
+            function drawClock() {
+                if (!C || !$('cClock')) return;
+                const s = Math.floor((Date.now() - C.startedAt) / 1000);
+                $('cClock').textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor((s % 3600) / 60)).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
+            }
+
+            function drawBar() {
+                if (!C) return;
+                $('cMic').className = 'rb ' + (C.mic ? '' : 'off'); $('cMic').innerHTML = `<i class="bi bi-mic${C.mic ? '' : '-mute'}-fill"></i>`; $('cMic').setAttribute('aria-pressed', String(C.mic));
+                $('cCam').className = 'rb ' + (C.cam ? '' : 'off'); $('cCam').innerHTML = `<i class="bi bi-camera-video${C.cam ? '' : '-off'}-fill"></i>`; $('cCam').setAttribute('aria-pressed', String(C.cam));
+                $('cShare').className = 'rb ' + (C.sharing ? 'on' : ''); $('cShare').setAttribute('aria-pressed', String(C.sharing));
+                $('cHand').className = 'rb hand ' + (C.hand ? 'on' : ''); $('cHand').setAttribute('aria-pressed', String(C.hand));
+                $('cChat').innerHTML = `<i class="bi bi-chat-dots"></i>${C.unread ? `<span class="n">${C.unread}</span>` : ''}`;
+                $('cChat').className = 'rb ' + (C.side === 'chat' ? 'on' : '');
+                $('cPeople').className = 'rb ' + (C.side === 'people' ? 'on' : '');
+                $('cPeople').innerHTML = `<i class="bi bi-people"></i><span class="n" style="background:#64748b;color:#fff">${C.list.length || 1}</span>`;
+            }
+
+            function callToast(text) {
+                const t = document.createElement('div');
+                t.className = 'toastc'; t.textContent = text; t.setAttribute('role', 'status');
+                document.body.appendChild(t);
+                setTimeout(() => t.remove(), 3200);
+            }
+
+            /* ---- local media ---- */
+            function sendersSet(slot, track) {
+                const idx = { audio: 0, cam: 1, screen: 2 }[slot];
+                Object.values(C.peers).forEach(p => {
+                    const tr = p.pc.getTransceivers()[idx];
+                    if (tr) tr.sender.replaceTrack(track || null).catch(() => { });
+                });
+            }
+            async function setState(patch) {
+                Object.assign(C, patch);
+                drawBar();
+                const me = C.list.find(p => isMe(p.username));
+                if (me) Object.assign(me, patch);
+                drawTiles();
+                try { await api('POST', `/meetings/${C.code}/state`, patch); } catch (_) { }
+            }
+            async function toggleMic() {
+                if (!C.micTrack) {
+                    try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); C.micTrack = s.getAudioTracks()[0]; sendersSet('audio', C.micTrack); watchLevel(lc(C.me.username), C.micTrack); }
+                    catch (e) { return toast('Microphone is blocked or not found. Allow it in the browser (lock icon in the address bar).', 'error'); }
+                    return setState({ mic: true });
+                }
+                C.micTrack.enabled = !C.mic;
+                setState({ mic: !C.mic });
+            }
+            async function toggleCam() {
+                if (C.cam) {
+                    sendersSet('cam', null);
+                    if (C.camTrack) C.camTrack.stop();
+                    C.camTrack = null;
+                    return setState({ cam: false });
+                }
+                try { const s = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } }); C.camTrack = s.getVideoTracks()[0]; }
+                catch (e) { return toast('Camera is blocked or not found. Allow it in the browser (lock icon in the address bar).', 'error'); }
+                sendersSet('cam', C.camTrack);
+                setState({ cam: true });
+            }
+            async function startScreen() {
+                const other = C.list.find(p => p.sharing && !isMe(p.username));
+                if (other && !confirm(`${nameOf(other.username)} is sharing now. Share yours instead?`)) return;
+                let s;
+                try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
+                catch (e) { if (e && e.name !== 'NotAllowedError') say(e); return; }
+                if (!C) { s.getTracks().forEach(t => t.stop()); return; }
+                C.screenTrack = s.getVideoTracks()[0];
+                C.screenTrack.onended = () => stopShare();
+                sendersSet('screen', C.screenTrack);
+                setState({ sharing: true });
+            }
+            function stopShare() {
+                if (!C || !C.screenTrack) return;
+                C.screenTrack.onended = null;
+                C.screenTrack.stop();
+                C.screenTrack = null;
+                sendersSet('screen', null);
+                setState({ sharing: false });
+            }
+
+            /* ---- speaking detection ---- */
+            let audioCtx = null;
+            function watchLevel(key, track) {
+                try {
+                    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => { });
+                    const src = audioCtx.createMediaStreamSource(new MediaStream([track]));
+                    const an = audioCtx.createAnalyser(); an.fftSize = 512;
+                    src.connect(an);
+                    const buf = new Uint8Array(an.fftSize);
+                    C.levels[key] = () => { an.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) sum += (v - 128) * (v - 128); return Math.sqrt(sum / buf.length); };
+                } catch (_) { }
+            }
+            setInterval(() => {
+                if (!C) return;
+                Object.entries(C.tiles).forEach(([k, t]) => {
+                    const f = C.levels[k];
+                    const p = C.list.find(x => lc(x.username) === k);
+                    const on = !!(f && p && p.mic && f() > 6);
+                    t.el.classList.toggle('speaking', on);
+                });
+            }, 250);
+
+            /* ---- peers (WebRTC mesh; fixed transceivers: 0 audio, 1 camera, 2 screen) ---- */
+            function iOffer(p) {
+                const a = tms(C.me.joined_at), b = tms(p.joined_at);
+                return a > b || (a === b && lc(C.me.username) > lc(p.username));
+            }
+            function signal(to, kind, data) {
+                if (!C) return Promise.resolve();
+                return api('POST', `/meetings/${C.code}/signal`, { to, kind, data }).catch(() => { });
+            }
+            function attachSenders(pc) {
+                const tr = pc.getTransceivers();
+                [C.micTrack, C.camTrack, C.screenTrack].forEach((t, i) => { if (tr[i]) { tr[i].direction = 'sendrecv'; tr[i].sender.replaceTrack(t || null).catch(() => { }); } });
+            }
+            function makePeer(name, joinedAt, offerer) {
+                const pc = new RTCPeerConnection({ iceServers: C.ice });
+                const key = lc(name);
+                const peer = { name, joined_at: joinedAt, pc, remoteSet: false, pending: [], tracks: {}, state: 'connecting', audio: new Audio() };
+                peer.audio.autoplay = true;
+                if (offerer) {
+                    pc.addTransceiver('audio', { direction: 'sendrecv' });
+                    pc.addTransceiver('video', { direction: 'sendrecv' });
+                    pc.addTransceiver('video', { direction: 'sendrecv' });
+                    attachSenders(pc);
+                }
+                pc.ontrack = e => {
+                    const slot = ['audio', 'cam', 'screen'][pc.getTransceivers().indexOf(e.transceiver)];
+                    if (!slot) return;
+                    peer.tracks[slot] = e.track;
+                    if (slot === 'audio') { peer.audio.srcObject = new MediaStream([e.track]); peer.audio.play().catch(() => { }); watchLevel(key, e.track); }
+                    drawTiles();
+                };
+                pc.onicecandidate = e => {
+                    if (e.candidate) signal(name, 'ice', JSON.stringify({ sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, candidate: e.candidate.candidate }));
+                };
+                pc.onconnectionstatechange = () => {
+                    peer.state = pc.connectionState;
+                    if (pc.connectionState === 'failed' && C && C.peers[key] === peer) closePeer(key); // the offerer tries again on the next poll
+                    drawTiles();
+                };
+                C.peers[key] = peer;
+                return peer;
+            }
+            function closePeer(key) {
+                const p = C && C.peers[key];
+                if (!p) return;
+                try { p.pc.close(); } catch (_) { }
+                p.audio.srcObject = null;
+                delete C.peers[key];
+                delete C.levels[key];
+            }
+
+            function sync(list) {
+                const before = new Set(C.list.map(p => lc(p.username)));
+                const raisedBefore = new Set(C.list.filter(p => p.hand).map(p => lc(p.username)));
+                C.list = list;
+                const here = {};
+                list.forEach(p => {
+                    const key = lc(p.username);
+                    if (isMe(p.username)) { C.me.joined_at = p.joined_at; return; }
+                    here[key] = true;
+                    if (before.size && !before.has(key)) callToast(`${nameOf(p.username)} joined`);
+                    if (p.hand && !raisedBefore.has(key)) callToast(`✋ ${nameOf(p.username)} raised a hand`);
+                    let have = C.peers[key];
+                    if (have && tms(have.joined_at) !== tms(p.joined_at)) { closePeer(key); have = null; } // they rejoined
+                    if (!have && iOffer(p)) {
+                        const peer = makePeer(p.username, p.joined_at, true);
+                        peer.pc.createOffer().then(o => peer.pc.setLocalDescription(o).then(() => signal(p.username, 'offer', JSON.stringify({ type: 'offer', sdp: o.sdp })))).catch(() => { });
+                    }
+                });
+                Object.keys(C.peers).forEach(k => { if (!here[k]) { const n = C.peers[k].name; closePeer(k); callToast(`${nameOf(n)} left`); } });
+                drawTiles();
+                drawBar();
+                if (C.side === 'people') drawSide();
+            }
+
+            function onSignal(s) {
+                const key = lc(s.from);
+                const j = JSON.parse(s.data);
+                let peer = C.peers[key];
+                const drain = p => { p.remoteSet = true; p.pending.splice(0).forEach(c => p.pc.addIceCandidate(c).catch(() => { })); };
+                if (s.kind === 'offer') {
+                    if (peer) closePeer(key);
+                    // the offerer may be new in this same poll: look in the newest list first
+                    const info = (C.newList || []).find(p => lc(p.username) === key) || C.list.find(p => lc(p.username) === key);
+                    peer = makePeer(s.from, info ? info.joined_at : new Date().toISOString(), false);
+                    return peer.pc.setRemoteDescription({ type: 'offer', sdp: j.sdp })
+                        .then(() => { attachSenders(peer.pc); drain(peer); return peer.pc.createAnswer(); })
+                        .then(a => peer.pc.setLocalDescription(a).then(() => signal(s.from, 'answer', JSON.stringify({ type: 'answer', sdp: a.sdp }))));
+                }
+                if (!peer) return Promise.resolve();
+                if (s.kind === 'answer') return peer.pc.setRemoteDescription({ type: 'answer', sdp: j.sdp }).then(() => drain(peer));
+                if (s.kind === 'ice') {
+                    const c = { sdpMid: j.sdpMid, sdpMLineIndex: j.sdpMLineIndex, candidate: j.candidate };
+                    if (peer.remoteSet) return peer.pc.addIceCandidate(c).catch(() => { });
+                    peer.pending.push(c);
+                }
+                return Promise.resolve();
+            }
+
+            function poll() {
+                if (!C) return;
+                api('GET', `/meetings/${C.code}/poll?after=${C.seq}&chat_after=${C.chatSeq}`).then(d => {
+                    if (!C) return;
+                    if (d.status === 'ended') return finish('The host ended the meeting', true);
+                    if (d.status === 'out') return finish('You were removed from the meeting');
+                    let chain = Promise.resolve();
+                    C.newList = d.participants || [];
+                    (d.signals || []).forEach(sg => { C.seq = Math.max(C.seq, sg.seq); chain = chain.then(() => onSignal(sg)).catch(() => { }); });
+                    chain.then(() => { if (C) sync(d.participants || []); });
+                    if ((d.chat || []).length) gotChat(d.chat);
+                    const connecting = Object.values(C.peers).some(p => p.state !== 'connected');
+                    C.pollT = setTimeout(poll, connecting ? 800 : 1500);
+                }).catch(e => {
+                    if (!C) return;
+                    if (e.status === 410 || (e.data && e.data.closed)) return finish('The meeting has ended', true);
+                    if (e.status === 403 || e.status === 404) return finish(e.message);
+                    C.pollT = setTimeout(poll, 2500);
+                });
+            }
+
+            /* ---- tiles ---- */
+            function tileFor(p) {
+                const key = lc(p.username);
+                let t = C.tiles[key];
+                if (!t) {
+                    const el = document.createElement('div');
+                    el.className = 'tile' + (isMe(p.username) ? ' me' : '');
+                    el.innerHTML = `<div class="av" style="background:${colorOf(p.username)}">${esc(initials(nameOf(p.username)))}</div><video autoplay playsinline muted hidden></video>
+                        <div class="flags"></div><div class="st" hidden></div><div class="nm"><span></span></div>`;
+                    t = C.tiles[key] = { el, video: el.querySelector('video'), track: null };
+                }
+                return t;
+            }
+            function drawTiles() {
+                if (!C || !$('cGrid')) return;
+                const list = C.list.length ? C.list : [{ username: C.me.username, joined_at: C.me.joined_at, mic: C.mic, cam: C.cam, sharing: C.sharing, hand: C.hand }];
+                const grid = $('cGrid');
+                const keys = new Set();
+                list.forEach(p => {
+                    const key = lc(p.username);
+                    keys.add(key);
+                    const t = tileFor(p);
+                    const me = isMe(p.username);
+                    const peer = C.peers[key];
+                    const track = me ? (C.cam ? C.camTrack : null) : (p.cam && peer ? peer.tracks.cam : null);
+                    if (track !== t.track) { t.track = track; t.video.srcObject = track ? new MediaStream([track]) : null; }
+                    t.video.hidden = !track;
+                    const mic = me ? C.mic : p.mic;
+                    const hand = me ? C.hand : p.hand;
+                    t.el.querySelector('.flags').innerHTML = `${hand ? '<i class="bi bi-hand-index-thumb-fill hand" title="Hand raised"></i>' : ''}${mic ? '' : '<i class="bi bi-mic-mute-fill" title="Muted"></i>'}`;
+                    t.el.querySelector('.nm span').textContent = me ? `${nameOf(p.username)} (You)` : nameOf(p.username);
+                    const st = t.el.querySelector('.st');
+                    const bad = !me && (!peer || peer.state !== 'connected');
+                    st.hidden = !bad; st.textContent = peer && peer.state === 'failed' ? 'Reconnecting…' : 'Connecting…';
+                    if (t.el.parentNode !== grid) grid.appendChild(t.el);
+                });
+                Object.keys(C.tiles).forEach(k => { if (!keys.has(k)) { C.tiles[k].el.remove(); delete C.tiles[k]; } });
+                // order like the list
+                list.forEach(p => grid.appendChild(C.tiles[lc(p.username)].el));
+                // screen stage
+                const presenter = list.find(p => (isMe(p.username) ? C.sharing : p.sharing));
+                const stage = $('cStage');
+                $('cWrap').classList.toggle('has-stage', !!presenter);
+                stage.hidden = !presenter;
+                if (presenter) {
+                    const me = isMe(presenter.username);
+                    const peer = C.peers[lc(presenter.username)];
+                    const track = me ? null : (peer ? peer.tracks.screen : null);
+                    const sig = me ? 'me' : (track ? track.id : 'wait:' + presenter.username);
+                    if (stage.dataset.sig !== sig) {
+                        stage.dataset.sig = sig;
+                        if (me) stage.innerHTML = `<div class="mine"><i class="bi bi-display" style="font-size:46px"></i><br><b>You are sharing your screen</b><br><button class="bigbtn" style="margin-top:12px" id="cStop">Stop sharing</button></div>`;
+                        else if (track) { stage.innerHTML = `<video autoplay playsinline muted></video><div class="lbl"><i class="bi bi-display"></i> ${esc(nameOf(presenter.username))}'s screen</div>`; stage.querySelector('video').srcObject = new MediaStream([track]); }
+                        else stage.innerHTML = `<div class="mine">Loading ${esc(nameOf(presenter.username))}'s screen…</div>`;
+                        if ($('cStop')) $('cStop').onclick = stopShare;
+                    }
+                } else stage.dataset.sig = '';
+                // grid columns
+                const n = list.length;
+                const cols = presenter ? 1 : n <= 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+                grid.style.gridTemplateColumns = presenter ? '' : `repeat(${cols}, minmax(0, ${n <= 1 ? '880px' : '1fr'}))`;
+                grid.style.width = presenter ? '' : '100%';
+            }
+
+            /* ---- side panel: chat / people ---- */
+            function openSide(which) {
+                C.side = which;
+                if (which === 'chat') C.unread = 0;
+                $('cSide').hidden = !which;
+                drawSide();
+                drawBar();
+                if (which === 'chat') setTimeout(() => $('cMsg') && $('cMsg').focus(), 30);
+            }
+            function drawSide() {
+                const s = $('cSide');
+                if (!C.side) { s.innerHTML = ''; return; }
+                if (C.side === 'chat') {
+                    if (!s.querySelector('#cMsgs')) {
+                        s.innerHTML = `<div class="sh">Meeting chat<button aria-label="Close" id="cSideX"><i class="bi bi-x-lg"></i></button></div>
+                            <div class="sb" id="cMsgs" aria-live="polite"></div>
+                            <div class="sf"><input class="inp" id="cMsg" maxlength="1000" placeholder="Message everyone"><button class="btn btn-primary" id="cSend" aria-label="Send"><i class="bi bi-send"></i></button></div>`;
+                        const send = async () => {
+                            const v = $('cMsg').value.trim();
+                            if (!v) return;
+                            $('cMsg').value = '';
+                            try { await api('POST', `/meetings/${C.code}/chat`, { body: v }); } catch (e) { say(e); $('cMsg').value = v; }
+                        };
+                        $('cSend').onclick = send;
+                        $('cMsg').onkeydown = e => { if (e.key === 'Enter') send(); };
+                    }
+                    const box = $('cMsgs');
+                    box.innerHTML = C.chat.length ? C.chat.map(m => `<div class="cm"><div class="h"><b>${esc(isMe(m.username) ? 'You' : nameOf(m.username))}</b>${new Date(m.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div><div class="b">${esc(m.body)}</div></div>`).join('')
+                        : '<div style="color:var(--cx-mute)">Messages are seen by everyone in the meeting and kept with it.</div>';
+                    box.scrollTop = box.scrollHeight;
+                } else {
+                    const host = C.meeting.is_host;
+                    s.innerHTML = `<div class="sh">People (${C.list.length})<button aria-label="Close" id="cSideX"><i class="bi bi-x-lg"></i></button></div>
+                        <div class="sb">${C.list.map(p => `<div class="pp"><div class="av" style="background:${colorOf(p.username)}">${esc(initials(nameOf(p.username)))}</div>
+                            <div class="n"><b>${esc(nameOf(p.username))}${isMe(p.username) ? ' (You)' : ''}</b><small>${lc(p.username) === lc(C.meeting.host) ? 'Host' : esc(p.username)}</small></div>
+                            ${p.hand ? '<i class="bi bi-hand-index-thumb-fill" style="color:#f59e0b" title="Hand raised"></i>' : ''}${p.sharing ? '<i class="bi bi-display" title="Sharing screen"></i>' : ''}<i class="bi bi-mic${p.mic ? '' : '-mute'}-fill"></i>
+                            ${host && !isMe(p.username) ? `<button class="btn" data-rm="${esc(p.username)}" title="Remove from meeting"><i class="bi bi-person-dash"></i></button>` : ''}</div>`).join('')}</div>
+                        <div class="sf"><button class="btn" style="flex:1" id="cAdd2"><i class="bi bi-person-plus"></i> Add people</button></div>`;
+                    s.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+                        if (!confirm(`Remove ${nameOf(b.dataset.rm)} from the meeting?`)) return;
+                        try { await api('POST', `/meetings/${C.code}/remove`, { username: b.dataset.rm }); } catch (e) { say(e); }
+                    });
+                    $('cAdd2').onclick = showInvite;
+                }
+                $('cSideX').onclick = () => openSide(null);
+            }
+            function gotChat(list) {
+                list.forEach(m => { C.chatSeq = Math.max(C.chatSeq, m.id); C.chat.push(m); if (C.side !== 'chat' && !isMe(m.username)) { C.unread++; callToast(`💬 ${nameOf(m.username)}: ${m.body.slice(0, 60)}`); } });
+                C.chat.forEach(m => { if (!C.names[m.username]) C.names[m.username] = m.username; });
+                if (C.side === 'chat') drawSide();
+                drawBar();
+            }
+
+            function showInvite() {
+                if (!C) return;
+                invPick.reset();
+                document.body.appendChild($('invOvl'));
+                $('invLink').textContent = linkOf(C.code);
+                $('invRow').hidden = !C.meeting.is_host;
+                $('iSend').hidden = !C.meeting.is_host;
+                $('invOvl').classList.add('on');
+            }
+            $('invCopy').onclick = () => copy($('invLink').textContent);
+            $('iSend').onclick = async () => {
+                const users = invPick.list();
+                if (!users.length) return toast('Pick people to invite', 'error');
+                try { const d = await api('POST', `/meetings/${C.code}/invite`, { users }); toast(d.invited.length ? `Invited ${d.invited.length}` : 'They were already invited', 'success'); $('invOvl').classList.remove('on'); }
+                catch (e) { say(e); }
+            };
+
+            /* ---- leave ---- */
+            function teardown() {
+                if (!C) return;
+                clearTimeout(C.pollT); clearInterval(C.clock);
+                Object.keys(C.peers).forEach(closePeer);
+                [C.micTrack, C.camTrack, C.screenTrack].forEach(t => { if (t) { t.onended = null; t.stop(); } });
+            }
+            function finish(msg, ended) {
+                if (!C) return;
+                teardown();
+                const code = C.code;
+                C = null;
+                $('invOvl').classList.remove('on');
+                const box = $('call');
+                box.innerHTML = `<div class="lobby" style="grid-template-columns:1fr;text-align:center"><div><h2>${esc(msg || 'You left the meeting')}</h2>
+                    <div class="jbtns" style="justify-content:center;margin-top:16px"><button class="bigbtn" id="fRe" ${ended ? 'hidden' : ''}>Rejoin</button><button class="bigbtn ghost" id="fHome">Back to JMS Connect</button></div></div></div>`;
+                $('fRe').onclick = () => openLobby(code);
+                $('fHome').onclick = () => { box.hidden = true; box.innerHTML = ''; document.body.style.overflow = ''; document.body.classList.remove('in-call'); history.replaceState(null, '', location.pathname); loadList(); };
+            }
+            async function leave() {
+                if (!C) return;
+                const code = C.code;
+                finish('You left the meeting');
+                try { await api('POST', `/meetings/${code}/leave`); } catch (_) { }
+            }
+            window.addEventListener('pagehide', () => {
+                if (!C) return;
+                const code = C.code;
+                teardown();
+                api('POST', `/meetings/${code}/leave`, {}, { keepalive: true }).catch(() => { });
+            });
+            window.addEventListener('beforeunload', e => { if (C) { e.preventDefault(); e.returnValue = ''; } });
+            document.addEventListener('keydown', e => {
+                if (!C || !(e.ctrlKey || e.metaKey)) return;
+                if (e.key === 'd' || e.key === 'D') { e.preventDefault(); toggleMic(); }
+                if (e.key === 'e' || e.key === 'E') { e.preventDefault(); toggleCam(); }
+            });
+
+            /* ---------- boot ---------- */
+            async function boot() {
+                try {
+                    const d = await api('GET', '/me');
+                    S.me = d.me; S.max = d.max || 8;
+                } catch (e) {
+                    if (e.data && e.data.local) { S.local = e.data.main_url || 'https://jmsocean.cloud'; render(); return; }
+                    $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+                    return;
+                }
+                const h = location.hash.slice(1);
+                setTab(h === 'log' ? 'log' : 'home');
+                loadList();
+                const code = normCode(new URLSearchParams(location.search).get('m'));
+                if (code) openLobby(code);
+                else if (h === 'new' && S.me.can_host) startInstant();
+                else if (h === 'schedule' && S.me.can_host) openNew();
+                else if (h === 'share' && S.me.can_host) toast('Click "Share my screen" to pick what to share', 'info');
+            }
+            window.addEventListener('hashchange', () => {
+                const h = location.hash.slice(1);
+                if (h === 'log') setTab('log');
+                else if (h === 'schedule' && S.me && S.me.can_host) { setTab('home'); openNew(); }
+                else if (h === 'new' && S.me && S.me.can_host && !C) startInstant();
+                else setTab('home');
+            });
+            setInterval(() => { if (!document.hidden && !C && S.tab === 'home' && S.me) loadList(); }, 30000);
+
+            if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
+            ['newOvl', 'readyOvl', 'invOvl', 'call'].forEach(id => document.body.appendChild($(id)));
+            boot();
+        })();
+    </script>
+</body>
+
+</html>
