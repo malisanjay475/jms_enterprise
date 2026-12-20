@@ -50,7 +50,8 @@ const RIGHT_GROUPS = [
   { id: 'npd', label: 'NPD' },
   { id: 'npd_cols', label: 'NPD · columns a person can edit' },
   { id: 'hr', label: 'HR' },
-  { id: 'kra', label: 'KRA (online check list)' }
+  { id: 'kra', label: 'KRA (online check list)' },
+  { id: 'connect', label: 'JMS Connect (meetings, screen share, remote help)' }
 ];
 
 const RIGHTS = [
@@ -149,7 +150,14 @@ const RIGHTS = [
   { key: 'kra.review_all', group: 'kra', label: "Review anyone's KRA",
     desc: 'Approve or return KRA entries and give behaviour stars for any person, not only the people assigned to you.', roles: [] },
   { key: 'kra.approve_all', group: 'kra', label: "Approve anyone's KRA month",
-    desc: 'Give the final approval of the month for any person.', roles: [] }
+    desc: 'Give the final approval of the month for any person.', roles: [] },
+
+  // JMS Connect (connect.html): meetings and screen share. Everyone may join a meeting
+  // whose link they have; these cover starting meetings and the full session log.
+  { key: 'connect.host', group: 'connect', label: 'Start and schedule JMS Connect meetings',
+    desc: 'Start a meeting or a screen share, schedule meetings and invite people.', roles: [], rolePattern: '.' },
+  { key: 'connect.view_all', group: 'connect', label: 'See every JMS Connect meeting',
+    desc: 'See the session log of all meetings and screen shares (who joined, when, how long).', roles: [] }
 ];
 
 // Admin-only and Superadmin-only actions. They are fixed for safety (backups, data wipes,

@@ -323,6 +323,9 @@ function registerRoutes(app, deps) {
   // IT Helpdesk (tickets + IT tasks behind PUBLIC/it_helpdesk.html and the JMS Chat app)
   const { registerItHelpdeskRoutes } = require('../modules/itHelpdesk/registerItHelpdeskRoutes');
   registerItHelpdeskRoutes(app, pool);
+  // JMS Connect (meetings + screen share behind PUBLIC/connect.html; MAIN only)
+  const { registerConnectRoutes } = require('../modules/connect/registerConnectRoutes');
+  registerConnectRoutes(app, pool);
   // KRA online (KRA check list: fill, review, approve, Joyo Excel; MAIN only)
   const { registerKraRoutes } = require('../modules/kra/registerKraRoutes');
   registerKraRoutes(app, pool);

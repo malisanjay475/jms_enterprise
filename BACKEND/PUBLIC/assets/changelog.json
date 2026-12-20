@@ -11,8 +11,25 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.285.0",
+  "latest": "1.286.0",
   "versions": [
+    {
+      "version": "1.286.0",
+      "date": "2026-12-20",
+      "title": "New: JMS Connect - meetings and screen sharing",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "New JMS Connect menu: start a meeting for up to 8 people with camera, microphone and screen sharing, right in the browser. Share the link or the code (like abc-defg-hij)." },
+            { "type": "feat", "text": "Share my screen: show your screen to others in one click; they watch in the browser, nothing to install." },
+            { "type": "feat", "text": "Schedule a meeting and invite people: they get a JMS notification and a JMS Chat message from \"JMS Connect\" with the link." },
+            { "type": "feat", "text": "In the meeting: meeting chat, raise hand, people list; the host can add people, remove someone or end the meeting for everyone." },
+            { "type": "feat", "text": "Session log: every meeting and screen share with who joined, when and for how long. Admins can see everyone's (new rights in User Access Center > JMS Connect)." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.285.0",
       "date": "2026-12-20",

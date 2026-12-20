@@ -1677,6 +1677,21 @@ function escHtml(value) {
             ]
         },
         {
+            // JMS Connect: meetings + screen share (MAIN only). Everyone joins with a link;
+            // starting / scheduling needs the connect.host right (everyone by default).
+            // Not in PATH_APP_MAP, so no app permission is needed.
+            id: 'jms_connect',
+            label: 'JMS Connect',
+            icon: 'bi-camera-video',
+            href: 'connect.html',
+            items: [
+                { id: 'cx_home', label: 'Meetings', icon: 'bi-camera-video', href: 'connect.html' },
+                { id: 'cx_new', label: 'New Meeting', icon: 'bi-plus-circle', href: 'connect.html#new' },
+                { id: 'cx_schedule', label: 'Schedule', icon: 'bi-calendar-plus', href: 'connect.html#schedule' },
+                { id: 'cx_log', label: 'Session Log', icon: 'bi-clock-history', href: 'connect.html#log' }
+            ]
+        },
+        {
             // KRA online: everyone fills their own KRA; reviewers, approvers and KRA managers
             // see their tabs inside kra.html (decided by the server). Not in PATH_APP_MAP.
             id: 'kra_online',
