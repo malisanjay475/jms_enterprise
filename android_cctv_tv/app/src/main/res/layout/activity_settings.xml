@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingLeft="64dp"
+        android:paddingTop="32dp"
+        android:paddingRight="64dp"
+        android:paddingBottom="48dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="CCTV Viewer - Settings"
+            android:textColor="#FFFFFF"
+            android:textSize="28sp" />
+
+        <TextView style="@style/Lbl" android:text="DVR / NVR brand" />
+        <Spinner
+            android:id="@+id/brand"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView style="@style/Lbl" android:text="DVR IP address (e.g. 192.168.1.64)" />
+        <EditText android:id="@+id/ip" style="@style/Field" android:inputType="text" />
+
+        <TextView style="@style/Lbl" android:text="RTSP port (default 554)" />
+        <EditText android:id="@+id/port" style="@style/Field" android:inputType="number" />
+
+        <TextView style="@style/Lbl" android:text="Username" />
+        <EditText android:id="@+id/user" style="@style/Field" android:inputType="text" />
+
+        <TextView style="@style/Lbl" android:text="Password" />
+        <EditText android:id="@+id/pass" style="@style/Field" android:inputType="textPassword" />
+
+        <TextView style="@style/Lbl" android:text="Number of cameras / channels" />
+        <EditText android:id="@+id/channels" style="@style/Field" android:inputType="number" />
+
+        <TextView style="@style/Lbl" android:text="First channel number (usually 1)" />
+        <EditText android:id="@+id/startCh" style="@style/Field" android:inputType="number" />
+
+        <TextView style="@style/Lbl" android:text="Grid layout" />
+        <Spinner
+            android:id="@+id/layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView style="@style/Lbl" android:text="Auto-rotate pages" />
+        <Spinner
+            android:id="@+id/rotate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <CheckBox
+            android:id="@+id/tcp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Use RTSP over TCP (recommended on Wi-Fi)"
+            android:textColor="#FFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/customBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Lbl"
+                android:text="Custom HD URL. Placeholders: {user} {pass} {ip} {port} {ch}" />
+            <EditText android:id="@+id/customMain" style="@style/Field" android:inputType="textUri" />
+
+            <TextView style="@style/Lbl" android:text="Custom grid (sub-stream) URL" />
+            <EditText android:id="@+id/customSub" style="@style/Field" android:inputType="textUri" />
+        </LinearLayout>
+
+        <TextView style="@style/Lbl" android:text="Auto-update URL (leave blank for the JMS server feed)" />
+        <EditText android:id="@+id/updateUrl" style="@style/Field" android:inputType="textUri" />
+
+        <TextView
+            android:id="@+id/version"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="#B0BEC5"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/preview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="#90CAF9"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/save"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Save and start" />
+
+        <Button
+            android:id="@+id/checkUpdate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Check for updates" />
+    </LinearLayout>
+</ScrollView>

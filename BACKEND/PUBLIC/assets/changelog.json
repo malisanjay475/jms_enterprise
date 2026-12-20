@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.284.5",
+  "latest": "1.285.0",
   "versions": [
+    {
+      "version": "1.285.0",
+      "date": "2026-12-20",
+      "title": "CCTV Viewer TV app joins JMS",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "CCTV Viewer for Android TV (live DVR/NVR cameras on the TV) is now built by JMS and updates itself from the JMS server. TVs with the old hand-built app need it uninstalled once before installing the new one."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.284.5",
       "date": "2026-12-19",
