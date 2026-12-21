@@ -18,6 +18,7 @@
   const STATUS_CLASS = {
     'QC OK': 'st-ok',
     'QC HOLD': 'st-hold',
+    'QC REWORK': 'st-rework',
     'QC REJECT': 'st-reject',
     'QC PENDING': 'st-pending'
   };
@@ -46,7 +47,9 @@
     .info .iv.small { font-size: 8.6px; }
     .status { display: flex; align-items: center; justify-content: center; min-height: 0; font-weight: 900; white-space: nowrap; letter-spacing: .3px; line-height: 1; }
     .st-ok { font-size: 7.4mm; }
-    .st-hold { font-size: 6.6mm; margin: .7mm; border: 1.1mm double #000; }
+    /* v1.288.0: HOLD prints black like REJECT (owner); REWORK has the double frame. */
+    .st-hold { font-size: 6.6mm; background: #000; color: #fff; }
+    .st-rework { font-size: 5.6mm; margin: .7mm; border: 1.1mm double #000; }
     .st-reject { font-size: 5.6mm; background: #000; color: #fff; }
     .st-pending { font-size: 5mm; }
   `;
@@ -55,6 +58,13 @@
     const status = String(l.qc_status || 'QC PENDING').toUpperCase();
     const cls = STATUS_CLASS[status] || 'st-pending';
     const shift = String(l.shift_text || '').trim();
+    // Qty cell: a full box shows the SFG std; pieces carried from the last check show as
+    // new + carried (28+4); a part box shows its own qty.
+    const carry = Number(l.carry_in) || 0;
+    const qty = Number(l.label_qty) || 0;
+    let qtyCell = `<span class="ik">SFG std</span><span class="iv">${esc(l.sfg_std_packing)}</span>`;
+    if (carry > 0 && qty > 0) qtyCell = `<span class="ik">Qty${l.part_box ? ' (part)' : ''}</span><span class="iv small">${esc(qty - carry)}+${esc(carry)}</span>`;
+    else if (l.part_box) qtyCell = `<span class="ik">Qty (part)</span><span class="iv">${esc(qty)}</span>`;
     return `
       <section class="label">
         <div class="row mc"><div class="k">M/C No:-</div><div class="v big">${esc(l.machine_name)}</div></div>
@@ -64,7 +74,7 @@
         <div class="row"><div class="k">Mould :-</div><div class="v">${esc(l.mould_no || l.mould_name)}</div></div>
         <div class="row"><div class="k">Color :-</div><div class="v">${esc(l.colour)}</div></div>
         <div class="info">
-          <div><span class="ik">SFG std</span><span class="iv">${esc(l.sfg_std_packing)}</span></div>
+          <div>${qtyCell}</div>
           <div><span class="ik">Shift</span><span class="iv small">${esc(shift)}</span></div>
           <div><span class="ik">Label</span><span class="iv${String(l.label_no).length + String(l.total_labels).length > 6 ? ' small' : ''}">${esc(l.label_no)}/${esc(l.total_labels)}</span></div>
         </div>
