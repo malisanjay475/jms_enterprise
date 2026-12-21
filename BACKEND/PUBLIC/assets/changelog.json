@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.288.0",
+  "latest": "1.288.1",
   "versions": [
+    {
+      "version": "1.288.1",
+      "date": "2026-12-21",
+      "title": "App releases no longer get stuck",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "New versions of the TV, Chat, Shifting and Label Printer apps no longer get stuck before reaching the update feed when the server is slow to answer."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.288.0",
       "date": "2026-12-21",
