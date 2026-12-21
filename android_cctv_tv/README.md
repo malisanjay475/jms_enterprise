@@ -6,7 +6,7 @@ Watch your Hikvision, Dahua or CP Plus DVR/NVR cameras live on any Android TV or
 
 ## Build the APK
 
-The APK is built only in CI: `.github/workflows/android-cctv-tv-apk.yml` runs on every push or PR
+The APK is built in CI by `.github/workflows/android-cctv-tv-apk.yml` runs on every push or PR
 that touches `android_cctv_tv/`.
 
 - Every run uploads a **debug APK** (Actions → latest run → Artifacts → `jms-cctv-tv-debug-apk`).
@@ -45,7 +45,13 @@ CCTV Viewer then appears in the TV launcher with its own banner.
 
 ## Setup
 
-When the app first starts, the Settings screen opens. Enter:
+Press Back and choose Manage NVRs to add, edit or remove a recorder. Choose View NVR to filter the grid or restore All NVRs. Each profile has a separate address, login and channel range. Saving a profile returns to All NVRs. Existing single-recorder settings remain available under NVR 1. The layout, rotation interval and update URL apply to the entire TV.
+
+Only the visible page plays. The grid staggers startup and disables audio decoding. Start with four tiles for lower-powered TVs. The TV requires RTSP on a reachable LAN or VPN. The proprietary Hikvision server service on port 8000 works in Windows Lite only.
+
+On first launch enter the following settings.
+
+- A name for the recorder
 - Brand: Hikvision, Dahua/CP Plus or Custom
 - DVR IP address, such as `192.168.1.64`. You can find it on the DVR under Menu → Network.
 - RTSP port: normally 554
@@ -64,8 +70,8 @@ The DVR password stays on the TV only: it is kept in the app's private storage a
 | Grid | Right at the right edge / Left at the left edge | Next / previous page |
 | Grid | CH+ / CH-, FF / REW | Next / previous page |
 | Grid | 1–9 | Open that tile full screen |
-| Grid | Back | Menu: Settings / Reload / Exit |
-| Grid | Long-press OK, or Menu | Settings |
+| Grid | Back | Manage NVRs / View NVR / Reload / Updates / Exit |
+| Grid | Long-press OK, or Menu | Manage NVRs |
 | Full screen | Left / Right | Previous / next camera |
 | Full screen | Up / Down | Switch between HD and SD stream |
 | Full screen | OK | Reconnect |

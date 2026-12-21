@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.285.0",
+  "latest": "1.287.0",
   "versions": [
+    {
+      "version": "1.287.0",
+      "date": "2026-12-21",
+      "title": "CCTV Viewer for Windows PCs",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New JMS CCTV Viewer for Windows PCs shows live DVR/NVR cameras in a grid, with HD on double-click, and updates itself from the JMS server."
+            },
+            {
+              "type": "feat",
+              "text": "The CCTV TV app (1.3.0) can now hold several DVRs/NVRs and show them one after another."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.285.0",
       "date": "2026-12-20",

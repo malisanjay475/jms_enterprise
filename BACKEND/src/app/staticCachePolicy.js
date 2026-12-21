@@ -11,8 +11,9 @@ const path = require('path');
 // keeps its copy but asks each time, and gets a tiny 304 when nothing changed.
 // Third-party libraries under /assets/vendor/ are pinned by version in their path, so
 // they stay cached for a year; fonts and images keep 7 days; HTML keeps 5 minutes.
-// App installers (.apk) keep one URL across releases, so they are never stored: a phone
-// opening the link again used to reinstall the old app from its 7-day copy.
+// App installers (.apk, and the Windows .exe ones) keep one URL across releases, so they
+// are never stored: a phone opening the link again used to reinstall the old app from its
+// 7-day copy, and a PC app's updater would get an old .exe that fails its sha256 check.
 const NO_CACHE_PAGES = new Set(['supervisor.html']);
 
 function cacheControlForAsset(urlOrFilePath) {
@@ -25,7 +26,7 @@ function cacheControlForAsset(urlOrFilePath) {
   if (ext === '.html' && NO_CACHE_PAGES.has(path.basename(p.split('?')[0]).toLowerCase())) return 'no-cache';
   if (ext === '.html') return 'public, max-age=300, stale-while-revalidate=60';
   if (ext === '.js' || ext === '.css' || ext === '.json') return 'no-cache';
-  if (ext === '.apk') return 'no-store';
+  if (ext === '.apk' || ext === '.exe') return 'no-store';
   return 'public, max-age=604800';
 }
 

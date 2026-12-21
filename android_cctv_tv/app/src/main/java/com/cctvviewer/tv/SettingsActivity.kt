@@ -16,6 +16,7 @@ import android.widget.Toast
 
 class SettingsActivity : Activity() {
 
+    private val profile by lazy { Prefs(this, intent.getStringExtra("profile") ?: "cctv") }
     private val layouts = listOf(1, 4, 9, 16)
     private val rotations = listOf(0, 10, 20, 30, 60)
 
@@ -38,7 +39,16 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
-        val p = Prefs(this)
+        val p = profile
+        findViewById<EditText>(R.id.recorderName).setText(if (p.isConfigured) p.name else "NVR " + (p.profiles().size + 1))
+        findViewById<Button>(R.id.removeRecorder).apply {
+            visibility = if (p.isConfigured) View.VISIBLE else View.GONE
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@SettingsActivity).setTitle("Remove " + p.name + "?")
+                    .setPositiveButton("Remove") { _, _ -> p.remove(); finish() }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        }
 
         brand = findViewById(R.id.brand)
         ip = findViewById(R.id.ip)
@@ -134,7 +144,9 @@ class SettingsActivity : Activity() {
                 .replace("{ch}", ch.toString()).replace("{pass}", "****")
                 .replace("{user}", user.text.toString().trim())
         }
-        preview.text = "Camera $ch URL: $sample"
+        preview.text = if (b == Brand.HIKVISION && portTxt == "8000")
+            "Use the recorder's RTSP port (usually 554). Port 8000 normally serves the Windows client."
+        else "Camera $ch URL: $sample"
     }
 
     private fun save() {
@@ -143,7 +155,13 @@ class SettingsActivity : Activity() {
             ip.requestFocus()
             return
         }
-        apply(Prefs(this))
+        if (port.text.toString().toIntOrNull() !in 1..65535) {
+            port.error = "Use a port from 1 to 65535"
+            return
+        }
+        apply(profile)
+        profile.name = findViewById<EditText>(R.id.recorderName).text.toString().trim().ifEmpty { profile.ip }
+        profile.register()
         Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
         finish()
     }

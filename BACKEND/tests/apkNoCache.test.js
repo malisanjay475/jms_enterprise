@@ -8,6 +8,8 @@ describe('App installers are never cached', () => {
     '/qc-app/shifting/jms-shifting.apk',
     '/qc-app/chat/jms-chat.apk',
     '/qc-app/cctv/jms-cctv-tv.apk',
+    '/qc-app/cctvpc/jms-cctv-viewer-setup.exe',
+    '/qc-app/labelprinter/jms-label-printer-setup.exe',
     '/qc-app/jms-qc.apk?v=1305',
     'D:\\JMS\\BACKEND\\PUBLIC\\qc-app\\JMS-QC.APK'
   ])('%s', (p) => {

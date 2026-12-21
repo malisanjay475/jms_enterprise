@@ -15,7 +15,7 @@ class FullscreenActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var tile: CameraTile
     private lateinit var hint: TextView
-    private var channels: List<Int> = emptyList()
+    private var channels: List<Prefs.Camera> = emptyList()
     private var index = 0
     private var hd = true
 
@@ -27,9 +27,9 @@ class FullscreenActivity : Activity() {
         setContentView(R.layout.activity_fullscreen)
         prefs = Prefs(this)
         hint = findViewById(R.id.hint)
-        channels = prefs.channelList()
-        val ch = savedInstanceState?.getInt("channel") ?: intent.getIntExtra("channel", channels.first())
-        index = channels.indexOf(ch).coerceAtLeast(0)
+        channels = prefs.cameras()
+        val ch = savedInstanceState?.getInt("channel") ?: intent.getIntExtra("channel", 0)
+        index = ch.coerceIn(0, channels.lastIndex.coerceAtLeast(0))
 
         tile = CameraTile(this, showBorder = false)
         findViewById<FrameLayout>(R.id.container).addView(
@@ -39,7 +39,7 @@ class FullscreenActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt("channel", channels[index])
+        outState.putInt("channel", index)
     }
 
     override fun onStart() {
@@ -53,14 +53,15 @@ class FullscreenActivity : Activity() {
     }
 
     private fun playCurrent() {
-        val ch = channels[index]
-        tile.play(ch, "Camera $ch  ${if (hd) "HD" else "SD"}", prefs.url(ch, hd), prefs.forceTcp, muted = false)
+        val ch = channels.getOrNull(index) ?: return finish()
+        tile.play(index, ch.label + "  ${if (hd) "HD" else "SD"}", ch.recorder.url(ch.channel, hd), ch.recorder.forceTcp, muted = false)
         hint.visibility = View.VISIBLE
         handler.removeCallbacks(hideHint)
         handler.postDelayed(hideHint, 4000)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (channels.isEmpty()) return false
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
                 index = (index + 1) % channels.size; playCurrent(); return true
