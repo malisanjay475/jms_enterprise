@@ -226,16 +226,22 @@ class VerifyViewModel : ViewModel() {
         }
     }
 
-    fun printLabels(count: Int) {
+    /** short = also print the pieces short of a box as a part-box label (nothing carried). */
+    fun printLabels(count: Int, short: Boolean = false) {
         val offer = _state.value.labelOffer ?: return
         _state.update { it.copy(labelOffer = offer.copy(sending = true, error = null)) }
         viewModelScope.launch {
-            repo.labelPrint(labelRequest(offer, count, dryRun = false))
-                .onSuccess {
-                    val what = if (count == 1) "1 label" else "$count labels"
+            repo.labelPrint(labelRequest(offer, count, dryRun = false, short = short))
+                .onSuccess { data ->
+                    val obj = data as? kotlinx.serialization.json.JsonObject
+                    fun num(k: String) = (obj?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
+                    val printed = num("printed")
+                    val left = num("carry_left")
                     val qc = "QC " + offer.status
+                    val what = when (printed) { 0 -> "No label printed"; 1 -> "1 label ($qc) sent to the label PC"; else -> "$printed labels ($qc) sent to the label PC" }
+                    val carry = if (left > 0) " · $left pcs carried to the next label" else ""
                     _state.update {
-                        it.copy(labelOffer = null, message = "$what ($qc) sent to the label PC.")
+                        it.copy(labelOffer = null, message = "$what$carry.")
                     }
                 }
                 .onFailure { e -> _state.update { st -> st.copy(labelOffer = st.labelOffer?.copy(sending = false, error = e.message)) } }
@@ -244,7 +250,7 @@ class VerifyViewModel : ViewModel() {
 
     fun dismissLabels() = _state.update { it.copy(labelOffer = null) }
 
-    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList()) {
+    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList(), type: String = "HOLD") {
         val s = _state.value
         _state.update { it.copy(busySlot = entryKey(slot), error = null, message = null) }
         viewModelScope.launch {
@@ -252,23 +258,23 @@ class VerifyViewModel : ViewModel() {
                 machine = s.machine, date = s.date, shift = s.shift,
                 slot = slot.hour_slot, jobCardNo = slot.job_card_no ?: "",
                 qtyOnHold = qty, reason = reason, remarks = remarks,
-                dprEntryId = slot.dpr_entry_id, photos = photos
+                dprEntryId = slot.dpr_entry_id, photos = photos, holdType = type
             ).onSuccess {
-                _state.update { it.copy(busySlot = null, message = "HOLD placed on ${slot.hour_slot}. Scanning blocked.") }
+                _state.update { it.copy(busySlot = null, message = "$type placed on ${slot.hour_slot}. Scanning blocked.") }
                 load()
-                offerLabels(slot, "HOLD", qty ?: slot.sup_good_qty ?: 0)
+                offerLabels(slot, type, qty ?: slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
 }
 
 // ── Labels (printed on the QC label PC) ──────────────────────────────────────
-private fun VerifyViewModel.labelRequest(o: LabelOffer, count: Int?, dryRun: Boolean): com.jmsocean.qc.data.remote.LabelPrintRequest {
+private fun VerifyViewModel.labelRequest(o: LabelOffer, count: Int?, dryRun: Boolean, short: Boolean = false): com.jmsocean.qc.data.remote.LabelPrintRequest {
     val s = state.value
     return com.jmsocean.qc.data.remote.LabelPrintRequest(
         session = labelSession(), dpr_entry_id = o.slot.dpr_entry_id,
         machine = s.machine, dpr_date = s.date, shift = s.shift, hour_slot = o.slot.hour_slot,
-        qc_status = o.status, qty = o.qty, count = count, dry_run = dryRun
+        qc_status = o.status, qty = o.qty, count = count, dry_run = dryRun, short_label = short
     )
 }
 
