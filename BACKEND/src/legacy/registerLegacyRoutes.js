@@ -6321,6 +6321,9 @@ async function initializeLegacyRuntime() {
     await q(`ALTER TABLE qc_holds ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ`);
     await q(`ALTER TABLE qc_holds ADD COLUMN IF NOT EXISTS verify_remarks TEXT`);
     await q(`ALTER TABLE qc_holds ADD COLUMN IF NOT EXISTS reopen_count INTEGER DEFAULT 0`);
+    // v1.288.0: HOLD (stop and check) or REWORK (pieces go for rework). Both block
+    // shifting and are released the same way; the label prints QC HOLD / QC REWORK.
+    await q(`ALTER TABLE qc_holds ADD COLUMN IF NOT EXISTS hold_type TEXT DEFAULT 'HOLD'`);
     // dpr_global_id wins: it maps to this server's dpr_hourly row. Without it, fill it from
     // dpr_entry_id (rows saved here by the QC app).
     await q(`
@@ -20542,7 +20545,7 @@ app.get('/api/planning/job-card-label-log', async (req, res) => {
 // `source` count against the plan qty: labels printed before v1.281.0 (the old button
 // printed the whole plan on every click) are not counted. Printing past the plan qty
 // needs the special right "planning.labels_over_plan" and a reason.
-const JOB_LABEL_QC_STATUS = { OK: 'QC OK', HOLD: 'QC HOLD', REJECT: 'QC REJECT', PENDING: 'QC PENDING' };
+const JOB_LABEL_QC_STATUS = { OK: 'QC OK', HOLD: 'QC HOLD', REWORK: 'QC REWORK', REJECT: 'QC REJECT', PENDING: 'QC PENDING' };
 
 function jobLabelNum(v) {
   const n = Number(String(v ?? '').replace(/,/g, ''));
@@ -20637,7 +20640,7 @@ function jobLabelCanOverPrint(auth) {
 async function issueJobLabels(job, opts, factoryId) {
   const o = opts || {};
   const count = parseInt(o.count, 10);
-  if (!Number.isInteger(count) || count < 1) throw jobCardPrintError(400, 'Enter how many labels to print.');
+  if (!Number.isInteger(count) || count < (o.carry ? 0 : 1)) throw jobCardPrintError(400, 'Enter how many labels to print.');
   if (count > 500) throw jobCardPrintError(400, 'At most 500 labels in one print.');
   const qcStatus = JOB_LABEL_QC_STATUS[String(o.qcStatus || 'PENDING').toUpperCase()] || JOB_LABEL_QC_STATUS.PENDING;
   const reason = jobLabelClean(o.reason).slice(0, 300);
@@ -20665,7 +20668,24 @@ async function issueJobLabels(job, opts, factoryId) {
     }
     if (!batch) batch = { colour: 'Default', item_name: jobLabelClean(sum.header.product_name) };
 
-    const overPlan = count > sum.remaining_labels;
+    // QC carry-over (v1.288.0): only full SFG boxes get a label; the pieces short of a
+    // box wait (qc_label_carry) and go into the first label of the next check of the
+    // same job, colour and status. short = print what is left as a part-box label now.
+    let labelQtys = null;
+    let carryIn = 0;
+    let carryLeft = 0;
+    if (o.carry) {
+      const cr = await client.query('SELECT qty FROM qc_label_carry WHERE carry_key = $1 FOR UPDATE', [o.carry.key]);
+      carryIn = Math.max(0, Math.round(Number(cr.rows[0]?.qty) || 0));
+      const total = Math.max(0, Math.round(Number(o.carry.qty) || 0)) + carryIn;
+      const n = Math.min(count, Math.floor(total / sum.sfg_std));
+      carryLeft = total - n * sum.sfg_std;
+      labelQtys = Array(n).fill(sum.sfg_std);
+      if (o.carry.short && carryLeft > 0) { labelQtys.push(carryLeft); carryLeft = 0; }
+    }
+    const nLabels = labelQtys ? labelQtys.length : count;
+
+    const overPlan = nLabels > 0 && nLabels > sum.remaining_labels;
     if (overPlan) {
       if (!o.canOverPrint) {
         const left = sum.remaining_labels;
@@ -20686,9 +20706,9 @@ async function issueJobLabels(job, opts, factoryId) {
     const h = sum.header;
     const labels = [];
     let remainingQty = sum.remaining_qty;
-    for (let i = 0; i < count; i += 1) {
+    for (let i = 0; i < nLabels; i += 1) {
       const labelNo = sum.printed_labels + i + 1;
-      const labelQty = remainingQty > 0 ? Math.min(sum.sfg_std, remainingQty) : sum.sfg_std;
+      const labelQty = labelQtys ? labelQtys[i] : (remainingQty > 0 ? Math.min(sum.sfg_std, remainingQty) : sum.sfg_std);
       remainingQty = Math.max(0, remainingQty - labelQty);
       const uid = ['JMSLBL', jobLabelSafeId(sum.order_no || 'OR'), jobLabelSafeId(sum.jc_no || 'JC'),
         jobLabelSafeId(sum.plan_id || sum.our_code || 'PLAN'), String(labelNo).padStart(3, '0'), runStamp].join('-');
@@ -20710,7 +20730,10 @@ async function issueJobLabels(job, opts, factoryId) {
         plan_qty: sum.plan_qty,
         sfg_std_packing: sum.sfg_std,
         qc_status: qcStatus,
-        shift_text: jobLabelClean(o.shiftText || h.shift || h.shift_name).slice(0, 40)
+        shift_text: jobLabelClean(o.shiftText || h.shift || h.shift_name).slice(0, 40),
+        // Pieces carried from the last check (first label only) and part-box labels.
+        carry_in: labelQtys && i === 0 ? carryIn : 0,
+        part_box: labelQtys ? labelQty < sum.sfg_std : false
       };
       label.qr_payload = { type: 'JMS_SFG_LABEL', ...label, generated_at: new Date().toISOString() };
       labels.push(label);
@@ -20731,8 +20754,24 @@ async function issueJobLabels(job, opts, factoryId) {
           Number.isInteger(o.dprEntryId) ? o.dprEntryId : null]
       );
     }
+    if (o.carry) {
+      const c = o.carry;
+      await client.query(
+        `INSERT INTO qc_label_carry (carry_key, factory_id, order_no, jc_no, plan_id, colour, qc_status, qty, updated_by, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+         ON CONFLICT (carry_key) DO UPDATE SET qty = EXCLUDED.qty, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [c.key, factoryId || null, sum.order_no, sum.jc_no, sum.plan_id, batch.colour, qcStatus, carryLeft,
+          jobLabelClean(o.printedBy).slice(0, 100) || 'QC']
+      );
+      await client.query(
+        `INSERT INTO qc_label_carry_log (carry_key, dpr_entry_id, qc_status, qty, carry_in, labels, carry_left, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [c.key, Number.isInteger(o.dprEntryId) ? o.dprEntryId : null, qcStatus, Math.round(Number(c.qty) || 0), carryIn,
+          labels.length, carryLeft, jobLabelClean(o.printedBy).slice(0, 100) || 'QC']
+      );
+    }
     await client.query('COMMIT');
-    return { labels, summary: { ...sum, header: undefined }, over_plan: overPlan };
+    return { labels, summary: { ...sum, header: undefined }, over_plan: overPlan, carry_in: carryIn, carry_left: carryLeft };
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch (_) { }
     throw e;
@@ -20788,6 +20827,28 @@ app.post('/api/planning/job-card-labels/issue', async (req, res) => {
 // ── Label print queue: the QC app asks, the label PC prints ──────────────────────
 // label_print_jobs stays on the server the QC app and the label PC use (factory LOCAL);
 // it is not synced. The labels themselves are in job_card_label_print_log, which syncs.
+// QC label carry-over (local to the factory server, like label_print_jobs): pieces
+// short of a full SFG box per job + colour + QC status, and one log row per QC print.
+let _qcLabelCarryReady = null;
+function ensureQcLabelCarryTables() {
+  if (!_qcLabelCarryReady) {
+    _qcLabelCarryReady = (async () => {
+      await q(`CREATE TABLE IF NOT EXISTS qc_label_carry (
+        carry_key TEXT PRIMARY KEY, factory_id INTEGER, order_no TEXT, jc_no TEXT, plan_id TEXT,
+        colour TEXT, qc_status TEXT, qty INTEGER NOT NULL DEFAULT 0, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+      await q(`CREATE TABLE IF NOT EXISTS qc_label_carry_log (
+        id SERIAL PRIMARY KEY, carry_key TEXT, dpr_entry_id INTEGER, qc_status TEXT, qty INTEGER,
+        carry_in INTEGER, labels INTEGER, carry_left INTEGER, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW())`);
+      await q(`CREATE INDEX IF NOT EXISTS idx_qc_label_carry_log_entry ON qc_label_carry_log (dpr_entry_id, qc_status)`);
+    })().catch((e) => { _qcLabelCarryReady = null; throw e; });
+  }
+  return _qcLabelCarryReady;
+}
+function qcLabelCarryKey(sum, colour, statusKey, factoryId) {
+  const c = colour || (sum.colours.length === 1 ? sum.colours[0].colour : '');
+  return [factoryId || '', sum.order_no, sum.jc_no, sum.plan_id, jobLabelColourKey(c), statusKey].join('|');
+}
+
 let _labelPrintJobsReady = null;
 function ensureLabelPrintJobsTable() {
   if (!_labelPrintJobsReady) {
@@ -20860,28 +20921,47 @@ app.post('/api/qc/labels/print', async (req, res) => {
     const b = req.body || {};
     const factoryId = getFactoryId(req);
     const statusKey = String(b.qc_status || '').toUpperCase();
-    if (!['OK', 'HOLD', 'REJECT'].includes(statusKey)) {
-      return res.json({ ok: false, error: 'qc_status must be OK, HOLD or REJECT' });
+    if (!['OK', 'HOLD', 'REWORK', 'REJECT'].includes(statusKey)) {
+      return res.json({ ok: false, error: 'qc_status must be OK, HOLD, REWORK or REJECT' });
     }
     const { entry, job } = await qcLabelEntry(b, factoryId);
     const sum = await jobLabelSummary(job, factoryId);
+    await ensureQcLabelCarryTables();
+    const carryKey = qcLabelCarryKey(sum, entry.colour, statusKey, factoryId);
     const qty = Math.max(0, Math.round(jobLabelNum(b.qty)));
-    const suggested = qty > 0 ? Math.ceil(qty / sum.sfg_std) : 0;
+    const carryIn = Math.max(0, Number((await q('SELECT qty FROM qc_label_carry WHERE carry_key = $1', [carryKey]))[0]?.qty) || 0);
+    const total = qty + carryIn;
+    const suggested = Math.floor(total / sum.sfg_std);
+    // One QC print per check: a second one would count the same pieces (and carry) twice.
+    const done = (await q(
+      `SELECT labels, carry_left, created_at FROM qc_label_carry_log
+        WHERE dpr_entry_id = $1 AND qc_status = $2 ORDER BY id DESC LIMIT 1`,
+      [entry.id, JOB_LABEL_QC_STATUS[statusKey]]
+    ))[0] || null;
     const info = {
       sfg_std: sum.sfg_std,
       plan_qty: sum.plan_qty,
       printed_qty: sum.printed_qty,
       remaining_labels: sum.remaining_labels,
+      qty,
+      carry_in: carryIn,
+      total_qty: total,
       suggested_count: suggested,
-      max_count: Math.min(suggested || sum.remaining_labels, sum.remaining_labels),
+      max_count: Math.min(suggested, sum.remaining_labels),
+      carry_left: total - suggested * sum.sfg_std,
+      already_labels: done ? Number(done.labels) || 0 : null,
       colour: jobLabelClean(entry.colour),
       qc_status: JOB_LABEL_QC_STATUS[statusKey]
     };
     if (b.dry_run) return res.json({ ok: true, data: info });
 
-    const count = parseInt(b.count, 10) || suggested;
-    if (suggested && count > suggested) {
-      return res.json({ ok: false, error: `${qty} pcs make ${suggested} label${suggested === 1 ? '' : 's'}; you cannot print more.` });
+    if (done) {
+      return res.json({ ok: false, error: `Labels for this check were already done (${Number(done.labels) || 0} label${Number(done.labels) === 1 ? '' : 's'}). Ask PPC to reprint from the Planning Board if a label is lost.` });
+    }
+    const count = b.count === undefined || b.count === null || b.count === '' ? suggested : parseInt(b.count, 10);
+    if (!Number.isInteger(count) || count < 0) return res.json({ ok: false, error: 'Enter how many labels to print.' });
+    if (count > suggested) {
+      return res.json({ ok: false, error: `${total} pcs make ${suggested} full label${suggested === 1 ? '' : 's'}; you cannot print more.` });
     }
     const who = qcVerifierName(b.session);
     const out = await issueJobLabels(job, {
@@ -20892,8 +20972,12 @@ app.post('/api/qc/labels/print', async (req, res) => {
       canOverPrint: false,
       printedBy: who,
       shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
-      dprEntryId: entry.id
+      dprEntryId: entry.id,
+      carry: { key: carryKey, qty, short: !!b.short_label }
     }, factoryId);
+    if (!out.labels.length) {
+      return res.json({ ok: true, data: { job_id: null, printed: 0, carry_in: out.carry_in, carry_left: out.carry_left, remaining_labels: sum.remaining_labels } });
+    }
 
     await ensureLabelPrintJobsTable();
     const line = jobLabelClean((b.session && b.session.line) || entry.line).slice(0, 50);
@@ -20903,7 +20987,7 @@ app.post('/api/qc/labels/print', async (req, res) => {
       [factoryId || null, line || null, entry.machine, JOB_LABEL_QC_STATUS[statusKey], out.labels.length,
         JSON.stringify(out.labels.map(({ qr_payload, ...l }) => l)), who]
     );
-    res.json({ ok: true, data: { job_id: jobRows[0].id, printed: out.labels.length, remaining_labels: Math.max(0, sum.remaining_labels - out.labels.length) } });
+    res.json({ ok: true, data: { job_id: jobRows[0].id, printed: out.labels.length, carry_in: out.carry_in, carry_left: out.carry_left, remaining_labels: Math.max(0, sum.remaining_labels - out.labels.length) } });
   } catch (e) {
     // The QC app reads the message from a 200 answer (its HTTP client drops 4xx bodies).
     if (e && e.printStatus) {
@@ -27574,6 +27658,7 @@ app.get('/api/dpr/summary-matrix', async (req, res) => {
         qh.qty_on_hold        AS qc_hold_qty,
         qh.hold_by            AS qc_hold_by,
         qh.hold_at            AS qc_hold_at,
+        COALESCE(qh.hold_type, 'HOLD') AS qc_hold_type,
         COALESCE(qh.image_urls, '[]'::jsonb) AS qc_hold_images
       FROM (
         SELECT DISTINCT ON (${DPR_HOURLY_KEY}) *
@@ -27634,7 +27719,7 @@ app.get('/api/dpr/summary-matrix', async (req, res) => {
       ) qv ON true
       -- Active QC hold on this slot (→ cross in the Compliance Summary)
       LEFT JOIN LATERAL (
-        SELECT id, reason, qty_on_hold, hold_by, hold_at, image_urls FROM qc_holds qh2
+        SELECT id, reason, qty_on_hold, hold_by, hold_at, image_urls, hold_type FROM qc_holds qh2
         WHERE qh2.machine = d.machine AND qh2.dpr_date = d.dpr_date
           AND qh2.shift = d.shift AND qh2.slot = d.hour_slot
           AND (qh2.dpr_entry_id = d.id OR qh2.dpr_global_id = d.global_id OR (qh2.dpr_entry_id IS NULL AND qh2.dpr_global_id IS NULL))
@@ -34088,10 +34173,12 @@ app.get('/api/qc/verify/pending', async (req, res) => {
         v.status                                      AS verify_status,
         v.remarks                                     AS qc_remarks,
         (h.id IS NOT NULL)                            AS qc_hold,
-        h.reason                                      AS qc_hold_reason
+        h.reason                                      AS qc_hold_reason,
+        COALESCE(h.hold_type, 'HOLD')                 AS qc_hold_type,
+        h.qty_on_hold                                 AS qc_hold_qty
       FROM dpr_hourly d
       LEFT JOIN LATERAL (
-        SELECT id, reason FROM qc_holds h2
+        SELECT id, reason, hold_type, qty_on_hold FROM qc_holds h2
          WHERE h2.machine = d.machine AND h2.dpr_date = d.dpr_date
            AND h2.shift = d.shift AND h2.slot = d.hour_slot
            AND (h2.dpr_entry_id = d.id OR h2.dpr_global_id = d.global_id OR (h2.dpr_entry_id IS NULL AND h2.dpr_global_id IS NULL))
@@ -35094,6 +35181,7 @@ app.post('/api/qc/hold', (req, res, next) => {
   try {
     const { job_card_no, machine, dpr_date, shift, slot, qty_on_hold, reason, remarks } = req.body || {};
     if (!machine || !dpr_date || !reason) return res.json({ ok: false, error: 'machine, dpr_date, reason required' });
+    const holdType = String(req.body.hold_type || '').toUpperCase() === 'REWORK' ? 'REWORK' : 'HOLD';
     const imageUrls = ((req.files && req.files['hold_images']) || [])
       .map(f => `/uploads/qc-images/${path.basename(f.filename || f.path)}`);
     const entryId = parseInt(req.body.dpr_entry_id, 10);
@@ -35114,16 +35202,16 @@ app.post('/api/qc/hold', (req, res, next) => {
     }
     const r = await q(
       `INSERT INTO qc_holds (factory_id, job_card_no, machine, dpr_date, shift, slot, qty_on_hold, reason, remarks, hold_by, status,
-                             image_urls, dpr_entry_id)
-       VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8,$9,$10,'ACTIVE',$11::jsonb,$12) RETURNING id`,
+                             image_urls, dpr_entry_id, hold_type)
+       VALUES ($1,$2,$3,$4::date,$5,$6,$7,$8,$9,$10,'ACTIVE',$11::jsonb,$12,$13) RETURNING id`,
       [factoryId, job_card_no || '', machine, dpr_date, shift || 'Day', slot || '', holdQty > 0 ? holdQty : null, reason, remarks || '', hold_by,
-       JSON.stringify(imageUrls), Number.isInteger(entryId) ? entryId : null]
+       JSON.stringify(imageUrls), Number.isInteger(entryId) ? entryId : null, holdType]
     );
     // Notify via qc_notifications
     await q(
       `INSERT INTO qc_notifications (factory_id, recipient_role, message, ref_type, ref_id)
-       VALUES ($1,'Moulding Manager','QC HOLD placed on machine ' || $2 || ' by ' || $3,'HOLD',$4)`,
-      [factoryId, machine, hold_by, r[0].id]
+       VALUES ($1,'Moulding Manager',$5 || ' placed on machine ' || $2 || ' by ' || $3,'HOLD',$4)`,
+      [factoryId, machine, hold_by, r[0].id, holdType === 'REWORK' ? 'QC REWORK' : 'QC HOLD']
     );
     res.json({ ok: true, id: r[0].id });
   } catch (e) {
@@ -35170,6 +35258,7 @@ async function buildQcHoldReport(req) {
   const rows = await q(
     `SELECT h.id, h.status, h.machine, h.dpr_date::text AS dpr_date, h.shift, h.slot, h.qty_on_hold,
             h.reason, h.remarks, h.hold_by, h.hold_at, h.released_by, h.released_at, h.release_remarks,
+            COALESCE(h.hold_type, 'HOLD') AS hold_type,
             h.verify_status, h.verified_by, h.verified_at, h.verify_remarks, COALESCE(h.reopen_count, 0) AS reopen_count,
             COALESCE(h.image_urls, '[]'::jsonb) AS image_urls,
             COALESCE(NULLIF(TRIM(m.line), ''), '') AS line,
@@ -35234,7 +35323,7 @@ app.get('/api/qc/holds/report', async (req, res) => {
     const ws = wb.addWorksheet('QC Holds', { views: [{ state: 'frozen', ySplit: 3 }] });
     const fmt = ts => ts ? new Date(ts).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
     const cols = [
-      ['Status', 11], ['Line', 10], ['Machine', 20], ['Date', 12], ['Shift', 8], ['Slot', 8],
+      ['Status', 11], ['Type', 9], ['Line', 10], ['Machine', 20], ['Date', 12], ['Shift', 8], ['Slot', 8],
       ['JC No', 18], ['OR No', 18], ['Mould Code', 16], ['Mould Name', 28], ['Item', 28], ['Colour', 12],
       ['Qty on Hold', 11], ['Reason', 34], ['Remarks', 28],
       ['Held By', 16], ['Held At', 20], ['QC Supervisor', 18], ['QC Incharge', 18],
@@ -35261,7 +35350,7 @@ app.get('/api/qc/holds/report', async (req, res) => {
     });
     report.rows.forEach(r => {
       const row = ws.addRow([
-        r.status === 'ACTIVE' ? 'ON HOLD' : 'Released', r.line, r.machine, r.dpr_date, r.shift, r.slot,
+        r.status === 'ACTIVE' ? 'ON HOLD' : 'Released', r.hold_type === 'REWORK' ? 'Rework' : 'Hold', r.line, r.machine, r.dpr_date, r.shift, r.slot,
         r.job_card_no, r.or_no, r.mould_code, r.mould_name, r.item_name, r.colour,
         r.qty_on_hold == null ? '' : Number(r.qty_on_hold), r.reason, r.remarks,
         r.hold_by, fmt(r.hold_at), r.qc_supervisor, r.qc_incharge,

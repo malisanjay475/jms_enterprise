@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.287.0",
+  "latest": "1.288.0",
   "versions": [
+    {
+      "version": "1.288.0",
+      "date": "2026-12-21",
+      "title": "QC labels: Rework, black Hold label, part-box carry-over",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            {
+              "type": "feature",
+              "text": "QC app 1.13.0: new REWORK button beside HOLD. Rework blocks shifting and is released like a hold; its label prints QC REWORK. The QC Hold register shows the type (Hold / Rework)."
+            },
+            {
+              "type": "change",
+              "text": "QC HOLD label now prints black with white text, like QC REJECT."
+            },
+            {
+              "type": "feature",
+              "text": "QC labels carry part boxes: only full SFG boxes get a label; the pieces left over (e.g. 36 good, std 32 = 1 label, 4 pcs) go into the first label of the next check of the same job, colour and status, shown as 28+4. Tick \"Print the pcs now\" for a part-box label at job end. A check can print labels once."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.287.0",
       "date": "2026-12-21",
