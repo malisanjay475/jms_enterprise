@@ -22,7 +22,7 @@ class MainActivity : Activity() {
     private lateinit var emptyText: TextView
 
     private val tiles = mutableListOf<CameraTile>()
-    private var channels: List<Int> = emptyList()
+    private var channels: List<Prefs.Camera> = emptyList()
     private var perPage = 4
     private var cols = 2
     private var page = 0
@@ -54,7 +54,9 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        if (!prefs.isConfigured) {
+        channels = prefs.cameras()
+        if (channels.isEmpty()) {
+            handler.removeCallbacks(rotateRunnable)
             grid.removeAllViews()
             emptyText.visibility = View.VISIBLE
             if (!askedForSettings) {
@@ -63,8 +65,8 @@ class MainActivity : Activity() {
             }
             return
         }
+        askedForSettings = false
         emptyText.visibility = View.GONE
-        channels = prefs.channelList()
         perPage = prefs.layout.takeIf { it in listOf(1, 4, 9, 16) } ?: 4
         cols = sqrt(perPage.toDouble()).toInt()
         if (page >= pageCount()) page = 0
@@ -105,11 +107,12 @@ class MainActivity : Activity() {
                     continue
                 }
                 val tile = CameraTile(this)
-                tile.setOnClickListener { openFullscreen(ch) }
+                val index = start + i
+                tile.setOnClickListener { openFullscreen(index) }
                 tile.setOnLongClickListener { openSettings(); true }
                 row.addView(tile, lp)
                 tiles.add(tile)
-                tile.play(ch, "Camera $ch", prefs.url(ch, hd = perPage == 1), prefs.forceTcp)
+                tile.play(index, ch.label, ch.recorder.url(ch.channel, hd = perPage == 1), ch.recorder.forceTcp)
             }
         }
         tiles.getOrNull(focusIndex.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)))?.requestFocus()
@@ -178,12 +181,22 @@ class MainActivity : Activity() {
     private fun showMenu() {
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("CCTV Viewer")
-            .setItems(arrayOf("Settings", "Reload cameras", "Check for updates", "Exit app")) { _, which ->
+            .setItems(arrayOf("Manage NVRs", "Reload cameras", "Check for updates", "Exit app", "View NVR")) { _, which ->
                 when (which) {
                     0 -> openSettings()
                     1 -> showPage(page, 0)
                     2 -> Updater.check(this, manual = true)
                     3 -> finish()
+                    4 -> {
+                        val list = prefs.profiles()
+                        AlertDialog.Builder(this).setTitle("View NVR")
+                            .setItems((listOf("All NVRs") + list.map { it.name }).toTypedArray()) { _, n ->
+                                prefs.selected = list.getOrNull(n - 1)?.id.orEmpty()
+                                channels = prefs.cameras()
+                                showPage(0, 0)
+                                scheduleRotate()
+                            }.show()
+                    }
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -191,10 +204,22 @@ class MainActivity : Activity() {
     }
 
     private fun openFullscreen(channel: Int) {
+        handler.removeCallbacks(rotateRunnable)
+        tiles.forEach { it.stop() }
         startActivity(Intent(this, FullscreenActivity::class.java).putExtra("channel", channel))
     }
 
     private fun openSettings() {
-        startActivity(Intent(this, SettingsActivity::class.java))
+        val list = prefs.profiles()
+        fun edit(p: Prefs?) {
+            page = 0
+            startActivity(Intent(this, SettingsActivity::class.java)
+                .putExtra("profile", p?.id ?: java.util.UUID.randomUUID().toString()))
+        }
+        if (list.isEmpty()) edit(null)
+        else AlertDialog.Builder(this).setTitle("Manage NVRs")
+            .setItems((list.map { "Edit " + it.name } + "Add NVR").toTypedArray()) { _, i ->
+                edit(list.getOrNull(i))
+            }.show()
     }
 }

@@ -84,7 +84,7 @@ class CameraTile(context: Context, private val showBorder: Boolean = true) : Fra
         this.muted = muted
         label.text = name
         retries = 0
-        startPlayer()
+        if (muted) handler.postDelayed(retryRunnable, (channel % 16) * 55L) else startPlayer()
     }
 
     private var muted = true
@@ -102,6 +102,9 @@ class CameraTile(context: Context, private val showBorder: Boolean = true) : Fra
             .setEnableDecoderFallback(true)
         val p = ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
+            .build()
+        if (muted) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
             .build()
         p.volume = if (muted) 0f else 1f
         p.playWhenReady = true

@@ -11,8 +11,46 @@ enum class Brand(val label: String) {
 }
 
 /** All user settings, stored in SharedPreferences. */
-class Prefs(context: Context) {
-    private val sp = context.getSharedPreferences("cctv", Context.MODE_PRIVATE)
+class Prefs(private val context: Context, val id: String = "cctv") {
+    // Keep the original profile in place. Only display and updater preferences are shared.
+    private val global = context.getSharedPreferences("cctv", Context.MODE_PRIVATE)
+    private val sp = context.getSharedPreferences(id, Context.MODE_PRIVATE)
+    var name: String
+        get() = sp.getString("name", null) ?: "NVR 1"
+        set(value) = sp.edit().putString("name", value).apply()
+    var selected: String
+        get() = global.getString("selected", "") ?: ""
+        set(value) = global.edit().putString("selected", value).apply()
+
+    fun profiles(): List<Prefs> = global.getString("profiles", "cctv").orEmpty()
+        .split(',').filter { it.isNotBlank() }.map { Prefs(context, it) }.filter { it.isConfigured }
+
+    fun register() {
+        val ids = (profiles().map { it.id } + id).distinct()
+        global.edit().putString("profiles", ids.joinToString(",")).putString("selected", "").apply()
+    }
+
+    fun remove() {
+        val ids = profiles().map { it.id }.filterNot { it == id }
+        global.edit().putString("profiles", ids.joinToString(",")).putString("selected", "").apply()
+        if (id != "cctv") sp.edit().clear().apply()
+        else {
+            val editor = sp.edit()
+            listOf("name","brand","ip","port","user","pass","channels","startCh","tcp","customMain","customSub")
+                .forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
+
+    class Camera(val recorder: Prefs, val channel: Int) {
+        val label get() = recorder.name + " / Camera " + channel
+    }
+
+    fun cameras(): List<Camera> {
+        val all = profiles()
+        val visible = all.filter { it.id == selected }.ifEmpty { all }
+        return visible.flatMap { p -> p.channelList().map { Camera(p, it) } }
+    }
 
     var brand: Brand
         get() = Brand.values().getOrElse(sp.getInt("brand", 0)) { Brand.HIKVISION }
@@ -37,12 +75,12 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("startCh", v).apply()
     /** Tiles per page: 1, 4, 9 or 16. */
     var layout: Int
-        get() = sp.getInt("layout", 4)
-        set(v) = sp.edit().putInt("layout", v).apply()
+        get() = global.getInt("layout", 4)
+        set(v) = global.edit().putInt("layout", v).apply()
     /** Auto-rotate seconds, 0 = off. */
     var rotateSec: Int
-        get() = sp.getInt("rotate", 0)
-        set(v) = sp.edit().putInt("rotate", v).apply()
+        get() = global.getInt("rotate", 0)
+        set(v) = global.edit().putInt("rotate", v).apply()
     var forceTcp: Boolean
         get() = sp.getBoolean("tcp", true)
         set(v) = sp.edit().putBoolean("tcp", v).apply()
@@ -55,11 +93,11 @@ class Prefs(context: Context) {
 
     /** URL of version.json used for auto-update. Blank = the JMS server's CCTV feed. */
     var updateUrl: String
-        get() = sp.getString("updateUrl", "")?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_URL
-        set(v) = sp.edit().putString("updateUrl", v.takeIf { it.trim() != DEFAULT_UPDATE_URL } ?: "").apply()
+        get() = global.getString("updateUrl", "")?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_URL
+        set(v) = global.edit().putString("updateUrl", v.takeIf { it.trim() != DEFAULT_UPDATE_URL } ?: "").apply()
     var lastUpdateCheck: Long
-        get() = sp.getLong("lastUpdateCheck", 0L)
-        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+        get() = global.getLong("lastUpdateCheck", 0L)
+        set(v) = global.edit().putLong("lastUpdateCheck", v).apply()
 
     val isConfigured: Boolean get() = ip.isNotBlank()
 

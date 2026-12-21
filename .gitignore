@@ -152,3 +152,4 @@ BACKEND/PUBLIC/qc-app/*.apk
 BACKEND/PUBLIC/qc-app/version.json
 BACKEND/PUBLIC/qc-app/shifting/
 BACKEND/PUBLIC/qc-app/cctv/
+BACKEND/PUBLIC/qc-app/cctvpc/
