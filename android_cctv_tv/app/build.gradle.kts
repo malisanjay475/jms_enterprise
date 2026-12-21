@@ -14,7 +14,7 @@ android {
         // versionCode is set by CI (APP_VERSION_CODE = 1000 + run number) so it always
         // increases and TVs auto-update. Local builds fall back to 2 (the old v1.1).
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 2
-        versionName = "1.2.0"
+        versionName = "1.3.0"
     }
 
     // Release signing reads from env / CI secrets (same JMS key as the QC and Shifting apps),
