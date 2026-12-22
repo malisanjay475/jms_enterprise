@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.288.1",
+  "latest": "1.289.0",
   "versions": [
+    {
+      "version": "1.289.0",
+      "date": "2026-12-22",
+      "title": "Packing plan shows the 1 hour target",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "The packing plan form shows the 1 hour target (pieces per hour per table) from the packing master, and lowers it when fewer people work than the master's manpower."
+            },
+            {
+              "type": "feat",
+              "text": "When the packing master packs the item on another station, the form says so and a Use button switches to that station with its cycle time and manpower."
+            },
+            {
+              "type": "feat",
+              "text": "Type just the job card number (for example 3857): the form finds it by itself, and when more than one job card ends with that number it shows a list to pick from."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.288.1",
       "date": "2026-12-21",

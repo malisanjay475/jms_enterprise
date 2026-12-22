@@ -657,6 +657,60 @@ function registerPackingMasterRoutes(app, pool) {
     return r.rows[0] || null;
   }
 
+  /* Job cards whose number ends with what was typed ("3857" or "2627/3857" finds JC/JGUI/2627/3857).
+     Newest JR first; one row per job card, with qty already in packing plans. */
+  const JC_TAIL_LIMIT = 12;
+  async function jobCardsEndingWith(tail, fid, excludeId) {
+    const t = String(tail || '').trim().replace(/^\/+/, '');
+    if (!/^[A-Za-z0-9/-]{2,40}$/.test(t)) return [];
+    const r = await pool.query(
+      `WITH m AS (
+         SELECT DISTINCT ON (UPPER(TRIM(job_card_no)))
+                TRIM(job_card_no) AS job_card_no, or_jr_no, item_code, product_name, client_name, jr_qty, or_jr_date
+           FROM or_jr_report
+          WHERE UPPER(TRIM(job_card_no)) LIKE '%/' || UPPER($1)
+            AND COALESCE(is_deleted, FALSE) = FALSE
+            AND ($2::int IS NULL OR factory_id = $2)
+          ORDER BY UPPER(TRIM(job_card_no)), or_jr_date DESC NULLS LAST)
+       SELECT m.*, COALESCE(p.qty, 0)::int AS planned_qty
+         FROM m
+         LEFT JOIN LATERAL (
+           SELECT SUM(plan_qty) AS qty FROM assembly_plans ap
+            WHERE UPPER(TRIM(COALESCE(ap.job_card_no, ''))) = UPPER(m.job_card_no)
+              AND UPPER(COALESCE(ap.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
+              AND ($3::int IS NULL OR ap.id <> $3)) p ON TRUE
+        ORDER BY m.or_jr_date DESC NULLS LAST, m.job_card_no DESC
+        LIMIT ${JC_TAIL_LIMIT + 1}`, [t.replace(/[%_\\]/g, ''), fid, excludeId]);
+    return r.rows.map(j => ({
+      job_card_no: j.job_card_no,
+      or_jr_no: j.or_jr_no,
+      item_code: j.item_code,
+      item_name: j.product_name,
+      party_group: clean(j.client_name, 120),
+      jr_qty: Number(j.jr_qty) || 0,
+      jr_date: j.or_jr_date ? String(j.or_jr_date instanceof Date ? j.or_jr_date.toISOString() : j.or_jr_date).slice(0, 10) : '',
+      planned_qty: j.planned_qty,
+      balance_qty: Math.max(0, (Number(j.jr_qty) || 0) - j.planned_qty)
+    }));
+  }
+
+  /**
+   * GET /api/packing/jobcard-search?q=3857&exclude_plan=<id>
+   * Pick list for the plan form: job cards ending with the typed number (this factory first).
+   */
+  app.get('/api/packing/jobcard-search', async (req, res) => {
+    try {
+      if (!requireReader(req, res)) return;
+      const q = clean(req.query.q, 40);
+      const fid = readFactory(req);
+      const ex = toInt(req.query.exclude_plan);
+      const excludeId = Number.isNaN(ex) ? null : ex;
+      let rows = await jobCardsEndingWith(q, fid, excludeId);
+      if (!rows.length && fid) rows = await jobCardsEndingWith(q, null, excludeId);
+      res.json({ ok: true, data: rows.slice(0, JC_TAIL_LIMIT), more: rows.length > JC_TAIL_LIMIT });
+    } catch (err) { sendServerError(res, err); }
+  });
+
   /**
    * GET /api/packing/jobcard?jc=JC/...&exclude_plan=<id>
    * Everything the packing plan form fills from a job card number (or JR number):
@@ -681,6 +735,16 @@ function registerPackingMasterRoutes(app, pool) {
          LIMIT 1`;
       let found = await pool.query(findSql, [jc, fid]);
       if (!found.rows.length && fid) found = await pool.query(findSql, [jc, null]);
+      if (!found.rows.length) {
+        /* only the number typed ("3857"): take the job card ending with it when there is just one */
+        const ex = Number.isNaN(excludeId) ? null : excludeId;
+        let tail = await jobCardsEndingWith(jc, fid, ex);
+        if (!tail.length && fid) tail = await jobCardsEndingWith(jc, null, ex);
+        if (tail.length === 1) found = await pool.query(findSql, [tail[0].job_card_no, null]);
+        else if (tail.length > 1) {
+          return res.status(409).json({ ok: false, error: `${tail.length > JC_TAIL_LIMIT ? 'Many' : tail.length} job cards end in /${jc}. Pick one from the list.`, matches: tail.slice(0, JC_TAIL_LIMIT) });
+        }
+      }
       if (!found.rows.length) return res.status(404).json({ ok: false, error: `Job card ${jc} is not in the OR-JR report.` });
       const job = found.rows[0];
       const jobCard = clean(job.job_card_no, 60) || jc;
