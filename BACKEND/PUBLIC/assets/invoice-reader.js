@@ -43,7 +43,13 @@
       const alt = toD[t[i]] || toL[t[i]];
       if (alt) tries.push(t.slice(0, i) + alt + t.slice(i + 1));
     }));
-    return tries.find(gstinOk) || null;
+    const ok = tries.find(gstinOk);
+    if (ok) return ok;
+    // B, G and S can each be more than one digit: try one other digit, the check digit decides
+    const other = { B: '638', G: '96', S: '58', Z: '7', A: '4', E: '6' };
+    const more = [];
+    [0, 1, 7, 8, 9, 10].forEach((i) => [...(other[s[i]] || '')].forEach((d) => { const t = out.slice(0, i) + d + out.slice(i + 1); if (gstinOk(t)) more.push(t); }));
+    return more.length === 1 ? more[0] : null; // two that fit would be a guess
   }
   function gstins(text) {
     const out = [];
@@ -61,6 +67,13 @@
   }
 
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  /** 'Doc', 'De¢' and '0ec' are December: one wrong letter is allowed when only one month fits. */
+  function monthOf(s) {
+    const k = s.slice(0, 3).toLowerCase().replace(/0/g, 'o').replace(/1/g, 'l');
+    if (MONTHS[k]) return MONTHS[k];
+    const hit = Object.keys(MONTHS).filter((m) => [0, 1, 2].filter((i) => m[i] !== k[i]).length === 1);
+    return hit.length === 1 ? MONTHS[hit[0]] : null;
+  }
   function validDate(y, mo, d) {
     const x = new Date(Date.UTC(y, (mo || 0) - 1, d));
     if (!mo || y < 2015 || y > 2099 || x.getUTCDate() !== d || x.getUTCMonth() !== mo - 1) return null;
@@ -69,11 +82,11 @@
   /** First real date in the text (day first, the Indian way) as YYYY-MM-DD.
    *  'SP/26-27/0417 21-Dec-26' has a date-like invoice number first, so every match is tried. */
   function parseDate(s) {
-    const re = /(?:^|\D)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\s*[-\/. ]\s*(\d{1,2}|[A-Za-z]{3,9})\s*[-\/., ]\s*(\d{4}|\d{2}))(?!\d)/g;
+    const re = /(?:^|\D)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\s*[-\/. ]\s*(\d{1,2}|[A-Za-z0¢]{3,9})\s*[-\/., ]\s*(\d{4}|\d{2}))(?!\d)/g;
     let m;
     while ((m = re.exec(String(s)))) {
       const y = m[1] ? +m[1] : +m[6] < 100 ? +m[6] + 2000 : +m[6];
-      const got = m[1] ? validDate(y, +m[2], +m[3]) : validDate(y, /^\d/.test(m[5]) ? +m[5] : MONTHS[m[5].slice(0, 3).toLowerCase()], +m[4]);
+      const got = m[1] ? validDate(y, +m[2], +m[3]) : validDate(y, /^\d+$/.test(m[5]) ? +m[5] : monthOf(m[5]), +m[4]);
       if (got) return got;
       re.lastIndex = m.index + 1;
     }
@@ -207,6 +220,353 @@
     return out.slice(0, 100);
   }
 
+  // ---------------- words with their place on the page ----------------
+  // A word: { t: text, x0, y0, x1, y1, c: confidence 0-100 }. In a photo a value mostly stands under its
+  // label, so the place says more than the order of the text.
+  const near = (a, b) => { // edit distance, only useful for short words
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let k = 1; k <= b.length; k++) d[0][k] = k;
+    for (let i = 1; i <= a.length; i++) for (let k = 1; k <= b.length; k++) d[i][k] = Math.min(d[i - 1][k] + 1, d[i][k - 1] + 1, d[i - 1][k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  const median = (l) => (l.length ? l.slice().sort((a, b) => a - b)[l.length >> 1] : 0);
+
+  const VOCAB = ['invoice', 'vehicle', 'delivery', 'dispatch', 'dispatched', 'quantity', 'description', 'destination', 'reference', 'chargeable', 'consignee', 'taxable', 'purchase'];
+  /** 'irvosce' is 'Invoice': label words with one or two wrong letters are put right, so the labels are found. */
+  const label = (t) => {
+    const k = t.toLowerCase().replace(/[^a-z]/g, '');
+    if (k.length < 6 || VOCAB.includes(k)) return t;
+    const hit = VOCAB.find((v) => Math.abs(v.length - k.length) < 3 && near(v, k) <= 2);
+    return hit ? hit[0].toUpperCase() + hit.slice(1) : t;
+  };
+
+  /** Words to rows of cells. A cell is words close together; a wide gap starts the next cell. */
+  function layout(words) {
+    const ws = (words || []).filter((w) => w.t && w.t.trim() && !/^[|_\-—–~.,'"`:;=\\\/\[\](){}]+$/.test(w.t)).map((w) => ({ ...w, t: label(w.t) }));
+    const h = median(ws.filter((w) => /[A-Za-z0-9]{3}/.test(w.t)).map((w) => w.y1 - w.y0)) || 1;
+    const mid = (w) => (w.y0 + w.y1) / 2;
+    const rows = [];
+    ws.filter((w) => w.y1 - w.y0 < h * 2.6).sort((a, b) => a.x0 - b.x0).forEach((w) => {
+      // compare with the nearest word on the left in each row: rows may still bend a little
+      let best = null, gap = h * 0.55;
+      rows.forEach((r) => {
+        const l = r[r.length - 1];
+        const d = Math.abs(mid(l) - mid(w));
+        if (d < gap && w.x0 > l.x0 + (l.x1 - l.x0) * 0.5) { best = r; gap = d; }
+      });
+      if (best) best.push(w); else rows.push([w]);
+    });
+    const out = rows.map((r) => {
+      const cells = [];
+      r.forEach((w) => {
+        const c = cells[cells.length - 1];
+        if (c && w.x0 - c.x1 < h * 1.3 && !(/^date[do]$/i.test(w.t) && /no\W*$/i.test(c.words[c.words.length - 1].t))) { c.words.push(w); c.x1 = Math.max(c.x1, w.x1); c.y0 = Math.min(c.y0, w.y0); c.y1 = Math.max(c.y1, w.y1); } else cells.push({ words: [w], x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1 });
+      });
+      cells.forEach((c) => { c.t = c.words.map((w) => w.t).join(' '); });
+      return { y: median(r.map(mid)), cells, words: r, t: cells.map((c) => c.t).join('    ') };
+    }).sort((a, b) => a.y - b.y);
+    return { h, rows: out, text: out.map((r) => r.t).join('\n') };
+  }
+
+  const LABELS = {
+    invoice_no: /\b(?:tax\s+)?(?:invoice|inv|bill)\s*(?:no|number|num|#)(?![a-z])/i,
+    invoice_date: /\b(?:invoice|inv|bill)\s*(?:date|dt)\b|^\W*date[do]?\b|\bdated\b/i,
+    po_no: /\b(?:(?:buyer|customer|purchase|your)\W{0,2}s?\W*order|p\.?\s?o\.?)\s*(?:no|number|ref)\b/i,
+    vehicle_no: /\b(?:motor\s*)?vehicle\s*(?:no|number)\b/i,
+    eway_no: /\be-?\s?way\s*bill\b/i
+  };
+  const ANY_LABEL = /\b(?:no|number|dated?|note|terms|through|destination|order|references?|delivery|dispatch(?:ed)?|lading|code)\b[\s.:]*$/i;
+  const PLACE = /^[A-Z]{2}$/;
+  const STATES = 'AN AP AR AS BR CG CH DD DL DN GA GJ HP HR JH JK KA KL LA LD MH ML MN MP MZ NL OD OR PB PY RJ SK TG TN TR TS UK UP UT WB'.split(' ');
+  /** An Indian vehicle number, with look-alike letters and digits put right. null when it is not one. */
+  function vehicleNo(raw) {
+    const s = String(raw).toUpperCase().replace(/^\W*([GO])\s?[)}\]|!]/, 'GJ').replace(/[^A-Z0-9]/g, '');
+    const toD = { O: '0', Q: '0', D: '0', I: '1', L: '1', S: '5', B: '8', Z: '2', G: '6', T: '7' };
+    const toL = { 0: 'O', 1: 'I', 5: 'S', 8: 'B', 2: 'Z', 6: 'G' };
+    for (const series of [2, 1, 3]) {
+      for (const rto of [2, 1]) {
+        if (s.length !== 6 + series + rto || (rto === 1 && !/^DL/.test(s))) continue; // only Delhi writes one digit
+        const fix = (t, map) => [...t].map((c) => map[c] || c).join('');
+        const st = fix(s.slice(0, 2), toL), r = fix(s.slice(2, 2 + rto), toD), a = fix(s.slice(2 + rto, 2 + rto + series), toL), n = fix(s.slice(-4), toD);
+        if (PLACE.test(st) && STATES.includes(st) && /^\d+$/.test(r) && /^[A-Z]+$/.test(a) && /^\d{4}$/.test(n)) return st + r + a + n;
+      }
+    }
+    return null;
+  }
+  const findVehicle = (t) => {
+    const re = /(?:[A-Za-z0-9]{2}|[GO] ?[)}\]|!])[ .\-]*[A-Za-z0-9]{1,2}[ .\-]?[A-Za-z0-9]{1,3}[ .\-]?[A-Za-z0-9]{4}(?![A-Za-z0-9])/g;
+    let m;
+    while ((m = re.exec(String(t)))) { const v = vehicleNo(m[0]); if (v) return v; re.lastIndex = m.index + 1; }
+    return null;
+  };
+  /** One or more document numbers: '290', 'SP/26-27/0417', '3125, 3135'. */
+  function docNo(raw, many) {
+    const list = String(raw).split(many ? /\s*[,&]\s*|\s{2,}/ : /\s+/).map((x) => x.trim().replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
+    const good = list.filter((v) => /\d/.test(v) && /^[A-Za-z0-9][A-Za-z0-9\/\-_. ]{0,24}$/.test(v) && !/^\d{1,2}[-\/.](\d{1,2}|[A-Za-z]{3,9})[-\/.]\d{2,4}$/.test(v) && !/ [A-Za-z]{3,}/.test(v));
+    if (!good.length || !/^\W*[A-Za-z]{0,6}[\W\s]?\d|^\W*[A-Za-z0-9\/\-]*\d/.test(String(raw))) return null;
+    return many ? good.join(', ') : good[0];
+  }
+  const VALUE = {
+    invoice_no: (t) => docNo(t), po_no: (t) => docNo(t, true), vehicle_no: findVehicle, invoice_date: (t) => parseDate(t),
+    eway_no: (t) => { const m = /(?:^|\D)(\d{4}\s?\d{4}\s?\d{4})(?!\d)/.exec(t); return m ? m[1].replace(/\s/g, '') : null; }
+  };
+
+  /** Where the value of each label stands: right after it, or under it. { key: { x0, y0, x1, y1, text, value } } */
+  function boxes(lay) {
+    const out = {};
+    const { h } = lay;
+    let { rows } = lay;
+    // the usual box: 'Invoice No.' left of the first 'Dated'. When a crease spoils the word Invoice, the place still tells.
+    if (!rows.some((r) => LABELS.invoice_no.test(r.t))) {
+      const i = rows.findIndex((r) => r.cells.some((c, n) => n && /^\W*dated\b/i.test(c.t)));
+      const n = i < 0 ? -1 : rows[i].cells.findIndex((c) => /^\W*dated\b/i.test(c.t)) - 1;
+      const c = n >= 0 ? rows[i].cells[n] : null;
+      const last = c && c.words[c.words.length - 1];
+      if (last && /^no\W*$/i.test(last.t) && c.words.length < 4 && !/order|doc|note|ack|way|ref|bill/i.test(c.t)) {
+        const w = [{ ...last, t: 'Invoice', x0: last.x0 - h * 4 }, last]; // the word stands left of 'No'
+        rows = rows.map((r, q) => (q === i ? { ...r, cells: r.cells.map((x) => (x === c ? { ...c, words: w, t: 'Invoice No', guess: true } : x)) } : r));
+      }
+    }
+    const labelAt = (c) => ANY_LABEL.test(c.t) || Object.values(LABELS).some((re) => re.test(c.t));
+    Object.entries(LABELS).forEach(([key, re]) => {
+      const found = [];
+      rows.forEach((r, ri) => r.cells.forEach((c, ci) => {
+        const m = re.exec(c.t);
+        if (!m || /bank|a\/c|ack\b/i.test(c.t)) return;
+        if (key === 'invoice_date' && /^\W*date/i.test(m[0]) && /ack|order/i.test((r.cells[ci - 1] || {}).t || '')) return;
+        // the first word of the label gives the left edge of its column
+        let n = 0, k = 0;
+        for (; k < c.words.length; k++) { if (n + c.words[k].t.length >= m.index + 1) break; n += c.words[k].t.length + 1; }
+        const w = c.words[Math.min(k, c.words.length - 1)];
+        const next = r.cells[ci + 1];
+        const right = c.t.slice(m.index + m[0].length).replace(/^[\s:.\-#|]+/, '');
+        const box = { guess: !!c.guess, x0: w.x0 - h * 0.6, x1: Math.max(c.x1 + h * 4, w.x0 + h * 9), y0: c.y0, y1: c.y1 + h * 2.2, below: c.y1, row: ri };
+        if (next && next.x0 > w.x0 + h * 3) box.x1 = Math.min(box.x1, next.x0 - h * 0.3);
+        let v = right && !/^(?:e-?way|dated?|&)/i.test(right) ? VALUE[key](right) : null;
+        let text = v ? right : '';
+        if (v) { box.y1 = c.y1 + h * 0.4; box.x1 = c.x1 + h * 0.6; box.below = null; }
+        if (!v && next && !labelAt(next) && next.x0 - c.x1 < h * 14 && /^\W*[A-Za-z0-9]/.test(next.t) && VALUE[key](next.t)) {
+          v = VALUE[key](next.t); text = next.t; Object.assign(box, { x0: next.x0 - h * 0.5, x1: next.x1 + h * 0.5, y1: Math.max(c.y1, next.y1) + h * 0.4, y0: next.y0 - h * 0.3, below: null });
+        }
+        for (let q = ri + 1; !v && q < rows.length && rows[q].y - r.y < h * 3.1; q++) {
+          // words under the label, up to the next column
+          const under = rows[q].words.filter((x) => x.x1 > box.x0 && x.x0 < box.x1 && x.x0 > box.x0 - h);
+          const t = under.map((x) => x.t).join(' ');
+          if (!t || (Object.values(LABELS).some((l) => l.test(t)) || ANY_LABEL.test(t))) { if (t) break; continue; }
+          v = VALUE[key](t); text = t;
+        }
+        found.push(Object.assign(box, { text, value: v || null }));
+      }));
+      const best = found.find((x) => x.value) || found[0];
+      if (best) out[key] = key === 'invoice_date' ? found[0] : best;
+      // the date beside the invoice number is the invoice date, also when it could not be read
+      if (key === 'invoice_date' && out.invoice_no && found.length > 1) out[key] = found.slice().sort((a, b) => Math.abs(a.row - out.invoice_no.row) - Math.abs(b.row - out.invoice_no.row))[0];
+    });
+    return out;
+  }
+
+  const BUYER_HEAD = /\b(?:buyer|consignee|bill(?:ed)?\s*to|ship(?:ped)?\s*to|customer|receiver|party)\b/i;
+  /** Places of the GSTINs: the seller's stands before any 'Buyer' or 'Consignee' heading. */
+  function gstinBoxes(lay) {
+    const out = [];
+    let head = null;
+    lay.rows.forEach((r) => {
+      r.cells.forEach((c) => { if (BUYER_HEAD.test(c.t) && !/order/i.test(c.t)) head = c; });
+      const c = r.cells.find((x) => /\bGST\s*[I1l]?\s*N?\b|GSTIN|UIN\b/i.test(x.t) && !/total|rate|amount/i.test(x.t));
+      if (!c) return;
+      const next = r.cells[r.cells.indexOf(c) + 1];
+      const end = Math.max(c.x1, next && next.x0 - c.x1 < lay.h * 12 && /[A-Z0-9]{5}/i.test(next.t) ? next.x1 : 0, c.x0 + lay.h * 17);
+      out.push({ x0: c.x0 - lay.h * 0.5, x1: end + lay.h, y0: c.y0 - lay.h * 0.35, y1: c.y1 + lay.h * 0.35, text: c.t + ' ' + (next ? next.t : ''), buyer: !!head && Math.abs(head.x0 - c.x0) < lay.h * 12 });
+    });
+    return out;
+  }
+
+  const NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, million: 1e6, crore: 1e7, crores: 1e7 };
+  const NUM_KEYS = Object.keys(NUM);
+  /** 'Twenty Two Thousand Eight Hundred Ninety Two Only' -> 22892. Paise and small reading mistakes are allowed. */
+  function wordsToNumber(text) {
+    let sum = 0, cur = 0, seen = 0, paise = false, p = 0;
+    // 'and Fifty Paise' and 'Paise Fifty' both to the second form
+    const plain = String(text).toLowerCase().replace(/[^a-z]+/g, ' ').trim().replace(/ and ((?:[a-z]+ ){1,2})pais[a-z]*/, ' paise $1');
+    for (const raw of plain.split(' ')) {
+      if (/^only$/.test(raw)) break;
+      if (/^pais/.test(raw)) { paise = true; continue; }
+      let k = raw in NUM ? raw : null;
+      if (!k && raw.length >= 5) { const c = NUM_KEYS.filter((x) => Math.abs(x.length - raw.length) < 3 && near(x, raw) <= (raw.length > 6 ? 2 : 1)); if (c.length === 1) k = c[0]; }
+      if (!k) continue;
+      const v = NUM[k]; seen++;
+      if (paise) p += v < 100 ? v : 0;
+      else if (v === 100) cur = (cur || 1) * 100;
+      else if (v >= 1000) { sum += (cur || 1) * v; cur = 0; } else cur += v;
+    }
+    return seen > 1 || sum ? Math.round((sum + cur + p / 100) * 100) / 100 : null;
+  }
+
+  const RATES = [5, 18, 12, 28, 40, 3, 0.25, 1.5, 6, 7.5];
+  const same = (a, b, tol) => Math.abs(a - b) <= tol;
+  /** Amounts that prove each other: taxable + GST at a real rate = total. Also finds them without any label. */
+  function provenTotals(lay, words, itemSum) {
+    const all = itemSum ? [itemSum] : [];
+    const alt = []; // the rupee sign is often read as a digit: 298,943.00 can be 98,943.00
+    lay.rows.forEach((r) => moneys(r.t.replace(/(\d)\s+(?=[,.]\d)/g, '$1')).forEach((m) => {
+      if (/\.\d{2}$/.test(m.raw)) { all.push(m.v); if (/^\d\d+[\d,]*\./.test(m.raw)) alt.push(Number(m.raw.slice(1).replace(/,/g, ''))); }
+      // a lost decimal point: 1,74600 or 1940000
+      else if (/^\d[\d,]{4,}$/.test(m.raw) && m.v < 1e10) all.push(m.v / 100);
+    }));
+    const set = [...new Set(all.filter((v) => v > 0))].sort((a, b) => b - a).slice(0, 80);
+    const igst = lay.rows.some((r) => /\b[I1l]GST\b/i.test(r.t) && /\d/.test(r.t)) && !lay.rows.some((r) => /\bCGST\b/i.test(r.t));
+    let best = null;
+    const totals = words ? [words].concat(set.filter((v) => same(v, words, 1))) : set.concat(alt.filter((v) => v > 0 && !set.includes(v)));
+    for (const total of totals) {
+      for (const base of set) {
+        if (base >= total) continue;
+        const tax = total - base;
+        for (const rate of RATES) {
+          if (!same(tax, base * rate / 100, 1.02)) continue;
+          const exact = Math.round(base * rate) / 100;
+          const half = Math.round(base * rate / 2) / 100;
+          const one = set.find((v) => same(v, exact, 0.02)), two = set.find((v) => same(v, half, 0.02));
+          const got = igst ? one : two != null ? two : one;
+          if (got == null) continue;
+          const f = { total, taxable: base };
+          if (!igst && two != null) { f.cgst = two; f.sgst = two; } else f.igst = one;
+          const off = Math.round((total - base - (f.igst || f.cgst + f.sgst)) * 100) / 100;
+          if (off) f.round_off = off;
+          const score = (words ? 4 : 0) + all.filter((v) => v === total).length + all.filter((v) => v === base).length + (off ? 0 : 1);
+          if (!best || score > best.score || (score === best.score && total > best.f.total)) best = { f, score };
+        }
+      }
+    }
+    return best ? best.f : null;
+  }
+
+  /** Quantity x rate = amount, also when OCR lost a decimal point (2.00 read as 200, 0.65 as 065). */
+  function qtyRate(nums, amountRaw) {
+    const whole = (m) => !/\./.test(m.raw);
+    // [value, how unlikely]: a rate loses its point more often than a quantity
+    const rates = (m) => (whole(m) ? [[m.v, /^0/.test(m.raw) ? 9 : 0], [m.v / 100, 1], [m.v / 10, 4], [m.v / 1000, 5]] : [[m.v, 0]]);
+    const qtys = (m) => (whole(m) ? [[m.v, 0], [m.v / 1000, 3], [m.v / 100, 3]] : [[m.v, 0]]);
+    const amounts = whole(amountRaw) ? [[amountRaw.v / 100, 1], [amountRaw.v, 2]] : [[amountRaw.v, 0]];
+    let best = null;
+    for (const [amount, ca] of amounts) {
+      for (let i = 0; i < nums.length; i++) {
+        for (let k = i + 1; k < nums.length; k++) {
+          for (const [rate, cr] of rates(nums[k])) {
+            for (const [qty, cq] of qtys(nums[i])) {
+              const cost = ca + cr + cq;
+              if (qty > 0 && rate > 0 && Math.abs(qty * rate - amount) <= Math.max(0.6, amount * 0.0005) && (!best || cost < best.cost)) best = { qty, rate, amount, cost };
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+  const UNIT = /\b(kgs?|nos?|pcs|pes|mtrs?|mt|ltrs?|box(?:es)?|bags?|sets?|rolls?|ton(?:ne)?s?|gms?|dozen|pkts?|bdl|pairs?)\b/i;
+  /** Item rows by place: the HSN column splits the description from the numbers. */
+  function layoutItems(lay, again) {
+    const { rows, h } = lay;
+    const out = [];
+    const stop = rows.findIndex((r) => /chargeable|in words|tax amount|bank details/i.test(r.t));
+    const head = rows.findIndex((r) => /description|particulars/i.test(r.t) && /hsn|sac|quantity|qty|rate|amount/i.test(r.t));
+    const body = rows.slice(head >= 0 && (stop < 0 || head < stop) ? head + 1 : 0, stop > 0 ? stop : rows.length);
+    let last = null;
+    body.forEach((r) => {
+      const at = r.words.findIndex((w, i) => i > 0 && /^\W?(\d{4}|\d{6}|\d{8})\W?$/.test(w.t) && r.words.slice(0, i).some((x) => /[A-Za-z]{2}/.test(x.t)) && r.words.length - i > 2);
+      const right = at > 0 ? r.words.slice(at + 1).map((w) => w.t).join(' ') : '';
+      const nums = moneys(right.replace(/\d{1,2}(?:\.\d+)?\s*%/g, ' '));
+      if (at > 0 && nums.length > 1 && !/gstin|phone|pin\b|a\/c|ifsc|state name/i.test(r.t)) {
+        let left = r.words.slice(0, at);
+        const hsn = r.words[at].t.replace(/\D/g, '');
+        // serial number and packages columns before the description
+        while (left.length > 1 && /^\W*\d{1,3}\W*$/.test(left[0].t) && left[1].x0 - left[0].x1 > h * 0.35) left = left.slice(1);
+        const description = left.map((w) => w.t).join(' ').replace(/^\d{1,2}[\s.)|\/]+(?=[A-Z])/, '').replace(/^\W+|[|\s]+$/g, '');
+        const pct = /(\d{1,2}(?:\.\d+)?)\s*%/.exec(right);
+        const unit = UNIT.exec(right);
+        let proven = qtyRate(nums.slice(0, -1), nums[nums.length - 1]);
+        const box = { x0: r.words[at].x0 - h * 0.4, x1: r.words[r.words.length - 1].x1 + h * 0.6, y0: r.y - h * 1.05, y1: r.y + h * 1.05 };
+        // the numbers do not prove each other: use the closer looks at this row
+        ((again && again[out.length]) || []).forEach((t) => {
+          if (proven) return;
+          const n = moneys(t.replace(/^\W*\d{6,8}/, ' ').replace(/\d{1,2}(?:\.\d+)?\s*%/g, ' '));
+          if (n.length > 2) proven = qtyRate(n.slice(0, -1), n[n.length - 1]);
+        });
+        const it = { description: description.slice(0, 300), hsn, amount: proven ? proven.amount : nums[nums.length - 1].v };
+        // without proof the quantity stays empty: Store types it from the paper
+        if (proven) { it.qty = proven.qty; it.rate = proven.rate; } else if (/\.\d{2}$/.test(nums[nums.length - 1].raw)) it.box = box; else return;
+        if (pct) it.tax_pct = Number(pct[1]);
+        if (unit) it.unit = unit[1].toUpperCase().replace('PES', 'PCS');
+        out.push(it);
+        last = { it, y: r.y, x0: left[0].x0, x1: r.words[at].x0, more: 0 };
+        return;
+      }
+      // a second line of the description, right under the first
+      if (!last || last.more >= 2 || r.y - last.y > h * 2.1) { if (last && r.y - last.y > h * 2.1) last = null; return; }
+      const t = r.words.filter((w) => w.x0 > last.x0 - h && w.x1 < last.x1 + h * 0.5 && w.c > 45);
+      if (!t.length || /gst|total|round|freight/i.test(r.t)) return;
+      last.it.description = (last.it.description + ' ' + t.map((w) => w.t).join(' ')).slice(0, 300);
+      last.y = r.y; last.more++;
+    });
+    return out.slice(0, 100);
+  }
+
+  /** Everything from the words of one page. again = second looks at one box: { key: [text] }, gstin: [[text]] */
+  function parseWords(words, own, again) {
+    const lay = layout(words);
+    const more = again || {};
+    const base = parseText(lay.text, own);
+    const f = base.fields;
+    const bx = boxes(lay);
+    const doubt = [];
+    /** The reading that most looks agree on; the first look decides a tie. No clear majority = a doubtful field. */
+    const vote = (list, key) => {
+      const n = {};
+      list.filter(Boolean).forEach((v) => { n[v] = (n[v] || 0) + 1; });
+      const best = Object.keys(n).sort((a, b) => n[b] - n[a] || list.indexOf(a) - list.indexOf(b))[0] || null;
+      if (best && key && list.length > 1 && n[best] < 0.6 * list.filter(Boolean).length) doubt.push(key);
+      return best;
+    };
+    Object.keys(LABELS).forEach((k) => {
+      if (!bx[k]) return;
+      const v = vote([bx[k].value].concat((more[k] || []).map((t) => VALUE[k](t))), k);
+      // the label is on the paper: an empty box is better than a value from somewhere else
+      if (v) f[k] = v; else delete f[k];
+      if (v && bx[k].guess && !doubt.includes(k)) doubt.push(k);
+    });
+    if (f.po_no && !bx.po_no) delete f.po_no;
+    if (!f.vehicle_no) { const v = findVehicle(lay.rows.filter((r) => /vehicle|truck|lorry/i.test(r.t)).map((r) => r.t).join('\n')); if (v) f.vehicle_no = v; }
+
+    const ours = (own || []).map((x) => x.toUpperCase());
+    const places = gstinBoxes(lay).map((b, i) => ({ buyer: b.buyer, gstin: vote([b.text].concat((more.gstin || [])[i] || []).map((t) => (gstins(t)[0] || {}).gstin)) }));
+    if (places.length) {
+      delete f.vendor_gstin; delete f.buyer_gstin;
+      const seller = places.find((p) => p.gstin && !p.buyer && !ours.includes(p.gstin));
+      const buyer = places.find((p) => p.gstin && (ours.includes(p.gstin) || p.buyer));
+      if (seller) f.vendor_gstin = seller.gstin;
+      if (buyer) f.buyer_gstin = buyer.gstin;
+    }
+    if (f.vendor_name) f.vendor_name = f.vendor_name.replace(/\b(?!ltd|co|pvt|inc)(\w+)\.$/i, '$1');
+
+    // the amount in words is the best proof of the grand total
+    let words1 = null;
+    lay.rows.forEach((r, i) => {
+      if (words1 || !/\b(?:rupees|INR|Rs)\b|\bonly\b/i.test(r.t) || /tax amount/i.test(r.t) || (lay.rows[i - 1] && /tax amount/i.test(lay.rows[i - 1].t))) return;
+      const c = r.cells.find((x) => wordsToNumber(x.t) != null);
+      if (!c) return;
+      const under = /only/i.test(c.t) || !lay.rows[i + 1] ? '' : (lay.rows[i + 1].cells.find((x) => Math.abs(x.x0 - c.x0) < lay.h * 3) || { t: '' }).t;
+      words1 = wordsToNumber(c.t + ' ' + under);
+    });
+    // words that no printed amount confirms were not read completely
+    const printed = moneys(lay.text).some((m) => words1 && (same(m.v, words1, 0.99) || same(m.v / 100, words1, 0.99)));
+    const items = layoutItems(lay, more.items);
+    const itemSum = items.length && items.every((i) => i.qty != null) ? Math.round(items.reduce((t, i) => t + i.amount, 0) * 100) / 100 : 0;
+    const proven = (words1 && provenTotals(lay, words1, itemSum)) || provenTotals(lay, null, itemSum);
+    if (proven) { ['total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off'].forEach((k) => { delete f[k]; }); Object.assign(f, proven); } else if (words1 && printed) f.total = words1;
+    else ['total', 'taxable', 'cgst', 'sgst', 'igst'].forEach((k) => { if (f[k] != null) doubt.push(k); }); // nothing confirms them
+    items.forEach((i) => { if (!again) return; delete i.box; });
+    return { fields: f, doubt, items: items.length ? items : base.items, proven: !!proven, layout: lay };
+  }
+
   /** The signed GST e-invoice QR: a JWT whose payload carries the invoice. null when it is another QR. */
   function parseQr(data) {
     try {
@@ -304,6 +664,14 @@
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (_) { throw new Error('This photo could not be opened. Use JPEG, PNG or WebP.'); }
     const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    let qr = null;
+    if (s < 0.95) { // the small dots of the QR code need the full photo, before it is made smaller
+      const q = Math.min(1, 4200 / Math.max(bmp.width, bmp.height));
+      const big = canvas(bmp.width * q, bmp.height * q);
+      big.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, big.width, big.height);
+      qr = await findQr(big).catch(() => null);
+      big.width = big.height = 0; // give the memory back at once
+    }
     const c = canvas(bmp.width * s, bmp.height * s);
     const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
@@ -311,11 +679,18 @@
     bmp.close();
     const blob = await toBlob(c);
     const name = String(file.name || 'photo').replace(/\.\w+$/, '') + '.jpg';
-    return { name, file: new File([blob], name, { type: 'image/jpeg' }), pages: [c], text: '', pdf: false, blurred: sharpness(c) < 60 };
+    return { name, file: new File([blob], name, { type: 'image/jpeg' }), pages: [c], qr, text: '', pdf: false, blurred: sharpness(c) < 60 };
   }
 
   /** Look for the e-invoice QR on the whole page, then on parts of it (a small QR on a big photo). */
   async function findQr(c) {
+    // phones have a much stronger reader built in
+    if (root.BarcodeDetector) {
+      try {
+        const list = await new root.BarcodeDetector({ formats: ['qr_code'] }).detect(c);
+        for (const x of list) { const q = parseQr(x.rawValue); if (q) return q; }
+      } catch (_) { /* not on this device */ }
+    }
     await script('/assets/vendor/jsqr/jsQR.js');
     const parts = [[0, 0, 1, 1]];
     [[0.45, 0], [0, 0], [0.225, 0], [0.45, 0.5], [0, 0.5]].forEach(([x, y]) => parts.push([x, y, 0.55, 0.5]));
@@ -333,20 +708,234 @@
     return null;
   }
 
-  async function ocr(pages, onProgress) {
+  // ---------------- cleaning a photo ----------------
+  /** Slope of the text lines at many places, by trying which slant makes the rows of ink sharpest. */
+  function slopes(ink, w, h) {
+    const out = [];
+    const tw = Math.round(w / 4), th = Math.round(h / 12);
+    for (let ty = 0; ty + th <= h; ty += th >> 1) {
+      for (let tx = 0; tx + tw <= w + 2; tx += tw >> 1) {
+        const px = [];
+        for (let y = ty; y < ty + th; y++) for (let x = tx; x < Math.min(w, tx + tw); x++) if (ink[y * w + x]) px.push(x - tx - tw / 2, y - ty);
+        const n = px.length / 2;
+        if (n < tw * th * 0.01 || n > tw * th * 0.35) continue; // empty, or not paper
+        let best = 0, at = 0, sum = 0, tries = 0;
+        for (let k = -30; k <= 30; k++) {
+          const m = k * 0.005, row = new Int32Array(th * 2);
+          for (let i = 0; i < px.length; i += 2) row[Math.round(px[i + 1] - m * px[i]) + (th >> 1)]++;
+          let v = 0;
+          for (let i = 1; i < row.length; i++) v += (row[i] - row[i - 1]) ** 2;
+          sum += v; tries++;
+          if (v > best) { best = v; at = m; }
+        }
+        out.push({ x: tx + tw / 2, y: ty + th / 2, m: at, w: Math.max(0, best / (sum / tries) - 1.15) });
+      }
+    }
+    return out;
+  }
+  /** Smooth slope over the page: m = k0 + k1*y + k2*x + k3*x*y + k4*y*y (x, y from -1 to 1). A sheet that lies
+   *  a little bent has another slope at every corner. Tiles that disagree (keyboard, stamp, sign) are dropped. */
+  function fitSlope(tiles, w, h) {
+    const N = 5;
+    const basis = (t) => [1, t.y, t.x, t.x * t.y, t.y * t.y];
+    const at = (k, t) => basis(t).reduce((v, q, i) => v + q * k[i], 0);
+    let use = tiles.filter((t) => t.w > 0).map((t) => ({ x: (t.x / w) * 2 - 1, y: (t.y / h) * 2 - 1, m: t.m, w: Math.min(2, t.w) }));
+    let k = [0, 0, 0, 0, 0];
+    if (use.length < 6) return k;
+    const mid = median(use.map((t) => t.m));
+    use = use.filter((t) => Math.abs(t.m - mid) < 0.09);
+    const all = use;
+    for (let round = 0; round < 6 && use.length >= 6; round++) {
+      // weighted least squares with a little pull towards a plain rotation
+      const A = Array.from({ length: N }, (_, i) => Array.from({ length: N + 1 }, (_x, q) => (i === q ? (i ? 0.25 : 1e-6) : 0)));
+      use.forEach((t) => { const v = basis(t); for (let i = 0; i < N; i++) { for (let q = 0; q < N; q++) A[i][q] += t.w * v[i] * v[q]; A[i][N] += t.w * v[i] * t.m; } });
+      for (let i = 0; i < N; i++) { const d = A[i][i] || 1; for (let q = i; q <= N; q++) A[i][q] /= d; for (let r = 0; r < N; r++) if (r !== i) { const g = A[r][i]; for (let q = i; q <= N; q++) A[r][q] -= g * A[i][q]; } }
+      k = A.map((r) => r[N]);
+      const kept = all.filter((t) => Math.abs(at(k, t) - t.m) < Math.max(0.012, 0.045 - round * 0.008));
+      if (kept.length < 6) break;
+      use = kept;
+    }
+    return k;
+  }
+  /** Table lines out: they stick to letters and are read as 1 or |. A letter never has such a long straight run. */
+  function dropLines(f, w, h) {
+    const tall = Math.round(h / 58), wide = Math.round(w / 24), kill = new Uint8Array(f.length);
+    const run = (from, step, n, min) => {
+      let start = -1;
+      for (let i = 0; i <= n; i++) {
+        const dark = i < n && f[from + i * step] < 150;
+        if (dark && start < 0) start = i;
+        if (!dark && start >= 0) { if (i - start >= min) for (let q = start; q < i; q++) kill[from + q * step] = 1; start = -1; }
+      }
+    };
+    for (let x = 0; x < w; x++) run(x, w, h, tall);
+    for (let y = 0; y < h; y++) run(y * w, 1, w, wide);
+    for (let i = 0; i < f.length; i++) if (kill[i]) f[i] = 255;
+  }
+  /** Brightness 0-1 of the picture against the paper around it: shadows go, letters stay. */
+  function flatten(gray, w, h, block) {
+    const bw = Math.max(2, Math.ceil(w / block)), bh = Math.max(2, Math.ceil(h / block));
+    const paper = new Float32Array(bw * bh);
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const n = new Uint32Array(256); let count = 0;
+        for (let j = Math.min(h - 1, y * block); j < Math.min(h, (y + 1) * block); j += 2) for (let i = Math.min(w - 1, x * block); i < Math.min(w, (x + 1) * block); i += 2) { n[gray[j * w + i]]++; count++; }
+        let left = count * 0.15, v = 255;
+        while (v > 1 && (left -= n[v]) > 0) v--;
+        paper[y * bw + x] = v;
+      }
+    }
+    const out = new Uint8ClampedArray(w * h);
+    for (let y = 0; y < h; y++) {
+      const fy = Math.max(0, Math.min(bh - 1.001, y / block - 0.5)), y0 = fy | 0, v = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.max(0, Math.min(bw - 1.001, x / block - 0.5)), x0 = fx | 0, u = fx - x0, q = y0 * bw + x0;
+        const bg = (paper[q] * (1 - u) + paper[q + 1] * u) * (1 - v) + (paper[q + bw] * (1 - u) + paper[q + bw + 1] * u) * v;
+        out[y * w + x] = ((gray[y * w + x] / bg - 0.35) / 0.55) * 255;
+      }
+    }
+    return out;
+  }
+  function grayOf(c) {
+    const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    const g = new Uint8ClampedArray(c.width * c.height);
+    for (let i = 0; i < g.length; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    return g;
+  }
+  const LONG = 3200; // px on the long side: a letter of an A4 page is then about 25 px high
+  /** The page with straight text lines, even light and letters large enough to read. */
+  function clean(page) {
+    const small = Math.min(1, 1300 / Math.max(page.width, page.height));
+    const k = canvas(page.width * small, page.height * small);
+    k.getContext('2d', { willReadFrequently: true }).drawImage(page, 0, 0, k.width, k.height);
+    const flat = flatten(grayOf(k), k.width, k.height, 16);
+    const ink = new Uint8Array(flat.length);
+    for (let i = 0; i < ink.length; i++) ink[i] = flat[i] < 128 ? 1 : 0;
+    const m = fitSlope(slopes(ink, k.width, k.height), k.width, k.height);
+
+    const s = Math.min(2.6, LONG / Math.max(page.width, page.height));
+    const w = Math.round(page.width * s), h = Math.round(page.height * s);
+    const src = grayOf(page), sw = page.width, sh = page.height;
+    const g = new Uint8ClampedArray(w * h);
+    for (let y = 0; y < h; y++) {
+      const ny = (y / h) * 2 - 1;
+      const one = m[0] + m[1] * ny + m[4] * ny * ny, two = (m[2] + m[3] * ny) / 2;
+      for (let x = 0; x < w; x++) {
+        const nx = (x / w) * 2 - 1;
+        const sy = (y + (one * nx + two * nx * nx) * (w / 2)) / s, sx = x / s;
+        const x0 = Math.min(sw - 2, sx | 0), y0 = Math.floor(sy);
+        if (y0 < 0 || y0 > sh - 2) { g[y * w + x] = 255; continue; }
+        const u = sx - x0, v = sy - y0, q = y0 * sw + x0;
+        g[y * w + x] = (src[q] * (1 - u) + src[q + 1] * u) * (1 - v) + (src[q + sw] * (1 - u) + src[q + sw + 1] * u) * v;
+      }
+    }
+    const out = canvas(w, h);
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    const im = ctx.createImageData(w, h), f = flatten(g, w, h, Math.round(16 * Math.max(1, w / 960)));
+    dropLines(f, w, h);
+    for (let i = 0; i < f.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = f[i]; im.data[i * 4 + 3] = 255; }
+    ctx.putImageData(im, 0, 0);
+    return out;
+  }
+  /** One box of the page, enlarged, with a white border. */
+  function cut(c, b, scale, soft) {
+    const x = Math.max(0, b.x0), y = Math.max(0, b.y0), w = Math.min(c.width, b.x1) - x, h = Math.min(c.height, b.y1) - y;
+    if (w < 8 || h < 8) return null;
+    const o = canvas(w * scale + 40, h * scale + 40);
+    const g = o.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height);
+    g.imageSmoothingQuality = 'high';
+    if (soft) g.filter = `blur(${soft}px)`;
+    g.drawImage(c, x, y, w, h, 20, 20, w * scale, h * scale);
+    return o;
+  }
+  const turned = (c, deg) => {
+    const o = deg === 180 ? canvas(c.width, c.height) : canvas(c.height, c.width);
+    const g = o.getContext('2d');
+    g.translate(o.width / 2, o.height / 2); g.rotate((deg * Math.PI) / 180); g.drawImage(c, -c.width / 2, -c.height / 2);
+    return o;
+  };
+
+  /** Read photos: every page once as a whole, then the important boxes again from close by. */
+  async function readPhotos(pages, own, onProgress) {
     await script(VENDOR + 'ocr/tesseract.min.js');
     const abs = (p) => new URL(VENDOR + p, location.href).href;
-    let page = 0;
+    let step = () => {};
     const worker = await root.Tesseract.createWorker('eng', 1, {
       workerPath: abs('ocr/worker.min.js'), corePath: abs('ocr/core'), langPath: abs('ocr/lang'), gzip: true,
       workerBlobURL: false, // a blob: worker is blocked by the app CSP
-      logger: (m) => { if (m.status === 'recognizing text') onProgress((page + (m.progress || 0)) / pages.length); }
+      logger: (m) => { if (m.status === 'recognizing text') step(m.progress || 0); }
     });
+    const psm = (n) => worker.setParameters({ tessedit_pageseg_mode: String(n), preserve_interword_spaces: '1' });
+    const look = async (c, mode) => {
+      await psm(mode || 11); // 11: find every bit of text, wherever it stands
+      const { data } = await worker.recognize(c, {}, { blocks: true, text: true });
+      const words = [];
+      const list = data.words || (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
+      list.forEach((w) => { if (w.confidence > 20) words.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1, c: w.confidence }); });
+      return words;
+    };
+    const sense = (words) => words.filter((w) => w.c > 60 && /^\W*(?:invoice|gstin|gst|total|amount|date|dated|quantity|rate|buyer|no|name|state|tax|description|goods)\b/i.test(w.t)).length;
     try {
-      await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
       const out = [];
-      for (; page < pages.length; page++) out.push((await worker.recognize(pages[page])).data.text);
-      return out.join('\n');
+      for (let p = 0; p < pages.length; p++) {
+        step = (v) => onProgress((p + v * 0.6) / pages.length);
+        let page = clean(pages[p]), words = await look(page);
+        if (sense(words) < 4) { // a photo taken sideways or upside down
+          for (const deg of [90, 270, 180]) {
+            const c = clean(turned(pages[p], deg)), w = await look(c);
+            if (sense(w) > sense(words)) { page = c; words = w; if (sense(w) >= 4) break; }
+          }
+        }
+        // the head of the invoice a second time, as one block: this finds short values that stand alone
+        const first = layout(words);
+        const sure = words.filter((w) => w.c > 70 && /[A-Za-z0-9]{3}/.test(w.t));
+        const table = first.rows.find((r) => /description|particulars|hsn/i.test(r.t));
+        if (sure.length > 10) {
+          const xs = sure.map((w) => w.x0).sort((q, r) => q - r), ys = sure.map((w) => w.y0).sort((q, r) => q - r), xe = sure.map((w) => w.x1).sort((q, r) => q - r);
+          const b = { x0: Math.max(0, xs[Math.floor(xs.length * 0.03)] - first.h * 2), x1: Math.min(page.width, xe[Math.floor(xe.length * 0.97)] + first.h * 3), y0: Math.max(0, ys[Math.floor(ys.length * 0.03)] - first.h * 3) };
+          b.y1 = table && table.y > b.y0 + first.h * 6 ? table.y : page.height * 0.55;
+          step = (v) => onProgress((p + 0.6 + v * 0.15) / pages.length);
+          // the left and right half apart: their rows are not at the same height
+          const mid = (b.x0 + b.x1) / 2;
+          for (const half of [{ ...b, x1: mid + first.h }, { ...b, x0: mid - first.h }]) {
+            const c = cut(page, half, 1);
+            if (!c) continue;
+            (await look(c, 6)).forEach((w) => {
+              const n = { ...w, x0: w.x0 + half.x0 - 20, x1: w.x1 + half.x0 - 20, y0: w.y0 + half.y0 - 20, y1: w.y1 + half.y0 - 20 };
+              const over = words.some((o) => Math.min(o.x1, n.x1) - Math.max(o.x0, n.x0) > 0.2 * Math.min(o.x1 - o.x0, n.x1 - n.x0) && Math.min(o.y1, n.y1) - Math.max(o.y0, n.y0) > 0.3 * Math.min(o.y1 - o.y0, n.y1 - n.y0));
+              if (!over && w.c > 40) words.push(n);
+            });
+          }
+        }
+        const lay = layout(words);
+        const again = { gstin: [], items: [] };
+        // several sizes, sharp and soft: a small 5 and 6 only look alike in some of them
+        const LOOKS = [[1.4, 0], [0.6, 0], [0.8, 0.8], [1.4, 2.8], [2, 0]];
+        const reread = async (b, looks) => {
+          const texts = [];
+          for (const [scale, soft] of looks || LOOKS) {
+            const c = cut(page, b, scale, soft);
+            if (c) texts.push((await worker.recognize(c)).data.text.replace(/\s*\n\s*/g, '\n').trim());
+          }
+          return texts;
+        };
+        step = () => {};
+        await psm(6);
+        const bx = boxes(lay);
+        const keys = Object.keys(bx);
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i], b = bx[k];
+          again[k] = (await reread(b.below ? { ...b, y0: b.below - lay.h * 0.1 } : b)).flatMap((t) => t.split('\n').filter((l) => VALUE[k](l)).slice(0, 1));
+          onProgress((p + 0.75 + (0.15 * i) / keys.length) / pages.length);
+        }
+        for (const b of gstinBoxes(lay)) again.gstin.push(await reread(b, LOOKS.slice(0, 4)));
+        const rows = layoutItems(lay);
+        for (let i = 0; i < Math.min(rows.length, 15); i++) if (rows[i].box) again.items[i] = await reread(rows[i].box, [[1.4, 0], [1, 1], [0.8, 0]]);
+        out.push(parseWords(words, own, again));
+        onProgress((p + 1) / pages.length);
+      }
+      return out;
     } finally { worker.terminate(); }
   }
 
@@ -354,20 +943,27 @@
     const o = Object.assign({ own: [], onStage: () => {}, onProgress: () => {} }, opts);
     const pages = docs.reduce((l, d) => l.concat(d.pages), []).slice(0, 5);
     o.onStage('Looking for the GST QR code…');
-    let qr = null;
-    for (const c of pages) { qr = await findQr(c).catch(() => null); if (qr) break; }
+    let qr = (docs.find((d) => d.qr) || {}).qr || null;
+    for (const c of qr ? [] : pages) { qr = await findQr(c).catch(() => null); if (qr) break; }
     let text = docs.map((d) => d.text).filter(Boolean).join('\n');
+    let photos = [];
     const scanned = docs.filter((d) => !d.text).reduce((l, d) => l.concat(d.pages), []).slice(0, 5);
     if (scanned.length) {
       o.onStage('Reading the text…');
-      try { text = [text, await ocr(scanned, o.onProgress)].filter(Boolean).join('\n'); } catch (e) { if (!qr && !text) throw e; }
+      try { photos = await readPhotos(scanned, o.own, o.onProgress); } catch (e) { if (!qr && !text) throw e; }
     }
-    const p = parseText(text, o.own);
+    // the first page that has a value wins; a digital PDF is exact and goes first. The total stands on the last page.
+    const parts = (text ? [parseText(text, o.own)] : []).concat(photos);
+    const p = { fields: Object.assign({}, ...parts.map((x) => x.fields).reverse()), items: parts.flatMap((x) => x.items) };
+    const sums = parts.find((x) => x.proven) || parts.slice().reverse().find((x) => x.fields.total != null);
+    if (sums) ['total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off'].forEach((k) => { if (sums.fields[k] != null) p.fields[k] = sums.fields[k]; else delete p.fields[k]; });
+    text = [text].concat(photos.map((x) => x.layout.text)).filter(Boolean).join('\n');
     const fields = Object.assign({}, p.fields, qr ? qr.fields : {});
     // the QR is exact; everything read as text must be looked at
     const unsure = Object.keys(fields).filter((k) => !(qr && k in qr.fields));
-    return { fields, unsure, items: p.items, itemCount: qr ? qr.itemCount : null, readBy: qr ? 'qr' : Object.keys(p.fields).length ? 'text' : 'typed', text };
+    const doubt = [...new Set(photos.flatMap((x) => x.doubt || []))].filter((k) => unsure.includes(k));
+    return { fields, unsure, doubt, items: p.items, itemCount: qr ? qr.itemCount : null, readBy: qr ? 'qr' : Object.keys(p.fields).length ? 'text' : 'typed', text };
   }
 
-  return { gstinOk, fixGstin, gstins, parseDate, parseText, parseItems, parseQr, prepare, read, pdfPages };
+  return { gstinOk, fixGstin, gstins, parseDate, parseText, parseItems, parseQr, parseWords, layout, vehicleNo, wordsToNumber, prepare, read, pdfPages };
 });
