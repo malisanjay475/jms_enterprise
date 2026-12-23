@@ -329,6 +329,9 @@ function registerRoutes(app, deps) {
   // Visitor management (gate QR form, approvals, security gate screen; MAIN only)
   const { registerVisitorRoutes } = require('../modules/visitors/registerVisitorRoutes');
   registerVisitorRoutes(app, pool);
+  // Invoice Monitoring (inward invoices from the gate to H.O.; MAIN only)
+  const { registerInvoiceRoutes } = require('../modules/invoices/registerInvoiceRoutes');
+  registerInvoiceRoutes(app, pool);
   // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
   const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
   const hrms = registerHrmsRoutes(app, pool);

@@ -44,6 +44,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/chat(\/|$)/, need: 'session' },
   // Visitor management staff side (the public visitor form is /api/visit, no session).
   { method: '*', path: /^\/api\/visitors(\/|$)/, need: 'session' },
+  // Invoice Monitoring: the invoice.* rights decide what each person sees and does.
+  { method: '*', path: /^\/api\/invoices(\/|$)/, need: 'session' },
   // KRA online: who you are decides whose KRA you fill, review and approve.
   { method: '*', path: /^\/api\/kra(\/|$)/, need: 'session' },
   // Points the Modbus collector at factory-LAN IPs.

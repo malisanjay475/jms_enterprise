@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice Monitoring - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/invoice-monitoring.css?v=1">
+</head>
+
+<body>
+    <div class="im" id="im">
+        <div class="hd">
+            <div>
+                <h1>Invoice Monitoring</h1>
+                <div class="sub">Where every vendor invoice is, from the gate to H.O.</div>
+            </div>
+            <div class="tools">
+                <select class="inp" id="fac" aria-label="Factory" hidden></select>
+                <button class="btn" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                <button class="btn pri" id="bNew" hidden><i class="bi bi-camera"></i> New inward</button>
+            </div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div id="view" aria-live="polite"></div>
+    </div>
+    <div class="ovl" id="ovl" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="md" id="md"></div></div>
+    <div class="ovl top" id="ask" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="md small" id="askMd"></div></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script src="/assets/invoice-reader.js?v=1"></script>
+    <script src="/assets/invoice-monitoring.js?v=1"></script>
+</body>
+
+</html>

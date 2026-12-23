@@ -11,8 +11,40 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.289.0",
+  "latest": "1.290.0",
   "versions": [
+    {
+      "version": "1.290.0",
+      "date": "2026-12-23",
+      "title": "Invoice Monitoring",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New Invoice Monitoring: every vendor invoice is followed from the gate to H.O., with who holds the paper, since when, and what is late."
+            },
+            {
+              "type": "feat",
+              "text": "Security takes a photo or adds the PDF and the invoice details are filled in on the device; the GST QR code is read exactly, and yellow boxes must be checked against the paper."
+            },
+            {
+              "type": "feat",
+              "text": "Dock, Store, Purchase, Commercial and H.O. each get their own queue, and the next department must tap Received before the paper counts as theirs."
+            },
+            {
+              "type": "feat",
+              "text": "Late invoices are told in JMS Chat and the bell, and there are reports and an Excel download."
+            },
+            {
+              "type": "feat",
+              "text": "An admin gives each person the Invoice rights in User Management and adds the docks in Invoice Monitoring > Settings."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.289.0",
       "date": "2026-12-22",
