@@ -357,7 +357,7 @@
       return `<td class="${cls}" data-l="${l}">${editable(k) ? `<input class="inp ${c.startsWith('d') ? 'd' : ''}" data-c="${k}" aria-label="${l}" ${n ? 'inputmode="decimal"' : ''} value="${esc(v)}">` : esc(v)}</td>`;
     };
     $('items').innerHTML = `${items.length ? `<div class="tw"><table class="g it"><thead><tr>${COLS.map(([, l, c]) => `<th class="${c.includes('n') && !c.includes('d') ? 'n' : ''}">${l}</th>`).join('')}${can.edit ? '<th></th>' : ''}</tr></thead><tbody>
-      ${items.map((it) => `<tr data-item="${it.id || ''}">${COLS.map((c) => cell(it, c)).join('')}${can.edit ? '<td class="w2"><button class="btn sm danger" data-rm aria-label="Remove item"><i class="bi bi-trash"></i></button></td>' : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="mut">No items yet.</div>'}
+      ${items.map((it) => `<tr data-item="${Number(it.id) || ''}">${COLS.map((c) => cell(it, c)).join('')}${can.edit ? '<td class="w2"><button class="btn sm danger" data-rm aria-label="Remove item"><i class="bi bi-trash"></i></button></td>' : ''}</tr>`).join('')}</tbody></table></div>` : '<div class="mut">No items yet.</div>'}
       ${any ? `<div class="acts" style="margin-top:10px">${can.edit ? '<button class="btn sm" id="itAdd"><i class="bi bi-plus-lg"></i> Add item</button>' : ''}${can.edit_received && items.length ? '<button class="btn sm" id="itAll">Received = invoice qty</button>' : ''}<button class="btn pri sm" id="itSave">Save items</button></div>` : ''}`;
     S.items = items;
     $('items').oninput = () => { S.dirty = true; };

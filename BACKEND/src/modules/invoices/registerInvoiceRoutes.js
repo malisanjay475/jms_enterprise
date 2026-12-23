@@ -392,8 +392,9 @@ function registerInvoiceRoutes(app, pool) {
 
   app.get('/api/invoices/reports', route(async (req, a) => {
     if (!a.rights.view_all && !a.rights.admin) throw forbidden('Reports need the "View all" right.');
-    const to = core.isDay(req.query.to) ? req.query.to : core.istToday();
-    const from = core.isDay(req.query.from) ? req.query.from : `${to.slice(0, 7)}-01`;
+    const day = (v, other) => (typeof v === 'string' && core.isDay(v) ? v : other);
+    const to = day(req.query.to, core.istToday());
+    const from = day(req.query.from, `${to.slice(0, 7)}-01`);
     const p = [];
     const where = scope(a, req.query.factory, p);
     p.push(from, to);
@@ -703,13 +704,14 @@ function registerInvoiceRoutes(app, pool) {
   app.post('/api/invoices/:id/action', route(async (req, a) => {
     const b = req.body || {};
     const name = String(b.action || '');
-    if (!Object.hasOwn(ACTIONS, name)) throw bad('Unknown action.');
+    const act = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
+    if (typeof act !== 'function') throw bad('Unknown action.');
     let result;
     const inv = await inTx(async (db) => {
       const x = await find(db, a, req.params.id, true);
       if (b.from && b.from !== x.status) throw new HttpError(409, `${x.inv_no} is already ${STATUSES[x.status].label}. The page was refreshed.`, { changed: true });
       if (!core.allowed(a, x)[name]) throw forbidden(`You cannot do this now: ${x.inv_no} is ${STATUSES[x.status].label}${x.received ? '' : ' and not received yet'}.`);
-      result = (await ACTIONS[name](db, x, b, a.username)) || {};
+      result = (await act(db, x, b, a.username)) || {};
       return x;
     });
     if (!result.quiet) notify.onMove(pool, inv, { by: a.username, ...result });
