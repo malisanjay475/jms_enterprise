@@ -41,6 +41,14 @@ describe('who may do what', () => {
     expect(core.maySee(h, inv({ status: 'ho' }))).toBe(true);
     expect(core.maySee(h, inv({ status: 'completed' }))).toBe(true);
   });
+  test('Security has at-dock work in its queue, H.O. loses sight of what it returns', () => {
+    const who = (...r) => ({ factory_ids: [1], rights: Object.fromEntries(r.map((k) => [k, true])) });
+    expect(core.queueDepts(who('gate'))).toEqual(['gate', 'dock']);
+    expect(core.queueDepts(who('dock'))).toEqual(['dock']);
+    expect(core.queueDepts(who('ho'))).toEqual(['ho']);
+    expect(core.queueDepts(who('admin'))).toEqual(core.DEPT_KEYS);
+    expect(core.maySee(who('ho'), { factory_id: 1, status: 'commercial' })).toBe(false);
+  });
   test('Security cancels only a New invoice; a finished one is locked for everybody', () => {
     expect(core.allowed(actor({ gate: true }), inv()).cancel).toBe(true);
     expect(core.allowed(actor({ gate: true }), inv({ status: 'unloaded' })).cancel).toBe(false);

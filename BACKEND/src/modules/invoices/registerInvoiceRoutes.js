@@ -289,7 +289,7 @@ function registerInvoiceRoutes(app, pool) {
 
   /** My queue: everything a department the person works for must do, or still holds. */
   app.get('/api/invoices/queue', route(async (req, a) => {
-    const mine = core.DEPT_KEYS.filter((d) => a.rights[d] || a.rights.admin);
+    const mine = core.queueDepts(a);
     const p = [];
     const where = scope(a, req.query.factory, p);
     p.push(OPEN, mine);
@@ -715,6 +715,9 @@ function registerInvoiceRoutes(app, pool) {
       return x;
     });
     if (!result.quiet) notify.onMove(pool, inv, { by: a.username, ...result });
+    // H.O. alone may no longer open an invoice it has just returned: the action is done, only say so
+    const { rows: [now] } = await pool.query('SELECT inv_no, factory_id, status FROM im_invoices WHERE id = $1', [inv.id]);
+    if (!core.maySee(a, now)) return { closed: true, invoice: { inv_no: now.inv_no, status: now.status } };
     return detail(a, inv.id);
   }));
 

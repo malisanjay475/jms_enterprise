@@ -403,7 +403,7 @@
   async function act(action, body, x = S.open.invoice) {
     try {
       const r = await post(`/${x.id}/action`, { action, from: x.status, ...body });
-      if (S.open) drawInv(r); else load();
+      if (r.closed && S.open) { S.dirty = false; closeInv(); } else if (S.open) drawInv(r); else load();
       const n = r.invoice;
       toast(action === 'receive' ? `${n.inv_no} received` : ['remark', 'authorise'].includes(action) ? 'Saved' : `${n.inv_no}: ${st(n.status).label}`);
       return true;

@@ -156,6 +156,11 @@ function actsFor(a, inv) {
   return inv.status === 'at_dock' && !!a.rights.gate; // a dock without a phone user: Security does it
 }
 
+/** Departments whose work is in this person's queue. Security also covers a dock without a phone user, as in actsFor. */
+function queueDepts(a) {
+  return DEPT_KEYS.filter((d) => a.rights[d] || a.rights.admin || (d === 'dock' && a.rights.gate));
+}
+
 /** Every button the person has on this invoice now. */
 function allowed(a, inv) {
   const act = actsFor(a, inv);
@@ -362,6 +367,6 @@ async function settingsOf(db, factoryId) {
 module.exports = {
   DEPTS, DEPT_KEYS, STATUSES, OPEN, UNITS, RETURN_TO, COUNT_RESULTS, FILE_KINDS, DEFAULT_SETTINGS,
   HttpError, bad, forbidden, isLocal, clean, lower, alnum, num, isDay, istToday, finYear, gstinOk, nameKey, invoiceKey,
-  hm, addWorking, dueAt, limitOf, mayOpen, maySee, actsFor, allowed, holderOf, totalsCheck, storeProblems, sniff,
+  hm, addWorking, dueAt, limitOf, mayOpen, maySee, actsFor, queueDepts, allowed, holderOf, totalsCheck, storeProblems, sniff,
   ensureSchema, settingsOf
 };
