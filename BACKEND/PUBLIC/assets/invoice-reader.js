@@ -368,15 +368,20 @@
   const BUYER_HEAD = /\b(?:buyer|consignee|bill(?:ed)?\s*to|ship(?:ped)?\s*to|customer|receiver|party)\b/i;
   /** Places of the GSTINs: the seller's stands before any 'Buyer' or 'Consignee' heading. */
   function gstinBoxes(lay) {
-    const out = [];
-    let head = null;
+    const out = [], heads = [];
+    const isGst = (x) => /\bGST\s*[I1l]?\s*N?\b|GSTIN|UIN\b/i.test(x.t) && !/total|rate|amount/i.test(x.t);
     lay.rows.forEach((r) => {
-      r.cells.forEach((c) => { if (BUYER_HEAD.test(c.t) && !/order/i.test(c.t)) head = c; });
-      const c = r.cells.find((x) => /\bGST\s*[I1l]?\s*N?\b|GSTIN|UIN\b/i.test(x.t) && !/total|rate|amount/i.test(x.t));
-      if (!c) return;
-      const next = r.cells[r.cells.indexOf(c) + 1];
-      const end = Math.max(c.x1, next && next.x0 - c.x1 < lay.h * 12 && /[A-Z0-9]{5}/i.test(next.t) ? next.x1 : 0, c.x0 + lay.h * 17);
-      out.push({ x0: c.x0 - lay.h * 0.5, x1: end + lay.h, y0: c.y0 - lay.h * 0.35, y1: c.y1 + lay.h * 0.35, text: c.t + ' ' + (next ? next.t : ''), buyer: !!head && Math.abs(head.x0 - c.x0) < lay.h * 12 });
+      r.cells.forEach((c) => { if (BUYER_HEAD.test(c.t) && !/order/i.test(c.t)) heads.push(c); });
+      // seller and buyer can stand side by side: every cell counts
+      r.cells.forEach((c, i) => {
+        if (!isGst(c)) return;
+        const next = r.cells[i + 1];
+        const value = next && !isGst(next) && next.x0 - c.x1 < lay.h * 12 && /[A-Z0-9]{5}/i.test(next.t) ? next : null;
+        const other = r.cells.slice(i + 1).find((x) => x !== value);
+        let x1 = Math.max(value ? value.x1 : c.x1, c.x0 + lay.h * 17) + lay.h;
+        if (other) x1 = Math.max(value ? value.x1 : c.x1, Math.min(x1, other.x0 - lay.h * 0.3));
+        out.push({ x0: c.x0 - lay.h * 0.5, x1, y0: c.y0 - lay.h * 0.35, y1: c.y1 + lay.h * 0.35, text: c.t + ' ' + (value ? value.t : ''), buyer: heads.some((q) => Math.abs(q.x0 - c.x0) < lay.h * 12) });
+      });
     });
     return out;
   }
@@ -541,7 +546,7 @@
     if (places.length) {
       delete f.vendor_gstin; delete f.buyer_gstin;
       const seller = places.find((p) => p.gstin && !p.buyer && !ours.includes(p.gstin));
-      const buyer = places.find((p) => p.gstin && (ours.includes(p.gstin) || p.buyer));
+      const buyer = places.find((p) => p.gstin && (ours.includes(p.gstin) || p.buyer)) || (seller && places.find((p) => p.gstin && p.gstin !== seller.gstin));
       if (seller) f.vendor_gstin = seller.gstin;
       if (buyer) f.buyer_gstin = buyer.gstin;
     }
@@ -560,9 +565,26 @@
     const printed = moneys(lay.text).some((m) => words1 && (same(m.v, words1, 0.99) || same(m.v / 100, words1, 0.99)));
     const items = layoutItems(lay, more.items);
     const itemSum = items.length && items.every((i) => i.qty != null) ? Math.round(items.reduce((t, i) => t + i.amount, 0) * 100) / 100 : 0;
-    const proven = (words1 && provenTotals(lay, words1, itemSum)) || provenTotals(lay, null, itemSum);
-    if (proven) { ['total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off'].forEach((k) => { delete f[k]; }); Object.assign(f, proven); } else if (words1 && printed) f.total = words1;
-    else ['total', 'taxable', 'cgst', 'sgst', 'igst'].forEach((k) => { if (f[k] != null) doubt.push(k); }); // nothing confirms them
+    const SUMS = ['total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off'];
+    let proven = words1 && provenTotals(lay, words1, itemSum);
+    if (!proven) {
+      const sub = provenTotals(lay, null, itemSum);
+      const labelled = f.total;
+      // freight, other charges or two tax rates: what adds up is then only a subtotal of a larger printed total.
+      // (298,943 for 98,943 is a rupee sign read as a digit, 118000 for 1,180.00 a lost decimal point: not larger totals.)
+      const rest = labelled ? Number(String(labelled).slice(1)) : 0;
+      const misread = sub && labelled && [rest, labelled / 100, rest / 100].some((v) => Math.abs(v - sub.total) < 0.02);
+      const larger = words1 && printed ? words1 : sub && labelled > sub.total + 1 && !misread ? labelled : null;
+      if (larger && !(sub && same(sub.total, larger, 1))) {
+        // two tax rates: the printed taxable value and taxes cover more than the one group that adds up
+        const parts = (f.taxable || 0) + (f.cgst || 0) + (f.sgst || 0) + (f.igst || 0);
+        const keep = sub && f.taxable && parts >= sub.total - 1 && parts <= larger + 1;
+        if (sub && sub.total < larger && !keep) { SUMS.forEach((k) => { delete f[k]; }); Object.assign(f, sub); delete f.round_off; }
+        f.total = larger;
+        SUMS.forEach((k) => { if (f[k] != null && !(k === 'total' && words1 && printed)) doubt.push(k); });
+      } else proven = sub;
+    }
+    if (proven) { SUMS.forEach((k) => { delete f[k]; }); Object.assign(f, proven); } else if (!doubt.includes('taxable') && !(words1 && printed)) SUMS.forEach((k) => { if (f[k] != null && !doubt.includes(k)) doubt.push(k); }); // nothing confirms them
     items.forEach((i) => { if (!again) return; delete i.box; });
     return { fields: f, doubt, items: items.length ? items : base.items, proven: !!proven, layout: lay };
   }

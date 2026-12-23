@@ -242,4 +242,35 @@ describe('invoice reader: words with their place (photos)', () => {
     expect(fields.vendor_gstin).toBeUndefined();
     expect(fields.buyer_gstin).toBe('29AAGCB7383J1Z4');
   });
+  const CHARGES = [
+    [900, 500, 'Taxable Value'], [1200, 500, '100.00'], [900, 540, 'CGST 9%'], [1200, 540, '9.00'], [900, 580, 'SGST 9%'], [1200, 580, '9.00'],
+    [900, 620, 'Sub Total'], [1200, 620, '118.00'], [900, 660, 'Freight'], [1200, 660, '10.00'], [900, 700, 'Grand Total'], [1200, 700, '128.00']
+  ];
+  test('a total with freight is not replaced by the subtotal that adds up', () => {
+    const withWords = R.parseWords(page(HEAD.concat(CHARGES, [[0, 760, 'Rupees One Hundred Twenty Eight Only']])), []);
+    expect(withWords.fields).toMatchObject({ total: 128, taxable: 100, cgst: 9, sgst: 9, freight: 10 });
+    expect(withWords.doubt).not.toContain('total');
+    const without = R.parseWords(page(HEAD.concat(CHARGES)), []);
+    expect(without.fields.total).toBe(128);
+    expect(without.doubt).toContain('total');
+  });
+  test('seller and buyer GSTIN side by side are both kept', () => {
+    const rows = [[0, 40, 'SHREE PACKAGING'], [0, 80, 'GSTIN: 27AAPFU0939F1ZV'], [800, 80, 'GSTIN: 29AAGCB7383J1Z4']];
+    expect(R.parseWords(page(rows), ['29AAGCB7383J1Z4']).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
+    expect(R.parseWords(page(rows), []).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
+  });
+  test('a lost decimal point in the grand total is put right', () => {
+    const rows = [[900, 500, 'Taxable Value'], [1200, 500, '1,000.00'], [900, 540, 'CGST 9%'], [1200, 540, '90.00'], [900, 580, 'SGST 9%'], [1200, 580, '90.00'], [900, 700, 'Grand Total']];
+    for (const read of ['118000', '1,18000', '21,180.00']) expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, read]])), []).fields.total).toBe(1180);
+    expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, '2118000']])), []).doubt).toContain('total'); // two misreads at once: not sure
+  });
+  test('two GST rates: the group that adds up does not replace the printed values', () => {
+    const rows = [
+      [600, 440, 'Total of 5% items'], [1200, 440, '2,100.00'], [600, 470, 'Total of 18% items'], [1200, 470, '1,180.00'],
+      [900, 500, 'Taxable Value'], [1200, 500, '3,000.00'], [900, 540, 'CGST'], [1200, 540, '140.00'], [900, 580, 'SGST'], [1200, 580, '140.00'],
+      [900, 700, 'Grand Total'], [1200, 700, '3,280.00'], [0, 760, 'Rupees Three Thousand Two Hundred Eighty Only']
+    ];
+    expect(R.parseWords(page(HEAD.concat(rows)), []).fields).toMatchObject({ total: 3280, taxable: 3000, cgst: 140, sgst: 140 });
+    expect(R.parseWords(page(HEAD.concat(rows.slice(0, -1))), []).fields.total).toBe(3280);
+  });
 });
