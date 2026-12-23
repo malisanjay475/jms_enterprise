@@ -166,7 +166,7 @@
     $('bCam').onclick = () => $('iCam').click();
     $('bFile').onclick = () => $('iFile').click();
     ['iCam', 'iFile'].forEach((id) => { $(id).onchange = async () => { const l = [...$(id).files]; $(id).value = ''; await addDocs(l); }; });
-    $('nwF').addEventListener('input', (e) => { const f = e.target.dataset.k; if (f) { S.nw.touched.add(f); e.target.classList.remove('unsure'); } });
+    $('nwF').addEventListener('input', (e) => { const f = e.target.dataset.k; if (f) { S.nw.touched.add(f); e.target.classList.remove('unsure', 'doubt'); } });
     $('nwF').addEventListener('change', (e) => { if (['vendor_name', 'vendor_gstin', 'invoice_no', 'invoice_date', 'buyer_gstin'].includes(e.target.dataset.k) || ['n_fac', 'n_type'].includes(e.target.id)) checkNew(); });
     $('shots').addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (b) { S.nw.docs.splice(+b.dataset.del, 1); drawShots(); } });
     $('nwF').addEventListener('submit', (e) => { e.preventDefault(); saveNew(); });
@@ -207,11 +207,13 @@
     Object.entries(r.fields).forEach(([k, v]) => {
       const el = $('n_' + k);
       if (!el || nw.touched.has(k)) return;
-      el.value = v; el.classList.toggle('unsure', r.unsure.includes(k));
+      el.value = v; el.classList.toggle('unsure', r.unsure.includes(k)); el.classList.toggle('doubt', r.doubt.includes(k));
     });
     const got = Object.keys(r.fields).length;
+    const named = (l) => l.map((k) => (document.querySelector(`label[for="n_${k}"]`) || { textContent: k }).textContent.replace(/\s*\*$/, '')).join(', ');
+    const missing = ['vendor_name', 'invoice_no', 'invoice_date', 'total'].filter((k) => !r.fields[k] && !nw.touched.has(k));
     $('rd').innerHTML = r.readBy === 'qr' ? '<div class="note good">The GST QR code was read. Vendor GSTIN, number, date and total are exact.</div>'
-      : got ? '<div class="note warn">The details were read automatically. Check every yellow box against the paper.</div>'
+      : got ? '<div class="note warn">The details were read automatically. Check every yellow box against the paper.' + (r.doubt.length ? ` <b>Not sure about: ${esc(named(r.doubt))}.</b>` : '') + (missing.length ? ` Not read: ${esc(named(missing))}. A closer photo of only the paper reads better.` : '') + '</div>'
         : '<div class="note warn">Nothing could be read. Take the photo once more, or type the main details and continue.</div>';
     $('nwItems').textContent = r.items.length ? `${r.items.length} item line${r.items.length > 1 ? 's' : ''} read${r.itemCount ? ` of ${r.itemCount}` : ''}. Store checks and corrects them.` : 'No item lines were read. Store will enter them.';
     checkNew();
@@ -226,7 +228,7 @@
         const m = (await api('/vendor-match?' + new URLSearchParams({ gstin: v('vendor_gstin'), name: v('vendor_name') }))).vendor;
         if (S.nw !== nw || !$('nwNote')) return;
         if (m) {
-          if (!nw.touched.has('vendor_name')) { $('n_vendor_name').value = m.vendor_name; $('n_vendor_name').classList.remove('unsure'); }
+          if (!nw.touched.has('vendor_name')) { $('n_vendor_name').value = m.vendor_name; $('n_vendor_name').classList.remove('unsure', 'doubt'); }
           nw.vendor = m;
         } else { nw.vendor = null; notes.push(['', 'New vendor: not in the Vendor Master yet. Purchase will see this.']); }
       }

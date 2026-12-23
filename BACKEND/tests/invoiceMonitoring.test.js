@@ -173,3 +173,104 @@ test('reader: two-column invoice keeps vendor and invoice number apart', () => {
   expect(fields).toMatchObject({ vendor_name: 'SHREE POLYMERS PVT LTD', invoice_no: 'SP/26-27/0431', invoice_date: '2026-12-21', po_no: 'PO-5521' });
   expect(items).toHaveLength(1);
 });
+
+describe('invoice reader: words with their place (photos)', () => {
+  const R = require('../PUBLIC/assets/invoice-reader.js');
+  // [x, y, text]: one entry is a run of words with normal spaces, letters about 12 wide and 24 high
+  const page = (list) => list.flatMap(([x, y, text]) => {
+    let at = x;
+    return text.split(' ').map((t) => { const w = { t, x0: at, x1: at + t.length * 12, y0: y, y1: y + 24, c: 90 }; at = w.x1 + 10; return w; });
+  });
+  // the layout of a Tally invoice with made-up parties: every value stands under its label
+  const HEAD = [
+    [500, 0, 'TAX INVOICE'],
+    [0, 40, 'SHREE PACKAGING'], [700, 30, 'Invoice No.'], [1100, 30, 'Dated'],
+    [0, 80, 'GSTIN/UIN: 27AAPFU0939F1ZV'], [700, 64, '290'], [1100, 64, '23-Dec-26'],
+    [0, 150, 'Buyer (Bill to)'], [700, 150, "Buyer's Order No."], [1100, 150, 'Dated'],
+    [0, 184, 'OUR FACTORY LTD'], [700, 184, '3125, 3135'], [1100, 184, '18-Dec-26, 18-Dec-26'],
+    [0, 220, 'GSTIN/UIN : 29AAGCB7383J1Z4'], [1100, 220, 'Motor Vehicle No.'], [1100, 254, 'Gj-15-Ax-0704']
+  ];
+  const BODY = [
+    [40, 400, 'Description of Goods'], [500, 400, 'HSN/SAC'], [700, 400, 'Quantity'], [900, 400, 'Rate'], [1200, 400, 'Amount'],
+    [0, 450, '1'], [40, 450, 'FOAM ROLLER BOX'], [500, 450, '39211900'], [700, 450, '600 pcs'], [900, 450, '2.00 pcs'], [1200, 450, '1,200.00'],
+    [0, 520, '2'], [40, 520, 'FOAM SHEET'], [500, 520, '39211900'], [700, 520, '28,000 pcs'], [900, 520, '065 pcs'], [1200, 520, '18,200.00'],
+    [1200, 580, '19,400.00'], [300, 620, 'Output CGST @ 9%'], [1200, 620, '1,746.00'], [300, 660, 'Output SGST @ 9%'], [1200, 660, '1,746.00'],
+    [600, 740, 'Total'], [700, 740, '28,600 pcs'], [1200, 740, '22,892.00'],
+    [0, 780, 'Amount Chargeable (in words)'], [0, 820, 'INR Twenty Two Thousand Eight Hundred Ninety Two Only'],
+    [400, 880, 'Total'], [600, 880, '19,400.00'], [800, 880, '1,746.00'], [1000, 880, '1,746.00'], [1200, 880, '3,492.00'],
+    [0, 920, 'Tax Amount (in words) : INR Three Thousand Four Hundred Ninety Two Only']
+  ];
+  test('takes every value from under its label; the total is not the tax total', () => {
+    const { fields, items, doubt } = R.parseWords(page(HEAD.concat(BODY)), []);
+    expect(fields).toMatchObject({
+      vendor_name: 'SHREE PACKAGING', vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4', invoice_no: '290', invoice_date: '2026-12-23',
+      po_no: '3125, 3135', vehicle_no: 'GJ15AX0704', total: 22892, taxable: 19400, cgst: 1746, sgst: 1746
+    });
+    expect(items).toMatchObject([{ description: 'FOAM ROLLER BOX', qty: 600, rate: 2, amount: 1200 }, { description: 'FOAM SHEET', qty: 28000, rate: 0.65, amount: 18200 }]);
+    expect(doubt).toEqual([]);
+  });
+  test('a spoiled Invoice label is found by its place, and marked as not sure', () => {
+    const w = page(HEAD.concat(BODY)).filter((x) => !(x.t === 'Invoice' && x.y0 === 30));
+    const { fields, doubt } = R.parseWords(w, []);
+    expect(fields.invoice_no).toBe('290');
+    expect(doubt).toContain('invoice_no');
+  });
+  test('looks that disagree are marked as not sure', () => {
+    const r = R.parseWords(page(HEAD.concat(BODY)), [], { po_no: ['3126, 3136', '3128, 3138', '3125, 3136'], vehicle_no: ['Gj-15-Ax-0704', 'G}15-Ax-0704'] });
+    expect(r.doubt).toEqual(['po_no']);
+  });
+  test('a total that nothing confirms is marked, a rupee sign read as 2 is put right', () => {
+    const wrong = BODY.map((x) => (x[2] === '22,892.00' ? [x[0], x[1], '222,892.00'] : x)).filter((x) => !/words|INR/.test(x[2]));
+    expect(R.parseWords(page(HEAD.concat(wrong)), []).fields.total).toBe(22892);
+    const alone = R.parseWords(page(HEAD.concat([[0, 740, 'Grand Total'], [1200, 740, '298,943.00']])), []);
+    expect(alone.fields.total).toBe(298943);
+    expect(alone.doubt).toContain('total');
+  });
+  test('vehicle numbers and amounts in words', () => {
+    expect(R.vehicleNo('Gj 5-Ax-0704')).toBeNull(); // a lost digit is not a number
+    expect(R.vehicleNo('DL 3C AB 1234')).toBe('DL3CAB1234');
+    expect(R.vehicleNo('GJI5AV0458')).toBe('GJ15AV0458');
+    expect(R.wordsToNumber('INR Twenty Two Thousand Eight Hundred Ninety Two Only')).toBe(22892);
+    expect(R.wordsToNumber('Rupees Two Lakh Ninety One Thousand Nine Hundred Ninety One and Fifty Paise Only')).toBe(291991.5);
+    expect(R.wordsToNumber('Rupees One Hundred Eighteen and Paise Twenty Five Only')).toBe(118.25);
+    expect(R.wordsToNumber('Ninety Eight Thousdnd Nine Hundred Forty Three Only')).toBe(98943);
+    expect(R.parseDate('22-Doc-26')).toBe('2026-12-22');
+  });
+  test('the seller GSTIN is not taken from the Buyer block', () => {
+    const w = page(HEAD.concat(BODY).filter((x) => !/27AAP/.test(x[2])));
+    const { fields } = R.parseWords(w, []);
+    expect(fields.vendor_gstin).toBeUndefined();
+    expect(fields.buyer_gstin).toBe('29AAGCB7383J1Z4');
+  });
+  const CHARGES = [
+    [900, 500, 'Taxable Value'], [1200, 500, '100.00'], [900, 540, 'CGST 9%'], [1200, 540, '9.00'], [900, 580, 'SGST 9%'], [1200, 580, '9.00'],
+    [900, 620, 'Sub Total'], [1200, 620, '118.00'], [900, 660, 'Freight'], [1200, 660, '10.00'], [900, 700, 'Grand Total'], [1200, 700, '128.00']
+  ];
+  test('a total with freight is not replaced by the subtotal that adds up', () => {
+    const withWords = R.parseWords(page(HEAD.concat(CHARGES, [[0, 760, 'Rupees One Hundred Twenty Eight Only']])), []);
+    expect(withWords.fields).toMatchObject({ total: 128, taxable: 100, cgst: 9, sgst: 9, freight: 10 });
+    expect(withWords.doubt).not.toContain('total');
+    const without = R.parseWords(page(HEAD.concat(CHARGES)), []);
+    expect(without.fields.total).toBe(128);
+    expect(without.doubt).toContain('total');
+  });
+  test('seller and buyer GSTIN side by side are both kept', () => {
+    const rows = [[0, 40, 'SHREE PACKAGING'], [0, 80, 'GSTIN: 27AAPFU0939F1ZV'], [800, 80, 'GSTIN: 29AAGCB7383J1Z4']];
+    expect(R.parseWords(page(rows), ['29AAGCB7383J1Z4']).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
+    expect(R.parseWords(page(rows), []).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
+  });
+  test('a lost decimal point in the grand total is put right', () => {
+    const rows = [[900, 500, 'Taxable Value'], [1200, 500, '1,000.00'], [900, 540, 'CGST 9%'], [1200, 540, '90.00'], [900, 580, 'SGST 9%'], [1200, 580, '90.00'], [900, 700, 'Grand Total']];
+    for (const read of ['118000', '1,18000', '21,180.00']) expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, read]])), []).fields.total).toBe(1180);
+    expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, '2118000']])), []).doubt).toContain('total'); // two misreads at once: not sure
+  });
+  test('two GST rates: the group that adds up does not replace the printed values', () => {
+    const rows = [
+      [600, 440, 'Total of 5% items'], [1200, 440, '2,100.00'], [600, 470, 'Total of 18% items'], [1200, 470, '1,180.00'],
+      [900, 500, 'Taxable Value'], [1200, 500, '3,000.00'], [900, 540, 'CGST'], [1200, 540, '140.00'], [900, 580, 'SGST'], [1200, 580, '140.00'],
+      [900, 700, 'Grand Total'], [1200, 700, '3,280.00'], [0, 760, 'Rupees Three Thousand Two Hundred Eighty Only']
+    ];
+    expect(R.parseWords(page(HEAD.concat(rows)), []).fields).toMatchObject({ total: 3280, taxable: 3000, cgst: 140, sgst: 140 });
+    expect(R.parseWords(page(HEAD.concat(rows.slice(0, -1))), []).fields.total).toBe(3280);
+  });
+});

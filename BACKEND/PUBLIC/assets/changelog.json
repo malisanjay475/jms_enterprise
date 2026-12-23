@@ -14,6 +14,21 @@
   "latest": "1.290.0",
   "versions": [
     {
+      "version": "1.290.1",
+      "date": "2026-12-23",
+      "title": "Invoice photos are read much better",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Invoice Monitoring: a tilted, bent, dark or sideways photo is straightened and cleaned before reading, so number, date, GSTIN, vehicle, amounts and item lines are found." },
+            { "type": "fix", "text": "The grand total is checked against taxable value + GST and the amount in words; the tax total is no longer taken for the invoice total." },
+            { "type": "feat", "text": "Boxes the reader is not sure about are now red, and the page names them and what it could not read." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.290.0",
       "date": "2026-12-23",
       "title": "Invoice Monitoring",
