@@ -274,3 +274,14 @@ describe('invoice reader: words with their place (photos)', () => {
     expect(R.parseWords(page(HEAD.concat(rows.slice(0, -1))), []).fields.total).toBe(3280);
   });
 });
+
+describe('vendor lookup when an invoice is saved', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/modules/invoices/registerInvoiceRoutes.js'), 'utf8');
+  test('works with both vendors tables (mobile on the live database, phone on a new install)', () => {
+    expect(src).toMatch(/SELECT v\.\* FROM vendors v/);
+    expect(src).toMatch(/v\.mobile \|\| v\.phone/);
+  });
+  test('no SQL error is hidden: it would abort the transaction that saves the invoice', () => {
+    expect(src).not.toMatch(/catch\(\(\) => \(\{ rows: \[\] \}\)\)/);
+  });
+});

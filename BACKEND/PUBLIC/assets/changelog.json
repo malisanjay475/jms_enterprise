@@ -14,6 +14,19 @@
   "latest": "1.290.0",
   "versions": [
     {
+      "version": "1.290.2",
+      "date": "2026-12-23",
+      "title": "Invoices can be saved again",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Invoice Monitoring: saving a new invoice no longer ends in a server error, and vendors from the Vendor Master are recognised." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.290.1",
       "date": "2026-12-23",
       "title": "Invoice photos are read much better",
