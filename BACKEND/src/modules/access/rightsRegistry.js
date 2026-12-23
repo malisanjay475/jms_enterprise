@@ -50,7 +50,8 @@ const RIGHT_GROUPS = [
   { id: 'npd', label: 'NPD' },
   { id: 'npd_cols', label: 'NPD · columns a person can edit' },
   { id: 'hr', label: 'HR' },
-  { id: 'kra', label: 'KRA (online check list)' }
+  { id: 'kra', label: 'KRA (online check list)' },
+  { id: 'invoice', label: 'Invoice Monitoring' }
 ];
 
 const RIGHTS = [
@@ -149,7 +150,26 @@ const RIGHTS = [
   { key: 'kra.review_all', group: 'kra', label: "Review anyone's KRA",
     desc: 'Approve or return KRA entries and give behaviour stars for any person, not only the people assigned to you.', roles: [] },
   { key: 'kra.approve_all', group: 'kra', label: "Approve anyone's KRA month",
-    desc: 'Give the final approval of the month for any person.', roles: [] }
+    desc: 'Give the final approval of the month for any person.', roles: [] },
+
+  // Invoice Monitoring (invoice_monitoring.html). No default roles: each department's people
+  // are ticked by name or role template, for the factories the person has.
+  { key: 'invoice.gate', group: 'invoice', label: 'Gate inward (Security)',
+    desc: 'Photograph new invoices, send trucks to a dock and pass the signed invoice to Store.', roles: [] },
+  { key: 'invoice.dock', group: 'invoice', label: 'Dock unloading',
+    desc: 'Receive trucks on the dock, record the count and mark Unloaded.', roles: [] },
+  { key: 'invoice.store', group: 'invoice', label: 'Store verify',
+    desc: 'Receive invoices, enter received quantities and pass to Purchase.', roles: [] },
+  { key: 'invoice.purchase', group: 'invoice', label: 'Purchase verify',
+    desc: 'Check invoices against the purchase order, pass to Commercial or return.', roles: [] },
+  { key: 'invoice.commercial', group: 'invoice', label: 'Commercial authorise',
+    desc: 'Add the GRN, authorise, and send invoices to H.O. or return them.', roles: [] },
+  { key: 'invoice.ho', group: 'invoice', label: 'H.O. accept',
+    desc: 'See invoices sent to H.O., then accept or return them.', roles: [] },
+  { key: 'invoice.view_all', group: 'invoice', label: 'View all invoices and reports',
+    desc: 'See every invoice and report of their factories, change nothing.', roles: [] },
+  { key: 'invoice.admin', group: 'invoice', label: 'Invoice admin',
+    desc: 'Docks, time limits, cancelling an invoice, and acting for any department.', roles: [] }
 ];
 
 // Admin-only and Superadmin-only actions. They are fixed for safety (backups, data wipes,

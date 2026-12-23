@@ -1708,6 +1708,23 @@ function escHtml(value) {
             ]
         },
         {
+            // Invoice Monitoring (MAIN only): inward vendor invoices from the gate to H.O.
+            // Shown to people with any invoice.* right (User Management), not in PATH_APP_MAP.
+            id: 'invoice_monitoring',
+            label: 'Invoice Monitoring',
+            icon: 'bi-receipt',
+            href: 'invoice_monitoring.html',
+            visibleIf: () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'view_all', 'admin'].some((k) => hasRightClient('invoice.' + k)),
+            items: [
+                { id: 'im_queue', label: 'My Queue', icon: 'bi-inbox', href: 'invoice_monitoring.html#queue', visibleIf: () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'admin'].some((k) => hasRightClient('invoice.' + k)) },
+                { id: 'im_new', label: 'New Inward', icon: 'bi-camera', href: 'invoice_monitoring.html#new', visibleIf: () => hasRightClient('invoice.gate') || hasRightClient('invoice.admin') },
+                { id: 'im_docks', label: 'Dock Board', icon: 'bi-truck', href: 'invoice_monitoring.html#docks', visibleIf: () => ['gate', 'dock', 'view_all', 'admin'].some((k) => hasRightClient('invoice.' + k)) },
+                { id: 'im_dash', label: 'Dashboard', icon: 'bi-speedometer2', href: 'invoice_monitoring.html#dashboard' },
+                { id: 'im_register', label: 'All Invoices', icon: 'bi-journal-text', href: 'invoice_monitoring.html#register' },
+                { id: 'im_reports', label: 'Reports', icon: 'bi-bar-chart-line', href: 'invoice_monitoring.html#reports', visibleIf: () => hasRightClient('invoice.view_all') || hasRightClient('invoice.admin') }
+            ]
+        },
+        {
             // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
             // sees it (no app permission needed). Runs in the browser on MAIN and LOCAL.
             id: 'pdf_tools',

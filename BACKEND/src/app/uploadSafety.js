@@ -49,7 +49,9 @@ const PRIVATE_UPLOAD_DIRS = [
   { prefix: '/uploads/interviews/', roles: new Set(['admin', 'superadmin', 'hr_manager']), right: 'hr.manage' },
   // Chat attachments are never served as static files: GET /api/chat/files/:id checks
   // that the viewer is in the chat. An empty role set means "nobody".
-  { prefix: '/uploads/chat/', roles: new Set() }
+  { prefix: '/uploads/chat/', roles: new Set() },
+  // Vendor invoices: GET /api/invoices/files/:id checks the person's factory and right.
+  { prefix: '/uploads/invoices/', roles: new Set() }
 ];
 
 // The static file handler decodes the URL and, on the Windows factory servers, reads
