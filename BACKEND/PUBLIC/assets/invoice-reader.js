@@ -571,11 +571,15 @@
       const sub = provenTotals(lay, null, itemSum);
       const labelled = f.total;
       // freight, other charges or two tax rates: what adds up is then only a subtotal of a larger printed total.
-      // (298,943 for 98,943 is a rupee sign read as a digit, not a larger total.)
-      const rupee = sub && labelled && String(Math.round(labelled)).slice(1) === String(Math.round(sub.total));
-      const larger = words1 && printed ? words1 : sub && labelled > sub.total + 1 && !rupee ? labelled : null;
+      // (298,943 for 98,943 is a rupee sign read as a digit, 118000 for 1,180.00 a lost decimal point: not larger totals.)
+      const rest = labelled ? Number(String(labelled).slice(1)) : 0;
+      const misread = sub && labelled && [rest, labelled / 100, rest / 100].some((v) => Math.abs(v - sub.total) < 0.02);
+      const larger = words1 && printed ? words1 : sub && labelled > sub.total + 1 && !misread ? labelled : null;
       if (larger && !(sub && same(sub.total, larger, 1))) {
-        if (sub && sub.total < larger) { SUMS.forEach((k) => { delete f[k]; }); Object.assign(f, sub); delete f.round_off; }
+        // two tax rates: the printed taxable value and taxes cover more than the one group that adds up
+        const parts = (f.taxable || 0) + (f.cgst || 0) + (f.sgst || 0) + (f.igst || 0);
+        const keep = sub && f.taxable && parts >= sub.total - 1 && parts <= larger + 1;
+        if (sub && sub.total < larger && !keep) { SUMS.forEach((k) => { delete f[k]; }); Object.assign(f, sub); delete f.round_off; }
         f.total = larger;
         SUMS.forEach((k) => { if (f[k] != null && !(k === 'total' && words1 && printed)) doubt.push(k); });
       } else proven = sub;

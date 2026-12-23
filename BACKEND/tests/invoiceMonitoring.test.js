@@ -259,4 +259,18 @@ describe('invoice reader: words with their place (photos)', () => {
     expect(R.parseWords(page(rows), ['29AAGCB7383J1Z4']).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
     expect(R.parseWords(page(rows), []).fields).toMatchObject({ vendor_gstin: '27AAPFU0939F1ZV', buyer_gstin: '29AAGCB7383J1Z4' });
   });
+  test('a lost decimal point in the grand total is put right', () => {
+    const rows = [[900, 500, 'Taxable Value'], [1200, 500, '1,000.00'], [900, 540, 'CGST 9%'], [1200, 540, '90.00'], [900, 580, 'SGST 9%'], [1200, 580, '90.00'], [900, 700, 'Grand Total']];
+    for (const read of ['118000', '1,18000', '21,180.00']) expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, read]])), []).fields.total).toBe(1180);
+    expect(R.parseWords(page(HEAD.concat(rows, [[1200, 700, '2118000']])), []).doubt).toContain('total'); // two misreads at once: not sure
+  });
+  test('two GST rates: the group that adds up does not replace the printed values', () => {
+    const rows = [
+      [600, 440, 'Total of 5% items'], [1200, 440, '2,100.00'], [600, 470, 'Total of 18% items'], [1200, 470, '1,180.00'],
+      [900, 500, 'Taxable Value'], [1200, 500, '3,000.00'], [900, 540, 'CGST'], [1200, 540, '140.00'], [900, 580, 'SGST'], [1200, 580, '140.00'],
+      [900, 700, 'Grand Total'], [1200, 700, '3,280.00'], [0, 760, 'Rupees Three Thousand Two Hundred Eighty Only']
+    ];
+    expect(R.parseWords(page(HEAD.concat(rows)), []).fields).toMatchObject({ total: 3280, taxable: 3000, cgst: 140, sgst: 140 });
+    expect(R.parseWords(page(HEAD.concat(rows.slice(0, -1))), []).fields.total).toBe(3280);
+  });
 });
