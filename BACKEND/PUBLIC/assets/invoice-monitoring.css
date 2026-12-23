@@ -26,6 +26,7 @@
 .inp { border: 1px solid #cbd5e1; border-radius: 9px; padding: 8px 11px; min-height: 38px; font-size: 13px; background: #fff; color: var(--ink); }
 textarea.inp { min-height: 74px; width: 100%; resize: vertical; }
 .inp.unsure { background: #fef9c3; border-color: #ca8a04; }
+.inp.doubt { background: #fee2e2; border-color: #dc2626; }
 .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
 .card h2, .md h3 { margin: 0 0 10px; font-size: 15px; font-weight: 800; }
