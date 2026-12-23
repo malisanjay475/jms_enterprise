@@ -224,7 +224,10 @@ function registerInvoiceRoutes(app, pool) {
 
   async function vendorMatch(db, gstin, name) {
     const g = core.alnum(gstin);
-    const { rows } = await db.query('SELECT id, vendor_name, gst_no, address, phone FROM vendors WHERE COALESCE(is_active, TRUE) ORDER BY id').catch(() => ({ rows: [] }));
+    // no catch here: inside a transaction a hidden SQL error makes every later query fail
+    // v.*: the phone column is "mobile" on the live database and "phone" on a new install
+    const { rows } = await db.query('SELECT v.* FROM vendors v WHERE COALESCE(v.is_active, TRUE) ORDER BY v.id');
+    rows.forEach((v) => { v.phone = v.mobile || v.phone || ''; });
     const k = core.nameKey(name);
     return (g && rows.find((v) => core.alnum(v.gst_no) === g))
       || (k && rows.find((v) => core.nameKey(v.vendor_name) === k && (!g || !core.alnum(v.gst_no)))) || null;
