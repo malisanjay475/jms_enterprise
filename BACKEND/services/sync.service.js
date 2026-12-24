@@ -794,7 +794,9 @@ const SYNC_SCHEMA_READY_VERSION = '2026-12-15-billing-parties-v30';
 // since LAST_PULL). Each group is pulled once from the beginning, then marked done.
 // Photos are left out on purpose (big; only new ones matter at the gate).
 const FIRST_FULL_PULL_GROUPS = {
-    FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events']
+    FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events'],
+    // v1.293.0: moulds.sfg_label_print set on MAIN before this LOCAL had the column
+    FIRST_FULL_PULL_SFG_PRINT_V1: ['moulds']
 };
 
 // Rows per pull page / push batch. A visitor photo can be ~330 KB, so its table moves in
@@ -1561,6 +1563,12 @@ async function ensureSyncRuntimeSchema(config = {}) {
         await require('../src/modules/jobLabels/labelLogSchema').ensureLabelLogSchema(pool);
     } catch (e) {
         console.warn('[Sync] Label log schema ensure failed:', e.message);
+    }
+    // moulds.sfg_label_print, for the same reason.
+    try {
+        await require('../src/modules/jobLabels/sfgLabelFlag').ensureSfgLabelFlag(pool, { local: SERVER_TYPE === 'LOCAL' });
+    } catch (e) {
+        console.warn('[Sync] SFG label print column ensure failed:', e.message);
     }
     // NPD tables are otherwise created on first page use; make them exist before the sweep
     // below, which skips (and never revisits) a missing table.
