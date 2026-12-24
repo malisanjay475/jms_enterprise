@@ -52,6 +52,7 @@ const { passwordLengthError } = require('../app/passwordPolicy');
 const { userChangeError } = require('../app/userAccessGuards');
 const accessEngine = require('../modules/access/accessEngine');
 const labelQueue = require('../modules/jobLabels/labelQueue');
+const directPrinter = require('../modules/jobLabels/directPrinter');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -21141,6 +21142,7 @@ app.post('/api/label-print-jobs/:id/claim', async (req, res) => {
     await ensureLabelPrintJobsTable();
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'Bad job id' });
+    if (await directPrinter.isOn(pool, getFactoryId(req))) return res.status(409).json({ ok: false, error: 'The server prints these labels itself.' });
     const who = getRequestUsername(req) || 'Label PC';
     const rows = await q(
       `UPDATE label_print_jobs

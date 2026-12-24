@@ -5,6 +5,9 @@
  * No QR (owner, 18-Dec-2026): the status box at the bottom is the big part.
  * 19-Dec-2026 (owner): no "IDENTIFICATION LABEL" title, machine number bigger, all text bigger.
  *
+ * The factory server draws the same label for direct printing (src/modules/jobLabels/
+ * labelImage.js): change both.
+ *
  * window.JmsJobLabel.documentHtml(labels, { autoPrint }) -> a full HTML page, one
  * label per 50 x 50 mm page. Labels come from the server (issueJobLabels).
  */
