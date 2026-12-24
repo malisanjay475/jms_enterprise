@@ -230,6 +230,7 @@
           { key: 'sfg_std_packing', label: 'SFG STD Packing', aliases: ['SFG STD PACKING', 'SFG QTY'] },
           { key: 'sfg_bag_type', label: 'SFG Bag Type', aliases: ['SFG BAG TYPE'] },
           { key: 'sfg_bag_size', label: 'SFG Bag Size', aliases: ['SFG BAG SIZE', 'SFG BAG SIZE '] },
+          { key: 'sfg_label_print', label: 'SFG Label Print', aliases: ['SFG LABEL PRINT', 'SFG LABEL PRINT (YES/NO)'], optional: true },
           { key: 'std_volume_cap', label: 'STD Volume Cap.', aliases: ['STD VOLUME CAP.', 'STD VOLUME CAP', 'STD VOLUME CAPACITY'] },
           { key: 'factory_id', label: 'Factory ID', aliases: ['FACTORY ID', 'FACTORY', 'FACTORY CODE'], optional: true }
         ]
@@ -1708,6 +1709,15 @@
 
           if (currentType === 'moulds' && mouldColumnTitles[c]) {
             base.title = mouldColumnTitles[c];
+            // Yes = SFG labels print; No and Not set = they do not.
+            if (c === 'sfg_label_print') {
+              base.render = (v, t) => {
+                const text = v === 'Yes' || v === 'No' ? v : 'Not set';
+                if (t !== 'display') return text;
+                const colour = v === 'Yes' ? 'background:#dcfce7; color:#166534' : v === 'No' ? 'background:#fee2e2; color:#991b1b' : 'background:#f1f5f9; color:#475569';
+                return `<span style="${colour}; padding:2px 10px; border-radius:999px; font-weight:700; white-space:nowrap">${text}</span>`;
+              };
+            }
           } else if (currentType === 'orjrwise' && orjrWiseSummaryTitles[c]) {
             base.title = orjrWiseSummaryTitles[c];
           } else if (currentType === 'orjrwisedetail' && orjrWiseDetailTitles[c]) {
@@ -2455,6 +2465,7 @@
           'sfg_std_packing': 'SFG STD Packing',
           'sfg_bag_type': 'SFG Bag Type',
           'sfg_bag_size': 'SFG Bag Size',
+          'sfg_label_print': 'SFG Label Print',
           'std_volume_cap': 'STD Volume Cap.',
           'building': 'Building',
           'line': 'Line',
@@ -2596,7 +2607,7 @@
           'order_no', 'item_code', 'item_name', 'mould_code', 'qty', 'priority', 'client_name',
           'mould_number', 'mould_name', 'std_wt_kg', 'runner_weight', 'primary_machine', 'secondary_machine',
           'moulding_sqn', 'consumption_ratio_qty', 'tonnage', 'no_of_cav', 'cycle_time', 'pcs_per_hour', 'target_pcs_day',
-          'material', 'manpower', 'operator_activities', 'sfg_std_packing', 'sfg_bag_type', 'sfg_bag_size', 'std_volume_cap',
+          'material', 'manpower', 'operator_activities', 'sfg_std_packing', 'sfg_bag_type', 'sfg_bag_size', 'sfg_label_print', 'std_volume_cap',
           'building', 'line', 'machine', 'vendor_name', 'model_no', 'machine_type', 'factory_id',
           'or_jr_no', 'or_jr_date', 'or_qty', 'jr_qty', 'plan_qty', 'plan_date',
           'jr_date', 'our_code', 'bom_type', 'jr_item_name',

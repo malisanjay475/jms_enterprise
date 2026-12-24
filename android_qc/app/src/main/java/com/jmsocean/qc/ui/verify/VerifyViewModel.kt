@@ -133,7 +133,7 @@ class VerifyViewModel : ViewModel() {
                 .onSuccess {
                     _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} verified.") }
                     load()
-                    offerLabels(slot, "OK", good)
+                    labelsAfterCheck(slot, "OK", good)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -156,9 +156,9 @@ class VerifyViewModel : ViewModel() {
         viewModelScope.launch {
             repo.verifySubmitBatch(items)
                 .onSuccess {
-                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified. Tap Labels on each entry to print.") }
+                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified. Labels go to the print queue.") }
                     load()
-                    if (todo.size == 1) offerLabels(todo[0], "OK", todo[0].sup_good_qty ?: 0)
+                    if (todo.size == 1) labelsAfterCheck(todo[0], "OK", todo[0].sup_good_qty ?: 0)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -191,14 +191,38 @@ class VerifyViewModel : ViewModel() {
             ).onSuccess {
                 _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} rejected.") }
                 load()
-                offerLabels(slot, "REJECT", slot.sup_good_qty ?: 0)
+                labelsAfterCheck(slot, "REJECT", slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
 
     internal fun labelSession() = repo.labelSession()
 
-    /** Open the "Print labels" sheet and ask the server how many labels this makes. */
+    /**
+     * After Verify / Hold / Rework / Reject: the server puts the labels in the print queue
+     * by itself, so only say how many. When it did not (switched off for this factory, an
+     * older server, SFG std missing), open the label sheet so QC can add them.
+     */
+    private fun labelsAfterCheck(slot: VerifySlot, status: String, qty: Int) {
+        if (qty <= 0) return
+        viewModelScope.launch {
+            val info = repo.labelPrint(labelRequest(LabelOffer(slot = slot, status = status, qty = qty), null, dryRun = true))
+                .getOrNull()?.let { data ->
+                    runCatching {
+                        com.jmsocean.qc.data.remote.Network.json.decodeFromJsonElement(
+                            com.jmsocean.qc.data.remote.LabelPrintInfo.serializer(), data
+                        )
+                    }.getOrNull()
+                }
+            val n = info?.already_labels
+            if (info == null || n == null) { offerLabels(slot, status, qty); return@launch }
+            val left = if (info.carry_in > 0) " ${info.carry_in} pcs wait for the next box." else ""
+            val what = if (n == 0) "No full box yet." else "$n label${if (n == 1) "" else "s"} (QC $status) in the print queue."
+            _state.update { it.copy(message = "${slot.hour_slot}: $what$left") }
+        }
+    }
+
+    /** Open the label sheet and ask the server how many labels this makes. */
     fun offerLabels(slot: VerifySlot, status: String, qty: Int) {
         if (qty <= 0) return
         val offer = LabelOffer(slot = slot, status = status, qty = qty)
@@ -238,7 +262,7 @@ class VerifyViewModel : ViewModel() {
                     val printed = num("printed")
                     val left = num("carry_left")
                     val qc = "QC " + offer.status
-                    val what = when (printed) { 0 -> "No label printed"; 1 -> "1 label ($qc) sent to the label PC"; else -> "$printed labels ($qc) sent to the label PC" }
+                    val what = when (printed) { 0 -> "No full box yet"; 1 -> "1 label ($qc) added to the print queue"; else -> "$printed labels ($qc) added to the print queue" }
                     val carry = if (left > 0) " · $left pcs carried to the next label" else ""
                     _state.update {
                         it.copy(labelOffer = null, message = "$what$carry.")
@@ -262,7 +286,7 @@ class VerifyViewModel : ViewModel() {
             ).onSuccess {
                 _state.update { it.copy(busySlot = null, message = "$type placed on ${slot.hour_slot}. Scanning blocked.") }
                 load()
-                offerLabels(slot, type, qty ?: slot.sup_good_qty ?: 0)
+                labelsAfterCheck(slot, type, qty ?: slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
