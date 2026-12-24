@@ -73,6 +73,7 @@ class IssuesViewModel : ViewModel() {
     }
 
     private fun loadMachines() = viewModelScope.launch {
+        _state.update { it.copy(machines = repo.lastMachines()) }
         repo.machines().onSuccess { list -> _state.update { it.copy(machines = list) } }
     }
 
@@ -95,12 +96,13 @@ class IssuesViewModel : ViewModel() {
 
     private fun loadJobs(machine: String) {
         if (machine.isBlank()) return
-        _state.update { it.copy(loadingJobs = true, error = null) }
+        val last = repo.lastQueue(machine).orEmpty()
+        _state.update { it.copy(loadingJobs = last.isEmpty(), jobs = last.ifEmpty { it.jobs }, error = null) }
         loadMemos(machine)
         viewModelScope.launch {
             repo.queue(machine)
-                .onSuccess { list -> _state.update { it.copy(loadingJobs = false, jobs = list) } }
-                .onFailure { e -> _state.update { it.copy(loadingJobs = false, error = e.message) } }
+                .onSuccess { list -> _state.update { if (it.machine == machine) it.copy(loadingJobs = false, jobs = list) else it } }
+                .onFailure { e -> _state.update { if (it.machine == machine) it.copy(loadingJobs = false, error = e.message) else it } }
         }
     }
 

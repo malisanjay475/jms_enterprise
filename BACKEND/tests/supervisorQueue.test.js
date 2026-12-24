@@ -54,6 +54,22 @@ describe('Supervisor queue', () => {
     expect(params).toEqual([['Line 1'], ['Line 1%'], 1]);
   });
 
+  it('sends the FPA answer with the queue, and slim=1 leaves out the second copy of each row', async () => {
+    const { app, pool } = createApp();
+    pool.query.mockResolvedValue({ rows: [{ PlanID: 'PLN-1', status: 'RUNNING', qc_fpa_done: true }] });
+    const get = (query) => request(app).get('/api/queue').query(query).set('x-factory-id', '1');
+
+    const slim = await get({ machine: 'M-1', slim: 1 });
+    expect(slim.body.data).toEqual([
+      { PlanID: 'PLN-1', status: 'RUNNING', Status: 'RUNNING', qc_fpa_done: true }
+    ]);
+    expect(pool.query.mock.calls[0][0]).toContain('as qc_fpa_done');
+
+    // The supervisor web page still reads _all.
+    const full = await get({ machine: 'M-1' });
+    expect(full.body.data[0]._all).toMatchObject({ PlanID: 'PLN-1' });
+  });
+
   it('saves DPR setup with factory id so compliance summary can find it', async () => {
     const { app, pool, services } = createApp();
 

@@ -135,13 +135,18 @@ class QcInspectionViewModel : ViewModel() {
         loadFilledSlots()
     }
 
-    /** Reads the slots already saved for machine/date/shift and picks the latest open one. */
-    private fun loadFilledSlots() {
+    /**
+     * Reads the slots already saved for machine/date/shift and picks the latest open one.
+     * [quiet]: after a save, when the slot list on screen is already right.
+     */
+    private fun loadFilledSlots(quiet: Boolean = false) {
         val s = _state.value
         if (s.machine.isBlank()) { _state.update { it.copy(slotsLoaded = true) }; return }
-        _state.update { it.copy(slotsLoaded = false) }
+        if (!quiet) _state.update { it.copy(slotsLoaded = false) }
         viewModelScope.launch {
-            val filled = repo.onlineReport(s.machine, s.date, s.shift).getOrNull()?.data
+            val report = repo.onlineReport(s.machine, s.date, s.shift).getOrNull()
+            if (report == null && quiet) return@launch
+            val filled = report?.data
                 ?.map { LEGACY_SLOT[it.slot] ?: it.slot }?.toSet() ?: emptySet()
             _state.update { st ->
                 if (st.date != s.date || st.shift != s.shift) return@update st
@@ -300,7 +305,12 @@ class QcInspectionViewModel : ViewModel() {
                 ffPhoto = if (s.ffApplies) s.ffPhoto else null
             )
             result.onSuccess {
-                _state.update {
+                _state.update { st ->
+                    // The saved slot leaves the list at once; the next open one is ready to fill.
+                    val it = if (st.date != s.date || st.shift != s.shift) st else {
+                        val next = st.copy(filledSlots = st.filledSlots + s.slot)
+                        next.copy(slot = if (st.slot in next.openSlots) st.slot else next.openSlots.lastOrNull() ?: "")
+                    }
                     it.copy(
                         submitting = false,
                         message = if (s.machineStop) "Slot ${s.slot} saved as Machine Stop." else "Slot ${s.slot} check saved.",
@@ -311,7 +321,7 @@ class QcInspectionViewModel : ViewModel() {
                         ffOk = null, ffRemarks = "", ffPhoto = null
                     )
                 }
-                loadFilledSlots()
+                loadFilledSlots(quiet = true)
             }.onFailure { e -> _state.update { it.copy(submitting = false, error = e.message ?: "Save failed") } }
         }
     }
