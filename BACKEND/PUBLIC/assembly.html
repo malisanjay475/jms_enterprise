@@ -219,8 +219,27 @@
         .pp-col + .pp-col { border-left: 1px solid #edf3f6; background: #fafcfd; }
         .pp-col h3 { margin: 0 0 12px; font-size: .95rem !important; color: var(--text-main); }
         .pp-label { display: block; font-size: .8rem; font-weight: 600; color: #3f5a6a; margin-bottom: 4px; }
-        .pp-fetch { display: flex; gap: 8px; }
+        .pp-fetch { display: flex; gap: 8px; position: relative; }
         .pp-fetch .form-control { flex: 1; }
+        .pp-jclist { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: #fff; border: 1px solid #cfdfe8; border-radius: 10px; box-shadow: 0 10px 28px rgba(16, 42, 60, .16); max-height: 300px; overflow-y: auto; padding: 4px; }
+        .pp-jclist[hidden] { display: none; }
+        .pp-jclist .jc-head { padding: 6px 10px 4px; font-size: .74rem; color: #55707f; }
+        .pp-jclist button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit; color: var(--text-main); }
+        .pp-jclist button:hover, .pp-jclist button.act { background: #eef6fb; }
+        .pp-jclist button b { font-size: .86rem; }
+        .pp-jclist button span { font-size: .78rem; color: #55707f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pp-jclist button .n { text-align: right; }
+        .pp-jclist button .n.zero { color: #9aabb5; }
+        .pp-stdhint { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: #fff7e8; color: #6d3f00; font-size: .82rem; line-height: 1.4; }
+        .pp-stdhint[hidden] { display: none; }
+        .pp-stdhint .btn { padding: 3px 10px; font-size: .78rem; min-height: 0; }
+        .pp-target { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 9px 12px; border: 1px solid #cfe6da; border-radius: 10px; background: #f2faf6; }
+        .pp-target[hidden] { display: none; }
+        .pp-target small { font-size: .74rem; color: #55707f; }
+        .pp-target b { font-size: 1.15rem; color: #075c3d; }
+        .pp-target .sub { font-size: .78rem; color: #3f5a6a; }
+        .pp-target.none { border-color: #f0dfbf; background: #fff9ee; }
+        .pp-target.none .sub { color: #6d3f00; }
         .pp-msg { min-height: 1.3em; font-size: .84rem; margin: 6px 0 10px; color: #55707f; }
         .pp-msg.ok { color: #0b7a53; } .pp-msg.bad { color: #b42318; }
         .pp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -408,8 +427,9 @@
                         <h3>Job</h3>
                         <label class="pp-label" for="p_jobcard">Job card no.</label>
                         <div class="pp-fetch">
-                            <input id="p_jobcard" class="form-control" placeholder="JC/JGUI/2627/4252" autocomplete="off">
+                            <input id="p_jobcard" class="form-control" placeholder="JC/JGUI/2627/4252 or just 4252" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="p_jclist">
                             <button type="button" class="btn btn-outline" id="p_fetch" onclick="fetchJobCard()"><i class="bi bi-search"></i> Fetch</button>
+                            <div id="p_jclist" class="pp-jclist" role="listbox" aria-label="Matching job cards" hidden></div>
                         </div>
                         <div class="pp-msg" id="p_jcinfo" role="status"></div>
                         <div class="pp-grid">
@@ -423,7 +443,7 @@
                     <div class="pp-col">
                         <h3>Where and when</h3>
                         <div class="pp-grid">
-                            <div class="pp-full"><label class="pp-label" for="p_table_id">Assembly station <span class="pp-src" id="src_station"></span></label><select id="p_table_id" class="form-control" onchange="stationChanged()"></select></div>
+                            <div class="pp-full"><label class="pp-label" for="p_table_id">Assembly station <span class="pp-src" id="src_station"></span></label><select id="p_table_id" class="form-control" onchange="stationChanged()"></select><div id="p_stdhint" class="pp-stdhint" role="status" hidden></div></div>
                             <div class="pp-full" id="p_tables_wrap">
                                 <div class="pp-tabhead"><span class="pp-label">Table <span class="pp-src" id="src_tables"></span></span></div>
                                 <div id="p_tables" class="pp-tables" role="group" aria-label="Tables"></div>
@@ -433,6 +453,7 @@
                             <div class="pp-full"><div id="p_qtys" class="pp-qtys"></div></div>
                             <div><label class="pp-label" for="p_cycle">Cycle (sec / pc) <span class="pp-src" id="src_cycle"></span></label><input id="p_cycle" type="number" min="0.01" step="0.01" class="form-control" oninput="calcDuration()"></div>
                             <div><label class="pp-label" for="p_persons">Manpower <span class="pp-src" id="src_persons"></span></label><input id="p_persons" type="number" min="1" max="99" class="form-control" oninput="personsTyped()"></div>
+                            <div class="pp-full"><div id="p_target" class="pp-target" role="status" hidden></div></div>
                             <div><label class="pp-label" for="p_duration">Duration (min)</label><input id="p_duration" type="number" min="1" class="form-control" oninput="durationTyped()"></div>
                             <div><label class="pp-label" for="p_delay">Delay (min)</label><input id="p_delay" type="number" min="0" class="form-control" value="0" oninput="calcEndTime()"></div>
                             <div class="pp-full"><label class="pp-label" for="p_machine">Remarks (optional)</label><input id="p_machine" class="form-control" maxlength="200" placeholder="Shown in the table plan report"></div>
@@ -477,7 +498,9 @@
         document.addEventListener('DOMContentLoaded', () => {
             JPSMS.auth.requireAuth();
             JPSMS.renderShell('packing');
-            $('p_jobcard').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fetchJobCard(); } });
+            $('p_jobcard').addEventListener('keydown', jcKeydown);
+            $('p_jobcard').addEventListener('input', jcTyped);
+            $('p_jobcard').addEventListener('blur', () => setTimeout(jcLeft, 180));
             $('planModal').addEventListener('mousedown', e => { if (e.target === $('planModal')) closePlanModal(); });
             document.addEventListener('keydown', e => {
                 if (!formOpen()) return;
@@ -531,6 +554,9 @@
             $('p_jcinfo').textContent = ''; $('p_jcinfo').className = 'pp-msg';
             $('p_warn').hidden = true;
             $('p_status').hidden = true;
+            $('p_stdhint').hidden = true;
+            $('p_target').hidden = true;
+            hideJcList(); clearTimeout(jcTimer); jcAsked = '';
         }
 
         function openPlanModal(tableId, opts = {}) {
@@ -630,11 +656,15 @@
             } catch (e) {
                 if (seq !== fetchSeq) return;
                 info.textContent = e.message || 'Job card not found.'; info.className = 'pp-msg bad';
-                JOB = null; renderQtys(); return;
+                JOB = null; renderQtys(); renderTarget(); stdHint();
+                if (/pick one/i.test(e.message || '')) jcSearch(jc, false);
+                return;
             }
             if (seq !== fetchSeq) return; // the form was closed or another job card was asked for
             JOB = res.data;
             $('p_jobcard').value = JOB.job_card_no;
+            jcAsked = JOB.job_card_no.toUpperCase();
+            hideJcList();
             info.className = 'pp-msg ok';
             info.innerHTML = `<i class="bi bi-check-circle"></i> ${esc(JOB.or_jr_no || '')} · JR qty ${fmt(JOB.jr_qty)}` +
                 (JOB.planned_qty ? ` · already in packing plans ${fmt(JOB.planned_qty)}` : '') +
@@ -648,6 +678,7 @@
                     personsHint();
                 }
                 showStandardHint();
+                stdHint();
                 calcEndTime();
                 return;
             }
@@ -695,6 +726,7 @@
                 const s = stationOf(st);
                 if (s && s.persons && !$('p_persons').value) $('p_persons').value = s.persons;
             }
+            stdHint();
             /* tables of another station do not carry over */
             const own = stationTables().map(c => c.toUpperCase());
             [...SEL].forEach(c => { if (!own.includes(c.toUpperCase()) && PackBoard.allTables().some(t => t.code.toUpperCase() === c.toUpperCase())) SEL.delete(c); });
@@ -806,6 +838,127 @@
             paintJobs();
         }
 
+        /* ---------- 1 hour target: 3600 / cycle per table, scaled by manpower ---------- */
+        function renderTarget() {
+            const box = $('p_target');
+            const cycle = Number($('p_cycle').value), crew = crewCycle();
+            const persons = Number($('p_persons').value) || 0;
+            if (!(cycle > 0)) {
+                const noMaster = JOB && !JOB.stations.length;
+                box.hidden = !noMaster;
+                box.className = 'pp-target none';
+                if (noMaster) box.innerHTML = `<small>1 hr target</small><span class="sub">No packing master. Type the cycle time to see it.</span>`;
+                return;
+            }
+            const perTable = Math.round(3600 / crew);
+            const n = Math.max(1, SEL.size);
+            const std = JOB && JOB.stations.find(s => s.station_name.toLowerCase() === String($('p_table_id').value).toLowerCase());
+            const fromMaster = !!std && Math.abs(Number(std.cycle_time_sec) - cycle) < 0.001;
+            const scaled = STD_PERSONS > 0 && persons > 0 && persons !== STD_PERSONS;
+            let sub = fromMaster ? 'from packing master' : 'from the cycle time typed';
+            if (scaled) sub += ` · ${persons} persons (master ${STD_PERSONS} = ${fmt(Math.round(3600 / cycle))} pcs)`;
+            box.hidden = false;
+            box.className = 'pp-target';
+            box.innerHTML = `<small>1 hr target</small><b>${fmt(perTable * n)} pcs</b>` +
+                `<span class="sub">${n > 1 ? `${fmt(perTable)} per table × ${n} tables · ` : 'per table · '}${esc(sub)}</span>`;
+        }
+
+        /* The item's packing master is on another station than the one picked: say so, offer to switch. */
+        function stdHint() {
+            const box = $('p_stdhint');
+            const st = String($('p_table_id').value).toLowerCase();
+            if (!JOB || !JOB.stations.length || JOB.stations.some(s => s.station_name.toLowerCase() === st)) { box.hidden = true; return; }
+            const list = JOB.stations.slice(0, 2);
+            box.hidden = false;
+            box.innerHTML = `<i class="bi bi-info-circle" aria-hidden="true"></i> <span>Master packs this on ` +
+                list.map(s => `<b>${esc((stationOf(s.station_name) || {}).code || s.station_name)}</b> · ${fmt(s.cycle_time_sec, 2)} s/pc · ${fmt(Math.round(3600 / Number(s.cycle_time_sec)))} pcs/hr · ${fmt(s.persons)} persons`).join('; ') +
+                `</span>` + list.map((s, i) => `<button type="button" class="btn btn-outline" data-use="${i}">Use ${esc((stationOf(s.station_name) || {}).code || s.station_name)}</button>`).join('');
+            box.querySelectorAll('[data-use]').forEach(b => b.onclick = () => {
+                const s = list[Number(b.dataset.use)];
+                fillStationOptions(s.station_name, JOB.stations);
+                SEL.clear();
+                if (!$('p_id').value) qtyByHand = false; // an edited plan keeps its saved qty
+                stationChanged();
+            });
+        }
+
+        /* ---------- job card typed: look it up by itself, list matches for a bare number ---------- */
+        let jcTimer = null, jcSeq = 0, jcAsked = '', jcRows = [], jcAct = -1;
+        const JC_FULL = /^[A-Z]{2,}\/.+\/.+\/\d+$/i;   // looks like a whole job card number
+        function jcTyped() {
+            clearTimeout(jcTimer);
+            const q = $('p_jobcard').value.trim();
+            if (q.length < 2) { hideJcList(); return; }
+            jcTimer = setTimeout(() => jcSearch(q, true), 450);
+        }
+        async function jcSearch(q, auto) {
+            const seq = ++jcSeq;
+            const params = new URLSearchParams({ q: JC_FULL.test(q) ? q.split('/').slice(-2).join('/') : q });
+            if ($('p_id').value) params.set('exclude_plan', $('p_id').value);
+            let res;
+            try { res = await JPSMS.api.request('/packing/jobcard-search?' + params.toString(), { skipLoader: true, silentError: true }); }
+            catch (_) { return; }
+            if (seq !== jcSeq || $('p_jobcard').value.trim() !== q) return; // typed on meanwhile
+            const rows = res.data || [];
+            const exact = rows.find(r => r.job_card_no.toUpperCase() === q.toUpperCase());
+            if (auto && (exact || (rows.length === 1 && /^\d+$/.test(q)))) {
+                if ((exact || rows[0]).job_card_no.toUpperCase() !== jcAsked) { $('p_jobcard').value = (exact || rows[0]).job_card_no; fetchJobCard(); }
+                return hideJcList();
+            }
+            showJcList(rows, q, !!res.more);
+        }
+        function showJcList(rows, q, more) {
+            const box = $('p_jclist');
+            jcRows = rows; jcAct = -1;
+            if (!rows.length) {
+                box.innerHTML = `<div class="jc-head">No job card ends in /${esc(q)}</div>`;
+            } else {
+                box.innerHTML = `<div class="jc-head">${rows.length}${more ? '+' : ''} job cards end in /${esc(q.split('/').pop())}, newest first</div>` +
+                    rows.map((r, i) => `<button type="button" role="option" data-i="${i}" id="jcopt${i}">
+                        <b>${esc(r.job_card_no)}</b><b class="n ${r.balance_qty ? '' : 'zero'}">${fmt(r.balance_qty)} left</b>
+                        <span>${esc(r.item_name || '')} · ${esc(r.party_group || '')}</span><span class="n">${esc(r.jr_date || '')} · JR ${fmt(r.jr_qty)}</span></button>`).join('');
+                box.querySelectorAll('[data-i]').forEach(b => {
+                    b.onmousedown = e => e.preventDefault(); // keep focus in the box
+                    b.onclick = () => pickJcRow(Number(b.dataset.i));
+                });
+            }
+            box.hidden = false;
+            $('p_jobcard').setAttribute('aria-expanded', 'true');
+        }
+        function hideJcList() {
+            $('p_jclist').hidden = true; jcRows = []; jcAct = -1;
+            $('p_jobcard').setAttribute('aria-expanded', 'false');
+            $('p_jobcard').removeAttribute('aria-activedescendant');
+        }
+        function pickJcRow(i) {
+            const r = jcRows[i]; if (!r) return;
+            hideJcList();
+            $('p_jobcard').value = r.job_card_no;
+            fetchJobCard();
+        }
+        function jcKeydown(e) {
+            const open = !$('p_jclist').hidden && jcRows.length;
+            if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                jcAct = (jcAct + (e.key === 'ArrowDown' ? 1 : -1) + jcRows.length) % jcRows.length;
+                $('p_jclist').querySelectorAll('[data-i]').forEach((b, i) => b.classList.toggle('act', i === jcAct));
+                const cur = $('jcopt' + jcAct); if (cur) { cur.scrollIntoView({ block: 'nearest' }); $('p_jobcard').setAttribute('aria-activedescendant', cur.id); }
+                return;
+            }
+            if (e.key === 'Escape' && !$('p_jclist').hidden) { e.preventDefault(); e.stopPropagation(); hideJcList(); return; }
+            if (e.key === 'Enter') {
+                e.preventDefault(); clearTimeout(jcTimer);
+                if (open && jcAct >= 0) return pickJcRow(jcAct);
+                hideJcList(); fetchJobCard();
+            }
+        }
+        /* left the box with a number typed but not looked up yet */
+        function jcLeft() {
+            if (!formOpen() || document.activeElement === $('p_jobcard') || !$('p_jclist').hidden) return;
+            const q = $('p_jobcard').value.trim();
+            if (q && q.toUpperCase() !== jcAsked) { clearTimeout(jcTimer); fetchJobCard(); }
+        }
+
         function qtyTyped() { qtyByHand = true; setSrc('src_qty', ''); calcDuration(); }
 
         /* Manpower changed: the cycle time is for the standard crew, so the job takes std / manpower as long. */
@@ -869,6 +1022,7 @@
             const persons = Number($('p_persons').value) || 0;
             const calc = $('p_calc');
             renderQtys();
+            renderTarget();
             if ($('p_tables') && stationTables().length) renderTables();
             if (!startStr) { calc.textContent = ''; return; }
             const begin = new Date(startStr);

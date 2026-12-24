@@ -98,7 +98,7 @@ jobs:
         run: |
           MIN=1.96.0
           for i in $(seq 1 50); do
-            V=$(curl -fsS "$PUBLISH_URL/api/version" | grep -oP '"version"\s*:\s*"\K[0-9.]+' || true)
+            V=$(curl -fsS --connect-timeout 10 --max-time 20 "$PUBLISH_URL/api/version" | grep -oP '"version"\s*:\s*"\K[0-9.]+' || true)
             if [ -n "$V" ] && [ "$(printf '%s\n%s\n' "$MIN" "$V" | sort -V | head -1)" = "$MIN" ]; then
               echo "MAIN is on $V (>= $MIN)"; exit 0
             fi

@@ -130,6 +130,7 @@ const MODULES = [
       { href: 'QCSupervisor.html', name: 'QC supervisor portal', disposition: 'keep' },
       { href: 'fpa.html', name: 'First piece approval', disposition: 'keep' },
       { href: 'qc_memo.html', name: 'QC memo', disposition: 'keep' },
+      { href: 'qc_label_station.html', name: 'Label print station', disposition: 'keep' },
       { href: 'qc_setup_report.html', name: 'Setup report', disposition: 'keep' },
       { href: 'qc-app-publish.html', name: 'QC app publish', disposition: 'keep' }
     ]

@@ -18,12 +18,14 @@ const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const pkg = require('./package.json');
+const tspl = require('./tspl-label');
 
 const DEFAULT_SERVER = 'https://jmsocean.cloud';
 // Updates always come from MAIN, also when the app works on a factory LOCAL server
 // (LOCAL servers do not carry the installer feed).
 const UPDATE_SERVER = 'https://jmsocean.cloud';
 const START_PAGE = '/billing_barcode.html';
+const STATION_PAGE = '/qc_label_station.html';
 
 // MAIN only lets people sign in from inside the factory (location check). Electron's
 // own location lookup needs a Google key and fails; Windows' location service works.
@@ -65,6 +67,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false, // the QC station keeps polling when minimised
     },
   });
   win.on('page-title-updated', e => e.preventDefault());
@@ -89,6 +92,14 @@ function createWindow() {
     if (url.startsWith('file:')) return; // setup page
     if (!sameOrigin(url)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); }
   });
+  // Open again on the page used last (Billing Barcode or the QC Label Print Station).
+  win.webContents.on('did-navigate', (_e, url) => {
+    try {
+      const u = new URL(url);
+      if (u.origin !== serverOrigin()) return;
+      if (u.pathname === STATION_PAGE || u.pathname === START_PAGE) writeCfg({ startPage: u.pathname });
+    } catch (_) { /* ignore */ }
+  });
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     if (code === -3) return; // aborted by a redirect
     openSetup(`${desc} (${url})`);
@@ -104,7 +115,8 @@ function openSetup(error) {
   win.loadFile(path.join(__dirname, 'setup.html'), { query });
 }
 function openJms() {
-  if (win) win.loadURL(serverUrl() + START_PAGE);
+  const p = readCfg().startPage === STATION_PAGE ? STATION_PAGE : START_PAGE;
+  if (win) win.loadURL(serverUrl() + p);
 }
 
 function buildMenu() {
@@ -112,7 +124,13 @@ function buildMenu() {
     {
       label: 'App',
       submenu: [
-        { label: 'Billing Barcode', click: openJms },
+        { label: 'Billing Barcode', click: () => win && win.loadURL(serverUrl() + START_PAGE) },
+        { label: 'QC Label Print Station', click: () => win && win.loadURL(serverUrl() + STATION_PAGE) },
+        {
+          label: 'Start with Windows', type: 'checkbox',
+          checked: app.getLoginItemSettings().openAtLogin,
+          click: item => app.setLoginItemSettings({ openAtLogin: item.checked }),
+        },
         { label: 'Reload', accelerator: 'F5', click: () => win && win.webContents.reload() },
         { label: 'Change server (Main / Factory)...', click: () => openSetup() },
         { label: 'Check for update', click: () => checkForUpdate(true) },
@@ -136,7 +154,7 @@ function rawPrintScript() {
 function rawPrint(printer, text) {
   return new Promise((resolve, reject) => {
     const file = path.join(os.tmpdir(), `jms-label-${Date.now()}-${process.pid}.prn`);
-    fs.writeFileSync(file, Buffer.from(String(text), 'latin1'));
+    fs.writeFileSync(file, Buffer.isBuffer(text) ? text : Buffer.from(String(text), 'latin1'));
     const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
       '-File', rawPrintScript(), '-Printer', printer, '-Path', file], { windowsHide: true });
     let out = ''; let err = '';
@@ -153,7 +171,8 @@ function rawPrint(printer, text) {
 
 ipcMain.handle('lp:info', event => {
   if (!fromJms(event)) return null;
-  return { version: pkg.version, printer: readCfg().printer || '', server: serverUrl() };
+  const c = readCfg();
+  return { version: pkg.version, printer: c.printer || '', qcPrinter: c.qcPrinter || '', server: serverUrl(), directPrint: true };
 });
 ipcMain.handle('lp:printers', async event => {
   if (!fromJms(event)) return [];
@@ -173,6 +192,114 @@ ipcMain.handle('lp:printRaw', async (event, text) => {
   await rawPrint(printer, text);
   return true;
 });
+/* ---------- QC identification labels (qc_label_station.html, since 1.4.0) ----------
+   The page sends ready label HTML (one 50 x 50 mm label per page). It is shown in a
+   hidden window with scripts off and printed silently to the QC label printer. */
+ipcMain.handle('lp:setQcPrinter', (event, name) => {
+  if (!fromJms(event)) return false;
+  writeCfg({ qcPrinter: String(name || '') });
+  return true;
+});
+let htmlPrinting = Promise.resolve();
+ipcMain.handle('lp:printHtml', (event, opts) => {
+  if (!fromJms(event)) throw new Error('Not allowed');
+  const o = opts || {};
+  const html = String(o.html || '');
+  if (!html || html.length > 10 * 1024 * 1024) throw new Error('Nothing to print');
+  const c = readCfg();
+  const printer = c.qcPrinter || c.printer;
+  if (!printer) throw new Error('Choose the label printer first');
+  const mm = v => Math.max(10, Math.min(300, Number(v) || 50)) * 1000; // microns
+  const run = () => new Promise((resolve, reject) => {
+    const pw = new BrowserWindow({
+      show: false, width: 400, height: 400,
+      webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    const done = (err) => { if (!pw.isDestroyed()) pw.destroy(); if (err) reject(err); else resolve(true); };
+    pw.webContents.once('did-fail-load', (_e, _c, desc) => done(new Error(desc || 'Label page did not load')));
+    pw.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        pw.webContents.print({
+          silent: true, deviceName: printer, printBackground: true,
+          margins: { marginType: 'none' },
+          pageSize: { width: mm(o.widthMm), height: mm(o.heightMm) },
+        }, (ok, reason) => done(ok ? null : new Error(reason || 'Print failed')));
+      }, 200);
+    });
+    pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  });
+  // one job at a time, in order
+  const p = htmlPrinting.then(run, run);
+  htmlPrinting = p.catch(() => {});
+  return p;
+});
+
+/* ---------- QC labels straight to the TSC printer (since 1.5.0) ----------
+   Each label page is drawn at the printer's own resolution (203 / 300 dpi) in a hidden
+   window with scripts off, turned into dots and sent RAW as TSPL with the label size,
+   gap, darkness and offset. No Windows driver scaling, so the print matches the label. */
+const qcPrinterName = () => { const c = readCfg(); return c.qcPrinter || c.printer || ''; };
+const qcSettings = () => tspl.cleanSettings(readCfg().qcLabel, qcPrinterName());
+
+async function renderLabel(html, set) {
+  const { w, h } = tspl.dotsFor(set);
+  const zoom = w / (set.widthMm * 96 / 25.4);
+  const pw = new BrowserWindow({
+    show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true,
+    webPreferences: { offscreen: true, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: zoom },
+  });
+  let painted = null;
+  pw.webContents.on('paint', (_e, _dirty, image) => { painted = image; });
+  try {
+    await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    pw.webContents.setZoomFactor(zoom);
+    await pw.webContents.insertCSS('html,body{overflow:hidden !important}'
+      + (set.scalePct < 100 ? `body{transform:scale(${set.scalePct / 100});transform-origin:0 0}` : ''));
+    await new Promise(r => setTimeout(r, 300));
+    let img = await pw.webContents.capturePage();
+    if (!img || img.isEmpty()) img = painted;
+    if (!img || img.isEmpty()) throw new Error('Label did not draw');
+    const sz = img.getSize();
+    if (sz.width !== w || sz.height !== h) img = img.resize({ width: w, height: h, quality: 'best' });
+    return { bgra: img.toBitmap(), w, h };
+  } finally {
+    if (!pw.isDestroyed()) pw.destroy();
+  }
+}
+
+let qcPrinting = Promise.resolve();
+function queueQc(fn) { const p = qcPrinting.then(fn, fn); qcPrinting = p.catch(() => {}); return p; }
+
+ipcMain.handle('lp:qcSettings', event => {
+  if (!fromJms(event)) return null;
+  return { ...qcSettings(), printer: qcPrinterName() };
+});
+ipcMain.handle('lp:setQcSettings', (event, s) => {
+  if (!fromJms(event)) return null;
+  writeCfg({ qcLabel: tspl.cleanSettings({ ...(readCfg().qcLabel || {}), ...(s || {}) }, qcPrinterName()) });
+  return { ...qcSettings(), printer: qcPrinterName() };
+});
+ipcMain.handle('lp:printLabels', (event, opts) => {
+  if (!fromJms(event)) throw new Error('Not allowed');
+  const pages = Array.isArray(opts && opts.pages) ? opts.pages.map(String).filter(Boolean) : [];
+  if (!pages.length || pages.length > 200 || pages.some(p => p.length > 2 * 1024 * 1024)) throw new Error('Nothing to print');
+  const printer = qcPrinterName();
+  if (!printer) throw new Error('Choose the label printer first');
+  return queueQc(async () => {
+    const set = qcSettings();
+    const labels = [];
+    for (const html of pages) labels.push(await renderLabel(html, set));
+    await rawPrint(printer, tspl.buildJob(labels, set));
+    return { ok: true, printed: labels.length, dpi: set.dpi };
+  });
+});
+ipcMain.handle('lp:calibrate', event => {
+  if (!fromJms(event)) throw new Error('Not allowed');
+  const printer = qcPrinterName();
+  if (!printer) throw new Error('Choose the label printer first');
+  return queueQc(() => rawPrint(printer, tspl.calibrateJob(qcSettings())));
+});
+
 /* ---------- print preview (own window; the Windows print dialog has no preview) ----------
    The page lays the labels out in its print area (@page 150 x 100 mm) and calls
    printPreview(). We render that to a PDF, show it in a preview window with printer +
@@ -245,24 +372,74 @@ ipcMain.handle('lp:setServer', (event, url) => {
 });
 
 /* ---------- self-update ---------- */
+/**
+ * Where to look for updates: the server this PC uses (the factory LOCAL, on the
+ * local network, fast) first, then MAIN over the internet. A LOCAL copies MAIN's
+ * feed and can be behind or half-way through a copy, so its installer is used only
+ * when it matches the size/sha256 MAIN published; otherwise MAIN is tried.
+ */
+function updateSources() {
+  const own = serverOrigin();
+  return own === UPDATE_SERVER ? [UPDATE_SERVER] : [own, UPDATE_SERVER];
+}
+
+/** Newest usable installer from one source, or null when it has nothing newer/valid. */
+async function fetchUpdateFrom(origin, mainMeta) {
+  const base = origin + '/qc-app/labelprinter/';
+  const res = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(origin + ': no update feed (HTTP ' + res.status + ')');
+  const meta = await res.json();
+  const latest = parseInt(meta.versionCode, 10) || 0;
+  if (latest <= (pkg.versionCode || 0)) return { meta, latest, buf: null };
+  // A LOCAL must offer the same build MAIN published (when MAIN told us which one).
+  if (mainMeta && mainMeta.sha256 && meta.sha256 !== mainMeta.sha256) throw new Error(origin + ': copy is not the published build yet');
+  if (win && !win.isDestroyed()) win.setTitle(`JMS Label Printer ${pkg.version} - downloading update ${meta.versionName || latest}...`);
+  const file = String(meta.apk || 'jms-label-printer-setup.exe').replace(/[^A-Za-z0-9_.-]/g, '');
+  const dl = await fetch(base + file + '?v=' + latest, { cache: 'no-store' });
+  if (!dl.ok) throw new Error(origin + ': download failed (HTTP ' + dl.status + ')');
+  const buf = Buffer.from(await dl.arrayBuffer());
+  if (buf.length < 1024 * 1024 || buf.slice(0, 2).toString() !== 'MZ') throw new Error(origin + ': downloaded file is not an installer');
+  if (meta.size && buf.length !== Number(meta.size)) throw new Error(origin + ': installer is incomplete (still copying?)');
+  if (meta.sha256 && require('crypto').createHash('sha256').update(buf).digest('hex') !== meta.sha256) {
+    throw new Error(origin + ': installer does not match the published build');
+  }
+  return { meta, latest, buf };
+}
+
 async function checkForUpdate(manual) {
   if (updating) return;
   try {
-    const base = UPDATE_SERVER + '/qc-app/labelprinter/';
-    const res = await fetch(base + 'version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) throw new Error('no update feed yet (HTTP ' + res.status + ')');
-    const meta = await res.json();
-    const latest = parseInt(meta.versionCode, 10) || 0;
-    if (latest <= (pkg.versionCode || 0)) {
+    // MAIN's version.json is small: read it first (when reachable) to know which build
+    // is current, then download the installer from the nearest source that has it.
+    let mainMeta = null;
+    try {
+      const r = await fetch(UPDATE_SERVER + '/qc-app/labelprinter/version.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      if (r.ok) mainMeta = await r.json();
+    } catch (_) { /* offline from MAIN: the LOCAL alone decides */ }
+    if (mainMeta && (parseInt(mainMeta.versionCode, 10) || 0) <= (pkg.versionCode || 0)) {
       if (manual) dialog.showMessageBox(win, { message: `You have the latest version (${pkg.version}).` });
       return;
     }
     updating = true;
-    const file = String(meta.apk || 'jms-label-printer-setup.exe').replace(/[^A-Za-z0-9_.-]/g, '');
-    const dl = await fetch(base + file + '?v=' + latest, { cache: 'no-store' });
-    if (!dl.ok) throw new Error('download failed (HTTP ' + dl.status + ')');
-    const buf = Buffer.from(await dl.arrayBuffer());
-    if (buf.length < 1024 * 1024 || buf.slice(0, 2).toString() !== 'MZ') throw new Error('downloaded file is not an installer');
+    let got = null;
+    const errors = [];
+    for (const origin of updateSources()) {
+      try {
+        got = await fetchUpdateFrom(origin, origin === UPDATE_SERVER ? null : mainMeta);
+        if (got.buf) break;
+        got = null;
+      } catch (e) { errors.push(e.message); }
+    }
+    if (win && !win.isDestroyed()) win.setTitle(`JMS Label Printer ${pkg.version}`);
+    if (!got) {
+      updating = false;
+      if (manual) {
+        if (errors.length) dialog.showMessageBox(win, { type: 'warning', message: 'Update check failed', detail: errors.join('\n') });
+        else dialog.showMessageBox(win, { message: `You have the latest version (${pkg.version}).` });
+      }
+      return;
+    }
+    const { meta, latest, buf } = got;
     const setup = path.join(os.tmpdir(), `JMS-Label-Printer-Setup-${latest}.exe`);
     fs.writeFileSync(setup, buf);
     await dialog.showMessageBox(win, {

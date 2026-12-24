@@ -393,7 +393,10 @@ data class VerifySlot(
     val job_card_no: String? = null,
     /** Active QC hold on this entry (or its whole hour). */
     val qc_hold: Boolean = false,
-    val qc_hold_reason: String? = null
+    val qc_hold_reason: String? = null,
+    /** HOLD or REWORK (1.13.0). */
+    val qc_hold_type: String? = null,
+    val qc_hold_qty: Int? = null
 )
 
 @Serializable
@@ -409,6 +412,44 @@ data class VerifySubmitRequest(
     val status_override: String? = null,
     /** Which entry of the hour; null = the hour's latest entry (old behaviour). */
     val dpr_entry_id: Int? = null
+)
+
+/** POST /api/qc/labels/print — labels for one checked DPR entry, printed on the label PC. */
+@Serializable
+data class LabelPrintRequest(
+    val session: SessionRef,
+    val dpr_entry_id: Int?,
+    val machine: String,
+    val dpr_date: String,
+    val shift: String,
+    val hour_slot: String,
+    /** OK, HOLD, REWORK or REJECT — printed big on the label as QC OK / QC HOLD / ... */
+    val qc_status: String,
+    /** Pieces checked; full labels = (qty + pieces carried) / SFG std. */
+    val qty: Int,
+    val count: Int? = null,
+    val dry_run: Boolean = false,
+    /** Print the pieces short of a box as a part-box label now instead of carrying them. */
+    val short_label: Boolean = false
+)
+
+/** dry_run answer: how many labels the qty makes and how many the plan still allows. */
+@Serializable
+data class LabelPrintInfo(
+    val sfg_std: Double = 0.0,
+    val plan_qty: Double = 0.0,
+    val printed_qty: Double = 0.0,
+    val remaining_labels: Int = 0,
+    val suggested_count: Int = 0,
+    val max_count: Int = 0,
+    val colour: String? = null,
+    val qc_status: String? = null,
+    /** Pieces carried from the last check, qty + carried, and what is left after full labels. */
+    val carry_in: Int = 0,
+    val total_qty: Int = 0,
+    val carry_left: Int = 0,
+    /** Labels already sent for this check (a second print is refused). */
+    val already_labels: Int? = null
 )
 
 /** One entry inside a "Verify both" call. */
@@ -470,7 +511,9 @@ data class HoldRequest(
     val qty_on_hold: Int? = null,
     val reason: String,
     val remarks: String = "",
-    val dpr_entry_id: Int? = null
+    val dpr_entry_id: Int? = null,
+    /** HOLD or REWORK. */
+    val hold_type: String = "HOLD"
 )
 
 /** The self-update feed hosted on the LOCAL server: /qc-app/version.json */

@@ -42,7 +42,8 @@ dbDescribe('factory transfers', () => {
     await pool.query(`
       CREATE TABLE factories (id INT PRIMARY KEY, name TEXT, code TEXT, location TEXT, is_active BOOLEAN DEFAULT true);
       CREATE TABLE roles (code TEXT PRIMARY KEY, label TEXT);
-      CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, role_code TEXT, global_access BOOLEAN DEFAULT false, is_active BOOLEAN DEFAULT true);
+      CREATE TABLE users (id SERIAL PRIMARY KEY, username TEXT, role_code TEXT, global_access BOOLEAN DEFAULT false, is_active BOOLEAN DEFAULT true,
+        permissions JSONB DEFAULT '{}'::jsonb);
       CREATE TABLE user_factories (user_id INT, factory_id INT);
       CREATE TABLE machines (id SERIAL PRIMARY KEY, machine TEXT, line TEXT, building TEXT, tonnage NUMERIC,
         is_active BOOLEAN DEFAULT true, factory_id INT, machine_process TEXT DEFAULT 'Moulding', labour_party_id INT);
@@ -83,7 +84,7 @@ dbDescribe('factory transfers', () => {
         reject_reason TEXT, requested_by TEXT, requested_at TIMESTAMPTZ DEFAULT NOW(), decided_by TEXT,
         decided_at TIMESTAMPTZ, plan_id TEXT, plan_row_id INT, planned_machine TEXT, planned_by TEXT,
         planned_at TIMESTAMPTZ, cancelled_by TEXT, cancelled_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW(),
-        plan_removed_at TIMESTAMPTZ, plan_removed_note TEXT);`);
+        plan_removed_at TIMESTAMPTZ, plan_removed_note TEXT, parent_transfer_id INT, mould_missing BOOLEAN DEFAULT false);`);
     app = express();
     app.use(express.json());
     // Stands in for the session middleware: a verified login.
@@ -348,6 +349,134 @@ dbDescribe('factory transfers', () => {
     const back = await as('post', `/api/plan-transfers/${plan.transfer_id}/reject`, 'ppc3', 3).send({ reason: 'Machine broke down' });
     expect(back.body.ok).toBe(true);
     expect(await balance()).toBe(1000);
+  });
+
+  it('a part plan splits the transfer: the rest stays held for the receiving factory', async () => {
+    const plan = await sendAcceptAssign({
+      qty: 400, planQty: 150, colourDetails: [{ colourName: 'Red', planQty: 300 }, { colourName: 'Blue', planQty: 100 }]
+    });
+    const id = plan.transfer_id;
+    const first = (await pool.query('SELECT * FROM plan_transfers WHERE id = $1', [id])).rows[0];
+    expect(first.status).toBe('PLANNED');
+    expect(Number(first.qty)).toBe(150);
+    expect(first.colour_details.map((c) => c.planQty)).toEqual([113, 37]);
+
+    const rest = (await pool.query('SELECT * FROM plan_transfers WHERE parent_transfer_id = $1', [id])).rows[0];
+    expect(rest).toEqual(expect.objectContaining({ status: 'ACCEPTED', from_factory_id: 1, to_factory_id: 3, order_no: 'OR-1' }));
+    expect(Number(rest.qty)).toBe(250);
+    expect(rest.colour_details.map((c) => [c.colourName, c.planQty])).toEqual([['Red', 187], ['Blue', 63]]);
+    expect(rest.note).toMatch(new RegExp(`Rest of transfer #${id}: 150 planned on C-1`));
+    // 150 on the plan + 250 still held: nothing goes back to Unit 1 silently
+    expect(await balance()).toBe(600);
+
+    // the rest goes on a second machine
+    const second = await as('post', '/api/planning/create', 'ppc3', 3).send([{
+      transferId: rest.id, plant: 'PREMIER', machine: 'C-2', orderNo: 'OR-1', mouldName: 'Cap', mouldCode: 'M-1', planQty: 250
+    }]);
+    expect(second.body.ok).toBe(true);
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM plan_transfers')).rows[0].n).toBe(2);
+    expect(await balance()).toBe(600);
+
+    // or, had it not been planned, given back
+    const third = await sendAcceptAssign({ qty: 100, planQty: 40 });
+    const rest2 = (await pool.query('SELECT id FROM plan_transfers WHERE parent_transfer_id = $1', [third.transfer_id])).rows[0];
+    expect((await as('post', `/api/plan-transfers/${rest2.id}/reject`, 'ppc3', 3).send({ reason: 'Only one machine' })).body.ok).toBe(true);
+    expect(await balance()).toBe(1000 - 400 - 40);
+  });
+
+  it('with the "Send any job to any factory" right a mould can go to a factory without it', async () => {
+    await pool.query("DELETE FROM moulds WHERE factory_id = 3");
+    await pool.query("INSERT INTO factories (id, name, is_active) VALUES (4, 'Closed unit', false)");
+    // without the right: refused, and no extra factories offered
+    expect((await send(100)).body.error).toMatch(/does not have this mould/);
+    const plain = await as('get', '/api/plan-transfers/order/OR-1', 'ppc1', 1);
+    expect(plain.body).toEqual(expect.objectContaining({ can_send_any: false, all_factories: [] }));
+
+    await pool.query(`UPDATE users SET permissions = '{"transfer_any": {"edit": true}}' WHERE username = 'ppc1'`);
+    const order = await as('get', '/api/plan-transfers/order/OR-1', 'ppc1', 1);
+    expect(order.body.can_send_any).toBe(true);
+    expect(order.body.all_factories.map((f) => f.factoryName)).toEqual(['Premier', 'Shivani']); // active, not Unit 1
+
+    expect((await send(100, 4)).body.error).toMatch(/not active/);
+    const sent = await send(100);
+    expect(sent.body).toEqual(expect.objectContaining({ ok: true, toFactoryName: 'Premier', mouldMissing: true }));
+    expect(await balance()).toBe(900);
+
+    const incoming = await as('get', '/api/plan-transfers?box=incoming', 'ppc3', 3);
+    expect(incoming.body.data[0].mould_missing).toBe(true);
+    expect((await as('post', `/api/plan-transfers/${sent.body.id}/accept`, 'ppc3', 3)).body.ok).toBe(true);
+    const machines = await as('get', `/api/plan-transfers/${sent.body.id}/machines`, 'ppc3', 3);
+    expect(machines.body).toEqual(expect.objectContaining({ mould: null, mould_missing: true }));
+    const created = await as('post', '/api/planning/create', 'ppc3', 3).send([{
+      transferId: sent.body.id, plant: 'PREMIER', machine: 'C-1', orderNo: 'OR-1', mouldName: 'Cap', mouldCode: 'M-1', planQty: 100
+    }]);
+    expect(created.body.ok).toBe(true);
+
+    // the moulds page lists every open-order mould only when asked, and only with the right
+    await pool.query(`
+      INSERT INTO or_jr_report (or_jr_no, job_card_no) VALUES ('OR-1', 'JC-1');
+      INSERT INTO moulds (mould_number, mould_name, factory_id) VALUES ('M-7', 'Only here', 1);
+      INSERT INTO mould_planning_summary (or_jr_no, mould_no, mould_name, mould_item_qty, product_name, factory_id) VALUES
+        ('OR-1', 'M-7', 'Only here', 200, 'Bottle', 1);`);
+    const normal = await as('get', '/api/plan-transfers/moulds', 'ppc1', 1);
+    expect(normal.body.data.map((r) => r.mould_no)).toEqual(['M-1']); // Shivani still has M-1
+    const all = await as('get', '/api/plan-transfers/moulds?all=1', 'ppc1', 1);
+    expect(all.body).toEqual(expect.objectContaining({ can_send_any: true, all: true }));
+    expect(all.body.data.map((r) => r.mould_no)).toEqual(['M-1', 'M-7']);
+    expect(all.body.data[1].also_in).toEqual([]);
+    const noRight = await as('get', '/api/plan-transfers/moulds?all=1', 'ppc3', 3);
+    expect(noRight.body.all).toBe(false);
+  });
+
+  it("a transfer plan without the mould in the receiving factory's master uses the sending factory's figures", async () => {
+    await pool.query(`
+      ALTER TABLE dpr_hourly ADD COLUMN IF NOT EXISTS machine TEXT, ADD COLUMN IF NOT EXISTS shift TEXT,
+        ADD COLUMN IF NOT EXISTS hour_slot TEXT, ADD COLUMN IF NOT EXISTS mould_no TEXT, ADD COLUMN IF NOT EXISTS shots NUMERIC;
+      ALTER TABLE machines ADD COLUMN IF NOT EXISTS mould_load_time NUMERIC, ADD COLUMN IF NOT EXISTS mould_unload_time NUMERIC;
+      ALTER TABLE moulds ADD COLUMN IF NOT EXISTS runner_weight NUMERIC;
+      ALTER TABLE moulds ADD COLUMN IF NOT EXISTS manpower NUMERIC, ADD COLUMN IF NOT EXISTS material TEXT,
+        ADD COLUMN IF NOT EXISTS operator_activities TEXT, ADD COLUMN IF NOT EXISTS sfg_bag_size TEXT,
+        ADD COLUMN IF NOT EXISTS sfg_bag_type TEXT, ADD COLUMN IF NOT EXISTS sfg_std_packing NUMERIC,
+        ADD COLUMN IF NOT EXISTS std_volume_cap NUMERIC, ADD COLUMN IF NOT EXISTS target_pcs_day NUMERIC;
+      CREATE TABLE IF NOT EXISTS jc_details (id SERIAL PRIMARY KEY, data JSONB);
+      ALTER TABLE or_jr_report ADD COLUMN IF NOT EXISTS std_pack NUMERIC, ADD COLUMN IF NOT EXISTS item_code TEXT;
+      CREATE TABLE IF NOT EXISTS std_actual (id SERIAL PRIMARY KEY, plan_id TEXT, article_act NUMERIC);
+      CREATE TABLE IF NOT EXISTS qc_job_setup (id SERIAL PRIMARY KEY, job_card_no TEXT, machine TEXT, dpr_date DATE,
+        shift TEXT, factory_id INT, setup_period INT, setup_at TIMESTAMPTZ);
+      DELETE FROM moulds WHERE factory_id = 3;
+      UPDATE moulds SET std_wt_kg = 0.05, cycle_time = 20, no_of_cav = 4, pcs_per_hour = 720 WHERE factory_id = 1;
+      UPDATE moulds SET std_wt_kg = 9, no_of_cav = 99 WHERE factory_id = 2;`);
+    await pool.query(`UPDATE users SET permissions = '{"transfer_any": {"edit": true}}' WHERE username = 'ppc1'`);
+    const plan = await sendAcceptAssign({ qty: 400 });
+    await pool.query(`INSERT INTO dpr_hourly (plan_id, factory_id, good_qty, order_no, dpr_date, machine, shift, hour_slot, mould_no, shots)
+      VALUES ($1, 3, 100, 'OR-1', CURRENT_DATE, 'C-1', 'Day', '08-09', 'M-1', 25)`, [plan.plan_id]);
+
+    // QC job setup on Premier: cavity / cycle time from Unit 1 (the sender), not Shivani
+    const qc = await as('get', '/api/qc/job-setup?mould_name=Cap&machine=C-1&shift=Day&date=2026-12-15', 'ppc3', 3);
+    expect(qc.body.ok).toBe(true);
+    expect(Number(qc.body.std.std_cavity)).toBe(4);
+    expect(Number(qc.body.std.std_cycle_time)).toBe(20);
+
+    // DPR daily report on Premier: 100 pcs x 0.05 kg from Unit 1's master
+    const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    const { rows: [{ d }] } = await pool.query(`SELECT CURRENT_DATE::text AS d`);
+    const rep = await as('get', `/api/reports/dpr-daily?date=${d || today}`, 'ppc3', 3);
+    expect(rep.body.ok).toBe(true);
+    expect(rep.body.machines.find((m) => m.machine === 'C-1').good_production).toBe(5);
+
+    // Job Card print on Premier: the mould block comes from Unit 1's master
+    await pool.query(
+      `INSERT INTO or_jr_report (or_jr_no, job_card_no, job_card_date, remarks_all, factory_id, client_name, product_name)
+       VALUES ('OR-1', 'JC-77', '2026-12-01', $1, 1, 'Acme', 'Bottle')`, [plan.plan_id]);
+    await pool.query(`UPDATE plan_board SET jc_approval_status = 'APPROVED' WHERE id = $1`, [plan.id]);
+    const jc = await as('get', `/api/planning/job-card-print?or_jr_no=OR-1&plan_id=${plan.plan_id}`, 'ppc3', 3);
+    expect(jc.status).toBe(200);
+    expect(JSON.stringify(jc.body)).toMatch(/"cycle_time":"?20/);
+
+    // a normal plan of Premier with no master row still gets nothing from other factories
+    await pool.query(`UPDATE plan_board SET source_factory_id = NULL WHERE id = $1`, [plan.id]);
+    const rep2 = await as('get', `/api/reports/dpr-daily?date=${d || today}`, 'ppc3', 3);
+    expect(rep2.body.machines.find((m) => m.machine === 'C-1').good_production).toBe(0);
   });
 
   it('assigning before accepting is refused', async () => {

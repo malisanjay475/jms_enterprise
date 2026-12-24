@@ -25,6 +25,7 @@ const multer = require('multer');
 const XLSX = require('xlsx');
 const { getFactoryId, getRequestUsername, normalizeFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
+const { isSuperadminUser } = require('../access/accessEngine');
 
 const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } });
@@ -78,16 +79,23 @@ const HEADER_ALIASES = {
   party: ['partygroup', 'party group', 'party', 'client']
 };
 
-/* Map the sheet's header row to our fields. Returns { map, missing }. */
+/*
+ * Map the sheet's header row to our fields. Returns { map, missing }.
+ * Reads both the ERP layout (ItemCode, Store, CycleTime ...) and JMS's own
+ * export (Item Code, Station, "Cycle Time (sec/pc)" ...): a unit in brackets
+ * is ignored, so "Cycle Time (sec/pc)" counts as "Cycle Time".
+ */
 function mapHeaders(headerRow) {
   const norm = (h) => String(h ?? '').toLowerCase().replace(/[^a-z ()]/g, '').replace(/\s+/g, ' ').trim();
+  const squash = (s) => s.replace(/[ ()]/g, '');
+  const noUnit = (s) => s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   const map = {};
   headerRow.forEach((h, i) => {
     const n = norm(h);
-    const squashed = n.replace(/ /g, '');
+    const forms = new Set([squash(n), squash(noUnit(n))]);
     for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
       if (map[field] !== undefined) continue;
-      if (aliases.some(a => a === n || a.replace(/ /g, '') === squashed)) { map[field] = i; break; }
+      if (aliases.some(a => forms.has(squash(a)))) { map[field] = i; break; }
     }
   });
   const missing = ['item_code', 'item_name', 'station', 'cycle', 'persons', 'party'].filter(f => map[f] === undefined);
@@ -325,6 +333,7 @@ function registerPackingMasterRoutes(app, pool) {
     res.json({
       ok: true,
       can_edit: !isLocalServer() && canEditMasters(req.auth),
+      can_delete_all: !isLocalServer() && isSuperadminUser(req.auth),
       is_local: isLocalServer(),
       factory_id: readFactory(req)
     });
@@ -648,6 +657,60 @@ function registerPackingMasterRoutes(app, pool) {
     return r.rows[0] || null;
   }
 
+  /* Job cards whose number ends with what was typed ("3857" or "2627/3857" finds JC/JGUI/2627/3857).
+     Newest JR first; one row per job card, with qty already in packing plans. */
+  const JC_TAIL_LIMIT = 12;
+  async function jobCardsEndingWith(tail, fid, excludeId) {
+    const t = String(tail || '').trim().replace(/^\/+/, '');
+    if (!/^[A-Za-z0-9/-]{2,40}$/.test(t)) return [];
+    const r = await pool.query(
+      `WITH m AS (
+         SELECT DISTINCT ON (UPPER(TRIM(job_card_no)))
+                TRIM(job_card_no) AS job_card_no, or_jr_no, item_code, product_name, client_name, jr_qty, or_jr_date
+           FROM or_jr_report
+          WHERE UPPER(TRIM(job_card_no)) LIKE '%/' || UPPER($1)
+            AND COALESCE(is_deleted, FALSE) = FALSE
+            AND ($2::int IS NULL OR factory_id = $2)
+          ORDER BY UPPER(TRIM(job_card_no)), or_jr_date DESC NULLS LAST)
+       SELECT m.*, COALESCE(p.qty, 0)::int AS planned_qty
+         FROM m
+         LEFT JOIN LATERAL (
+           SELECT SUM(plan_qty) AS qty FROM assembly_plans ap
+            WHERE UPPER(TRIM(COALESCE(ap.job_card_no, ''))) = UPPER(m.job_card_no)
+              AND UPPER(COALESCE(ap.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
+              AND ($3::int IS NULL OR ap.id <> $3)) p ON TRUE
+        ORDER BY m.or_jr_date DESC NULLS LAST, m.job_card_no DESC
+        LIMIT ${JC_TAIL_LIMIT + 1}`, [t.replace(/[%_\\]/g, ''), fid, excludeId]);
+    return r.rows.map(j => ({
+      job_card_no: j.job_card_no,
+      or_jr_no: j.or_jr_no,
+      item_code: j.item_code,
+      item_name: j.product_name,
+      party_group: clean(j.client_name, 120),
+      jr_qty: Number(j.jr_qty) || 0,
+      jr_date: j.or_jr_date ? String(j.or_jr_date instanceof Date ? j.or_jr_date.toISOString() : j.or_jr_date).slice(0, 10) : '',
+      planned_qty: j.planned_qty,
+      balance_qty: Math.max(0, (Number(j.jr_qty) || 0) - j.planned_qty)
+    }));
+  }
+
+  /**
+   * GET /api/packing/jobcard-search?q=3857&exclude_plan=<id>
+   * Pick list for the plan form: job cards ending with the typed number (this factory first).
+   */
+  app.get('/api/packing/jobcard-search', async (req, res) => {
+    try {
+      if (!requireReader(req, res)) return;
+      const q = clean(req.query.q, 40);
+      const fid = readFactory(req);
+      const ex = toInt(req.query.exclude_plan);
+      const excludeId = Number.isNaN(ex) ? null : ex;
+      let rows = await jobCardsEndingWith(q, fid, excludeId);
+      if (!rows.length && fid) rows = await jobCardsEndingWith(q, null, excludeId);
+      res.json({ ok: true, data: rows.slice(0, JC_TAIL_LIMIT), more: rows.length > JC_TAIL_LIMIT });
+    } catch (err) { sendServerError(res, err); }
+  });
+
   /**
    * GET /api/packing/jobcard?jc=JC/...&exclude_plan=<id>
    * Everything the packing plan form fills from a job card number (or JR number):
@@ -672,6 +735,16 @@ function registerPackingMasterRoutes(app, pool) {
          LIMIT 1`;
       let found = await pool.query(findSql, [jc, fid]);
       if (!found.rows.length && fid) found = await pool.query(findSql, [jc, null]);
+      if (!found.rows.length) {
+        /* only the number typed ("3857"): take the job card ending with it when there is just one */
+        const ex = Number.isNaN(excludeId) ? null : excludeId;
+        let tail = await jobCardsEndingWith(jc, fid, ex);
+        if (!tail.length && fid) tail = await jobCardsEndingWith(jc, null, ex);
+        if (tail.length === 1) found = await pool.query(findSql, [tail[0].job_card_no, null]);
+        else if (tail.length > 1) {
+          return res.status(409).json({ ok: false, error: `${tail.length > JC_TAIL_LIMIT ? 'Many' : tail.length} job cards end in /${jc}. Pick one from the list.`, matches: tail.slice(0, JC_TAIL_LIMIT) });
+        }
+      }
       if (!found.rows.length) return res.status(404).json({ ok: false, error: `Job card ${jc} is not in the OR-JR report.` });
       const job = found.rows[0];
       const jobCard = clean(job.job_card_no, 60) || jc;
@@ -784,6 +857,34 @@ function registerPackingMasterRoutes(app, pool) {
     } catch (err) { sendServerError(res, err); }
   });
 
+  /**
+   * POST /api/packing/standards/delete-all[?commit=1]
+   * Superadmin only: removes every item packing standard of the selected factory
+   * in one go (for a fresh import). Rows are switched off (is_active = FALSE), the
+   * same as the single-row Remove, so the factory servers get it through sync and
+   * a later import brings the rows back. Without commit it only counts.
+   */
+  app.post('/api/packing/standards/delete-all', async (req, res) => {
+    try {
+      const w = requireWriter(req, res); if (!w) return;
+      if (!isSuperadminUser(req.auth)) return res.status(403).json({ ok: false, error: 'Only Superadmin can delete all item packing standards.' });
+      await ensureTables();
+      const commit = String(req.query.commit || req.body?.commit || '') === '1';
+      if (!commit) {
+        const c = await pool.query('SELECT COUNT(*)::int AS n FROM packing_item_standards WHERE factory_id = $1 AND is_active', [w.factoryId]);
+        return res.json({ ok: true, committed: false, count: c.rows[0].n });
+      }
+      if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') {
+        return res.status(400).json({ ok: false, error: 'Type DELETE to confirm.' });
+      }
+      const r = await pool.query(
+        `UPDATE packing_item_standards SET is_active = FALSE, updated_by = $2, updated_at = NOW()
+          WHERE factory_id = $1 AND is_active`, [w.factoryId, w.user]);
+      console.log(`[Packing] ${w.user} deleted all item packing standards of factory ${w.factoryId}: ${r.rowCount || 0} rows`);
+      res.json({ ok: true, committed: true, deleted: r.rowCount || 0 });
+    } catch (err) { sendServerError(res, err); }
+  });
+
   app.get('/api/packing/standards/export.xlsx', async (req, res) => {
     try {
       if (!requireReader(req, res)) return;
@@ -843,7 +944,7 @@ function registerPackingMasterRoutes(app, pool) {
       }
       const a = analyseImportRows(sheetRows);
       if (a.missingHeaders.length) {
-        return res.status(400).json({ ok: false, error: `Columns not found: ${a.missingHeaders.join(', ')}. Expected ItemCode, ItemName, Store, CycleTime, Persons, PartyGroup.` });
+        return res.status(400).json({ ok: false, error: `Columns not found: ${a.missingHeaders.join(', ')}. Expected ItemCode, ItemName, Store, CycleTime, Persons, PartyGroup (or the JMS export: Item Code, Item Name, Station, Cycle Time, Persons, Party Group).` });
       }
       const commit = String(req.query.commit || req.body?.commit || '') === '1';
 

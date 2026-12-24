@@ -29,6 +29,7 @@
  *   /api/chat/hr/...  the JMS Chat app (chat session, always MAIN)
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const core = require('./hrmsCore');
 
@@ -158,7 +159,7 @@ function registerHrmsRoutes(app, pool) {
     if (!u) throw new HttpError(401, 'Please sign in again');
     const { rows: [t] } = await pool.query(
       'SELECT COUNT(*)::int AS n FROM hr_employee_profiles WHERE manager_user_id = $1 AND COALESCE(is_active, TRUE) = TRUE', [u.id]);
-    return { id: Number(u.id), username: u.username, role: lower(u.role_code), is_hr: core.isHrRole(u.role_code), team_count: t ? t.n : 0 };
+    return { id: Number(u.id), username: u.username, role: lower(u.role_code), is_hr: accessEngine.hasRight(u, 'hr.manage'), team_count: t ? t.n : 0 };
   }
 
   const mainOnly = () => {

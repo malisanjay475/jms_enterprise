@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -77,6 +78,7 @@ fun VerifyScreen(
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     var holdFor by remember { mutableStateOf<VerifySlot?>(null) }
+    var holdType by remember { mutableStateOf("HOLD") }
     var deviationFor by remember { mutableStateOf<VerifySlot?>(null) }
     var rejectFor by remember { mutableStateOf<VerifySlot?>(null) }
 
@@ -193,9 +195,11 @@ fun VerifyScreen(
                                 label = if (entries.size > 1) entryLabel(slot) else null,
                                 busy = s.busySlot == entryKey(slot) || s.busySlot == hourKey(hour),
                                 onVerify = { g, r, rmk -> vm.submit(slot, g, r, rmk) },
-                                onHold = { holdFor = slot },
+                                onHold = { holdType = "HOLD"; holdFor = slot },
+                                onRework = { holdType = "REWORK"; holdFor = slot },
                                 onDeviation = { deviationFor = slot },
-                                onReject = { rejectFor = slot }
+                                onReject = { rejectFor = slot },
+                                onLabels = labelsFor(slot)?.let { (st, q) -> { vm.offerLabels(slot, st, q) } }
                             )
                         }
                     }
@@ -208,9 +212,10 @@ fun VerifyScreen(
     holdFor?.let { slot ->
         HoldDialog(
             slot = slot,
+            type = holdType,
             onDismiss = { holdFor = null },
             onConfirm = { reason, qty, rmk, photos ->
-                vm.placeHold(slot, reason, qty, rmk, photos)
+                vm.placeHold(slot, reason, qty, rmk, photos, holdType)
                 holdFor = null
             }
         )
@@ -224,6 +229,14 @@ fun VerifyScreen(
                 vm.submitReject(slot, reason)
                 rejectFor = null
             }
+        )
+    }
+
+    s.labelOffer?.let { offer ->
+        LabelPrintDialog(
+            offer = offer,
+            onDismiss = { vm.dismissLabels() },
+            onPrint = { n, short -> vm.printLabels(n, short) }
         )
     }
 
@@ -276,11 +289,14 @@ private fun SlotCard(
     busy: Boolean,
     onVerify: (Int, Int, String) -> Unit,
     onHold: () -> Unit,
+    onRework: () -> Unit,
     onDeviation: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    onLabels: (() -> Unit)? = null
 ) {
     val st = slot.verify_status ?: ""
     val (badgeText, badgeColor) = when {
+        slot.qc_hold && slot.qc_hold_type.equals("REWORK", ignoreCase = true) -> "↻ Rework" to Warn
         slot.qc_hold -> "⏸ On Hold" to Warn
         slot.qc_verified && st.equals("Rejected", ignoreCase = true) -> "✕ Rejected" to Crit
         slot.qc_verified && st.equals("Deviation", ignoreCase = true) -> "◆ Deviation" to Warn
@@ -333,8 +349,15 @@ private fun SlotCard(
                 )
             }
 
-            if (slot.qc_verified && !expanded) {
-                TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) { Text("Re-verify") }
+            if ((slot.qc_verified && !expanded) || onLabels != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (slot.qc_verified && !expanded) {
+                        TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) { Text("Re-verify") }
+                    }
+                    if (onLabels != null) {
+                        TextButton(onClick = onLabels, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("🏷 Print labels", fontWeight = FontWeight.Bold) }
+                    }
+                }
             }
 
             if (expanded) {
@@ -377,7 +400,7 @@ private fun SlotCard(
                 }
                 Spacer(Modifier.size(8.dp))
 
-                // HOLD | Deviation — secondary row
+                // HOLD | REWORK, then Deviation | Reject
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = onHold, enabled = !busy,
@@ -385,6 +408,15 @@ private fun SlotCard(
                         border = BorderStroke(1.dp, Crit),
                         modifier = Modifier.weight(1f).height(40.dp)
                     ) { Text("● HOLD", color = Crit, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = onRework, enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Warn),
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) { Text("↻ REWORK", color = Warn, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.size(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = onDeviation, enabled = !busy,
                         shape = RoundedCornerShape(10.dp),
@@ -401,6 +433,99 @@ private fun SlotCard(
             }
         }
     }
+}
+
+/** Which labels a checked entry prints: Hold -> QC HOLD, Rework -> QC REWORK, Rejected -> QC REJECT, else QC OK. */
+private fun labelsFor(slot: VerifySlot): Pair<String, Int>? = when {
+    slot.qc_hold && slot.qc_hold_type.equals("REWORK", ignoreCase = true) -> "REWORK" to (slot.qc_hold_qty ?: slot.sup_good_qty ?: 0)
+    slot.qc_hold -> "HOLD" to (slot.qc_hold_qty ?: slot.sup_good_qty ?: 0)
+    slot.qc_verified && (slot.verify_status ?: "").equals("Rejected", ignoreCase = true) -> "REJECT" to (slot.sup_good_qty ?: 0)
+    slot.qc_verified -> "OK" to (slot.qc_good_qty ?: slot.sup_good_qty ?: 0)
+    else -> null
+}?.takeIf { it.second > 0 }
+
+@Composable
+private fun LabelPrintDialog(
+    offer: LabelOffer,
+    onDismiss: () -> Unit,
+    onPrint: (count: Int, short: Boolean) -> Unit
+) {
+    val info = offer.info
+    val max = info?.max_count ?: 0
+    var count by remember(offer.slot.dpr_entry_id, offer.status, info) { mutableStateOf(if (max > 0) max.toString() else "") }
+    val n = count.toIntOrNull() ?: 0
+    val statusColor = when (offer.status) { "REJECT", "HOLD" -> Crit; "REWORK" -> Warn; else -> Good }
+    var short by remember(offer.slot.dpr_entry_id, offer.status, info) { mutableStateOf(false) }
+    val left = info?.carry_left ?: 0
+    val done = info?.already_labels != null
+    AlertDialog(
+        onDismissRequest = { if (!offer.sending) onDismiss() },
+        title = { Text("Print labels · ${offer.slot.hour_slot}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().border(2.dp, statusColor, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("QC ${offer.status}", color = statusColor, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold) }
+                when {
+                    offer.loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Checking the plan qty…", fontSize = 13.sp)
+                    }
+                    info != null && done -> Text(
+                        "Labels for this check were already done (${info.already_labels}). Ask PPC to reprint from the Planning Board if a label is lost.",
+                        color = Crit, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                    )
+                    info != null -> {
+                        val std = info.sfg_std.toInt()
+                        val carried = if (info.carry_in > 0) " + ${info.carry_in} carried = ${info.total_qty} pcs" else ""
+                        Text("${offer.qty} pcs$carried ÷ SFG std $std = ${info.suggested_count} full label${if (info.suggested_count == 1) "" else "s"}", fontSize = 14.sp)
+                        if (left > 0) {
+                            Text(
+                                if (short) "$left pcs print now on a part-box label." else "$left pcs carry to the next label of this job.",
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Warn
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = short, onCheckedChange = { short = it })
+                                Text("Print the $left pcs now (job end / part box)", fontSize = 13.sp)
+                            }
+                        }
+                        Text(
+                            "Plan ${info.plan_qty.toInt()} pcs · ${info.remaining_labels} label${if (info.remaining_labels == 1) "" else "s"} left for this job",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (max > 0 && !short) OutlinedTextField(
+                            value = count, onValueChange = { count = it.filter(Char::isDigit).take(4) },
+                            label = { Text("Labels to print (max $max)") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            isError = n < 1 || n > max,
+                            modifier = Modifier.fillMaxWidth()
+                        ) else if (max == 0 && info.suggested_count > 0) Text(
+                            "All labels for this job are printed. Ask PPC to print more.",
+                            color = Crit, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                offer.error?.let { Text(it, color = Crit, fontSize = 13.sp) }
+                Text("Prints on the QC label PC.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            // Short: all full labels + the part box. Nothing full and nothing short: the
+            // pieces are only carried (no paper).
+            val full = if (short) max else n
+            val labels = full + if (short && left > 0) 1 else 0
+            val ok = info != null && !done && if (short) labels > 0 else (n in 1..max || (max == 0 && info.suggested_count == 0 && left > 0))
+            Button(
+                onClick = { onPrint(full, short) },
+                enabled = !offer.loading && !offer.sending && ok
+            ) {
+                if (offer.sending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                else Text(if (labels > 0) "Print $labels" else "Carry $left pcs")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !offer.sending) { Text("Not now") } }
+    )
 }
 
 @Composable
@@ -622,6 +747,7 @@ private fun DeviationDialog(
 @Composable
 private fun HoldDialog(
     slot: VerifySlot,
+    type: String = "HOLD",
     onDismiss: () -> Unit,
     onConfirm: (reason: String, qty: Int?, remarks: String, photos: List<File>) -> Unit
 ) {
@@ -647,11 +773,12 @@ private fun HoldDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Place QC HOLD · ${slot.hour_slot}") },
+        title = { Text("Place QC $type · ${slot.hour_slot}") },
         text = {
             Column {
                 Text(
-                    "Blocks scanner shifting for this slot until released.",
+                    if (type == "REWORK") "Pieces go for rework. Blocks scanner shifting for this slot until released."
+                    else "Blocks scanner shifting for this slot until released.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.size(10.dp))
@@ -663,7 +790,7 @@ private fun HoldDialog(
                 Spacer(Modifier.size(8.dp))
                 OutlinedTextField(
                     value = qty, onValueChange = { qty = it.filter(Char::isDigit) },
-                    label = { Text("Qty on hold") }, singleLine = true,
+                    label = { Text(if (type == "REWORK") "Qty for rework" else "Qty on hold") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -702,7 +829,7 @@ private fun HoldDialog(
             Button(
                 onClick = { onConfirm(reason.trim(), qty.toIntOrNull(), remarks, photos) },
                 enabled = reason.isNotBlank()
-            ) { Text("Place HOLD") }
+            ) { Text("Place $type") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

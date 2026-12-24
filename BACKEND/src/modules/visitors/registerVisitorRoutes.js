@@ -461,6 +461,13 @@ function registerVisitorRoutes(app, pool) {
       where.push("v.status IN ('booked', 'pending')");
     } else if (view === 'all') {
       if (!a.anySeesAll) throw forbidden('Only Super Admin, Admin, CFO and visitor admins can see all visitors');
+      if (q.page != null) {
+        if (q.history !== '1' && q.from && q.to && q.to < q.from) throw bad('The end date is before the start date');
+        const ids = (await myFactories(a)).filter(f => a.seesAll(f.id)).map(f => f.id);
+        const result = await require('./visitorDirectory').directory(pool, q, ids, LIST_COLS);
+        const rows = await decorate(a, result.rows.filter(v => a.seesAll(v.factory_id)), { withToken: true });
+        return { ok: true, view, ...result, rows, names: await names(rows.flatMap(v => [v.host_username, v.created_by, v.decided_by])) };
+      }
       const t = core.istToday();
       const f0 = from || new Date(Date.now() - 29 * 86400000 + 330 * 60000).toISOString().slice(0, 10);
       const t0 = to || t;
@@ -999,12 +1006,21 @@ function registerVisitorRoutes(app, pool) {
     const [y, m] = today.split('-').map(Number);
     const start = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 10);
     const { rows } = await pool.query(
-      `SELECT v.status, v.kind, v.people_count, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.checkin_at, v.checkout_at
+      `SELECT v.factory_id, v.status, v.kind, v.people_count, to_char(v.visit_date, 'YYYY-MM-DD') AS visit_date, v.checkin_at, v.checkout_at
          FROM vm_visits v
         WHERE v.factory_id = ANY($1::int[]) AND (v.visit_date >= $2::date OR v.status = 'inside' OR v.checkin_at >= $2::date)
         LIMIT 200000`, [ids, start]
     );
-    return { ok: true, factories: mine, factory: Number.isFinite(want) ? want : null, ...core.buildStats(rows, today) };
+    const byFactory = new Map(mine.filter(f => ids.includes(f.id)).map(f =>
+      [f.id, { name: f.name, today: { came: 0, inside: 0, waiting: 0 } }]));
+    for (const visit of rows) {
+      const counts = byFactory.get(visit.factory_id).today;
+      if (visit.status === 'inside') counts.inside++;
+      if (visit.checkin_at && core.istToday(new Date(visit.checkin_at).getTime()) === today) counts.came++;
+      if (core.WAITING.includes(visit.status) && visit.visit_date >= today) counts.waiting++;
+    }
+    const comparison = [...byFactory.values()];
+    return { ok: true, comparison, factories: mine, factory: Number.isFinite(want) ? want : null, ...core.buildStats(rows, today) };
   };
 
   // ---------------- routes ----------------

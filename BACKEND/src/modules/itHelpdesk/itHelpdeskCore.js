@@ -16,6 +16,12 @@
  *                     the row (files on disk would stay on the server they were saved on).
  *
  * Superadmins always count as IT Head. While no head is listed, superadmins run the team.
+ *
+ * Desks (18-Dec-2026): every ticket belongs to a desk.
+ *   it        IT-#### hardware, network, printers ... (the original helpdesk)
+ *   software  SQ-#### Software Queries: JMS, ERP, reports ... with its own SLA (P1 4h, P2 24h, P3 72h);
+ *             'waiting on user' stops its clock (due_at moves on by the paused time).
+ * An it_team member works on desk 'it', 'software' or 'both'; heads see both desks.
  */
 
 const STATUSES = ['open', 'assigned', 'in_progress', 'waiting_user', 'resolved', 'closed', 'cancelled'];
@@ -30,6 +36,19 @@ const PRIORITY_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', l
 /* Hours to fix (resolution target) per priority. */
 const SLA_HOURS = { critical: 2, high: 4, medium: 24, low: 72 };
 const CATEGORIES = ['Hardware', 'Software', 'Network / Internet', 'Printer', 'Email', 'JMS / ERP Access', 'CCTV', 'Phone / Mobile', 'Other'];
+const DESKS = ['it', 'software'];
+const DESK_LABEL = { it: 'IT desk', software: 'Software desk' };
+const TEAM_DESKS = ['it', 'software', 'both'];
+/* Software desk: three levels. 'critical' is not used there (treated as P1). */
+const SW_PRIORITIES = ['high', 'medium', 'low'];
+const SW_PRIORITY_LABEL = { critical: 'P1 · Work stopped', high: 'P1 · Work stopped', medium: 'P2 · Blocked', low: 'P3 · How-to / change' };
+const SW_SLA_HOURS = { critical: 4, high: 4, medium: 24, low: 72 };
+/* What the software query is about (kept in `category` for software tickets). */
+const SW_CATEGORIES = ['JMS', 'ERP', 'JMS Chat app', 'Reports / Excel', 'Tally', 'Email / Office', 'Other software'];
+const QUERY_TYPES = ['error', 'how_to', 'access', 'change_request'];
+const QUERY_TYPE_LABEL = { error: 'Error / not working', how_to: 'How to do', access: 'Access / rights', change_request: 'Change / new need' };
+const ROOT_CAUSES = ['bug', 'training', 'wrong_data', 'access', 'change', 'hardware', 'other'];
+const ROOT_CAUSE_LABEL = { bug: 'Bug in software', training: 'User did not know (training)', wrong_data: 'Wrong data entered', access: 'Access / rights', change: 'Change done', hardware: 'Hardware / network', other: 'Other' };
 const AUTO_CLOSE_DAYS = 3;
 const REOPEN_DAYS = 7;
 const MAX_PHOTO_CHARS = 350000; // ~250 KB JPEG as a data URL (pages resize photos first); keeps sync batches small
@@ -116,38 +135,79 @@ function ensureSchema(pool) {
       CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_it_ticket_events ON it_ticket_events (sync_id);
       CREATE INDEX IF NOT EXISTS idx_it_ticket_events_ticket ON it_ticket_events (ticket_sync_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_it_ticket_events_by ON it_ticket_events (LOWER(by_user), created_at DESC);
+      ALTER TABLE it_team ADD COLUMN IF NOT EXISTS desk TEXT NOT NULL DEFAULT 'it';
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS desk TEXT NOT NULL DEFAULT 'it';
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS module TEXT;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS page_url TEXT;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS app_version TEXT;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS query_type TEXT;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS root_cause TEXT;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS waiting_since TIMESTAMPTZ;
+      ALTER TABLE it_tickets ADD COLUMN IF NOT EXISTS sla_paused_minutes INTEGER NOT NULL DEFAULT 0;
+      CREATE INDEX IF NOT EXISTS idx_it_tickets_desk ON it_tickets (desk, status, created_at DESC);
     `).catch((err) => { schemaReady = null; throw err; });
   }
   return schemaReady;
 }
 
 /** The signed-in user (verified session only) with role and IT membership. */
+// Match JMS factory access: explicit assignments limit remote-login accounts too.
+// A LOCAL node can only serve its configured factory.
+function factoryScopeSql({ joiningIT = false } = {}) {
+  const local = Number(localFactoryId());
+  const localClause = isLocal() ? (Number.isSafeInteger(local) && local > 0 ? `AND f.id = ${local}` : 'AND FALSE') : '';
+  return `ARRAY(SELECT f.id::int FROM factories f WHERE f.is_active ${localClause}
+    AND (LOWER(u.role_code) = 'superadmin' OR u.username = 'superadmin'
+      OR EXISTS (SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id AND uf.factory_id = f.id)
+      OR (${joiningIT ? 'FALSE' : 'TRUE'} AND u.role_code = 'chat_user' AND u.factory_id = f.id AND NOT EXISTS (
+        SELECT 1 FROM user_factories uf WHERE uf.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM it_team staff WHERE LOWER(staff.username) = LOWER(u.username) AND staff.active))
+      OR (u.global_access IS TRUE AND NOT EXISTS (
+        SELECT 1 FROM user_factories uf JOIN factories af ON af.id = uf.factory_id
+        WHERE uf.user_id = u.id AND af.is_active)))
+    ORDER BY f.id)`;
+}
+
+function mayRead(a, t, internal = false) {
+  if (!a || (internal && !a.is_it)) return false;
+  // Historical app tickets without a factory remain visible to MAIN superadmins only.
+  if (t.factory_id == null) return !!a.superadmin && !isLocal();
+  if (!a.factory_ids.includes(Number(t.factory_id))) return false;
+  if (t.kind === 'task') return a.is_head || (a.is_it && lower(t.assigned_to) === lower(a.username));
+  // Desk: IT people see their own desk (IT or Software); heads see both.
+  const onDesk = a.is_it && (a.is_head || (a.desks || []).includes(deskOf(t.desk)));
+  return onDesk || lower(t.raised_by) === lower(a.username);
+}
+
 async function loadActor(pool, username) {
   if (!username) return null;
   const { rows: [u] } = await pool.query(
-    `SELECT u.username, u.role_code, u.factory_id, COALESCE(u.is_active, TRUE) AS active
+    `SELECT u.username, u.role_code, u.factory_id, ${factoryScopeSql()} AS factory_ids, COALESCE(u.is_active, TRUE) AS active
        FROM users u WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]
   ).catch(() => ({ rows: [] }));
   if (!u || !u.active) return null;
   const { rows: [t] } = await pool.query(
-    'SELECT role FROM it_team WHERE LOWER(username) = LOWER($1) AND active', [u.username]
+    'SELECT role, desk FROM it_team WHERE LOWER(username) = LOWER($1) AND active', [u.username]
   );
   const superadmin = lower(u.role_code) === 'superadmin';
   const head = superadmin || (t && t.role === 'head');
+  const desks = head ? [...DESKS] : !t ? [] : t.desk === 'both' ? [...DESKS] : [DESKS.includes(t.desk) ? t.desk : 'it'];
   return {
     username: u.username,
     role_code: u.role_code,
     factory_id: u.factory_id || null,
+    factory_ids: u.factory_ids,
     superadmin,
     is_head: !!head,
-    is_it: !!(head || t)
+    is_it: !!(head || t),
+    desks
   };
 }
 
 /** Active IT people, heads first. */
 async function teamList(pool) {
   const { rows } = await pool.query(
-    `SELECT username, role, skills FROM it_team WHERE active ORDER BY (role = 'head') DESC, LOWER(username)`
+    `SELECT it.username, it.role, it.skills, it.desk, ${factoryScopeSql()} AS factory_ids FROM it_team it JOIN users u ON LOWER(u.username) = LOWER(it.username) WHERE it.active AND COALESCE(u.is_active, TRUE) ORDER BY (it.role = 'head') DESC, LOWER(it.username)`
   );
   return rows;
 }
@@ -162,8 +222,20 @@ async function headUsernames(pool) {
   return s.map((r) => r.username);
 }
 
-function slaDue(priority, from = new Date()) {
-  const h = SLA_HOURS[priority] || SLA_HOURS.medium;
+const deskOf = (v) => (DESKS.includes(v) ? v : 'it');
+const slaHours = (desk) => (deskOf(desk) === 'software' ? SW_SLA_HOURS : SLA_HOURS);
+const priorityLabel = (desk, p) => (deskOf(desk) === 'software' ? SW_PRIORITY_LABEL : PRIORITY_LABEL)[p] || p;
+/* A priority that is valid on the desk ('critical' becomes P1 on the software desk). */
+function priorityFor(desk, p) {
+  if (deskOf(desk) === 'software') return p === 'critical' ? 'high' : (SW_PRIORITIES.includes(p) ? p : 'medium');
+  return PRIORITIES.includes(p) ? p : 'medium';
+}
+/** Does this team member (it_team.desk) work on that desk? Heads work on both. */
+const worksOn = (member, desk) => !!member && (member.role === 'head' || member.desk === 'both' || deskOf(member.desk) === deskOf(desk));
+
+function slaDue(priority, from = new Date(), desk = 'it') {
+  const hours = slaHours(desk);
+  const h = hours[priority] || hours.medium;
   return new Date(from.getTime() + h * 3600 * 1000);
 }
 
@@ -171,9 +243,10 @@ function slaDue(priority, from = new Date()) {
  * Next ticket number. MAIN: IT-00001. A factory LOCAL: IT-F2-0001, so numbers made
  * while offline never clash with MAIN's or another factory's.
  */
-async function nextTicketNo(client) {
+async function nextTicketNo(client, desk = 'it') {
   const f = isLocal() ? (localFactoryId() || 0) : null;
-  const prefix = f == null ? 'IT-' : `IT-F${f}-`;
+  const base = deskOf(desk) === 'software' ? 'SQ' : 'IT';
+  const prefix = f == null ? `${base}-` : `${base}-F${f}-`;
   const width = f == null ? 5 : 4;
   await client.query("SELECT pg_advisory_xact_lock(hashtext('it_ticket_no'))");
   const { rows: [r] } = await client.query(
@@ -186,6 +259,9 @@ async function nextTicketNo(client) {
 module.exports = {
   STATUSES, OPEN_STATUSES, FINAL_STATUSES, STATUS_LABEL, PRIORITIES, PRIORITY_LABEL, SLA_HOURS, CATEGORIES,
   AUTO_CLOSE_DAYS, REOPEN_DAYS, MAX_PHOTO_CHARS,
+  DESKS, DESK_LABEL, TEAM_DESKS, SW_PRIORITIES, SW_PRIORITY_LABEL, SW_SLA_HOURS, SW_CATEGORIES,
+  QUERY_TYPES, QUERY_TYPE_LABEL, ROOT_CAUSES, ROOT_CAUSE_LABEL,
   isLocal, localFactoryId, clean, cleanText, lower,
-  ensureSchema, loadActor, teamList, headUsernames, slaDue, nextTicketNo
+  deskOf, slaHours, priorityLabel, priorityFor, worksOn,
+  factoryScopeSql, mayRead, ensureSchema, loadActor, teamList, headUsernames, slaDue, nextTicketNo
 };

@@ -273,6 +273,18 @@ class QcRepository(private val session: SessionStore) {
         "Verify ${items.firstOrNull()?.machine ?: ""} ${items.firstOrNull()?.hour_slot ?: ""} (${items.size} entries)"
     )
 
+    /** Labels for a checked entry. Not queued offline: the label PC must print now. */
+    suspend fun labelPrint(
+        req: com.jmsocean.qc.data.remote.LabelPrintRequest
+    ): Result<JsonElement?> = runCatching {
+        val body = json.encodeToString(com.jmsocean.qc.data.remote.LabelPrintRequest.serializer(), req)
+        val env = api.postJson("api/qc/labels/print", body.toRequestBody("application/json".toMediaTypeOrNull()))
+        if (!env.ok) error(env.error ?: "Label print failed")
+        env.data
+    }
+
+    fun labelSession() = sessionRef()
+
     suspend fun placeHold(
         machine: String,
         date: String,
@@ -283,9 +295,10 @@ class QcRepository(private val session: SessionStore) {
         reason: String,
         remarks: String,
         dprEntryId: Int? = null,
-        photos: List<File> = emptyList()
+        photos: List<File> = emptyList(),
+        holdType: String = "HOLD"
     ): Result<Unit> = if (photos.isNotEmpty()) placeHoldWithPhotos(
-        machine, date, shift, slot, jobCardNo, qtyOnHold, reason, remarks, dprEntryId, photos
+        machine, date, shift, slot, jobCardNo, qtyOnHold, reason, remarks, dprEntryId, photos, holdType
     ) else submitOrQueue(
         "api/qc/hold",
         com.jmsocean.qc.data.remote.HoldRequest.serializer(),
@@ -299,15 +312,17 @@ class QcRepository(private val session: SessionStore) {
             qty_on_hold = qtyOnHold,
             reason = reason,
             remarks = remarks,
-            dpr_entry_id = dprEntryId
+            dpr_entry_id = dprEntryId,
+            hold_type = holdType
         ),
-        "Hold $machine $slot"
+        "${if (holdType == "REWORK") "Rework" else "Hold"} $machine $slot"
     )
 
     /** A hold with photos goes straight to the server; the offline queue holds JSON only. */
     private suspend fun placeHoldWithPhotos(
         machine: String, date: String, shift: String, slot: String, jobCardNo: String,
-        qtyOnHold: Int?, reason: String, remarks: String, dprEntryId: Int?, photos: List<File>
+        qtyOnHold: Int?, reason: String, remarks: String, dprEntryId: Int?, photos: List<File>,
+        holdType: String = "HOLD"
     ): Result<Unit> = try {
         val sessionJson = buildJsonObject {
             put("username", session.username)
@@ -324,7 +339,8 @@ class QcRepository(private val session: SessionStore) {
             "qty_on_hold" to text(qtyOnHold?.toString() ?: ""),
             "reason" to text(reason),
             "remarks" to text(remarks),
-            "dpr_entry_id" to text(dprEntryId?.toString() ?: "")
+            "dpr_entry_id" to text(dprEntryId?.toString() ?: ""),
+            "hold_type" to text(holdType)
         )
         val parts = photos.take(4).map {
             MultipartBody.Part.createFormData("hold_images", it.name, it.asRequestBody("image/jpeg".toMediaTypeOrNull()))

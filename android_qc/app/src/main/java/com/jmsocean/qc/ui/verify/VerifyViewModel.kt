@@ -26,10 +26,27 @@ data class VerifyUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val busySlot: String? = null,   // entry key (see entryKey) currently submitting
-    val message: String? = null
+    val message: String? = null,
+    /** "Print labels?" after a Verify / Hold / Reject (or the card's Labels button). */
+    val labelOffer: LabelOffer? = null
 ) {
     val pendingCount: Int get() = slots.count { !it.qc_verified }
 }
+
+/**
+ * Labels for one checked entry: status OK / HOLD / REJECT, qty = pieces checked.
+ * info comes from the server (dry run): how many labels the qty makes and how many the
+ * plan still allows.
+ */
+data class LabelOffer(
+    val slot: VerifySlot,
+    val status: String,
+    val qty: Int,
+    val info: com.jmsocean.qc.data.remote.LabelPrintInfo? = null,
+    val loading: Boolean = true,
+    val sending: Boolean = false,
+    val error: String? = null
+)
 
 class VerifyViewModel : ViewModel() {
     private val repo = QcApp.instance.repository
@@ -116,6 +133,7 @@ class VerifyViewModel : ViewModel() {
                 .onSuccess {
                     _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} verified.") }
                     load()
+                    offerLabels(slot, "OK", good)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -138,8 +156,9 @@ class VerifyViewModel : ViewModel() {
         viewModelScope.launch {
             repo.verifySubmitBatch(items)
                 .onSuccess {
-                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified.") }
+                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified. Tap Labels on each entry to print.") }
                     load()
+                    if (todo.size == 1) offerLabels(todo[0], "OK", todo[0].sup_good_qty ?: 0)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -172,11 +191,66 @@ class VerifyViewModel : ViewModel() {
             ).onSuccess {
                 _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} rejected.") }
                 load()
+                offerLabels(slot, "REJECT", slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
 
-    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList()) {
+    internal fun labelSession() = repo.labelSession()
+
+    /** Open the "Print labels" sheet and ask the server how many labels this makes. */
+    fun offerLabels(slot: VerifySlot, status: String, qty: Int) {
+        if (qty <= 0) return
+        val offer = LabelOffer(slot = slot, status = status, qty = qty)
+        _state.update { it.copy(labelOffer = offer) }
+        viewModelScope.launch {
+            repo.labelPrint(labelRequest(offer, null, dryRun = true))
+                .onSuccess { data ->
+                    val info = runCatching {
+                        com.jmsocean.qc.data.remote.Network.json.decodeFromJsonElement(
+                            com.jmsocean.qc.data.remote.LabelPrintInfo.serializer(), data!!
+                        )
+                    }.getOrNull()
+                    _state.update { st ->
+                        if (st.labelOffer?.slot != slot) st
+                        else st.copy(labelOffer = st.labelOffer.copy(loading = false, info = info,
+                            error = if (info == null) "Could not read the label count." else null))
+                    }
+                }
+                .onFailure { e ->
+                    _state.update { st ->
+                        if (st.labelOffer?.slot != slot) st
+                        else st.copy(labelOffer = st.labelOffer.copy(loading = false, error = e.message))
+                    }
+                }
+        }
+    }
+
+    /** short = also print the pieces short of a box as a part-box label (nothing carried). */
+    fun printLabels(count: Int, short: Boolean = false) {
+        val offer = _state.value.labelOffer ?: return
+        _state.update { it.copy(labelOffer = offer.copy(sending = true, error = null)) }
+        viewModelScope.launch {
+            repo.labelPrint(labelRequest(offer, count, dryRun = false, short = short))
+                .onSuccess { data ->
+                    val obj = data as? kotlinx.serialization.json.JsonObject
+                    fun num(k: String) = (obj?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
+                    val printed = num("printed")
+                    val left = num("carry_left")
+                    val qc = "QC " + offer.status
+                    val what = when (printed) { 0 -> "No label printed"; 1 -> "1 label ($qc) sent to the label PC"; else -> "$printed labels ($qc) sent to the label PC" }
+                    val carry = if (left > 0) " · $left pcs carried to the next label" else ""
+                    _state.update {
+                        it.copy(labelOffer = null, message = "$what$carry.")
+                    }
+                }
+                .onFailure { e -> _state.update { st -> st.copy(labelOffer = st.labelOffer?.copy(sending = false, error = e.message)) } }
+        }
+    }
+
+    fun dismissLabels() = _state.update { it.copy(labelOffer = null) }
+
+    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList(), type: String = "HOLD") {
         val s = _state.value
         _state.update { it.copy(busySlot = entryKey(slot), error = null, message = null) }
         viewModelScope.launch {
@@ -184,13 +258,24 @@ class VerifyViewModel : ViewModel() {
                 machine = s.machine, date = s.date, shift = s.shift,
                 slot = slot.hour_slot, jobCardNo = slot.job_card_no ?: "",
                 qtyOnHold = qty, reason = reason, remarks = remarks,
-                dprEntryId = slot.dpr_entry_id, photos = photos
+                dprEntryId = slot.dpr_entry_id, photos = photos, holdType = type
             ).onSuccess {
-                _state.update { it.copy(busySlot = null, message = "HOLD placed on ${slot.hour_slot}. Scanning blocked.") }
+                _state.update { it.copy(busySlot = null, message = "$type placed on ${slot.hour_slot}. Scanning blocked.") }
                 load()
+                offerLabels(slot, type, qty ?: slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
+}
+
+// ── Labels (printed on the QC label PC) ──────────────────────────────────────
+private fun VerifyViewModel.labelRequest(o: LabelOffer, count: Int?, dryRun: Boolean, short: Boolean = false): com.jmsocean.qc.data.remote.LabelPrintRequest {
+    val s = state.value
+    return com.jmsocean.qc.data.remote.LabelPrintRequest(
+        session = labelSession(), dpr_entry_id = o.slot.dpr_entry_id,
+        machine = s.machine, dpr_date = s.date, shift = s.shift, hour_slot = o.slot.hour_slot,
+        qc_status = o.status, qty = o.qty, count = count, dry_run = dryRun, short_label = short
+    )
 }
 
 /** Busy-state key for one DPR entry (an hour can have two: main + colour change). */

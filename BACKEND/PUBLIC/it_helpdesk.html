@@ -19,15 +19,8 @@
         .hd h1 { font-family: 'Outfit', sans-serif; font-size: 23px; font-weight: 800; margin: 0; }
         .hd .sub { color: var(--mute); font-size: 12.5px; margin-top: 2px; }
         .tools { display: flex; gap: 8px; flex-wrap: wrap; }
-        .btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink); }
-        .btn:hover { background: #f1f5f9; }
-        .btn:disabled { opacity: .55; cursor: default; }
-        .btn.pri { background: #0f172a; color: #fff; border-color: #0f172a; }
-        .btn.pri:hover { background: #1e293b; }
         .btn.ok { background: #15803d; color: #fff; border-color: #15803d; }
         .btn.warn { background: #b45309; color: #fff; border-color: #b45309; }
-        .btn.danger { color: #b91c1c; }
-        .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
         .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
         .tabs button { border: 0; background: none; padding: 9px 13px; font-weight: 700; font-size: 13px; color: var(--mute); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 6px; align-items: center; }
         .tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
@@ -39,13 +32,9 @@
         .chips button { border: 0; background: none; border-radius: 8px; padding: 5px 10px; font-weight: 600; font-size: 12.5px; color: #334155; cursor: pointer; }
         .chips button.on { background: #0f172a; color: #fff; }
         .list { display: flex; flex-direction: column; gap: 8px; }
-        .tk { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; border-left: 4px solid #cbd5e1; }
-        .tk:hover { box-shadow: 0 2px 10px rgba(15, 23, 42, .07); }
-        .tk.p-critical { border-left-color: #dc2626; } .tk.p-high { border-left-color: #ea580c; } .tk.p-medium { border-left-color: #2563eb; } .tk.p-low { border-left-color: #94a3b8; }
         .tk .t1 { font-weight: 700; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .tk .no { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--mute); font-weight: 600; }
         .tk .t2 { color: var(--mute); font-size: 12px; display: flex; gap: 6px 12px; flex-wrap: wrap; }
-        .tk .rt { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
         .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 20px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
         .s-open { background: #dbeafe; color: #1d4ed8; } .s-assigned { background: #e0e7ff; color: #4338ca; } .s-in_progress { background: #fef3c7; color: #92400e; }
         .s-waiting_user { background: #fce7f3; color: #9d174d; } .s-resolved { background: #dcfce7; color: #166534; } .s-closed { background: #e2e8f0; color: #334155; } .s-cancelled { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
@@ -119,8 +108,162 @@
         .hbar .b i { display: block; height: 100%; background: #2563eb; }
         .hbar .n { width: 40px; text-align: right; font-weight: 700; }
         .chartBox { position: relative; height: 240px; }
-        @media (max-width: 640px) { .tk { grid-template-columns: 1fr; } .tk .rt { align-items: flex-start; flex-direction: row; flex-wrap: wrap; } .pris { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 640px) { .pris { grid-template-columns: repeat(2, 1fr); } }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+        .desks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+        .desks button { text-align: left; border: 1.5px solid var(--line, #e2e8f0); background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit }
+        .desks button b { display: block; font-size: 14px }
+        .desks button small { color: var(--mute, #64748b); font-size: 12px }
+        .desks button.on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px #bfdbfe }
+        .badge.desk-software { background: #ede9fe; color: #5b21b6 }
+        .badge.desk-it { background: #e0f2fe; color: #075985 }
+        @media (max-width: 560px) { .desks { grid-template-columns: 1fr } }
+
+        /* JMS Ocean controls */
+        .itd, .ovl { --ink:var(--text-main); --mute:#476679; --line:var(--border); --acc:var(--primary); color:var(--ink); }
+        .itd { padding:8px 12px 24px; box-sizing:border-box; }
+        .itd .hd { margin:0 0 18px; }
+        .hd h1 { display:flex; align-items:center; gap:10px; color:var(--text-main) !important; }
+        .hd h1 i { color:var(--primary); font-size:24px; }
+        .hd .sub { margin-top:5px; line-height:1.5; }
+        :is(.itd,.ovl) .btn { min-height:40px; line-height:1.3; }
+        :is(.itd,.ovl) .btn.sm { min-height:34px; padding:6px 11px; font-size:13px; }
+        :is(.itd,.ovl) .btn:not(.pri,.ok,.warn) { background:white; border-color:var(--border); color:var(--primary); }
+        :is(.itd,.ovl) .btn:not(.pri,.ok,.warn):hover { background:#f3fafc; border-color:var(--accent-cyan); }
+        :is(.itd,.ovl) .btn.danger:not(.pri,.ok,.warn) { color:#ac1e24; border-color:#f4c6ca; }
+        :is(.itd,.ovl) .btn.danger:not(.pri,.ok,.warn):hover { background:#fff1f2; border-color:#dc4545; }
+        :is(.itd,.ovl) .btn.ok:hover { background:#116332; }
+        :is(.itd,.ovl) .btn.warn:hover { background:#91400b; }
+        :is(.itd,.ovl) button:enabled:active { transform:translateY(1px); box-shadow:none; }
+        :is(.itd,.ovl) button:disabled { opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
+        :is(.itd,.ovl) :focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+        .itd .tabs { gap:8px; margin-bottom:14px; }
+        .itd .tabs button { min-height:42px; gap:8px; border-radius:8px 8px 0 0; }
+        .itd .tabs button.on { border-color:var(--primary); color:var(--primary); background:var(--bg-card); }
+        .itd .bar { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:var(--shadow-sm); margin-bottom:16px; gap:10px; }
+        .itd .chips { background:var(--bg-body); border:0; padding:4px; gap:3px; }
+        .itd .chips button { min-height:32px; padding:6px 12px; border-radius:7px; color:var(--mute); }
+        .itd :is(.tabs,.chips) button:hover { color:var(--primary); background:var(--primary-light); }
+        .itd .chips button.on { background:white; color:var(--primary); box-shadow:0 1px 4px #07245029; }
+        :is(.itd,.ovl) .inp { min-height:40px; max-width:100%; border-radius:9px; border-color:#c4dbe5; color:var(--ink); }
+        .itd #fQ { margin-left:auto; padding-left:14px; }
+        .itd .tk .t1 { font-size:15px; line-height:1.45; }
+        .itd .tk .no { color:var(--primary); background:var(--bg-body); padding:3px 7px; border-radius:6px; font:600 12px monospace; }
+        .itd .tk .t2 { margin-top:8px; gap:7px 16px; }
+        .itd .badge { padding:4px 9px; font-size:12px; }
+        .itd .empty,.itd .kpi { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow-sm); }
+        .itd .kpi b { font-size:25px; }
+        .itd .hbar .b i { background:linear-gradient(90deg,var(--primary),var(--accent-teal)); }
+        .ovl .btn[aria-label="Close"] { padding:0; width:36px; height:36px; flex:none; }
+        .ovl .md { padding:22px; border-radius:14px; background:var(--bg-card); }
+        .ovl .foot { border-top:1px solid var(--border); padding-top:15px; gap:10px; }
+        .ovl :is(.cats,.pris) button { min-height:38px; border-radius:9px; }
+        .ovl :is(.cats,.pris) button:not(.on):hover { background:var(--bg-body); border-color:var(--accent-cyan); }
+        .ovl .cats button.on { background:var(--primary); border-color:var(--primary); color:white; }
+        .ovl .pris button.on { box-shadow:inset 0 0 0 1px currentColor; }
+        @media(max-width:700px) {
+            .itd { padding:6px; }
+            .hd .tools,.itd .chips { width:100%; }
+            .hd #bRaise,.itd .chips button,.ovl .foot .btn { flex:1 0 auto; }
+            .itd .bar { gap:8px; padding:9px; }
+            .itd .bar .inp { flex:1 1 125px; min-width:0; }
+            .itd #fQ { flex:1 1 100% !important; }
+            .itd .chips button { padding:6px; min-height:38px; }
+            .ovl .md { padding:16px; }
+            .ovl .md .row { flex-wrap:wrap; }
+            .ovl .md .row > * { min-width:min(220px,100%); }
+            :is(.itd,.ovl) .btn { min-height:44px; padding:9px 12px; }
+        }
+
+        .itd { container:helpdesk / inline-size; }
+        .itd .hd { margin-bottom:14px; }
+        .itd .tabs:has(button:only-child) { display:none; }
+        #overview { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:0 0 18px; }
+        #overview:empty { display:none; }
+        #overview > div,.desk { border:1px solid var(--border); border-radius:14px; background:white; box-shadow:0 3px 9px #024c8108; }
+        #overview > div { display:flex; align-items:center; padding:17px 20px; gap:15px; color:var(--mute); font-size:13px; font-weight:600; }
+        #overview strong { display:block; font-size:26px; line-height:1.12; margin-top:4px; color:var(--ink); }
+        #overview i,.subject > i { display:grid; place-items:center; width:46px; height:46px; border-radius:13px; background:#e6f2ff; color:var(--primary); font-size:21px; flex:none; }
+        #overview > div:nth-child(2) i { background:#e0f7f5; color:#007f80; }
+        #overview > div:nth-child(3) i { background:#fff4da; color:#ae6704; }
+        #overview > div:last-child i { background:#ffebec; color:#c93042; }
+        .desk .bar { border:0; box-shadow:none; margin:0; padding:16px 18px; }
+        .deskSearch { position:relative; flex:1 1 185px; max-width:350px; margin-left:auto; }
+        .deskSearch i { position:absolute; left:13px; top:12px; color:var(--mute); }
+        .desk .deskSearch #fQ { width:100%; padding-left:36px; }
+        .desk .list { gap:0; }
+        .desk .tk { cursor:pointer; overflow-wrap:anywhere; background:white; }
+        .deskHead,.itd .desk .tk { display:grid; grid-template-columns:minmax(0,1fr) 10% 13% 14% 12% 16px; gap:12px; align-items:center; padding:18px 20px; border:0; border-top:1px solid var(--border); box-shadow:none; border-radius:0; }
+        .deskHead { padding-block:12px; background:#f4f9fc; color:var(--mute); font-size:12px; font-weight:650; }
+        .desk .tk:last-child { border-radius:0 0 14px 14px; }
+        .desk .tk:hover,.desk .tk:focus-visible { background:#f4fbfd; }
+        .subject { display:flex; align-items:center; gap:13px; min-width:0; }
+        .subject > i { width:40px; height:40px; border-radius:11px; background:var(--bg-body); font-size:18px; }
+        .subject > div { min-width:0; }
+        .desk .tk .t2 { margin-top:5px; gap:5px 11px; align-items:center; }
+        .desk .tk .no { background:none; padding:0; font-family:inherit; }
+        .desk .badge { font-weight:600; white-space:normal; }
+        .desk [class*="badge pr-"] { background:none; padding:0; text-transform:capitalize; }
+        .desk [class*="badge pr-"]::before { content:''; background:currentColor; width:7px; height:7px; border-radius:50%; margin-right:3px; flex:none; }
+        .desk .owner,.desk .due,.desk .bi-chevron-right { color:var(--mute); }
+        .desk .late { color:#b42335; font-weight:650; }
+        @container helpdesk (max-width:960px) {
+            #overview { gap:8px; }
+            #overview > div { padding:12px; gap:9px; }
+            .deskHead { display:none; }
+            .itd .desk .tk { display:flex; flex-wrap:wrap; gap:12px 18px; padding:16px; position:relative; }
+            .desk .subject { width:100%; padding-right:16px; }
+            .desk .bi-chevron-right { position:absolute; top:22px; right:13px; }
+            .desk .due { margin-left:auto; }
+            .desk .chips { width:100%; }
+            .desk .chips button { flex:auto; }
+        }
+        @container helpdesk (max-width:650px) {
+            #overview { grid-template-columns:1fr 1fr; margin-bottom:12px; }
+            #overview strong { font-size:21px; }
+            #overview i { width:34px; height:34px; font-size:17px; border-radius:9px; }
+            .desk .bar { padding:10px; }
+            .deskSearch { flex-basis:100%; max-width:none; }
+            .desk .subject { align-items:start; }
+            .desk .subject > i { display:none; }
+            .desk .owner { flex-basis:100%; order:2; }
+        }
+        .itd .tools { align-items:center; }
+        .itd .hd h1 { flex-wrap:wrap; }
+        #deskRole { line-height:1.4; font-family:inherit; font-size:12px; font-weight:600; letter-spacing:0; color:var(--primary); background:#dceefa; padding:5px 10px; border-radius:20px; }
+        .factoryPick { position:relative; min-width:150px; max-width:290px; }
+        .factoryPick i { position:absolute; top:12px; left:13px; color:var(--primary); pointer-events:none; }
+        .itd #deskFactory { width:100%; padding-left:36px; color:var(--primary); font-weight:600; cursor:pointer; background:white; }
+        #deskFactory:disabled { opacity:1; cursor:default; }
+        .itd .tools .btn { white-space:nowrap; }
+        .itd .tools .btn i,.ovl .btn i { font-size:16px; line-height:1; }
+        .itd .tools .btn:not(.pri) { box-shadow:0 2px 4px #07245008; }
+        .itd .tools .btn:focus-visible,.ovl .btn:focus-visible { outline-offset:3px; }
+        .desk .bar .inp:focus,.ovl .inp:focus { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-light); }
+        .itd .desk .chips button.on { background:var(--primary); color:white; }
+        .itd .tabs button.on { border-bottom:3px solid var(--primary); }
+        .itd button[aria-pressed=true] i { color:inherit; }
+        .ovl .btn[aria-label=Close] { border-radius:50%; }
+        .ovl .foot .btn { min-width:108px; }
+        .ovl .btn.sm { font-size:13px; }
+        .itd .desk .tk:focus-visible { outline-offset:-3px; }
+        @container helpdesk (max-width:740px) {
+            .itd .tools,.factoryPick { width:100%; max-width:none; }
+            .itd .tools .btn { min-height:42px; flex:auto; padding:9px 10px; font-size:13px; }
+            .itd .desk .bar select { flex:1 1 120px; min-width:0; }
+        }
+        .itd .rights :is(th,td) { text-align:left; padding:14px 12px; }
+        .itd .rights td:last-child { white-space:normal; min-width:200px; }
+        #accessQuery { margin-right:auto; }
+        @container helpdesk (min-width:741px) and (max-width:1190px) {
+            .desk .chips { width:100%; }
+            .desk .chips button { flex:1; }
+            .deskSearch { max-width:none; }
+        }
+        @container helpdesk (max-width:740px) {
+            .itd .tabs { flex-wrap:nowrap; overflow:auto; gap:2px; }
+            .itd .tabs button { flex:none; white-space:nowrap; padding:9px; }
+        }
     </style>
 </head>
 
@@ -128,13 +271,15 @@
     <div class="itd" id="itd">
         <div class="hd">
             <div>
-                <h1><i class="bi bi-headset"></i> IT Helpdesk</h1>
-                <div class="sub" id="sub">Raise an IT problem and follow it until it is fixed.</div>
+                <h1 class="page-title"><i class="bi bi-headset"></i> IT Helpdesk <span id="deskRole"></span></h1>
+                <div class="sub" id="sub">Raise an IT problem or a software query and follow it until it is fixed.</div>
             </div>
             <div class="tools">
-                <button class="btn" id="bRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
-                <button class="btn" id="bTask" hidden><i class="bi bi-list-check"></i> Give a Task</button>
-                <button class="btn pri" id="bRaise"><i class="bi bi-plus-lg"></i> Raise a Ticket</button>
+                <label class="factoryPick"><i class="bi bi-building"></i><select class="inp" id="deskFactory" aria-label="Factory"></select></label>
+                <button class="btn" id="bRefresh" title="Refresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+                <button class="btn" id="bTask" disabled hidden><i class="bi bi-list-check"></i> Assign Task</button>
+                <button class="btn" id="bRaiseSw" disabled><i class="bi bi-code-square"></i> Software Query</button>
+                <button class="btn pri btn-primary" id="bRaise" disabled><i class="bi bi-plus-lg"></i> Raise a Ticket</button>
             </div>
         </div>
         <div class="tabs" id="tabs"></div>
@@ -146,8 +291,12 @@
         <div class="md">
             <h2 id="rTitle">Raise an IT Ticket</h2>
             <div class="sub" style="color:var(--mute)" id="rSub">Tell IT what is wrong. You will get updates in JMS Chat.</div>
+            <div class="fld"><label for="newFactory">Factory *</label><select class="inp" id="newFactory" required></select></div>
+            <div class="fld" id="wDesk"><label>What do you need help with? *</label><div class="desks" id="fDesks"></div></div>
             <div class="fld"><label for="fTitle">Problem in short *</label><input class="inp" id="fTitle" maxlength="160" placeholder="e.g. Printer in Planning office not printing"></div>
-            <div class="fld" id="wCat"><label>Category</label><div class="cats" id="fCats"></div></div>
+            <div class="fld" id="wCat"><label id="lCat">Category</label><div class="cats" id="fCats"></div></div>
+            <div class="fld" id="wQt" hidden><label>Type of query *</label><div class="cats" id="fQts"></div></div>
+            <div class="fld" id="wMod" hidden><label for="fMod">Which screen / module (optional)</label><input class="inp" id="fMod" maxlength="60" placeholder="e.g. DPR, Planning, Order Tracker, Billing"></div>
             <div class="fld"><label>Priority *</label><div class="pris" id="fPris"></div></div>
             <div class="fld"><label for="fDesc">Details</label><textarea class="inp" id="fDesc" maxlength="4000" placeholder="What happens, since when, any error message…"></textarea></div>
             <div class="row" id="wLoc">
@@ -163,7 +312,7 @@
                 <div><input type="file" id="fPhoto" accept="image/*" hidden><button class="btn sm" id="bPhoto" type="button"><i class="bi bi-camera"></i> Add photo</button> <button class="btn sm danger" id="bPhotoX" type="button" hidden>Remove</button></div>
                 <img class="photoPrev" id="fPhotoPrev" alt="Photo preview">
             </div>
-            <div class="foot"><button class="btn" data-close="raiseOvl">Cancel</button><button class="btn pri" id="bSubmit"><i class="bi bi-send"></i> Submit</button></div>
+            <div class="foot"><button class="btn" data-close="raiseOvl">Cancel</button><button class="btn pri btn-primary" id="bSubmit"><i class="bi bi-send"></i> Submit</button></div>
         </div>
     </div>
 
@@ -195,8 +344,14 @@
             const toast = (m, t) => (window.JPSMS && JPSMS.toast) ? JPSMS.toast(m, t) : alert(m);
             const api = (url, opt = {}) => JPSMS.api.request('/it' + url, { skipLoader: true, ...opt });
             const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
-            const S = { me: null, meta: null, tab: 'mine', rows: [], names: {}, f: { status: 'active', priority: '', category: '', assignee: '', factory: '', q: '' },
-                counts: {}, team: [], dash: null, range: 'month', from: '', to: '', dfac: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '' };
+            const S = { me: null, meta: null, tab: 'mine', rows: [], names: {}, f: { status: 'active', priority: '', category: '', assignee: '', factory: '', q: '', desk: '' },
+                counts: {}, team: [], dash: null, range: 'month', from: '', to: '', ddesk: '', open: null, photo: null, raiseKind: 'ticket', pri: 'medium', cat: '', desk: 'it', qt: '' };
+            const DESKS = ['it', 'software'];
+            const deskOf = d => DESKS.includes(d) ? d : 'it';
+            const deskMeta = d => (S.meta?.desks || []).find(x => x.code === deskOf(d)) || { code: 'it', label: 'IT desk', categories: S.meta?.categories || [], priorities: S.meta?.priorities || [] };
+            const bothDesks = () => !!S.me && (S.me.is_head || (S.meta?.my_desks || []).length > 1);
+            const dBadge = d => `<span class="badge desk-${deskOf(d)}">${deskOf(d) === 'software' ? 'Software' : 'IT'}</span>`;
+            const hrs = h => h < 24 ? h + ' h' : (h / 24) + ' day' + (h > 24 ? 's' : '');
             const nm = u => u ? (S.names[u] && S.names[u] !== u ? `${S.names[u]}` : u) : '';
             const ist = d => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
             const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
@@ -218,27 +373,29 @@
                 return m < 0 ? `overdue ${t}` : `${t} left`;
             }
             const sBadge = r => `<span class="badge s-${esc(r.status)}">${esc(r.status_label || r.status)}</span>`;
-            const pBadge = p => `<span class="badge pr-${esc(p)}">${esc((S.meta?.priorities || []).find(x => x.code === p)?.label || p)}</span>`;
+            const pBadge = (p, d) => `<span class="badge pr-${esc(p)}">${esc((deskMeta(d).priorities || []).find(x => x.code === p)?.label || (deskOf(d) === 'software' && p === 'critical' ? 'P1 · Work stopped' : p))}</span>`;
             const open = s => ['open', 'assigned', 'in_progress', 'waiting_user'].includes(s);
 
             /* ---------- tabs ---------- */
             function tabsDef() {
                 const t = [{ k: 'mine', l: 'My Tickets', i: 'bi-ticket-detailed' }];
-                if (S.me?.is_it) t.push({ k: 'queue', l: 'IT Queue', i: 'bi-inboxes' }, { k: 'assigned', l: 'My Work', i: 'bi-person-workspace' }, { k: 'tasks', l: 'IT Tasks', i: 'bi-list-check' });
-                if (S.me?.is_head) t.push({ k: 'dashboard', l: 'Dashboard', i: 'bi-speedometer2' }, { k: 'team', l: 'IT Team', i: 'bi-people' });
+                if (S.me?.is_it) t.push({ k: 'queue', l: (S.meta?.my_desks || []).length === 1 && S.meta.my_desks[0] === 'software' && !S.me.is_head ? 'Software Queue' : 'Queue', i: 'bi-inboxes' }, { k: 'assigned', l: 'My Work', i: 'bi-person-workspace' }, { k: 'tasks', l: 'IT Tasks', i: 'bi-list-check' });
+                if (S.me?.is_head) t.push({ k: 'dashboard', l: 'Dashboard', i: 'bi-speedometer2' }, { k: 'team', l: 'IT Team', i: 'bi-people' }, { k: 'access', l: 'User Access', i: 'bi-shield-check' });
                 return t;
             }
             function renderTabs() {
                 $('tabs').innerHTML = tabsDef().map(t => {
                     const c = S.counts[t.k];
                     const badge = c ? `<b class="${c.red ? 'red' : ''}">${c.n}</b>` : '';
-                    return `<button data-tab="${t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l} ${badge}</button>`;
+                    return `<button data-tab="${t.k}" aria-pressed="${S.tab === t.k}" class="${S.tab === t.k ? 'on' : ''}"><i class="bi ${t.i}"></i> ${t.l} ${badge}</button>`;
                 }).join('');
             }
             $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
             function go(tab) {
                 if (!tabsDef().some(t => t.k === tab)) tab = 'mine';
                 S.tab = tab;
+                if (tab !== 'queue' && S.f.status === 'unassigned') S.f.status = 'active';
+                if (tab === 'assigned') S.f.assignee = '';
                 if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]t=[^&]*/, '') + '#' + tab);
                 if (['mine'].includes(tab)) S.f.assignee = '';
                 renderTabs();
@@ -246,25 +403,62 @@
             }
 
             /* ---------- lists ---------- */
+            let revision = 0;
+            /* IT people for a factory and a desk (heads work on both desks) */
+            const teamFor = (id, d) => S.team.filter(m => (!id || (m.factory_ids || []).includes(Number(id))) && (!d || m.role === 'head' || m.desk === 'both' || deskOf(m.desk) === deskOf(d)));
+            const factoryOptions = () => S.meta.factories.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+            function setScope() {
+                const sites = S.meta.factories;
+                const pick = $('deskFactory');
+                pick.innerHTML = (sites.length > 1 ? '<option value="">All permitted factories</option>' : '') + factoryOptions();
+                pick.disabled = sites.length < 2;
+                if (!sites.length) {
+                    ++revision;
+                    pick.innerHTML = '<option value="">No factory assigned</option>';
+                    $('sub').textContent = 'Contact your JMS administrator to assign factory access.';
+                    $('bRaise').disabled = $('bRaiseSw').disabled = $('bTask').disabled = true;
+                    $('tabs').innerHTML = $('view').innerHTML = '';
+                    return false;
+                }
+                $('bRaise').disabled = $('bRaiseSw').disabled = $('bTask').disabled = false;
+                pick.value = sites.length === 1 ? String(sites[0].id) : sites.some(f => String(f.id) === S.f.factory) ? S.f.factory : '';
+                S.f.factory = pick.value;
+                pick.onchange = () => {
+                    S.f.factory = pick.value;
+                    S.f.assignee = '';
+                    S.counts = {};
+                    S.dash = null;
+                    renderTabs();
+                    load();
+                };
+                return true;
+            }
             async function load() {
+                const seq = ++revision;
+                clearTimeout(qTimer);
+                if (!S.meta?.factories?.length) return;
                 if (S.tab === 'dashboard') return loadDash();
                 if (S.tab === 'team') return loadTeam();
-                $('view').innerHTML = filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div>';
+                if (S.tab === 'access') return loadAccess();
+                $('view').innerHTML = '<div id="overview" aria-label="Summary of displayed results"></div><section class="desk">' + filterBar() + '<div class="list" id="list"><div class="empty">Loading…</div></div></section>';
                 bindFilters();
                 const qs = new URLSearchParams({ view: S.tab, status: S.f.status });
-                ['priority', 'category', 'assignee', 'factory', 'q'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
+                ['priority', 'category', 'assignee', 'factory', 'q', 'desk'].forEach(k => { if (S.f[k]) qs.set(k, S.f[k]); });
                 try {
                     const r = await api('/tickets?' + qs.toString());
+                    if (seq !== revision) return;
                     S.rows = r.rows; Object.assign(S.names, r.names || {});
                     renderList();
-                } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+                } catch (e) { if (seq !== revision) return; $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
                 loadCounts();
             }
             async function loadCounts() {
-                const views = tabsDef().map(t => t.k).filter(k => !['dashboard', 'team'].includes(k));
+                const seq = revision;
+                const views = tabsDef().map(t => t.k).filter(k => !['dashboard', 'team', 'access'].includes(k));
                 await Promise.all(views.map(async v => {
                     try {
-                        const r = await api(`/tickets?view=${v}&status=active&limit=1000`);
+                        const r = await api(`/tickets?view=${v}&status=active&limit=1000&factory=${S.f.factory}`);
+                        if (seq !== revision) return;
                         S.counts[v] = r.rows.length ? { n: r.rows.length, red: r.rows.some(x => x.overdue) } : null;
                     } catch (_) { }
                 }));
@@ -273,34 +467,52 @@
             function filterBar() {
                 const st = [['active', 'Active'], ['overdue', 'Overdue'], ...(S.tab === 'queue' ? [['unassigned', 'Unassigned']] : []), ['resolved', 'Resolved'], ['done', 'Done'], ['', 'All']];
                 const it = S.me?.is_it && S.tab !== 'mine';
+                const showDesk = S.tab === 'mine' || bothDesks();
+                const dm = S.f.desk ? [deskMeta(S.f.desk)] : (S.meta.desks || []);
+                const pris = []; dm.forEach(d => d.priorities.forEach(p => { if (!pris.some(x => x.code === p.code)) pris.push(S.f.desk ? p : { code: p.code, label: (S.meta.priorities.find(x => x.code === p.code) || p).label }); }));
+                const cats = [...new Set(dm.flatMap(d => d.categories))];
                 return `<div class="bar">
-                    <div class="chips" id="fSt">${st.map(([k, l]) => `<button data-st="${k}" class="${S.f.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-                    <select class="inp" id="fPri"><option value="">All priorities</option>${(S.meta.priorities || []).map(p => `<option value="${p.code}" ${S.f.priority === p.code ? 'selected' : ''}>${p.label}</option>`).join('')}</select>
-                    <select class="inp" id="fCat"><option value="">All categories</option>${(S.meta.categories || []).map(c => `<option ${S.f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-                    ${it && S.tab !== 'assigned' ? `<select class="inp" id="fAs"><option value="">Anyone</option><option value="-" ${S.f.assignee === '-' ? 'selected' : ''}>Not assigned</option>${S.team.map(t => `<option value="${esc(t.username)}" ${S.f.assignee === t.username ? 'selected' : ''}>${esc(nm(t.username))}</option>`).join('')}</select>` : ''}
-                    <input class="inp" id="fQ" placeholder="Search no, title, person…" value="${esc(S.f.q)}" style="flex:0 1 230px">
+                    <div class="chips" id="fSt" role="group" aria-label="Ticket status">${st.map(([k, l]) => `<button data-st="${k}" aria-pressed="${S.f.status === k}" class="${S.f.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+                    ${showDesk ? `<select class="inp" id="fDesk"><option value="">All desks</option>${(S.meta.desks || []).map(d => `<option value="${d.code}" ${S.f.desk === d.code ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>` : ''}
+                    <select class="inp" id="fPri" aria-label="Filter by priority"><option value="">All priorities</option>${pris.map(p => `<option value="${p.code}" ${S.f.priority === p.code ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+                    <select class="inp" id="fCat" aria-label="Filter by category"><option value="">All categories</option>${cats.map(c => `<option ${S.f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+                    ${it && S.tab !== 'assigned' ? `<select class="inp" id="fAs" aria-label="Assigned to"><option value="">Anyone</option><option value="-" ${S.f.assignee === '-' ? 'selected' : ''}>Not assigned</option>${teamFor(S.f.factory, S.f.desk).map(t => `<option value="${esc(t.username)}" ${S.f.assignee === t.username ? 'selected' : ''}>${esc(nm(t.username))}</option>`).join('')}</select>` : ''}
+                    <label class="deskSearch"><i class="bi bi-search"></i><input class="inp" id="fQ" aria-label="Search tickets" placeholder="Search tickets…" value="${esc(S.f.q)}"></label>
                 </div>`;
             }
             let qTimer = null;
             function bindFilters() {
                 $('fSt').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { S.f.status = b.dataset.st; load(); } };
                 $('fPri').onchange = e => { S.f.priority = e.target.value; load(); };
+                if ($('fDesk')) $('fDesk').onchange = e => { S.f.desk = e.target.value; S.f.category = ''; S.f.priority = ''; load(); };
                 $('fCat').onchange = e => { S.f.category = e.target.value; load(); };
                 if ($('fAs')) $('fAs').onchange = e => { S.f.assignee = e.target.value; load(); };
                 $('fQ').oninput = e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.f.q = e.target.value.trim(); load().then(() => { const q = $('fQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }); }, 400); };
             }
             function renderList() {
                 const L = $('list');
+                const icons = {printer:'printer', network:'wifi','network / internet':'wifi','jms / erp access':'window-stack',cctv:'camera-video','phone / mobile':'phone', hardware:'pc-display', software:'window-stack', email:'envelope', internet:'globe2'};
+                const totals = [
+                    ['collection','In this view',S.rows.length],
+                    ['inbox','Open',S.rows.filter(r=>r.status==='open').length],
+                    ['arrow-repeat','In progress',S.rows.filter(r=>r.status==='in_progress').length],
+                    ['alarm','Overdue',S.rows.filter(r=>r.overdue).length]
+                ];
+                $('overview').innerHTML = totals.map(([icon,label,value]) =>
+                    `<div><i class="bi bi-${icon}"></i><div>${label}<strong>${value}</strong></div></div>`).join('');
                 if (!S.rows.length) {
-                    L.innerHTML = `<div class="empty"><i class="bi bi-emoji-smile" style="font-size:26px"></i><br>${S.tab === 'mine' ? 'No tickets here. Raise one when something IT is not working.' : 'Nothing here.'}</div>`;
+                    L.innerHTML = `<div class="empty"><i class="bi bi-emoji-smile" style="font-size:26px"></i><br>${S.tab === 'mine' ? 'No tickets here. Raise one when something IT or a software screen is not working.' : 'Nothing here.'}</div>`;
                     return;
                 }
-                L.innerHTML = S.rows.map(r => `
-                    <div class="tk p-${esc(r.priority)}" data-open="${esc(r.ticket_no)}" tabindex="0">
+                L.innerHTML = '<div class="deskHead"><span>Ticket / Task</span><span>Priority</span><span>Status</span><span>Assigned to</span><span>Due / Rating</span></div>' + S.rows.map(r => `
+                    <div class="tk" data-open="${esc(r.ticket_no)}" role="button" tabindex="0">
+                        <div class="subject"><i class="bi bi-${icons[String(r.category).toLowerCase()] || 'ticket-detailed'}"></i>
                         <div>
-                            <div class="t1"><span class="no">${esc(r.ticket_no)}</span>${r.kind === 'task' ? '<span class="badge task">Task</span>' : ''}${esc(r.title)}</div>
-                            <div class="t2">
-                                <span><i class="bi bi-tag"></i> ${esc(r.category)}</span>
+                            <div class="t1">${r.kind === 'task' ? '<span class="badge task">Task</span>' : ''}${esc(r.title)}</div>
+                            <div class="t2"><span class="no">${esc(r.ticket_no)}</span>
+                                ${bothDesks() || S.tab === 'mine' ? dBadge(r.desk) : ''}
+                                <span><i class="bi bi-tag"></i> ${esc(r.category)}${r.module ? ` · ${esc(r.module)}` : ''}</span>
+                                ${r.query_type_label ? `<span><i class="bi bi-question-diamond"></i> ${esc(r.query_type_label)}</span>` : ''}
                                 ${r.kind === 'ticket' ? `<span><i class="bi bi-person"></i> ${esc(nm(r.raised_by))}</span>` : `<span><i class="bi bi-person-check"></i> from ${esc(nm(r.assigned_by || r.raised_by))}</span>`}
                                 ${r.factory_name ? `<span><i class="bi bi-building"></i> ${esc(r.factory_name)}</span>` : ''}
                                 ${r.location ? `<span><i class="bi bi-geo-alt"></i> ${esc(r.location)}</span>` : ''}
@@ -309,16 +521,16 @@
                                 ${r.has_photo ? '<span><i class="bi bi-image"></i></span>' : ''}
                             </div>
                         </div>
-                        <div class="rt">
-                            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pBadge(r.priority)} ${sBadge(r)} ${r.overdue ? '<span class="badge od">Overdue</span>' : ''}</div>
-                            <div class="t2">${r.assigned_to ? `<span><i class="bi bi-person-gear"></i> ${esc(nm(r.assigned_to))}</span>` : '<span>Not assigned</span>'}
-                            ${open(r.status) && r.due_at ? `<span style="${r.overdue ? 'color:#b91c1c;font-weight:700' : ''}">${left(r.due_at)}</span>` : ''}
-                            ${r.rating ? `<span>${'★'.repeat(r.rating)}</span>` : ''}</div>
                         </div>
+                        <div>${pBadge(r.priority, r.desk)}</div>
+                        <div>${sBadge(r)}</div>
+                        <div class="owner">${r.assigned_to ? `<i class="bi bi-person-check"></i> ${esc(nm(r.assigned_to))}` : 'Unassigned'}</div>
+                        <div class="due${r.overdue?' late':''}">${open(r.status) && r.due_at ? `<i class="bi bi-${r.overdue?'alarm':'clock'}"></i> ${left(r.due_at)}` : r.overdue?'Overdue':r.rating?'★'.repeat(r.rating):'—'}</div>
+                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
                     </div>`).join('');
             }
             $('view').addEventListener('click', e => { const t = e.target.closest('[data-open]'); if (t) openTicket(t.dataset.open); });
-            $('view').addEventListener('keydown', e => { if (e.key === 'Enter') { const t = e.target.closest('[data-open]'); if (t) openTicket(t.dataset.open); } });
+            $('view').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const t = e.target.closest('[data-open]'); if (t) { e.preventDefault(); openTicket(t.dataset.open); } } });
 
             /* ---------- detail ---------- */
             async function openTicket(no) {
@@ -338,6 +550,7 @@
                 reopened: () => 'reopened it',
                 priority: e => `changed priority ${esc(e.from_value)} → <b>${esc(e.to_value)}</b>`,
                 category: e => `changed category to <b>${esc(e.to_value)}</b>`,
+                forward: e => `moved it to the <b>${esc(deskMeta(e.to_value).label)}</b>`,
                 due: e => `changed due time to <b>${ist(e.to_value)}</b>`,
                 rating: e => `rated <b>${'★'.repeat(Number(e.to_value) || 0)}</b>`,
                 comment: e => e.internal ? 'added an internal note' : 'commented',
@@ -350,13 +563,18 @@
                     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
                         <div><div class="no" style="font-family:ui-monospace,Consolas,monospace;color:var(--mute);font-weight:700">${esc(t.ticket_no)} ${t.kind === 'task' ? '<span class="badge task">Task</span>' : ''}</div>
                         <h2>${esc(t.title)}</h2>
-                        <div style="display:flex;gap:5px;flex-wrap:wrap">${pBadge(t.priority)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap">${dBadge(t.desk)} ${pBadge(t.priority, t.desk)} ${sBadge(t)} ${t.overdue ? '<span class="badge od">Overdue</span>' : ''} ${t.sla_met === true ? '<span class="badge s-resolved">SLA met</span>' : t.sla_met === false ? '<span class="badge pr-critical">SLA missed</span>' : ''}</div></div>
                         <button class="btn sm" data-close="dtOvl" aria-label="Close"><i class="bi bi-x-lg"></i></button>
                     </div>
                     <div class="meta">
                         <div><span>${t.kind === 'task' ? 'Given by' : 'Raised by'}</span><b>${esc(nm(t.kind === 'task' ? (t.assigned_by || t.raised_by) : t.raised_by))}</b></div>
                         <div><span>With</span><b>${t.assigned_to ? esc(nm(t.assigned_to)) : 'Not assigned'}</b></div>
-                        <div><span>Category</span><b>${esc(t.category)}</b></div>
+                        <div><span>${t.desk === 'software' ? 'About' : 'Category'}</span><b>${esc(t.category)}</b></div>
+                        ${t.module ? `<div><span>Screen / module</span><b>${esc(t.module)}</b></div>` : ''}
+                        ${t.query_type_label ? `<div><span>Type</span><b>${esc(t.query_type_label)}</b></div>` : ''}
+                        ${t.app_version ? `<div><span>Version</span><b>${esc(t.app_version)}</b></div>` : ''}
+                        ${t.root_cause_label ? `<div><span>Root cause</span><b>${esc(t.root_cause_label)}</b></div>` : ''}
+                        ${t.sla_paused_minutes ? `<div><span>Clock paused</span><b>${t.sla_paused_minutes < 60 ? t.sla_paused_minutes + ' min' : Math.round(t.sla_paused_minutes / 6) / 10 + ' h'} (waiting on user)</b></div>` : ''}
                         ${t.factory_name ? `<div><span>Factory</span><b>${esc(t.factory_name)}</b></div>` : ''}
                         ${t.location ? `<div><span>Where</span><b>${esc(t.location)}</b></div>` : ''}
                         ${t.contact ? `<div><span>Phone</span><b>${esc(t.contact)}</b></div>` : ''}
@@ -368,15 +586,17 @@
                         ${t.rating ? `<div><span>Rating</span><b style="color:#eab308">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</b></div>` : ''}
                     </div>
                     ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ''}
+                    ${t.page_url ? `<div style="font-size:12px;color:var(--mute);margin-top:6px"><i class="bi bi-link-45deg"></i> Page: ${esc(t.page_url)}</div>` : ''}
                     ${t.resolution ? `<div class="desc" style="margin-top:8px;background:#f0fdf4;border-color:#bbf7d0"><b>Fix:</b> ${esc(t.resolution)}</div>` : ''}
                     <div class="acts">
-                        ${btn('take', 'Take it', 'pri', 'bi-hand-index')}
+                        ${btn('take', 'Take it', 'pri btn-primary', 'bi-hand-index')}
                         ${btn('start', 'Start work', 'warn', 'bi-play-fill')}
                         ${btn('resolve', t.kind === 'task' ? 'Mark done' : 'Resolve', 'ok', 'bi-check2-circle')}
                         ${btn('wait', 'Ask user', '', 'bi-question-circle')}
                         ${btn('assign', 'Assign / hand over', '', 'bi-person-plus')}
                         ${btn('priority', 'Priority', '', 'bi-lightning')}
                         ${btn('category', 'Category', '', 'bi-tag')}
+                        ${btn('forward', t.desk === 'software' ? 'Move to IT desk' : 'Move to Software desk', '', 'bi-arrow-left-right')}
                         ${btn('due', 'Due time', '', 'bi-calendar-event')}
                         ${c.close && t.status === 'resolved' && t.raised_by && (t.raised_by || '').toLowerCase() === (S.me.username || '').toLowerCase() ? '<button class="btn sm ok" data-act="confirm"><i class="bi bi-hand-thumbs-up"></i> Yes, it is fixed</button>' : btn('close', 'Close', '', 'bi-lock')}
                         ${btn('rate', 'Rate', '', 'bi-star')}
@@ -396,7 +616,7 @@
                         <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">
                             <div style="display:flex;gap:8px;align-items:center"><input type="file" id="cPhoto" accept="image/*" hidden><button class="btn sm" id="cPhotoB"><i class="bi bi-camera"></i> Photo</button>
                             ${c.internal ? '<label style="display:flex;gap:5px;align-items:center;font-size:12px"><input type="checkbox" id="cInt"> Internal note (user does not see)</label>' : ''}</div>
-                            <button class="btn pri sm" id="cSend"><i class="bi bi-send"></i> Send</button>
+                            <button class="btn pri sm btn-primary" id="cSend"><i class="bi bi-send"></i> Send</button>
                         </div></div>` : ''}`;
                 $('dtBody').querySelectorAll('[data-act]').forEach(b => b.onclick = () => doAction(t, b.dataset.act));
                 $('dtBody').querySelectorAll('[data-img]').forEach(i => i.onclick = () => { $('imgBig').src = i.src; show('imgOvl'); });
@@ -419,12 +639,13 @@
                     await post(`/tickets/${encodeURIComponent(t.ticket_no)}/action`, body);
                     toast(okMsg || 'Saved', 'success');
                     hide('askOvl');
-                    openTicket(t.ticket_no);
+                    if (t.kind === 'task' && body.action === 'assign' && !S.me.is_head) hide('dtOvl');
+                    else openTicket(t.ticket_no);
                     load();
                 } catch (e) { toast(e.message, 'error'); }
             }
             function ask(html, onOk, okLabel = 'Save') {
-                $('askBody').innerHTML = html + `<div class="foot"><button class="btn" data-close="askOvl">Cancel</button><button class="btn pri" id="askOk">${okLabel}</button></div>`;
+                $('askBody').innerHTML = html + `<div class="foot"><button class="btn" data-close="askOvl">Cancel</button><button class="btn pri btn-primary" id="askOk">${okLabel}</button></div>`;
                 show('askOvl');
                 const first = $('askBody').querySelector('textarea, select, input');
                 if (first) first.focus();
@@ -443,13 +664,22 @@
                 const need = () => { const v = $('aNote').value.trim(); if (!v) { toast('Please write a note', 'warning'); return null; } return v; };
                 if (k === 'take') return act(t, { action: 'take' }, 'It is yours now');
                 if (k === 'start') return act(t, { action: 'start' }, 'Work started');
-                if (k === 'resolve') return ask(`<h2>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h2>${note('What was done')}`, () => { const v = need(); if (v) act(t, { action: 'resolve', note: v }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                if (k === 'resolve') {
+                    const rc = t.desk === 'software' && t.kind === 'ticket';
+                    return ask(`<h2>${t.kind === 'task' ? 'Mark task done' : 'Resolve ticket'}</h2>${rc ? `<div class="fld"><label for="aRc">Root cause (why it happened) *</label><select class="inp" id="aRc"><option value="">Pick…</option>${(S.meta.root_causes || []).map(x => `<option value="${x.code}">${esc(x.label)}</option>`).join('')}</select></div>` : ''}${note('What was done')}`,
+                        () => { if (rc && !$('aRc').value) return toast('Pick the root cause', 'warning'); const v = need(); if (v) act(t, { action: 'resolve', note: v, root_cause: rc ? $('aRc').value : undefined }, t.kind === 'task' ? 'Task done' : 'Resolved. The user is asked to confirm.'); }, 'Resolve');
+                }
+                if (k === 'forward') {
+                    const to = t.desk === 'software' ? 'it' : 'software';
+                    return ask(`<h2>Move to the ${esc(deskMeta(to).label)}</h2><div style="color:var(--mute)">It becomes unassigned there and gets that desk's fix time from now.</div>${note('Why', true, to === 'it' ? 'e.g. PC / network problem, not a software issue' : 'e.g. JMS screen error, needs the software team')}`,
+                        async () => { const v = need(); if (!v) return; try { await post(`/tickets/${encodeURIComponent(t.ticket_no)}/action`, { action: 'forward', desk: to, note: v }); toast(`Moved to the ${deskMeta(to).label}`, 'success'); hide('askOvl'); if (S.me.is_head || (S.meta.my_desks || []).includes(to) || (t.raised_by || '').toLowerCase() === (S.me.username || '').toLowerCase()) openTicket(t.ticket_no); else hide('dtOvl'); load(); } catch (e) { toast(e.message, 'error'); } }, 'Move');
+                }
                 if (k === 'wait') return ask(`<h2>Ask the user</h2>${note('What do you need from them', true, 'e.g. Please restart the PC and tell me if the error comes again')}`, () => { const v = need(); if (v) act(t, { action: 'wait', note: v }, 'Sent to the user'); }, 'Send');
-                if (k === 'assign') return ask(`<h2>Assign / hand over</h2><div class="fld"><label for="aTo">IT person *</label><select class="inp" id="aTo">${S.team.map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
+                if (k === 'assign') return ask(`<h2>Assign / hand over</h2><div class="fld"><label for="aTo">Person on the ${esc(deskMeta(t.desk).label)} *</label><select class="inp" id="aTo">${teamFor(t.factory_id, t.desk).map(m => `<option value="${esc(m.username)}" ${m.username === t.assigned_to ? 'disabled' : ''}>${esc(nm(m.username))}${m.role === 'head' ? ' (Head)' : ''}${m.open ? ` · ${m.open} open` : ''}</option>`).join('')}</select></div>${note('Note', false)}`,
                     () => act(t, { action: 'assign', to: $('aTo').value, note: $('aNote').value.trim() }, 'Assigned'), 'Assign');
-                if (k === 'priority') return ask(`<h2>Change priority</h2><div class="fld"><select class="inp" id="aPri">${S.meta.priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${p.label} (fix in ${p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day(s)'})</option>`).join('')}</select></div>${note('Why', false)}`,
+                if (k === 'priority') return ask(`<h2>Change priority</h2><div class="fld"><select class="inp" id="aPri">${deskMeta(t.desk).priorities.map(p => `<option value="${p.code}" ${p.code === t.priority ? 'selected' : ''}>${esc(p.label)} (fix in ${hrs(p.sla_hours)})</option>`).join('')}</select></div>${note('Why', false)}`,
                     () => act(t, { action: 'priority', priority: $('aPri').value, note: $('aNote').value.trim() }, 'Priority changed'));
-                if (k === 'category') return ask(`<h2>Change category</h2><div class="fld"><select class="inp" id="aCat">${S.meta.categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
+                if (k === 'category') return ask(`<h2>Change category</h2><div class="fld"><select class="inp" id="aCat">${deskMeta(t.desk).categories.map(c => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`,
                     () => act(t, { action: 'category', category: $('aCat').value }, 'Category changed'));
                 if (k === 'due') return ask(`<h2>Change due time</h2><div class="fld"><input class="inp" type="datetime-local" id="aDue" value="${localInput(t.due_at)}"></div>${note('Why', false)}`,
                     () => { if (!$('aDue').value) return toast('Pick a time', 'warning'); act(t, { action: 'due', due_at: new Date($('aDue').value).toISOString(), note: $('aNote').value.trim() }, 'Due time changed'); });
@@ -470,27 +700,54 @@
             }
 
             /* ---------- raise / task ---------- */
-            function openRaise(kind) {
-                S.raiseKind = kind; S.photo = null; S.pri = 'medium'; S.cat = kind === 'task' ? 'Other' : '';
-                const task = kind === 'task';
-                $('rTitle').textContent = task ? 'Give a Task to IT' : 'Raise an IT Ticket';
-                $('rSub').textContent = task ? 'The IT person gets it in JMS Chat and in their IT Helpdesk.' : 'Tell IT what is wrong. You will get every update in JMS Chat.';
-                $('fTitle').placeholder = task ? 'e.g. Install antivirus on all Planning PCs' : 'e.g. Printer in Planning office not printing';
-                ['fTitle', 'fDesc', 'fLoc', 'fContact', 'fBehalf', 'fDue'].forEach(id => { $(id).value = ''; });
-                $('wTask').hidden = !task; $('wLoc').hidden = task; $('wPhoto').hidden = task;
-                $('wBehalf').hidden = task || !S.me?.is_it;
-                $('fAssignee').innerHTML = S.team.map(m => `<option value="${esc(m.username)}">${esc(nm(m.username))}${m.open ? ` · ${m.open} open` : ''}</option>`).join('');
+            function openRaise(kind, desk) {
+                S.raiseKind = kind; S.photo = null; S.pri = 'medium'; S.qt = '';
+                S.desk = deskOf(desk || (kind === 'task' ? 'it' : (S.f.desk || 'it')));
+                S.cat = kind === 'task' ? deskMeta(S.desk).categories.slice(-1)[0] : '';
+                ['fTitle', 'fDesc', 'fLoc', 'fContact', 'fBehalf', 'fDue', 'fMod'].forEach(id => { $(id).value = ''; });
+                const factory = $('newFactory');
+                factory.innerHTML = factoryOptions();
+                factory.value = S.f.factory || String(S.meta.default_factory);
+                factory.disabled = S.meta.factories.length === 1;
+                factory.onchange = () => {
+                    clearTimeout(behalfTimer);
+                    $('fBehalf').value = $('userList').innerHTML = '';
+                    paintAssignee();
+                };
                 $('fPhotoPrev').style.display = 'none'; $('bPhotoX').hidden = true;
-                paintPick();
+                paintRaise();
                 show('raiseOvl');
                 setTimeout(() => $('fTitle').focus(), 50);
             }
-            function paintPick() {
-                $('fPris').innerHTML = S.meta.priorities.map(p => `<button type="button" data-p="${p.code}" class="${p.code} ${S.pri === p.code ? 'on' : ''}">${p.label}<small>${S.raiseKind === 'task' ? '' : 'fix in ' + (p.sla_hours < 24 ? p.sla_hours + ' h' : p.sla_hours / 24 + ' day' + (p.sla_hours > 24 ? 's' : ''))}</small></button>`).join('');
-                $('fCats').innerHTML = S.meta.categories.map(c => `<button type="button" data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('');
+            function paintRaise() {
+                const task = S.raiseKind === 'task', sw = S.desk === 'software';
+                $('rTitle').textContent = task ? (sw ? 'Give a Task (Software desk)' : 'Give a Task to IT') : (sw ? 'Raise a Software Query' : 'Raise an IT Ticket');
+                $('rSub').textContent = task ? 'The person gets it in JMS Chat and in their IT Helpdesk.' : sw ? 'Tell the software team what is wrong or what you need in JMS / ERP. Updates come in JMS Chat.' : 'Tell IT what is wrong. You will get every update in JMS Chat.';
+                $('fTitle').placeholder = task ? (sw ? 'e.g. Add a filter to the Order Tracker' : 'e.g. Install antivirus on all Planning PCs') : sw ? 'e.g. DPR page shows an error when I save' : 'e.g. Printer in Planning office not printing';
+                $('lCat').textContent = sw ? 'Which software *' : 'Category';
+                $('wQt').hidden = !sw || task; $('wMod').hidden = !sw;
+                $('wTask').hidden = !task; $('wLoc').hidden = task; $('wPhoto').hidden = task;
+                $('wBehalf').hidden = task || !S.me?.is_it;
+                paintAssignee();
+                paintPick();
             }
+            function paintAssignee() {
+                $('fAssignee').innerHTML = teamFor($('newFactory').value, S.desk).map(m => `<option value="${esc(m.username)}">${esc(nm(m.username))}${m.open ? ` · ${m.open} open` : ''}</option>`).join('');
+                if (!$('fAssignee').options.length) $('fAssignee').innerHTML = '<option value="">No one on this desk for this factory</option>';
+            }
+            function paintPick() {
+                const dm = deskMeta(S.desk);
+                if (!dm.priorities.some(p => p.code === S.pri)) S.pri = 'medium';
+                $('fDesks').innerHTML = [['it', 'IT problem', 'PC, network, printer, email, CCTV, phone'], ['software', 'Software query', 'JMS, ERP, reports, app: error, how-to, access, change']]
+                    .map(([k, l, h]) => `<button type="button" data-d="${k}" class="${S.desk === k ? 'on' : ''}"><b>${l}</b><small>${h}</small></button>`).join('');
+                $('fPris').innerHTML = dm.priorities.map(p => `<button type="button" data-p="${p.code}" class="${p.code} ${S.pri === p.code ? 'on' : ''}">${esc(p.label)}<small>${S.raiseKind === 'task' ? '' : 'fix in ' + hrs(p.sla_hours)}</small></button>`).join('');
+                $('fCats').innerHTML = dm.categories.map(c => `<button type="button" data-c="${esc(c)}" class="${S.cat === c ? 'on' : ''}">${esc(c)}</button>`).join('');
+                $('fQts').innerHTML = (S.meta.query_types || []).map(q => `<button type="button" data-q="${q.code}" class="${S.qt === q.code ? 'on' : ''}">${esc(q.label)}</button>`).join('');
+            }
+            $('fDesks').onclick = e => { const b = e.target.closest('[data-d]'); if (b && b.dataset.d !== S.desk) { S.desk = deskOf(b.dataset.d); S.cat = ''; S.qt = ''; paintRaise(); } };
             $('fPris').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { S.pri = b.dataset.p; paintPick(); } };
             $('fCats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.cat = b.dataset.c; paintPick(); } };
+            $('fQts').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { S.qt = b.dataset.q; paintPick(); } };
             $('bPhoto').onclick = () => $('fPhoto').click();
             $('fPhoto').onchange = async e => {
                 const f = e.target.files[0]; if (!f) return;
@@ -505,16 +762,23 @@
                 const q = e.target.value.trim();
                 if (q.length < 2) return;
                 behalfTimer = setTimeout(async () => {
-                    try { const r = await api('/users?q=' + encodeURIComponent(q)); $('userList').innerHTML = r.users.map(u => `<option value="${esc(u.username)}">${esc((r.names || {})[u.username] || '')}</option>`).join(''); } catch (_) { }
+                    try { const r = await api('/users?factory=' + $('newFactory').value + '&q=' + encodeURIComponent(q)); $('userList').innerHTML = r.users.map(u => `<option value="${esc(u.username)}">${esc((r.names || {})[u.username] || '')}</option>`).join(''); } catch (_) { }
                 }, 300);
             };
             $('bSubmit').onclick = async () => {
                 const title = $('fTitle').value.trim();
                 if (title.length < 3) return toast('Write the problem in short', 'warning');
-                if (S.raiseKind === 'ticket' && !S.cat) return toast('Pick a category', 'warning');
-                const body = { kind: S.raiseKind, title, description: $('fDesc').value.trim(), category: S.cat || 'Other', priority: S.pri };
+                const sw = S.desk === 'software';
+                if (S.raiseKind === 'ticket' && !S.cat) return toast(sw ? 'Pick which software' : 'Pick a category', 'warning');
+                if (S.raiseKind === 'ticket' && sw && !S.qt) return toast('Pick the type of query', 'warning');
+                const body = { factory_id: Number($('newFactory').value), kind: S.raiseKind, desk: S.desk, title, description: $('fDesc').value.trim(), category: S.cat || (sw ? 'Other software' : 'Other'), priority: S.pri };
+                if (sw) {
+                    body.module = $('fMod').value.trim(); body.query_type = S.qt || undefined;
+                    try { const ref = document.referrer ? new URL(document.referrer) : null; if (ref && ref.origin === location.origin && !/it_helpdesk/.test(ref.pathname)) body.page_url = ref.pathname + ref.search; } catch (_) { }
+                }
                 if (S.raiseKind === 'task') {
                     body.assigned_to = $('fAssignee').value;
+                    if (!body.assigned_to) return toast('Choose an IT member for this factory', 'warning');
                     if ($('fDue').value) body.due_at = new Date($('fDue').value).toISOString();
                 } else {
                     body.location = $('fLoc').value.trim(); body.contact = $('fContact').value.trim(); body.photo = S.photo;
@@ -524,7 +788,9 @@
                 try {
                     const r = await post('/tickets', body);
                     hide('raiseOvl');
-                    toast(`${S.raiseKind === 'task' ? 'Task' : 'Ticket'} ${r.ticket.ticket_no} created`, 'success');
+                    toast(`${S.raiseKind === 'task' ? 'Task' : sw ? 'Software query' : 'Ticket'} ${r.ticket.ticket_no} created`, 'success');
+                    $('deskFactory').value = S.f.factory = String(body.factory_id);
+                    Object.assign(S.f, {status:'active', q:'', priority:'', category:'', assignee:''});
                     go(S.raiseKind === 'task' ? 'tasks' : (body.on_behalf_of ? 'queue' : 'mine'));
                     openTicket(r.ticket.ticket_no);
                 } catch (e) { toast(e.message, 'error'); }
@@ -567,25 +833,29 @@
                 return [t.slice(0, 8) + '01', t];
             }
             async function loadDash() {
+                const seq = ++revision;
+                S.dash = null;
                 if (S.range !== 'custom') [S.from, S.to] = rangeOf(S.range);
                 $('view').innerHTML = `<div class="bar">
                     <div class="chips" id="dR">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days'], ['month', 'This month'], ['last', 'Last month'], ['custom', 'Custom']].map(([k, l]) => `<button data-r="${k}" class="${S.range === k ? 'on' : ''}">${l}</button>`).join('')}</div>
                     <input type="date" class="inp" id="dFrom" value="${esc(S.from)}"> <span>to</span> <input type="date" class="inp" id="dTo" value="${esc(S.to)}">
-                    <select class="inp" id="dFac"><option value="">All factories</option></select>
+                    <select class="inp" id="dDesk"><option value="">Both desks</option>${(S.meta.desks || []).map(d => `<option value="${d.code}" ${S.ddesk === d.code ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select>
                     <button class="btn" id="dXls" style="margin-left:auto"><i class="bi bi-file-earmark-excel"></i> Excel</button>
                 </div><div id="dash"><div class="empty">Loading…</div></div>`;
                 $('dR').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { S.range = b.dataset.r; loadDash(); } };
                 $('dFrom').onchange = $('dTo').onchange = () => { S.range = 'custom'; S.from = okDay($('dFrom').value) || S.from; S.to = okDay($('dTo').value) || S.to; loadDash(); };
                 $('dXls').onclick = exportXls;
+                $('dDesk').onchange = e => { S.ddesk = e.target.value; loadDash(); };
                 try {
                     const qs = new URLSearchParams({ from: S.from, to: S.to });
-                    if (S.dfac) qs.set('factory', S.dfac);
+                    if (S.f.factory) qs.set('factory', S.f.factory);
+                    if (S.ddesk) qs.set('desk', S.ddesk);
                     const d = await api('/dashboard?' + qs);
+                    try { d.sla = S.ddesk === 'software' ? await api(`/sla-report?desk=software&from=${S.from}&to=${S.to}${S.f.factory ? '&factory=' + S.f.factory : ''}`) : null; } catch (_) { d.sla = null; }
+                    if (seq !== revision) return;
                     S.dash = d; Object.assign(S.names, d.names || {});
-                    $('dFac').innerHTML = '<option value="">All factories</option>' + d.factory_list.map(f => `<option value="${f.id}" ${String(S.dfac) === String(f.id) ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
-                    $('dFac').onchange = e => { S.dfac = e.target.value; loadDash(); };
                     renderDash(d);
-                } catch (e) { $('dash').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+                } catch (e) { if (seq !== revision) return; $('dash').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
             }
             const z = v => (v == null || v === '' || Number(v) === 0) ? '<td class="z">0</td>' : `<td>${esc(v)}</td>`;
             function renderDash(d) {
@@ -631,9 +901,17 @@
                     <div class="two">
                         <div class="card"><h3>Tickets by category</h3>${d.categories.map(c => `<div class="hbar"><span class="l">${esc(c.k)}</span><span class="b"><i style="width:${Math.round(100 * c.n / maxCat)}%"></i></span><span class="n">${c.n}</span></div>`).join('') || '<div style="color:var(--mute)">No tickets in this period.</div>'}</div>
                         <div class="card"><h3>By priority &amp; factory</h3><table class="g"><tr><th>Priority</th><th>Raised</th><th>Fixed</th><th>SLA kept</th></tr>
-                            ${['critical', 'high', 'medium', 'low'].map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p)}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
+                            ${(S.ddesk ? deskMeta(S.ddesk).priorities.map(x => x.code) : ['critical', 'high', 'medium', 'low']).map(p => { const r = d.priorities.find(x => x.k === p) || { n: 0, resolved: 0, sla_met: 0 }; return `<tr><td>${pBadge(p, S.ddesk || 'it')}</td>${z(r.n)}${z(r.resolved)}<td>${r.resolved ? Math.round(100 * r.sla_met / r.resolved) + '%' : '-'}</td></tr>`; }).join('')}
                         </table><table class="g" style="margin-top:10px"><tr><th>Factory</th><th>Raised</th></tr>${d.factories.map(f => `<tr><td>${esc(f.name)}</td><td>${f.n}</td></tr>`).join('') || '<tr><td colspan="2">-</td></tr>'}</table></div>
-                    </div>`;
+                    </div>
+                    ${d.sla ? `<div class="two">
+                        <div class="card"><h3>Software queries — why they happened (root cause)</h3><table class="g"><tr><th style="text-align:left">Root cause</th><th>Fixed</th><th>In SLA</th><th>Avg fix (h)</th></tr>
+                            ${d.sla.root_causes.map(r => `<tr><td style="text-align:left">${esc(r.label)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td><td>${r.avg_fix_h ?? '-'}</td></tr>`).join('') || '<tr><td colspan="4">Nothing fixed in this period.</td></tr>'}</table></div>
+                        <div class="card"><h3>Software queries — by type and software</h3><table class="g"><tr><th style="text-align:left">Type</th><th>Fixed</th><th>In SLA</th></tr>
+                            ${d.sla.query_types.map(r => `<tr><td style="text-align:left">${esc(r.label)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td></tr>`).join('') || '<tr><td colspan="3">-</td></tr>'}</table>
+                            <table class="g" style="margin-top:10px"><tr><th style="text-align:left">Software</th><th>Fixed</th><th>In SLA</th></tr>
+                            ${d.sla.categories.map(r => `<tr><td style="text-align:left">${esc(r.k)}</td><td>${r.fixed}</td><td>${r.sla_pct == null ? '-' : r.sla_pct + '%'}</td></tr>`).join('') || '<tr><td colspan="3">-</td></tr>'}</table></div>
+                    </div>` : ''}`;
                 $('dash').querySelectorAll('[data-user]').forEach(r => r.onclick = () => openActivity(r.dataset.user));
                 drawChart(d);
             }
@@ -661,10 +939,10 @@
             async function openActivity(user) {
                 $('actBody').innerHTML = '<div class="empty">Loading…</div>'; show('actOvl');
                 try {
-                    const r = await api(`/activity?user=${encodeURIComponent(user)}&from=${S.from}&to=${S.to}`);
+                    const r = await api(`/activity?user=${encodeURIComponent(user)}&from=${S.from}&to=${S.to}&factory=${S.f.factory}`);
                     const byDay = new Map();
                     r.rows.forEach(e => { const k = dayIst(new Date(e.created_at)); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
-                    $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h2>${esc(nm(user))} — what was done</h2><button class="btn sm" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
+                    $('actBody').innerHTML = `<div style="display:flex;justify-content:space-between"><h2>${esc(nm(user))} — what was done</h2><button class="btn sm" aria-label="Close" data-close="actOvl"><i class="bi bi-x-lg"></i></button></div>
                         <div style="color:var(--mute)">${esc(S.from)} to ${esc(S.to)} · ${r.rows.length} action(s)</div>
                         ${[...byDay.entries()].map(([dday, list]) => `<h3 style="margin:12px 0 4px">${new Date(dday + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' })} · ${list.length}</h3>
                             <table class="g">${list.map(e => `<tr class="click" data-open2="${esc(e.ticket_no)}"><td style="width:70px">${new Date(e.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</td>
@@ -674,6 +952,7 @@
             }
             async function exportXls() {
                 const d = S.dash; if (!d) return;
+                const seq = revision;
                 if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
                 const wb = XLSX.utils.book_new();
                 const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
@@ -685,38 +964,81 @@
                 const mm = new Map(d.monthly.filter(r => r.username).map(r => [`${r.username.toLowerCase()}|${r.month}`, r.n]));
                 add('Month wise', d.people.map(p => { const o = { 'IT person': nm(p.username) }; months.forEach(m => { o[m] = mm.get(`${p.username.toLowerCase()}|${m}`) || 0; }); return o; }));
                 try {
-                    const r = await api(`/tickets?view=all&status=&from=${S.from}&to=${S.to}&limit=1000${S.dfac ? '&factory=' + S.dfac : ''}`);
-                    add('Tickets', r.rows.map(t => ({ No: t.ticket_no, Type: t.kind, Title: t.title, Category: t.category, Priority: t.priority_label, Status: t.status_label, Factory: t.factory_name, 'Raised by': t.raised_by, 'Assigned to': t.assigned_to || '', Raised: ist(t.created_at), Due: ist(t.due_at), Fixed: t.resolved_at ? ist(t.resolved_at) : '', 'SLA met': t.sla_met == null ? '' : (t.sla_met ? 'Yes' : 'No'), Rating: t.rating || '', Fix: t.resolution || '' })));
-                } catch (_) { }
+                    const r = await api(`/tickets?view=all&status=&from=${S.from}&to=${S.to}&limit=1000${S.f.factory ? '&factory=' + S.f.factory : ''}${S.ddesk ? '&desk=' + S.ddesk : ''}`);
+                    add('Tickets', r.rows.map(t => ({ No: t.ticket_no, Desk: t.desk_label || '', Type: t.kind, Title: t.title, Category: t.category, Module: t.module || '', 'Query type': t.query_type_label || '', 'Root cause': t.root_cause_label || '', Priority: t.priority_label, Status: t.status_label, Factory: t.factory_name, 'Raised by': t.raised_by, 'Assigned to': t.assigned_to || '', Raised: ist(t.created_at), Due: ist(t.due_at), Fixed: t.resolved_at ? ist(t.resolved_at) : '', 'SLA met': t.sla_met == null ? '' : (t.sla_met ? 'Yes' : 'No'), Rating: t.rating || '', Fix: t.resolution || '' })));
+                } catch (e) { return toast(e.message, 'error'); }
+                if (seq !== revision) return toast('Report filters changed. Export again.', 'warning');
                 XLSX.writeFile(wb, `IT_Helpdesk_${S.from}_to_${S.to}.xlsx`);
             }
 
             /* ---------- team ---------- */
+            async function loadAccess() {
+                const seq = revision;
+                let offset = 0, request = 0, timer;
+                const roles = {
+                    employee: ['Employee', 'Raise and track own tickets'],
+                    member: ['IT Member', 'Manage factory tickets and own assigned tasks'],
+                    head: ['IT Head', 'Manage tickets, tasks, reports and IT team on MAIN'],
+                    superadmin: ['Superadmin', 'IT Head rights across all available factories']
+                };
+                $('view').innerHTML = `<section class="card">
+                    <h3>User access</h3><p>Active accounts in the selected factories. Factory assignments are managed in JMS.</p>
+                    <div class="bar"><input class="inp" id="accessQuery" aria-label="Search by username" placeholder="Search by username…" maxlength="60">
+                    <button class="btn sm" id="accessPrev"><i class="bi bi-chevron-left"></i> Previous</button>
+                    <button class="btn sm" id="accessNext">Next <i class="bi bi-chevron-right"></i></button></div>
+                    <div id="accessRows" aria-live="polite" style="overflow:auto"></div></section>`;
+                async function page() {
+                    const token = ++request;
+                    const qs = new URLSearchParams({factory:S.f.factory, q:$('accessQuery').value, offset});
+                    $('accessPrev').disabled = $('accessNext').disabled = true;
+                    try {
+                        const data = await api('/access?' + qs);
+                        if (seq !== revision || token !== request) return;
+                        $('accessPrev').disabled = !offset;
+                        $('accessNext').disabled = !data.more;
+                        $('accessRows').innerHTML = data.rows.length ? `<table class="g rights"><thead><tr><th>User</th><th>Helpdesk role</th><th>Factories in view</th><th>Permissions</th></tr></thead><tbody>${data.rows.map(r => {
+                            const [label, rights] = roles[r.access_role];
+                            return `<tr><td><b>${esc(r.username)}</b></td><td><span class="badge s-open">${label}</span></td><td>${esc(r.sites.join(', '))}</td><td>${rights}</td></tr>`;
+                        }).join('')}</tbody></table>` : '<div class="empty">No matching users</div>';
+                    } catch(e) { if (seq === revision && token === request) $('accessRows').textContent = e.message; }
+                }
+                $('accessQuery').oninput = () => { clearTimeout(timer); request++; offset=0; timer=setTimeout(() => { if(seq === revision) page(); },250); };
+                $('accessPrev').onclick = () => { offset=Math.max(0,offset-25); page(); };
+                $('accessNext').onclick = () => { offset+=25; page(); };
+                await page();
+            }
+
             async function loadTeam() {
                 $('view').innerHTML = '<div class="empty">Loading…</div>';
                 try {
-                    const r = await api('/team');
-                    Object.assign(S.names, r.names || {}); S.team = r.team;
+                    const seq = revision;
+                    const r = await api('/team?factory=' + S.f.factory);
+                    if (seq !== revision) return;
+                    Object.assign(S.names, r.names || {});
                     $('view').innerHTML = `
                         ${r.editable ? `<div class="card"><h3>Add a person to the IT team</h3><div class="bar" style="margin:0">
                             <input class="inp" id="tUser" list="tUsers" placeholder="Search username…" style="flex:0 1 240px"><datalist id="tUsers"></datalist>
                             <select class="inp" id="tRole"><option value="member">IT member</option><option value="head">IT Head</option></select>
+                            <select class="inp" id="tDesk"><option value="it">IT desk</option><option value="software">Software desk</option><option value="both">Both desks</option></select>
                             <input class="inp" id="tSkills" placeholder="Skills, e.g. Network, Printers, ERP" style="flex:1 1 220px">
-                            <button class="btn pri" id="tAdd"><i class="bi bi-person-plus"></i> Add</button></div></div>`
+                            <button class="btn pri btn-primary" id="tAdd"><i class="bi bi-person-plus"></i> Add</button></div></div>`
                         : `<div class="card" style="color:var(--mute)">The IT team list is changed on the main server (MAIN). It reaches the factory servers by sync.</div>`}
                         <div class="card"><h3>IT team (${r.team.length})</h3><table class="g">
-                            <tr><th>Person</th><th>Role</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
-                            ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td><td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
-                            ${r.editable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : ''}</tr>`).join('') || '<tr><td colspan="6">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
+                            <tr><th>Person</th><th>Role</th><th>Desk</th><th style="text-align:left">Skills</th><th>Open</th><th>Overdue</th>${r.editable ? '<th></th>' : ''}</tr>
+                            ${r.team.map(m => `<tr><td><b>${esc(nm(m.username))}</b> <span style="color:var(--mute)">${esc(m.username)}</span></td><td>${m.role === 'head' ? '<span class="badge task">IT Head</span>' : 'Member'}</td>
+                            <td>${r.editable && m.manageable && m.role !== 'head' ? `<select class="inp" data-desk="${esc(m.username)}" data-role2="${esc(m.role)}" data-skills="${esc(m.skills)}">${[['it', 'IT desk'], ['software', 'Software desk'], ['both', 'Both']].map(([k, l]) => `<option value="${k}" ${(m.desk || 'it') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : (m.role === 'head' ? 'Both' : m.desk === 'both' ? 'Both' : m.desk === 'software' ? 'Software desk' : 'IT desk')}</td>
+                            <td style="text-align:left">${esc(m.skills)}</td>${z(m.open)}${m.overdue ? `<td class="bad">${m.overdue}</td>` : z(0)}
+                            ${r.editable && m.manageable ? `<td><button class="btn sm" data-role="${esc(m.username)}" data-to="${m.role === 'head' ? 'member' : 'head'}" data-skills="${esc(m.skills)}" data-desk0="${esc(m.desk || 'it')}">${m.role === 'head' ? 'Make member' : 'Make head'}</button> <button class="btn sm danger" data-rm="${esc(m.username)}">Remove</button></td>` : r.editable ? '<td>Read only</td>' : ''}</tr>`).join('') || '<tr><td colspan="7">Nobody yet. Superadmins act as IT Head until you add people.</td></tr>'}
                         </table></div>`;
                     if (r.editable) {
                         let tt = null;
-                        $('tUser').oninput = e => { clearTimeout(tt); const q = e.target.value.trim(); if (q.length < 2) return; tt = setTimeout(async () => { try { const u = await api('/users?q=' + encodeURIComponent(q)); $('tUsers').innerHTML = u.users.map(x => `<option value="${esc(x.username)}">${esc((u.names || {})[x.username] || x.role_code || '')}</option>`).join(''); } catch (_) { } }, 300); };
+                        $('tUser').oninput = e => { clearTimeout(tt); const q = e.target.value.trim(); if (q.length < 2) return; tt = setTimeout(async () => { try { const u = await api('/users?factory=' + S.f.factory + '&q=' + encodeURIComponent(q)); $('tUsers').innerHTML = u.users.map(x => `<option value="${esc(x.username)}">${esc((u.names || {})[x.username] || x.role_code || '')}</option>`).join(''); } catch (_) { } }, 300); };
                         $('tAdd').onclick = async () => {
                             const username = $('tUser').value.trim(); if (!username) return toast('Pick a user', 'warning');
-                            try { await post('/team', { username, role: $('tRole').value, skills: $('tSkills').value.trim() }); toast('Added to IT team', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
+                            try { await post('/team', { username, role: $('tRole').value, skills: $('tSkills').value.trim(), desk: $('tDesk').value }); toast('Added to IT team', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
                         };
-                        $('view').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { try { await post('/team', { username: b.dataset.role, role: b.dataset.to, skills: b.dataset.skills }); boot(true); } catch (e) { toast(e.message, 'error'); } });
+                        $('view').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => { try { await post('/team', { username: b.dataset.role, role: b.dataset.to, skills: b.dataset.skills, desk: b.dataset.desk0 }); boot(true); } catch (e) { toast(e.message, 'error'); } });
+                        $('view').querySelectorAll('[data-desk]').forEach(sel => sel.onchange = async () => { try { await post('/team', { username: sel.dataset.desk, role: sel.dataset.role2, skills: sel.dataset.skills, desk: sel.value }); toast('Desk changed', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); } });
                         $('view').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
                             if (!confirm(`Remove ${b.dataset.rm} from the IT team? Their tickets stay as they are.`)) return;
                             try { await post(`/team/${encodeURIComponent(b.dataset.rm)}/remove`); toast('Removed', 'success'); boot(true); } catch (e) { toast(e.message, 'error'); }
@@ -740,6 +1062,10 @@
 
             /* ---------- start ---------- */
             async function boot(keepTab) {
+                ++revision;
+                S.counts = {};
+                $('bRefresh').disabled = true;
+                $('bRaise').disabled = $('bRaiseSw').disabled = $('bTask').disabled = true;
                 try {
                     S.meta = await api('/me');
                     S.me = S.meta.me;
@@ -753,19 +1079,32 @@
                         try { const t = await api('/team'); S.team = t.team; Object.assign(S.names, t.names || {}); } catch (_) { }
                     }
                     $('bTask').hidden = !S.me.is_head;
-                    $('sub').textContent = S.me.is_head ? 'IT Head: tickets, tasks, your team and their tracking.' : S.me.is_it ? 'IT team: pick up tickets, fix them and keep users updated.' : 'Raise an IT problem and follow it until it is fixed. Updates come in JMS Chat.';
-                } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+                    $('deskRole').textContent = S.me.superadmin ? 'Superadmin' : S.me.is_head ? 'IT Head' : S.me.is_it ? 'IT Member' : 'Employee';
+                    $('sub').textContent = S.me.is_head ? 'IT Head: IT tickets, software queries, tasks, reports and your team.' : S.me.is_it ? 'Work on the tickets on your desk and the tasks given to you.' : 'Raise an IT problem or a software query and follow it until it is fixed. Updates come in JMS Chat.';
+                    if (!keepTab) {
+                        try { S.f.factory = localStorage.getItem('jpsms_factory_id') || ''; } catch (_) {}
+                    }
+                    if (!setScope()) return;
+                } catch (e) {
+                    S.meta = null;
+                    $('tabs').innerHTML = '';
+                    $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+                    return;
+                } finally { $('bRefresh').disabled = false; }
                 const h = (location.hash || '').slice(1);
-                if (h === 'raise') { go('mine'); openRaise('ticket'); }
+                const qDesk = new URLSearchParams(location.search).get('desk');
+                if (!keepTab && DESKS.includes(qDesk)) S.f.desk = qDesk;
+                if (h === 'raise' || h === 'raise-software') { go('mine'); openRaise('ticket', h === 'raise-software' ? 'software' : 'it'); }
                 else go(keepTab ? S.tab : (h || (S.me.is_it ? 'queue' : 'mine')));
                 const t = new URLSearchParams(location.search).get('t');
                 if (t && !keepTab) openTicket(t);
             }
-            $('bRaise').onclick = () => openRaise('ticket');
+            $('bRaise').onclick = () => openRaise('ticket', 'it');
+            $('bRaiseSw').onclick = () => openRaise('ticket', 'software');
             $('bTask').onclick = () => openRaise('task');
-            $('bRefresh').onclick = () => load();
-            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'raise') openRaise('ticket'); else if (h && h !== S.tab) go(h); });
-            setInterval(() => { if (!document.hidden && !document.querySelector('.ovl.on') && S.tab !== 'dashboard' && S.tab !== 'team') load(); }, 60000);
+            $('bRefresh').onclick = () => boot(true);
+            window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if ((h === 'raise' || h === 'raise-software') && S.meta?.factories?.length) openRaise('ticket', h === 'raise-software' ? 'software' : 'it'); else if (h && h !== S.tab) go(h); });
+            setInterval(() => { if (!document.hidden && !document.querySelector('.ovl.on') && !['dashboard','team','access'].includes(S.tab) && S.meta?.factories?.length && !document.activeElement.closest('.bar')) load(); }, 60000);
 
             if (window.JPSMS && JPSMS.renderShell) JPSMS.renderShell();
             /* the shell moves the page into .main-content (it has a transform): keep overlays on body */

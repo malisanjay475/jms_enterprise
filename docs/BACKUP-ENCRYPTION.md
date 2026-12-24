@@ -1,7 +1,8 @@
 # Encrypted offsite backups (age)
 
 `scripts/vps-backup-to-cloud.sh` (run every 6 h by `.github/workflows/scheduled-backup.yml`)
-puts the database dump and the weekly uploads archive on Google Drive. With encryption
+puts the database dump, the uploaded photos and (if `FULL_ARCHIVE_DAYS` is set) a full
+uploads archive on Google Drive. With encryption
 on, every file is encrypted on the VPS with [age](https://github.com/FiloSottile/age)
 **before** it leaves the VPS. Someone who gets into the Drive account, or the rclone
 token on the VPS, only sees `*.age` files they cannot open.
@@ -23,8 +24,8 @@ So a hacked VPS or a leaked GitHub secret still cannot read old backups.
 | | Encryption OFF (`BACKUP_AGE_RECIPIENT` empty) | Encryption ON |
 |---|---|---|
 | Drive `db/<month>/` | `jms_db_*.sql.gz` (plaintext) | `jms_db_*.sql.gz.age` |
-| Drive `uploads/<month>/` (weekly full archive) | `jms_uploads_*.tar.gz` | `jms_uploads_*.tar.gz.age` (streamed into Drive, no extra copy on disk) |
-| Drive `uploads-files/` (photo-by-photo mirror) | uploaded each run, plaintext | **skipped**: photos go offsite only inside the encrypted weekly archive. `BACKUP_MIRROR_PLAINTEXT=1` keeps uploading it unencrypted if you accept that |
+| Drive `uploads/<month>/` (full archive, only with `FULL_ARCHIVE_DAYS` > 0; off by default) | `jms_uploads_*.tar.gz` | `jms_uploads_*.tar.gz.age` (streamed into Drive, no extra copy on disk) |
+| Drive `uploads-files/` (photo-by-photo mirror) | uploaded each run, plaintext | **skipped**: photos go offsite only inside the encrypted full archive. **Set `FULL_ARCHIVE_DAYS=7`** with encryption, or photos have no offsite copy (the run log warns every time). `BACKUP_MIRROR_PLAINTEXT=1` keeps uploading the mirror unencrypted instead, if you accept that |
 | Local copies on the VPS (`/opt/jms-backups`) | plaintext | plaintext, unchanged (the live database sits on the same disk; the monthly restore test and `backup-db.sh restore` use them) |
 | Run log | loud `[backup][WARNING] ... UNENCRYPTED` | `Offsite encryption ON` and `Drive DB copy: ok (age-encrypted)` |
 
@@ -118,13 +119,13 @@ In Google Drive, `JMS-Backups/db/<YYYY-MM>/` now has a `.sql.gz.age` file.
 
 ### 6. Make sure nothing else uploads plaintext
 
-Older installs of `scripts/vps-cron-setup.sh` added a cron line that copies the
-whole **plaintext** `/opt/jms-backups` folder to Drive every 30 minutes, which
-would undo this. The backup log warns if it sees one. On the VPS:
+`scripts/vps-cron-setup.sh` without a key adds a cron line that copies the
+**plaintext** `/opt/jms-backups/dumps` folder to Drive every 6 hours (older installs:
+the whole folder every 30 minutes), which would undo this. The backup log warns if it sees one. On the VPS:
 ```bash
 sudo crontab -l | grep -n rclone
 ```
-If it shows `rclone sync "/opt/jms-backups" "gdrive:JMS-Backups"`, put the key line
+If it shows an `rclone sync "/opt/jms-backups..." "gdrive:JMS-Backups..."` line, put the key line
 in `/etc/jms-backup.env` (step 4) and re-run the installer, which then leaves that
 line out and keeps the local `backup-db.sh` dumps:
 ```bash
