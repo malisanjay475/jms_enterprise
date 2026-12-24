@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
@@ -42,6 +44,8 @@ class QueueViewModel : ViewModel() {
 
     /** Count of writes waiting to sync (offline backlog). */
     val pendingSync: StateFlow<Int> = SyncManager.pending
+
+    private var jobsCall: kotlinx.coroutines.Job? = null
 
     init {
         loadMachines()
@@ -91,17 +95,21 @@ class QueueViewModel : ViewModel() {
     fun dismissUpdate() = _state.update { it.copy(update = null) }
 
     fun loadMachines() {
-        _state.update { it.copy(loadingMachines = true, error = null) }
+        // Open on the list from last time; the fresh one is fetched behind it.
+        val last = repo.lastMachines()
+        _state.update { it.copy(loadingMachines = last.isEmpty(), machines = last, error = null) }
+        last.firstOrNull()?.let { selectMachine(it) }
         viewModelScope.launch {
-            repo.machines()
+            repo.machines(fresh = true)
                 .onSuccess { list ->
                     _state.update {
                         it.copy(loadingMachines = false, machines = list)
                     }
-                    list.firstOrNull()?.let { selectMachine(it) }
+                    if (_state.value.selectedMachine !in list) list.firstOrNull()?.let { selectMachine(it) }
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(loadingMachines = false, error = e.message) }
+                    // With last time's list on screen, the job list shows its own error.
+                    _state.update { it.copy(loadingMachines = false, error = if (it.machines.isEmpty()) e.message else it.error) }
                 }
         }
     }
@@ -119,25 +127,33 @@ class QueueViewModel : ViewModel() {
 
     fun loadJobs(machine: String? = null) {
         val target = machine ?: _state.value.selectedMachine ?: return
-        _state.update { it.copy(loadingJobs = true, error = null, fpaDonePlanIds = emptySet()) }
-        viewModelScope.launch {
-            repo.queue(target)
+        // A slow answer for the machine picked before must not land on this one.
+        jobsCall?.cancel()
+        val last = repo.lastQueue(target).orEmpty()
+        _state.update { it.copy(loadingJobs = true, error = null, jobs = last, fpaDonePlanIds = doneIn(last)) }
+        jobsCall = viewModelScope.launch {
+            val result = repo.queue(target)
+            ensureActive()
+            result
                 .onSuccess { jobs ->
-                    _state.update { it.copy(loadingJobs = false, jobs = jobs) }
-                    refreshFpaDone(jobs)
+                    _state.update { it.copy(loadingJobs = false, jobs = jobs, fpaDonePlanIds = doneIn(jobs)) }
+                    if (jobs.any { it.qc_fpa_done == null }) refreshFpaDone(jobs)
                 }
                 .onFailure { e -> _state.update { it.copy(loadingJobs = false, error = e.message) } }
         }
     }
 
-    /** Check FPA status per job (in parallel) so the card can show FPA ✓ and unlock QC. */
-    private fun refreshFpaDone(jobs: List<QueueJob>) {
-        viewModelScope.launch {
-            val done = jobs.filter { !it.PlanID.isNullOrBlank() }.distinctBy { it.PlanID }.map { j ->
-                async { j.PlanID!! to (repo.fpaStatus(j.PlanID, "", j.Machine ?: "").getOrDefault(false)) }
-            }.awaitAll().filter { it.second }.map { it.first }.toSet()
-            _state.update { it.copy(fpaDonePlanIds = done) }
-        }
+    /** Plans whose FPA is approved, as sent with the queue. */
+    private fun doneIn(jobs: List<QueueJob>): Set<String> =
+        jobs.filter { it.qc_fpa_done == true }.mapNotNull { it.PlanID }.toSet()
+
+    /** Factory server not updated yet: ask the FPA status of each job, as before. */
+    private suspend fun refreshFpaDone(jobs: List<QueueJob>) = coroutineScope {
+        val done = jobs.filter { !it.PlanID.isNullOrBlank() }.distinctBy { it.PlanID }.map { j ->
+            async { j.PlanID!! to (repo.fpaStatus(j.PlanID, "", j.Machine ?: "").getOrDefault(false)) }
+        }.awaitAll().filter { it.second }.map { it.first }.toSet()
+        ensureActive()
+        _state.update { it.copy(fpaDonePlanIds = done) }
     }
 
     fun logout() = repo.logout()

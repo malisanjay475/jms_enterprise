@@ -2,17 +2,21 @@ package com.jmsocean.qc
 
 import android.app.Application
 import com.jmsocean.qc.data.FactoryServer
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import com.jmsocean.qc.data.OfflineQueue
+import com.jmsocean.qc.data.PhotoShrink
 import com.jmsocean.qc.data.QcRepository
 import com.jmsocean.qc.data.SessionStore
 import com.jmsocean.qc.data.SyncManager
 import com.jmsocean.qc.data.remote.Network
+import kotlin.concurrent.thread
 
 /**
  * App entry + tiny service locator. Hilt replaces this in a later phase;
  * for the first slice, manual singletons keep the build simple and green.
  */
-class QcApp : Application() {
+class QcApp : Application(), ImageLoaderFactory {
 
     lateinit var session: SessionStore
         private set
@@ -34,7 +38,12 @@ class QcApp : Application() {
         OfflineQueue.init(this)
         SyncManager.refreshCount()
         SyncManager.drain()
+        thread(isDaemon = true) { runCatching { PhotoShrink.cleanOld(this) } }
     }
+
+    /** Server photos use the app's own connection, so they carry the login session. */
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this).okHttpClient { Network.imageClient }.build()
 
     companion object {
         lateinit var instance: QcApp

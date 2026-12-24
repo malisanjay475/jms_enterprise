@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.295.0",
+  "latest": "1.295.1",
   "versions": [
+    {
+      "version": "1.295.1",
+      "date": "2026-12-24",
+      "title": "Faster QC app",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "perf", "text": "QC app 1.15.0: the job queue opens in one step instead of asking the server again for every job, and jobs seen before show at once." },
+            { "type": "perf", "text": "QC app: FPA, hold, memo and fitment photos are made about 8 times smaller before sending, so uploads finish faster and fail less on weak Wi-Fi." },
+            { "type": "perf", "text": "QC app: after Verify, Hold or a slot check the screen updates at once instead of loading the whole list again." },
+            { "type": "fix", "text": "QC app: a slow answer for one machine can no longer show its jobs under another machine." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.295.0",
       "date": "2026-12-24",

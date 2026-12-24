@@ -30,9 +30,12 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** Single source of truth for the UI. Wraps the API + session. */
 class QcRepository(private val session: SessionStore) {
@@ -96,8 +99,45 @@ class QcRepository(private val session: SessionStore) {
         data
     }
 
+    // ── What the app already loaded, shown at once while a fresh copy is fetched ──
+
+    private class Kept<T>(val value: T, val at: Long = System.currentTimeMillis()) {
+        fun isFresh(ms: Long) = System.currentTimeMillis() - at in 0..ms
+    }
+
+    private val keptQueues = ConcurrentHashMap<String, Kept<List<QueueJob>>>()
+    @Volatile private var keptMachines: Pair<String, Kept<List<String>>>? = null
+
+    /** A saved list belongs to one factory, one login and its lines. */
+    private fun scopeKey() = "${FactoryServer.current.name}|${session.username}|${session.line}"
+
+    fun lastMachines(): List<String> {
+        val key = scopeKey()
+        return keptMachines?.takeIf { it.first == key }?.second?.value ?: session.savedMachines(key)
+    }
+
+    /** Jobs seen on [machine] in the last 10 minutes; null when there are none kept. */
+    fun lastQueue(machine: String): List<QueueJob>? =
+        keptQueues["${scopeKey()}|$machine"]?.takeIf { it.isFresh(10 * 60_000L) }?.value
+
+    /** Turning a reply into rows is done off the screen thread, so scrolling never stops for it. */
+    private suspend fun <T> offScreen(block: () -> T): T = withContext(Dispatchers.Default) { block() }
+
+    /** The list rarely changes: screens share one copy for 10 minutes unless [fresh] is asked. */
+    suspend fun machines(fresh: Boolean = false): Result<List<String>> {
+        val key = scopeKey()
+        if (!fresh) keptMachines?.takeIf { it.first == key && it.second.isFresh(10 * 60_000L) }
+            ?.let { return Result.success(it.second.value) }
+        return fetchMachines().onSuccess {
+            if (it.isNotEmpty()) {
+                keptMachines = key to Kept(it)
+                session.saveMachines(key, it)
+            }
+        }
+    }
+
     /** Machines can arrive as bare strings or objects — handle both. */
-    suspend fun machines(): Result<List<String>> = runCatching {
+    private suspend fun fetchMachines(): Result<List<String>> = runCatching {
         val env = api.machines(line = session.line)
         if (!env.ok) error(env.error ?: "Could not load machines")
         val arr = env.data as? JsonArray ?: JsonArray(emptyList())
@@ -115,10 +155,12 @@ class QcRepository(private val session: SessionStore) {
     }
 
     suspend fun queue(machine: String): Result<List<QueueJob>> = runCatching {
+        val key = "${scopeKey()}|$machine"
         val env = api.queue(line = session.line, machine = machine)
         if (!env.ok) error(env.error ?: "Could not load queue")
         val arr = env.data as? JsonArray ?: JsonArray(emptyList())
-        arr.map { json.decodeFromJsonElement(QueueJob.serializer(), it) }
+        offScreen { arr.map { json.decodeFromJsonElement(QueueJob.serializer(), it) } }
+            .also { keptQueues[key] = Kept(it) }
     }
 
     /**
@@ -127,22 +169,19 @@ class QcRepository(private val session: SessionStore) {
      * works even when the job has no job-card number.
      */
     suspend fun fpaStatusFull(planId: String, jobCardNo: String, machine: String = ""): Result<FpaStatus> = runCatching {
-        // FPA is per job AND machine: a job moved to another machine needs its own FPA there.
-        suspend fun doneRowOn(m: String?): kotlinx.serialization.json.JsonObject? {
-            val env = when {
-                planId.isNotBlank() -> api.jobChecks(planId = planId, machine = m)
-                jobCardNo.isNotBlank() -> api.jobChecks(jobCardNo = jobCardNo, machine = m)
-                else -> return null
-            }
-            if (!env.ok) error(env.error ?: "Status check failed")
-            val arr = env.data as? JsonArray ?: JsonArray(emptyList())
-            return arr.map { it.jsonObject }.firstOrNull { row ->
-                row["fpa_status"]?.jsonPrimitive?.contentOrNull?.equals("Done", ignoreCase = true) == true
-            }
-        }
         if (planId.isBlank() && jobCardNo.isBlank()) return@runCatching FpaStatus(ok = true, done = false)
-        val doneRow = doneRowOn(machine.ifBlank { null }) ?: run {
-            val other = if (machine.isNotBlank()) doneRowOn(null) else null
+        // FPA is per job AND machine: a job moved to another machine needs its own FPA there.
+        // One request brings the job's rows of every machine, newest first.
+        val env = if (planId.isNotBlank()) api.jobChecks(planId = planId, limit = 100)
+            else api.jobChecks(jobCardNo = jobCardNo, limit = 100)
+        if (!env.ok) error(env.error ?: "Status check failed")
+        val doneRows = (env.data as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }.filter { row ->
+            row["fpa_status"]?.jsonPrimitive?.contentOrNull?.equals("Done", ignoreCase = true) == true
+        }
+        val doneRow = doneRows.firstOrNull {
+            machine.isBlank() || it["machine"]?.jsonPrimitive?.contentOrNull == machine
+        } ?: run {
+            val other = doneRows.firstOrNull()
             return@runCatching FpaStatus(
                 ok = true, done = false, submitted = false,
                 other_machine = other?.get("machine")?.jsonPrimitive?.contentOrNull,
@@ -206,15 +245,15 @@ class QcRepository(private val session: SessionStore) {
             "supervisor" to text(session.username)
         )
 
-        fun part(field: String, file: File): MultipartBody.Part {
-            val body = file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-            return MultipartBody.Part.createFormData(field, file.name, body)
+        suspend fun part(field: String, file: File, maxEdge: Int): MultipartBody.Part {
+            val small = PhotoShrink.shrink(file, maxEdge)
+            return MultipartBody.Part.createFormData(field, small.name, small.asRequestBody("image/jpeg".toMediaTypeOrNull()))
         }
 
         val env = api.submitFpa(
             fields = fields,
-            formImage = part("fpa_form_image", formImage),
-            productImages = productImages.map { part("fpa_product_images", it) }
+            formImage = part("fpa_form_image", formImage, PhotoShrink.FORM_EDGE),
+            productImages = productImages.map { part("fpa_product_images", it, PhotoShrink.PHOTO_EDGE) }
         )
         if (!env.ok) error(env.error ?: "Upload failed")
     }
@@ -232,7 +271,7 @@ class QcRepository(private val session: SessionStore) {
         val env = api.verifyPending(machine = machine, date = date, shift = shift)
         if (!env.ok) error(env.error ?: "Could not load slots")
         val arr = env.data as? JsonArray ?: JsonArray(emptyList())
-        arr.map { json.decodeFromJsonElement(com.jmsocean.qc.data.remote.VerifySlot.serializer(), it) }
+        offScreen { arr.map { json.decodeFromJsonElement(com.jmsocean.qc.data.remote.VerifySlot.serializer(), it) } }
     }
 
     suspend fun verifySubmit(
@@ -342,7 +381,7 @@ class QcRepository(private val session: SessionStore) {
             "dpr_entry_id" to text(dprEntryId?.toString() ?: ""),
             "hold_type" to text(holdType)
         )
-        val parts = photos.take(4).map {
+        val parts = photos.take(4).map { PhotoShrink.shrink(it) }.map {
             MultipartBody.Part.createFormData("hold_images", it.name, it.asRequestBody("image/jpeg".toMediaTypeOrNull()))
         }
         val env = api.placeHoldWithPhotos(fields, parts)
@@ -481,7 +520,7 @@ class QcRepository(private val session: SessionStore) {
         fun part(f: File, mime: String): MultipartBody.Part =
             MultipartBody.Part.createFormData("media_files", f.name, f.asRequestBody(mime.toMediaTypeOrNull()))
         val parts = buildList {
-            images.forEach { add(part(it, "image/jpeg")) }
+            images.forEach { add(part(PhotoShrink.shrink(it), "image/jpeg")) }
             video?.let { add(part(it, "video/mp4")) }
         }
         val env = api.createMemo(fields, parts)
@@ -679,7 +718,7 @@ class QcRepository(private val session: SessionStore) {
         val env = api.recentSlots(machine)
         if (!env.ok) error(env.error ?: "Could not load recent entries")
         val arr = env.data as? JsonArray ?: JsonArray(emptyList())
-        arr.map { json.decodeFromJsonElement(com.jmsocean.qc.data.remote.RecentSlot.serializer(), it) }
+        offScreen { arr.map { json.decodeFromJsonElement(com.jmsocean.qc.data.remote.RecentSlot.serializer(), it) } }
     }
 
     // ── QC job setup (STD vs Actual) ────────────────────────────────────────
@@ -745,7 +784,7 @@ class QcRepository(private val session: SessionStore) {
             ffStatus?.let { put("ff_status", text(it)) }
             ffProblem?.let { put("ff_problem", text(it)) }
         }
-        val photoPart = ffPhoto?.let {
+        val photoPart = ffPhoto?.let { PhotoShrink.shrink(it) }?.let {
             MultipartBody.Part.createFormData("ff_photo", it.name, it.asRequestBody("image/jpeg".toMediaTypeOrNull()))
         }
         val env = api.submitSlotCheck(fields, photoPart)
@@ -806,6 +845,8 @@ class QcRepository(private val session: SessionStore) {
 
     fun logout() {
         session.clear()
+        keptMachines = null
+        keptQueues.clear()
         Network.cookieJar.clear()
         activeJob = null
     }
