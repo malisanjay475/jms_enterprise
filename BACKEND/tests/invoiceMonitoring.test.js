@@ -281,7 +281,30 @@ describe('vendor lookup when an invoice is saved', () => {
     expect(src).toMatch(/SELECT v\.\* FROM vendors v/);
     expect(src).toMatch(/v\.mobile \|\| v\.phone/);
   });
+  test('never passes on PAN or bank details of a vendor', () => {
+    expect(src).toMatch(/all\.map\(\(v\) => \(\{ id: v\.id, vendor_name: v\.vendor_name, gst_no: v\.gst_no, address: v\.address, phone: /);
+    expect(src).not.toMatch(/bank_|pan_no/);
+  });
   test('no SQL error is hidden: it would abort the transaction that saves the invoice', () => {
     expect(src).not.toMatch(/catch\(\(\) => \(\{ rows: \[\] \}\)\)/);
+  });
+});
+
+describe('invoice reader: table lines go, letters stay', () => {
+  const R = require('../PUBLIC/assets/invoice-reader.js');
+  // rows of upright strokes (like l, 1, I) with a bar, and one table line down the page
+  const page = (letter) => {
+    const w = 1200, h = 900, f = new Uint8ClampedArray(w * h).fill(255);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 15; c++) for (let y = 0; y < letter; y++) for (let x = 0; x < (y < 4 ? 12 : 4); x++) f[(40 + r * letter * 2 + y) * w + 60 + c * 60 + x] = 0;
+    for (let y = 0; y < h; y++) f[y * w + 1100] = 0;
+    return { f, w, h, dark: () => f.reduce((n, v) => n + (v < 150 ? 1 : 0), 0) };
+  };
+  test.each([12, 24, 60])('letters of %i px', (letter) => {
+    const p = page(letter);
+    const size = R.letterHeight(p.f.map((v) => (v < 128 ? 1 : 0)), p.w, p.h);
+    expect(size).toBe(letter);
+    const before = p.dark();
+    R.dropLines(p.f, p.w, p.h, size);
+    expect(p.dark()).toBe(before - p.h); // only the table line is gone
   });
 });

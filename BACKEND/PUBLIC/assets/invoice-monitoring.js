@@ -89,12 +89,11 @@
   /** Home: the person's queue, the way from the gate to H.O., and what is late elsewhere. */
   async function loadHome(ok) {
     const qs = withFactory(new URLSearchParams());
-    const [q, r] = await Promise.all([works() ? api('/queue' + qs) : null, api('/dashboard' + qs)]);
+    const [q, r] = await Promise.all([works() ? api('/queue' + qs) : null, api('/dashboard' + (qs ? qs + '&' : '?') + 'elsewhere=1')]);
     if (!ok()) return;
     const by = Object.fromEntries(r.depts.map((d) => [d.dept, d]));
     const total = r.depts.reduce((n, d) => n + d.n, 0);
-    const mine = new Set(q ? q.rows.map((x) => x.id) : []);
-    const late = r.late.filter((x) => !mine.has(x.id));
+    const late = r.late;
     const flow = Object.entries(S.meta.depts).map(([k, l]) => {
       const d = by[k] || { n: 0, amount: 0, late: 0 };
       return `<button class="dept ${d.late ? 'late' : ''} ${q && q.depts.includes(k) ? 'mine' : ''}" data-dept="${k}"><span>${esc(l)}</span><b>${d.n}</b><small class="m">${short(d.amount)}</small>${d.late ? `<small class="old lt">${d.late} late</small>` : `<small class="old">${d.n ? `Oldest ${since(d.oldest)}` : 'Nothing held'}</small>`}</button>`;
@@ -102,7 +101,7 @@
     $('view').innerHTML = `<div class="home ${q ? '' : 'solo'}">
       <section class="route"><div class="rh"><h2>${total} invoice${total === 1 ? '' : 's'} between the gate and H.O.</h2><span>Today: ${r.today.came_in} came in, ${r.today.completed} completed. This month: ${r.today.completed_month} completed</span></div><div class="flow">${flow}</div></section>
       ${q ? queueHtml(q.rows) : ''}
-      <section class="side"><h2 class="h">${q ? 'Late in other departments' : 'Late invoices'}</h2>${late.length ? `<ul class="lates">${late.map((x) => `<li><button data-id="${x.id}"><span><b>${esc(x.vendor_name)}</b><small>${esc(st(x.status).label)}, ${esc(x.inv_no)}</small></span><em>${since(x.due_at)}</em></button></li>`).join('')}</ul>` : '<div class="mut">No invoice is late.</div>'}</section></div>`;
+      <section class="side"><h2 class="h">${q ? 'Late in other departments' : 'Late invoices'}</h2>${late.length ? `<ul class="lates">${late.map((x) => `<li><button data-id="${x.id}"><span><b>${esc(x.vendor_name)}</b><small>${esc(st(x.status).label)}, ${esc(x.inv_no)}</small></span><em>${since(x.due_at)}</em></button></li>`).join('')}</ul>` : `<div class="mut">No invoice is late${q ? ' in other departments' : ''}.</div>`}</section></div>`;
   }
   async function loadRegister(ok) {
     if (!$('fQ')) {

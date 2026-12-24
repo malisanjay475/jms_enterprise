@@ -226,8 +226,9 @@ function registerInvoiceRoutes(app, pool) {
     const g = core.alnum(gstin);
     // no catch here: inside a transaction a hidden SQL error makes every later query fail
     // v.*: the phone column is "mobile" on the live database and "phone" on a new install
-    const { rows } = await db.query('SELECT v.* FROM vendors v WHERE COALESCE(v.is_active, TRUE) ORDER BY v.id');
-    rows.forEach((v) => { v.phone = v.mobile || v.phone || ''; });
+    const { rows: all } = await db.query('SELECT v.* FROM vendors v WHERE COALESCE(v.is_active, TRUE) ORDER BY v.id');
+    // only these fields: the row also has PAN and bank details, which the page must not get
+    const rows = all.map((v) => ({ id: v.id, vendor_name: v.vendor_name, gst_no: v.gst_no, address: v.address, phone: v.mobile || v.phone || '' }));
     const k = core.nameKey(name);
     return (g && rows.find((v) => core.alnum(v.gst_no) === g))
       || (k && rows.find((v) => core.nameKey(v.vendor_name) === k && (!g || !core.alnum(v.gst_no)))) || null;
@@ -275,8 +276,10 @@ function registerInvoiceRoutes(app, pool) {
     const { rows: stages } = await pool.query(
       `SELECT i.status, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length}) GROUP BY 1`, p
     );
+    // Home shows the person's own late invoices in the queue, so they must not use up the 15 places here.
+    p.push(req.query.elsewhere === '1' ? core.queueDepts(a) : []);
     const { rows: late } = await pool.query(
-      `SELECT ${LIST_COLS} ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length}) AND i.due_at < NOW() ORDER BY i.due_at LIMIT 15`, p
+      `SELECT ${LIST_COLS} ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length - 1}) AND NOT (${DEPT_SQL} = ANY($${p.length}::text[])) AND i.due_at < NOW() ORDER BY i.due_at LIMIT 15`, p
     );
     const p2 = [];
     const w2 = scope(a, req.query.factory, p2);

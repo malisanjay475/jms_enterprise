@@ -175,6 +175,7 @@
       #rail button { all: unset; position: relative; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
         color: #54656f; font-size: 21px; cursor: pointer; transition: background .15s, color .15s; }
       #rail button:hover { background: #e2e5e8; color: #111b21; }
+      #rail button[aria-label="Sign out"], html.jc-dark #rail button[aria-label="Sign out"] { color: #e5484d; }
       #rail button.on { background: #d9fdd3; color: #008069; }
       #rail button .n { position: absolute; top: 4px; right: 3px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
         background: #25d366; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; display: none; }
@@ -500,11 +501,26 @@
           signup.start();
           if (native() && native().onSignedOut) native().onSignedOut();
         },
+        // Ends the chat session AND a JMS login in this browser: chat accepts either one, so
+        // ending only the chat session would sign the person straight back in. The cookies are
+        // HttpOnly, so nothing on this device is cleared (PIN lock included) until the server did it.
         signOut: function () {
-          try { ['jmsChatBoot', 'jmsChatMsgs', 'jmsChatLock'].forEach(function (k) { localStorage.removeItem(k); }); } catch (_e) { }
-          fetch('/api/chat-app/logout', { method: 'POST', credentials: 'same-origin' })
-            .catch(function () { })
-            .then(function () { location.reload(); });
+          function end(url) {
+            return fetch(url, { method: 'POST', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); });
+          }
+          Promise.all([end('/api/chat-app/logout'), end('/api/logout')]).then(function () {
+            var hadJms = !!jmsUser();
+            try {
+              ['jmsChatBoot', 'jmsChatMsgs', 'jmsChatLock', 'token', 'user', 'jpsms_user', 'jms_access', 'jpsms_login_at',
+                'jpsms_allowed_factories', 'jpsms_can_all_factories', 'jpsms_factory_id', 'jpsms_factory_name',
+                'jpsms_write_factory_id', 'jpsms_write_factory_name'].forEach(function (k) { localStorage.removeItem(k); });
+            } catch (_e) { }
+            // Came in through the JMS login page: go back there. The installed app stays in chat.
+            if (hadJms && !standalone && !native()) location.replace('/login.html');
+            else location.reload();
+          }).catch(function () {
+            alert('Could not sign out. Check your internet connection and try again.');
+          });
         },
         // Android Back: leave an open chat first. true = handled.
         back: function () {
@@ -517,16 +533,37 @@
         }
       };
 
-      // Opened from the JMS menu (already signed in to JMS): no second login, and the ⌂
-      // button goes back to JMS instead of signing out.
-      try {
-        if (!native() && localStorage.getItem('user')) {
-          window.JMSChatApp.backToJms = function () {
-            if (document.referrer && document.referrer.indexOf(location.origin) === 0 && history.length > 1) history.back();
-            else location.href = '/index.html';
-          };
-        }
-      } catch (_e) { /* storage blocked */ }
+      // The JMS login saved in this browser (login.html), or null.
+      function jmsUser() {
+        try { var u = JSON.parse(localStorage.getItem('user') || 'null'); return u && u.username ? u : null; } catch (_e) { return null; }
+      }
+      // Same rule as isChatOnlyUser() in assets/app.js: JMS sends these people straight back
+      // to chat, so "Back to JMS" is a dead end for them. A page ticked for them in User
+      // Management still gives them somewhere to go.
+      function chatOnly(u) {
+        var role = String(u.role_code || '').toLowerCase();
+        if (role === 'admin' || role === 'superadmin') return false;
+        var p = u.permissions || {}, apps = p.__apps || p.app_access || {}, keys = Object.keys(apps);
+        if (role !== 'chat_user' && (!keys.length || keys.some(function (k) { return apps[k] === true; }))) return false;
+        try {
+          var a = JSON.parse(localStorage.getItem('jms_access') || 'null');
+          if (a && String(a.username || '').toLowerCase() === String(u.username).toLowerCase()) {
+            var pages = a.pages || {};
+            return !Object.keys(pages).some(function (k) { return pages[k] === true && k !== 'chat_app.html'; });
+          }
+        } catch (_e) { }
+        return true;
+      }
+
+      // Opened from the JMS menu (already signed in to JMS): no second login, and a ⌂
+      // button goes back to JMS, next to Sign out.
+      var ju = jmsUser();
+      if (!native() && ju && !chatOnly(ju)) {
+        window.JMSChatApp.backToJms = function () {
+          if (document.referrer && document.referrer.indexOf(location.origin) === 0 && history.length > 1) history.back();
+          else location.href = '/index.html';
+        };
+      }
 
       // The service worker serves /assets/ from its cache first, so the widget URL must
       // change with every release or a home-screen app keeps running an old copy.
@@ -823,8 +860,10 @@
           }, 'railTheme'));
           rail.appendChild(railButton('bi-lock', 'App lock  (Ctrl+L)', lockMenu, 'railLock'));
           rail.appendChild(railButton('bi-keyboard', 'Keyboard shortcuts  (Ctrl+/)', shortcutsHelp));
-          var out = btnByTitle('Sign out') || btnByTitle('Back to JMS');
-          if (out) rail.appendChild(railButton(out.title === 'Sign out' ? 'bi-box-arrow-right' : 'bi-house', out.title, function () { out.click(); }));
+          [['Back to JMS', 'bi-house'], ['Sign out', 'bi-box-arrow-right']].forEach(function (x) {
+            var b = btnByTitle(x[0]);
+            if (b) rail.appendChild(railButton(x[1], x[0], function () { b.click(); }));
+          });
           document.body.appendChild(rail);
           // these now live on the rail (wide windows)
           ['Starred messages', 'My tasks', 'Approvals waiting for me', 'New group', 'Sign out', 'Back to JMS'].forEach(function (t) {
@@ -923,8 +962,7 @@
           });
           $('lockForgot').addEventListener('click', function () {
             if (!confirm('Sign out of JMS Chat on this device? You can sign in again with your username and password, then set a new PIN.')) return;
-            setPref('jmsChatLock', null);
-            window.JMSChatApp.signOut();
+            window.JMSChatApp.signOut(); // also removes the PIN, once really signed out
           });
           document.addEventListener('keydown', function (e) {
             if (!isLocked()) return;
@@ -1165,8 +1203,11 @@
             }, { val: themeLabel() }),
             installEvt ? row('bi-download', 'Install app', function () { install(); renderYou(); }) : null
           ]));
-          var out = btnByTitle('Sign out') || btnByTitle('Back to JMS');
-          if (out) page.appendChild(group([row(out.title === 'Sign out' ? 'bi-box-arrow-right' : 'bi-house', out.title, function () { out.click(); }, { red: out.title === 'Sign out' })]));
+          var home = btnByTitle('Back to JMS'), out = btnByTitle('Sign out');
+          if (home || out) page.appendChild(group([
+            home ? row('bi-house', 'Back to JMS', function () { home.click(); }) : null,
+            out ? row('bi-box-arrow-right', 'Sign out', function () { out.click(); }, { red: true }) : null
+          ]));
           var ver = document.createElement('div'); ver.className = 'ver';
           var v = null; try { v = localStorage.getItem('jmsChatWidgetV'); } catch (_e) { }
           ver.textContent = 'JMS Chat' + (v ? ' · v' + v : '');

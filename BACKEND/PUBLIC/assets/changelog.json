@@ -14,6 +14,61 @@
   "latest": "1.290.0",
   "versions": [
     {
+      "version": "1.291.0",
+      "date": "2026-12-24",
+      "title": "Invoice Monitoring is easier to read",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "Invoice Monitoring has a new Home: your own work, where every invoice is between the gate and H.O., and what is late in other departments." },
+            { "type": "improvement", "text": "Larger text on every tab, and on phones the invoice list and the buttons fit the screen." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.290.6",
+      "date": "2026-12-24",
+      "title": "Backups use much less internet",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "The server backup now sends only new photos to Google Drive instead of one 30 GB file, so it no longer fills the server's internet line for hours." },
+            { "type": "fix", "text": "Backup copies kept on Google Drive are no longer deleted by a second backup job." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.290.5",
+      "date": "2026-12-24",
+      "title": "Sign out button in JMS Chat on desktop",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "JMS Chat: people who only have chat access now get a Sign out button on desktop. Before, they only saw Back to JMS, which brought them back to chat." },
+            { "type": "improvement", "text": "JMS Chat: everyone else now sees both Back to JMS and Sign out. Sign out ends the chat and the JMS login on that computer." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.290.3",
+      "date": "2026-12-23",
+      "title": "Close-up invoice photos are read correctly",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Invoice Monitoring: on a photo taken from close by, parts of the letters were rubbed out before reading, so boxes stayed empty or got a wrong digit." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.290.2",
       "date": "2026-12-23",
       "title": "Invoices can be saved again",
