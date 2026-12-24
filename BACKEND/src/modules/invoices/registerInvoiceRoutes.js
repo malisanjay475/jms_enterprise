@@ -226,8 +226,9 @@ function registerInvoiceRoutes(app, pool) {
     const g = core.alnum(gstin);
     // no catch here: inside a transaction a hidden SQL error makes every later query fail
     // v.*: the phone column is "mobile" on the live database and "phone" on a new install
-    const { rows } = await db.query('SELECT v.* FROM vendors v WHERE COALESCE(v.is_active, TRUE) ORDER BY v.id');
-    rows.forEach((v) => { v.phone = v.mobile || v.phone || ''; });
+    const { rows: all } = await db.query('SELECT v.* FROM vendors v WHERE COALESCE(v.is_active, TRUE) ORDER BY v.id');
+    // only these fields: the row also has PAN and bank details, which the page must not get
+    const rows = all.map((v) => ({ id: v.id, vendor_name: v.vendor_name, gst_no: v.gst_no, address: v.address, phone: v.mobile || v.phone || '' }));
     const k = core.nameKey(name);
     return (g && rows.find((v) => core.alnum(v.gst_no) === g))
       || (k && rows.find((v) => core.nameKey(v.vendor_name) === k && (!g || !core.alnum(v.gst_no)))) || null;
