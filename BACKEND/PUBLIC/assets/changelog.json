@@ -14,6 +14,19 @@
   "latest": "1.290.0",
   "versions": [
     {
+      "version": "1.290.3",
+      "date": "2026-12-23",
+      "title": "Close-up invoice photos are read correctly",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Invoice Monitoring: on a photo taken from close by, parts of the letters were rubbed out before reading, so boxes stayed empty or got a wrong digit." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.290.2",
       "date": "2026-12-23",
       "title": "Invoices can be saved again",
