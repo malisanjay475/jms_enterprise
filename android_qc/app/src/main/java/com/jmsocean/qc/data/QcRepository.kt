@@ -273,7 +273,7 @@ class QcRepository(private val session: SessionStore) {
         "Verify ${items.firstOrNull()?.machine ?: ""} ${items.firstOrNull()?.hour_slot ?: ""} (${items.size} entries)"
     )
 
-    /** Labels for a checked entry. Not queued offline: the label PC must print now. */
+    /** Labels for a checked entry. Not kept offline: the answer says what was queued. */
     suspend fun labelPrint(
         req: com.jmsocean.qc.data.remote.LabelPrintRequest
     ): Result<JsonElement?> = runCatching {

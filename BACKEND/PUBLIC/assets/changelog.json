@@ -11,8 +11,30 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.290.0",
+  "latest": "1.292.0",
   "versions": [
+    {
+      "version": "1.292.0",
+      "date": "2026-12-24",
+      "title": "QC labels wait in a queue and print line by line",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "New page DPR > Print STD Label: choose the lines (B-L1, C-L1) and press Print. Labels come out line by line, machine by machine, with a separator label before each machine." },
+            { "type": "feat", "text": "Part boxes, lost labels and failed prints are handled on the same page, and labels can be removed with a reason." }
+          ]
+        },
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "improvement", "text": "When QC verifies, holds, reworks or rejects an entry, its labels go to the print queue by themselves. They no longer print at once." },
+            { "type": "feat", "text": "The label PC can print without anyone logged in: an Admin links it once on the Label Print Station page." },
+            { "type": "fix", "text": "If QC changes a check before its labels are printed, the old labels are taken out of the queue." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.291.0",
       "date": "2026-12-24",
