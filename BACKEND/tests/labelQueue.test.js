@@ -123,7 +123,9 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     await pool.query(`UPDATE label_print_jobs SET factory_id = 2`);
     expect((await as(null, 'post', '/api/label-station/claim', { ids: [id] }, { ...key, 'x-factory-id': '2' })).body.data).toEqual([]);
     await pool.query(`UPDATE label_print_jobs SET factory_id = 1`);
-    expect((await as(null, 'post', '/api/label-station/claim', { ids: [id] }, key)).body.data[0].separator.labels).toBe(2);
+    const [job] = (await as(null, 'post', '/api/label-station/claim', { ids: [id] }, key)).body.data;
+    expect(job.separator.labels).toBe(2);
+    expect(job.labels[0].label_date).toBe('24-12-2026');
     await as(null, 'post', '/api/label-station/done', { ids: [id], ok: true }, key);
     expect((await pool.query('SELECT status FROM label_print_jobs')).rows[0].status).toBe('PRINTED');
     expect((await pool.query('SELECT key_hash FROM label_print_devices')).rows[0].key_hash).not.toBe(dev.key);

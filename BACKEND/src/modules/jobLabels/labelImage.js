@@ -119,7 +119,10 @@ async function drawCard(p, l) {
   }
   p.vline(15.8 - PX, 1, y - 1);
 
-  // Qty (new + carried pieces, or a part box), shift and label number
+  // Qty (new + carried pieces, or a part box), date + shift and label number. Without a
+  // date (Planning Board labels: nothing made yet) the row is lower.
+  const infoH = l.label_date ? 9 : 7;
+  const top = (infoH - 7) / 2;
   const carry = Number(l.carry_in) || 0;
   const qty = Number(l.label_qty) || 0;
   let q = ['SFG std', l.sfg_std_packing, 11];
@@ -127,11 +130,17 @@ async function drawCard(p, l) {
   else if (l.part_box) q = ['Qty (part)', qty, 11];
   const cells = [[1, 14.77, ...q], [15.77, 18.46, 'Shift', l.shift_text, 8.6], [34.23, 14.77, 'Label', `${l.label_no}/${l.total_labels}`, 11]];
   for (const [x, w, k, v, size] of cells) {
-    await p.text(k, x + 0.5, y + 0.6, w - 1, 2, 6.6 * PX, { center: true });
-    await p.text(v, x + 0.5, y + 2.8, w - 1, 3.6, size * PX, { center: true });
-    if (x > 1) p.vline(x - PX, y, 7);
+    if (x > 1) p.vline(x - PX, y, infoH);
+    if (k === 'Shift' && l.label_date) {
+      await p.text('Date / Shift', x + 0.5, y + 0.5, w - 1, 1.9, 6.6 * PX, { center: true });
+      await p.text(l.label_date, x + 0.5, y + 2.7, w - 1, 2.9, 10.5 * PX, { center: true });
+      await p.text(v, x + 0.5, y + 5.8, w - 1, 2.8, size * PX, { center: true });
+      continue;
+    }
+    await p.text(k, x + 0.5, y + top + 0.6, w - 1, 2, 6.6 * PX, { center: true });
+    await p.text(v, x + 0.5, y + top + 2.8, w - 1, 3.6, size * PX, { center: true });
   }
-  y += 7;
+  y += infoH;
   p.hline(1, y - PX, 48);
 
   const status = String(l.qc_status || 'QC PENDING').toUpperCase();

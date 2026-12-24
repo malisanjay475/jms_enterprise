@@ -23,6 +23,7 @@ const { getRequestUsername, getFactoryId } = require('../../app/requestContext')
 const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
 const direct = require('./directPrinter');
+const { datedJobs } = require('./labelDate');
 
 const RIGHT = 'dpr.std_label_print';
 const STALE_SQL = `(j.status = 'PRINTING' AND j.claimed_at < NOW() - INTERVAL '3 minutes' - COALESCE(j.label_count, 0) * INTERVAL '1 second')`;
@@ -535,9 +536,9 @@ function registerLabelQueueRoutes(app, pool, deps) {
       `UPDATE label_print_jobs j SET status = 'PRINTING', printed_by = $2, claimed_at = NOW(), error = NULL
         WHERE j.id = ANY($1::int[]) AND ($3::int IS NULL OR j.factory_id = $3 OR j.factory_id IS NULL)
           AND (j.status = 'PENDING' OR ${STALE_SQL} OR ($4::boolean AND j.status = 'FAILED'))
-        RETURNING j.id, j.batch_no, j.print_seq, j.labels, j.separator`, [ids, s.name, s.factoryId, req.body?.retry === true]);
+        RETURNING j.id, j.batch_no, j.print_seq, j.labels, j.separator, j.dpr_date::text AS dpr_date`, [ids, s.name, s.factoryId, req.body?.retry === true]);
     rows.sort((a, b) => (Number(a.batch_no) || 0) - (Number(b.batch_no) || 0) || (a.print_seq || a.id) - (b.print_seq || b.id));
-    res.json({ ok: true, data: rows });
+    res.json({ ok: true, data: datedJobs(rows) });
   }));
 
   app.post('/api/label-station/done', wrap('/api/label-station/done', async (req, res) => {
