@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.293.0",
+  "latest": "1.294.0",
   "versions": [
+    {
+      "version": "1.294.0",
+      "date": "2026-12-24",
+      "title": "QC labels print straight from the factory server",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "Print STD Label can print straight from the factory's own server to the TSC label printer. No label PC and no login is needed. An Admin sets the printer once in Settings." },
+            { "type": "improvement", "text": "The page shows the printer's own state: ready, printing, out of labels or not connected. Labels wait and print by themselves when the printer is ready again." },
+            { "type": "improvement", "text": "On the main website the page now says that QC labels wait on the factory's own server." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.293.0",
       "date": "2026-12-24",
