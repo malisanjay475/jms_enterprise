@@ -1124,6 +1124,7 @@
             { id: 'purchase', label: 'Purchase', href: 'purchase_orders.html', icon: 'bi-cart3' },
             { id: 'analyze', label: 'Analyze', href: 'analyze.html', icon: 'bi-graph-up-arrow' },
             { id: 'reports', label: 'Reports', href: 'reports.html', icon: 'bi-file-earmark-bar-graph' },
+            { id: 'smartops', label: 'Smart Ops', href: '/api/smartops/open', icon: 'bi-box-arrow-up-right', newTab: true },
             { id: 'masters', label: 'Masters', href: 'masters.html', icon: 'bi-database' },
             { id: 'hr', label: 'HR', href: 'hr.html', icon: 'bi-people' },
             { id: 'management', label: 'Management', href: 'management.html', icon: 'bi-briefcase' },
@@ -1211,6 +1212,7 @@
         }
 
         function canOpen(mod, user) {
+            if (mod.id === 'smartops') return !!(JPSMS.auth.canOpenSmartops && JPSMS.auth.canOpenSmartops());
             try {
                 return !JPSMS.auth.canAccessApp || JPSMS.auth.canAccessApp(mod.id, user);
             } catch (_e) {
@@ -1236,7 +1238,7 @@
                 .filter(m => !q || m.label.toLowerCase().includes(q));
             const grid = document.getElementById('moduleGrid');
             grid.innerHTML = items.length
-                ? items.map(m => `<a class="d-mod${m.pin ? ' pinned' : ''}" href="${m.href}"><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`).join('')
+                ? items.map(m => `<a class="d-mod${m.pin ? ' pinned' : ''}" href="${m.href}"${m.newTab ? ' target="_blank" rel="noopener"' : ''}><i class="bi ${m.icon}"></i><span>${escapeHtml(m.label)}</span></a>`).join('')
                 : `<div class="d-empty" style="grid-column:1/-1">No module matches "${escapeHtml(filterText)}".</div>`;
         }
 

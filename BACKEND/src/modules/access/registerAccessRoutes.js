@@ -104,6 +104,7 @@ function registerAccessRoutes(app, pool, { isMainServer = () => true } = {}) {
         username: user.username,
         role: user.role_code,
         superadmin: access.isSuperadminUser(user),
+        main: isMainServer(),
         rights: access.effectiveRights(user),
         pages: access.effectivePages(user),
         role_apps: access.roleApps(user)
