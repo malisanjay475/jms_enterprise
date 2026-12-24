@@ -779,9 +779,27 @@
     }
     return k;
   }
-  /** Table lines out: they stick to letters and are read as 1 or |. A letter never has such a long straight run. */
-  function dropLines(f, w, h) {
-    const tall = Math.round(h / 58), wide = Math.round(w / 24), kill = new Uint8Array(f.length);
+  /** Usual height of a letter in px (0: too few letters to say). ink: 1 = dark. */
+  function letterHeight(ink, w, h) {
+    const seen = new Uint8Array(ink.length), stack = [], sizes = [];
+    for (let i = 0; i < ink.length; i++) {
+      if (!ink[i] || seen[i]) continue;
+      let x0 = w, x1 = 0, y0 = h, y1 = 0, n = 0;
+      seen[i] = 1; stack.push(i);
+      while (stack.length) {
+        const q = stack.pop(), x = q % w, y = (q / w) | 0;
+        n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const r = b * w + a; if (ink[r] && !seen[r]) { seen[r] = 1; stack.push(r); } }
+      }
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+      if (ch >= 5 && ch < h / 12 && cw < ch * 2 && cw > ch * 0.15 && n > ch) sizes.push(ch);
+    }
+    return sizes.length < 40 ? 0 : median(sizes);
+  }
+  /** Table lines out: they stick to letters and are read as 1 or |. A line is much longer than a letter is high. */
+  function dropLines(f, w, h, letter) {
+    const tall = Math.round(Math.max(h / 58, letter * 2.4)), wide = Math.round(Math.max(w / 24, letter * 5)), kill = new Uint8Array(f.length);
     const run = (from, step, n, min) => {
       let start = -1;
       for (let i = 0; i <= n; i++) {
@@ -834,6 +852,7 @@
     const ink = new Uint8Array(flat.length);
     for (let i = 0; i < ink.length; i++) ink[i] = flat[i] < 128 ? 1 : 0;
     const m = fitSlope(slopes(ink, k.width, k.height), k.width, k.height);
+    const letter = letterHeight(ink, k.width, k.height) * (page.width / k.width); // px on the photo
 
     const s = Math.min(2.6, LONG / Math.max(page.width, page.height));
     const w = Math.round(page.width * s), h = Math.round(page.height * s);
@@ -854,7 +873,7 @@
     const out = canvas(w, h);
     const ctx = out.getContext('2d', { willReadFrequently: true });
     const im = ctx.createImageData(w, h), f = flatten(g, w, h, Math.round(16 * Math.max(1, w / 960)));
-    dropLines(f, w, h);
+    dropLines(f, w, h, letter * s);
     for (let i = 0; i < f.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = f[i]; im.data[i * 4 + 3] = 255; }
     ctx.putImageData(im, 0, 0);
     return out;
@@ -987,5 +1006,5 @@
     return { fields, unsure, doubt, items: p.items, itemCount: qr ? qr.itemCount : null, readBy: qr ? 'qr' : Object.keys(p.fields).length ? 'text' : 'typed', text };
   }
 
-  return { gstinOk, fixGstin, gstins, parseDate, parseText, parseItems, parseQr, parseWords, layout, vehicleNo, wordsToNumber, prepare, read, pdfPages };
+  return { gstinOk, fixGstin, gstins, parseDate, parseText, parseItems, parseQr, parseWords, layout, vehicleNo, wordsToNumber, letterHeight, dropLines, prepare, read, pdfPages };
 });
