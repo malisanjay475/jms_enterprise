@@ -6,7 +6,8 @@
  * A QC check puts its labels in the queue as QUEUED; nothing prints. The JMS Supervisor
  * opens std_label_print.html, picks the lines and presses Print: the jobs become PENDING
  * in line > machine > hour order (batch_no, print_seq), and the label PC
- * (qc_label_station.html) prints the PENDING ones in that order.
+ * (qc_label_station.html) prints the PENDING ones in that order - or the factory server
+ * itself does, when an Admin set its network printer (directPrinter.js).
  *
  *   QUEUED -> PENDING -> PRINTING -> PRINTED | FAILED        QUEUED -> CANCELLED
  *
@@ -21,6 +22,7 @@ const crypto = require('crypto');
 const { getRequestUsername, getFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
+const direct = require('./directPrinter');
 
 const RIGHT = 'dpr.std_label_print';
 const STALE_SQL = `(j.status = 'PRINTING' AND j.claimed_at < NOW() - INTERVAL '3 minutes' - COALESCE(j.label_count, 0) * INTERVAL '1 second')`;
@@ -235,6 +237,7 @@ async function enqueue(pool, { labels, carryLogId, entry, qcStatus, by, factoryI
  */
 function registerLabelQueueRoutes(app, pool, deps) {
   const ensure = () => ensureLabelQueueSchema(pool);
+  const printer = direct.startWorker(pool);
   const wrap = (where, fn) => async (req, res) => {
     try { await ensure(); await fn(req, res); } catch (e) {
       if (e && e.printStatus) return res.status(e.printStatus).json({ ok: false, error: e.message });
@@ -306,6 +309,9 @@ function registerLabelQueueRoutes(app, pool, deps) {
       autoQueueOn(pool, f)
     ]);
     const st = settings.rows[0] || {};
+    const here = direct.isFactoryServer();
+    const p = here ? await direct.getPrinter(pool, f) : null;
+    const state = p && p.enabled ? await direct.stateFor(p) : null;
     res.json({
       ok: true,
       data: {
@@ -318,6 +324,9 @@ function registerLabelQueueRoutes(app, pool, deps) {
         ],
         parts: parts.rows.sort((a, b) => order(a.machine, b.machine)),
         station: { online: st.online === true, name: st.station_name || null, seen_at: st.station_seen_at || null },
+        factory_server: here,
+        // the server prints by itself: no label PC needed
+        printer: p ? { enabled: p.enabled, host: p.host, port: p.port, settings: p.settings, ok: !!(state && state.ok), text: state ? state.text : '' } : null,
         devices: devices.rows,
         auto_queue: auto,
         can_print: may,
@@ -363,6 +372,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
           WHERE j.id = x.id`,
         [batch, req.auth.username, JSON.stringify(jobs.map((j, i) => ({ id: j.id, seq: i + 1, sep: j.separator || null })))]);
       await client.query('COMMIT');
+      printer.wake();
       res.json({
         ok: true,
         data: { batch_no: batch, jobs: jobs.length, labels: jobs.reduce((s, j) => s + (Number(j.label_count) || 0), 0), skipped: ids.length - jobs.length }
@@ -403,6 +413,43 @@ function registerLabelQueueRoutes(app, pool, deps) {
        ON CONFLICT (factory_id) DO UPDATE SET auto_queue = EXCLUDED.auto_queue, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [fid(req) || 0, req.body.auto_queue, req.auth.username]);
     res.json({ ok: true });
+  }));
+
+  // The network printer this factory server prints on by itself.
+  // Body: { enabled, host, port, settings }
+  const needFactoryServer = (req, res) => {
+    if (!direct.isFactoryServer()) {
+      res.status(400).json({ ok: false, error: 'The main server cannot reach a printer in the factory. Set this on the factory\'s own server.' });
+      return null;
+    }
+    const f = fid(req);
+    if (!f) res.status(400).json({ ok: false, error: 'Choose one factory first (not All Factories).' });
+    return f;
+  };
+  app.post('/api/label-queue/printer', wrap('/api/label-queue/printer', async (req, res) => {
+    if (!needAdmin(req, res)) return;
+    const f = needFactoryServer(req, res);
+    if (!f) return;
+    const addr = direct.cleanAddress(req.body?.host, req.body?.port);
+    if (addr.error) return res.status(400).json({ ok: false, error: addr.error });
+    await direct.savePrinter(pool, f, { ...addr, enabled: req.body.enabled === true, settings: req.body.settings }, req.auth.username);
+    printer.wake();
+    res.json({ ok: true });
+  }));
+
+  // Body: { what: 'test' | 'calibrate' }, on the saved printer
+  app.post('/api/label-queue/printer/test', wrap('/api/label-queue/printer/test', async (req, res) => {
+    if (!needAdmin(req, res)) return;
+    const f = needFactoryServer(req, res);
+    if (!f) return;
+    const p = await direct.getPrinter(pool, f);
+    if (!p) return res.status(400).json({ ok: false, error: 'Save the printer first.' });
+    try {
+      await direct.sendTest(p, req.body?.what === 'calibrate' ? 'calibrate' : 'test');
+      res.json({ ok: true });
+    } catch (e) {
+      res.status(502).json({ ok: false, error: e.message });
+    }
   }));
 
   // Link a label PC: it gets a key that can only fetch and print released labels of this
@@ -473,7 +520,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
       pool.query(`SELECT COALESCE(SUM(label_count), 0)::int AS n FROM label_print_jobs
                    WHERE status = 'QUEUED' AND ($1::int IS NULL OR factory_id = $1 OR factory_id IS NULL)`, [s.factoryId])
     ]);
-    res.json({ ok: true, data: { jobs: jobs.rows, waiting: waiting.rows[0].n, linked: !!s.device, name: s.name } });
+    res.json({ ok: true, data: { jobs: jobs.rows, waiting: waiting.rows[0].n, linked: !!s.device, name: s.name, direct: await direct.isOn(pool, s.factoryId) } });
   }));
 
   // Take jobs to print, in print order. Only one label PC gets each; a job stuck in
@@ -481,6 +528,8 @@ function registerLabelQueueRoutes(app, pool, deps) {
   app.post('/api/label-station/claim', wrap('/api/label-station/claim', async (req, res) => {
     const s = await station(req, res);
     if (!s) return;
+    // Two printers on one queue would mix the lines again.
+    if (await direct.isOn(pool, s.factoryId)) return res.json({ ok: true, data: [] });
     const ids = idList(req.body?.ids, 200);
     const { rows } = await pool.query(
       `UPDATE label_print_jobs j SET status = 'PRINTING', printed_by = $2, claimed_at = NOW(), error = NULL

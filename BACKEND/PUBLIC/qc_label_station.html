@@ -364,6 +364,7 @@
                 const rows = d.jobs.filter(myLine);
                 render(rows);
                 if (labelKey) showLink(d.name);
+                if (d.direct) { setState('Not needed: the server prints straight to the label printer', 'on'); return; }
                 // In the supervisor's order; includes jobs a label PC took but never finished.
                 const pending = rows.filter(x => x.status === 'PENDING' || x.stale);
                 const wait = d.waiting ? ' (' + d.waiting + ' waiting for the supervisor)' : '';

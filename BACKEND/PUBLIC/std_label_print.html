@@ -65,6 +65,9 @@
 .slp .q.o{background:var(--good-bg);color:var(--good)} .slp .q.h{background:var(--warn-bg);color:var(--warn)} .slp .q.r{background:var(--bad-bg);color:var(--bad)}
 .slp .s-PENDING{background:var(--warn-bg);color:var(--warn)} .slp .s-PRINTING{background:var(--blue-bg);color:#17508a}
 .slp .s-PRINTED{background:var(--good-bg);color:var(--good)} .slp .s-FAILED{background:var(--bad-bg);color:var(--bad)} .slp .s-CANCELLED{background:#eef2f5;color:#52646f}
+.slp .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:4px 16px 8px}
+.slp .fields label{display:grid;gap:4px;font-size:.85rem;font-weight:600;color:var(--muted);margin:0}
+.slp .fields input,.slp .fields select{font:inherit;color:var(--ink);background:#fff;border:1px solid #b9ccd8;border-radius:8px;padding:8px 10px;min-height:40px;width:100%;margin:0}
 .slp .empty{padding:36px 16px;text-align:center;color:var(--muted)}
 .slp .warnbox{padding:10px 16px;background:var(--warn-bg);color:var(--warn);border-radius:10px;font-weight:600}
 /* room on the right: the chat button floats there */
@@ -135,10 +138,29 @@
   </section>
 
   <section data-view="set" hidden>
+    <div class="card" id="prCard" style="margin-bottom:14px">
+      <div class="bar"><div><h2>Label printer</h2>
+        <label class="ck" style="margin-top:8px"><input type="checkbox" id="prOn"> Print from this server straight to the printer (no label PC needed)</label>
+        <div class="muted">For a TSC printer on the factory network. Keep its address fixed in the router.</div></div></div>
+      <div class="fields">
+        <label>Printer address<input type="text" id="prHost" placeholder="192.168.1.123" inputmode="decimal" autocomplete="off"></label>
+        <label>Resolution<select id="prDpi"><option value="300">300 dpi (MH341)</option><option value="203">203 dpi</option><option value="600">600 dpi</option></select></label>
+        <label>Labels across the roll<select id="prAcross"><option value="2">2 (50 + 50 mm)</option><option value="1">1 (50 mm)</option></select></label>
+        <label>Print size %<input type="number" id="prScale" min="80" max="100"></label>
+        <label>Gap between labels, mm<input type="number" id="prGap" min="0" max="10" step="0.5"></label>
+        <label>Darkness (0-15)<input type="number" id="prDark" min="0" max="15"></label>
+        <label>Speed (2-6)<input type="number" id="prSpeed" min="2" max="6"></label>
+        <label>Move right, mm<input type="number" id="prX" min="-5" max="5" step="0.25"></label>
+        <label>Move down, mm<input type="number" id="prY" min="-5" max="5" step="0.25"></label>
+      </div>
+      <div class="bar"><button class="btn go" id="prSave">Save printer</button><button class="btn" id="prTest"><i class="bi bi-printer"></i> Print test label</button>
+        <button class="btn" id="prCal">Measure labels</button><span class="muted">Measure labels feeds a few blank labels. Use it after changing the roll size.</span></div>
+    </div>
     <div class="card">
       <div class="bar"><div><h2>Queue</h2><label class="ck" style="margin-top:8px"><input type="checkbox" id="auto"> When QC verifies, holds or rejects an entry, put its labels in this queue</label>
         <div class="muted">Turn this off in a factory that does not print QC labels: waiting labels count against the plan quantity.</div></div></div>
       <div class="bar" style="border-top:1px solid var(--line)"><div><h2>Label PCs that print without login</h2>
+        <div class="muted" id="devOff" hidden><b>Not used now: this server prints straight to the printer.</b></div>
         <div class="muted">To link a PC: open JMS Label Printer on it, go to App &gt; QC Label Print Station, log in once as Admin and press Link this PC. Then log out.</div></div></div>
       <div class="tw"><table><thead><tr><th>PC</th><th>Linked by</th><th>Last seen</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
     </div>
@@ -227,9 +249,15 @@ JPSMS.renderShell('std_label_print');
 
   function render() {
     const st = D.station;
-    $('station').className = 'state ' + (st.online ? 'on' : 'off');
-    $('station').innerHTML = '<i class="bi bi-' + (st.online ? 'check-circle-fill' : 'exclamation-triangle-fill') + '"></i> ' + (st.online ? 'Label PC is on' : 'Label PC is off') + (st.name ? ' (' + esc(st.name) + ')' : '');
+    const pr = D.printer && D.printer.enabled ? D.printer : null;   // this server prints by itself
+    const good = pr ? pr.ok : st.online;
+    $('station').className = 'state ' + (good ? 'on' : 'off');
+    $('station').innerHTML = '<i class="bi bi-' + (good ? 'check-circle-fill' : 'exclamation-triangle-fill') + '"></i> '
+      + (pr ? 'Printer: ' + esc(pr.ok ? pr.text : 'not ready') : (st.online ? 'Label PC is on' : 'Label PC is off') + (st.name ? ' (' + esc(st.name) + ')' : ''));
     const warn = !D.can_print ? 'You can see the queue, but you do not have the right to print. Ask Admin to tick "Print STD labels" in User Management.'
+      : pr ? (pr.ok ? '' : pr.text + '. Labels you print now wait, and come out by themselves when the printer is ready.')
+      : !D.factory_server && !st.online ? 'This is the main website (' + location.host + '). QC labels wait on your factory\'s own server: open JMS there, then DPR > Print STD Label.'
+      : !st.online && D.is_admin ? 'No printer is set. Open Settings and add the label printer, or link a label PC. Labels you print now wait until then.'
       : !st.online ? 'The label PC is not connected to ' + location.host + '. Labels you print now wait, and come out when it is on again.' : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;
     $('nWait').textContent = count(D.queued) || '';
@@ -255,8 +283,22 @@ JPSMS.renderShell('std_label_print');
     }).join('') : '<tr><td colspan="10" class="empty">Nothing sent to the printer yet.</td></tr>';
 
     $('auto').checked = D.auto_queue;
+    $('prCard').hidden = !D.factory_server;
+    $('devOff').hidden = !pr;
+    if (!prEdited) fillPrinter();
+    $('prSave').disabled = busy;
+    $('prTest').disabled = $('prCal').disabled = busy || prEdited || !D.printer;
     $('devices').innerHTML = D.devices.length ? D.devices.map(d => '<tr><td><b>' + esc(d.name) + '</b></td><td>' + esc(d.created_by) + ', ' + esc(when(d.created_at)) + '</td><td>' + esc(when(d.last_seen_at) || 'Never')
       + '</td><td><button class="btn sm no" data-dev="' + d.id + '">Remove link</button></td></tr>').join('') : '<tr><td colspan="4" class="empty">No PC is linked.</td></tr>';
+  }
+
+  let prEdited = false;   // do not overwrite what the Admin is typing
+  const PR = { prDpi: 'dpi', prAcross: 'across', prScale: 'scalePct', prGap: 'gapMm', prDark: 'density', prSpeed: 'speed', prX: 'offsetXmm', prY: 'offsetYmm' };
+  const PR_NEW = { dpi: 300, across: 2, scalePct: 93, gapMm: 2, density: 10, speed: 3, offsetXmm: 0, offsetYmm: 0 };
+  function fillPrinter() {
+    const p = D.printer || { enabled: false, host: '', settings: PR_NEW };
+    $('prOn').checked = p.enabled; $('prHost').value = p.host;
+    Object.keys(PR).forEach(id => { $(id).value = p.settings[PR[id]]; });
   }
 
   let loading = null;
@@ -295,6 +337,7 @@ JPSMS.renderShell('std_label_print');
       const r = await call(url, { method: 'POST', body: JSON.stringify(body) });
       if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
       JPSMS.toast(done(r.data || {}), 'success');
+      return true;
     } catch (e) {
       JPSMS.toast(e.message || String(e), 'error');
     } finally {
@@ -303,7 +346,7 @@ JPSMS.renderShell('std_label_print');
       await load();
     }
   }
-  const sent = d => pl(d.labels, 'label') + ' sent to the label PC' + (d.skipped ? '. ' + d.skipped + ' already sent before.' : '.');
+  const sent = d => pl(d.labels, 'label') + ' sent to the ' + (D.printer && D.printer.enabled ? 'printer' : 'label PC') + (d.skipped ? '. ' + d.skipped + ' already sent before.' : '.');
 
   $('lines').addEventListener('click', e => {
     const b = e.target.closest('[data-line]'); if (!b) return;
@@ -338,6 +381,15 @@ JPSMS.renderShell('std_label_print');
   });
   $('retryAll').onclick = () => send('/label-queue/print', { ids: D.recent.filter(j => j.status === 'FAILED' || j.stale).map(j => j.id), reprint: true, separators: $('sep').checked }, sent);
   $('auto').onchange = () => send('/label-queue/settings', { auto_queue: $('auto').checked }, () => 'Saved.');
+  $('prCard').addEventListener('input', () => { prEdited = true; $('prTest').disabled = $('prCal').disabled = true; });
+  $('prSave').onclick = async () => {
+    const settings = { ...((D.printer || {}).settings || {}) };
+    Object.keys(PR).forEach(id => { settings[PR[id]] = Number($(id).value); });
+    const ok = await send('/label-queue/printer', { enabled: $('prOn').checked, host: $('prHost').value.trim(), settings }, () => 'Printer saved.');
+    if (ok) { prEdited = false; render(); }
+  };
+  $('prTest').onclick = () => send('/label-queue/printer/test', { what: 'test' }, () => 'Test label printed.');
+  $('prCal').onclick = () => send('/label-queue/printer/test', { what: 'calibrate' }, () => 'The printer measured the labels.');
   $('devices').addEventListener('click', async e => {
     const b = e.target.closest('[data-dev]'); if (!b) return;
     if (await ask('Remove this link?', 'The PC stops printing until an Admin links it again.', 'Remove link')) send('/label-queue/devices/' + b.dataset.dev + '/remove', {}, () => 'Link removed.');
