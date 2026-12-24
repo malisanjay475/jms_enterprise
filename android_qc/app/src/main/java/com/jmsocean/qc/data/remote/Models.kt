@@ -50,6 +50,8 @@ data class QueueJob(
     @SerialName("Status") val Status: String? = null,
     @SerialName("ColourDetails") val colourDetails: JsonElement? = null,
     val fpa_status: String? = null,
+    /** Approved FPA for this plan on this machine. Null = older server that does not say. */
+    val qc_fpa_done: Boolean? = null,
     // Mould Master standards (number or string on the wire)
     @SerialName("STD Cycle Time") val stdCycleTimeRaw: JsonElement? = null,
     @SerialName("Article STD Weight") val stdWeightRaw: JsonElement? = null

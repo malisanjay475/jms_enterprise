@@ -31403,6 +31403,14 @@ WITH RankedPlans AS (
          AND COALESCE(jc.fpa_approval_status, 'Approved') = 'Approved'
        ORDER BY jc.updated_at DESC LIMIT 1), 'Pending') as fpa_status,
 
+    --Same answer the QC app used to fetch with one /api/qc/job-checks call per job: the newest
+    --FPA of this PLAN on this machine is approved. Sent with the queue so the app needs one trip.
+    COALESCE((SELECT LOWER(COALESCE(jq.fpa_approval_status, 'Approved')) = 'approved' FROM qc_job_checks jq
+       WHERE TRIM(COALESCE(jq.plan_id,'')) = TRIM(pb.plan_id) AND TRIM(pb.plan_id) <> ''
+         AND jq.machine = pb.machine AND LOWER(jq.fpa_status) = 'done'
+         AND (pb.factory_id IS NULL OR jq.factory_id = pb.factory_id)
+       ORDER BY jq.created_at DESC LIMIT 1), false) as qc_fpa_done,
+
     --Mixing Ratio(Constructed)
     CONCAT(
       CASE WHEN m.material IS NOT NULL THEN m.material || ' ' ELSE '' END,
@@ -31453,7 +31461,9 @@ ORDER BY sort_order ASC, seq ASC, updated_at ASC
     const rows = await q(sql, params);
 
     // Map to frontend expected structure helpers (Supervisor.html uses 'Job Status' or 'Status')
-    const data = rows.map(r => ({
+    // slim=1 (QC app): without the second copy of every row, half the size.
+    const slim = String(req.query.slim || '') === '1';
+    const data = rows.map(r => (slim ? { ...r, Status: r.status } : {
       ...r,
       Status: r.status, // Ensure capitalized property if needed
       _all: r // Pass all fields in _all for easy lookup in supervisor.html
