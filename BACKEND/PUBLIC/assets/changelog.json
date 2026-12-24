@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.294.0",
+  "latest": "1.294.1",
   "versions": [
+    {
+      "version": "1.294.1",
+      "date": "2026-12-24",
+      "title": "Lighter on the computer",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "The loading animation now really stops when a page has loaded. Before, it kept running unseen on every open JMS page and used the computer's processor." }
+          ]
+        },
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "fix", "text": "JMS Label Printer 1.6.3: opens the right page even when the server address was saved with a page name such as /login.html." },
+            { "type": "perf", "text": "JMS Label Printer 1.6.3: no longer keeps a copy of every printed QC label in its settings, removes the old copies, and rests when minimised unless it is on the QC Label Print Station." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.294.0",
       "date": "2026-12-24",
