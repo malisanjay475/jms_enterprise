@@ -172,15 +172,22 @@ class QcRepository(private val session: SessionStore) {
         if (planId.isBlank() && jobCardNo.isBlank()) return@runCatching FpaStatus(ok = true, done = false)
         // FPA is per job AND machine: a job moved to another machine needs its own FPA there.
         // One request brings the job's rows of every machine, newest first.
-        val env = if (planId.isNotBlank()) api.jobChecks(planId = planId, limit = 100)
-            else api.jobChecks(jobCardNo = jobCardNo, limit = 100)
-        if (!env.ok) error(env.error ?: "Status check failed")
-        val doneRows = (env.data as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }.filter { row ->
-            row["fpa_status"]?.jsonPrimitive?.contentOrNull?.equals("Done", ignoreCase = true) == true
+        suspend fun rowsOn(m: String?): List<kotlinx.serialization.json.JsonObject> {
+            val env = if (planId.isNotBlank()) api.jobChecks(planId = planId, machine = m, limit = 100)
+                else api.jobChecks(jobCardNo = jobCardNo, machine = m, limit = 100)
+            if (!env.ok) error(env.error ?: "Status check failed")
+            return (env.data as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }
         }
+        fun isDone(row: kotlinx.serialization.json.JsonObject) =
+            row["fpa_status"]?.jsonPrimitive?.contentOrNull?.equals("Done", ignoreCase = true) == true
+        val rows = rowsOn(null)
+        val doneRows = rows.filter { isDone(it) }
         val doneRow = doneRows.firstOrNull {
             machine.isBlank() || it["machine"]?.jsonPrimitive?.contentOrNull == machine
-        } ?: run {
+        } ?: (
+            // A full page can hide this machine's older row behind newer ones of other machines.
+            if (machine.isNotBlank() && rows.size >= 100) rowsOn(machine).firstOrNull { isDone(it) } else null
+        ) ?: run {
             val other = doneRows.firstOrNull()
             return@runCatching FpaStatus(
                 ok = true, done = false, submitted = false,
