@@ -276,8 +276,10 @@ function registerInvoiceRoutes(app, pool) {
     const { rows: stages } = await pool.query(
       `SELECT i.status, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length}) GROUP BY 1`, p
     );
+    // Home shows the person's own late invoices in the queue, so they must not use up the 15 places here.
+    p.push(req.query.elsewhere === '1' ? core.queueDepts(a) : []);
     const { rows: late } = await pool.query(
-      `SELECT ${LIST_COLS} ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length}) AND i.due_at < NOW() ORDER BY i.due_at LIMIT 15`, p
+      `SELECT ${LIST_COLS} ${LIST_FROM} WHERE ${where} AND i.status = ANY($${p.length - 1}) AND NOT (${DEPT_SQL} = ANY($${p.length}::text[])) AND i.due_at < NOW() ORDER BY i.due_at LIMIT 15`, p
     );
     const p2 = [];
     const w2 = scope(a, req.query.factory, p2);

@@ -14,6 +14,21 @@
   "latest": "1.290.0",
   "versions": [
     {
+      "version": "1.291.0",
+      "date": "2026-12-24",
+      "title": "Invoice Monitoring is easier to read",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "Invoice Monitoring has a new Home: your own work, where every invoice is between the gate and H.O., and what is late in other departments." },
+            { "type": "improvement", "text": "Larger text on every tab, and on phones the invoice list and the buttons fit the screen." },
+            { "type": "fix", "text": "Tapping an invoice notification now opens that invoice." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.290.6",
       "date": "2026-12-24",
       "title": "Backups use much less internet",

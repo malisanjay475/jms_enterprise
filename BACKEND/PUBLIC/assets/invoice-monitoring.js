@@ -6,7 +6,7 @@
   const toast = (m, t) => JPSMS.toast(m, t);
   const api = (url, opt) => JPSMS.api.request('/invoices' + url, Object.assign({ skipLoader: true }, opt));
   const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
-  const S = { meta: null, tab: '', factory: '', f: { from: '', to: '', status: 'open', dept: '', only: '', q: '' }, queueN: 0, rep: {}, open: null, req: 0, nw: null };
+  const S = { meta: null, tab: '', factory: '', f: { from: '', to: '', status: 'open', dept: '', only: '', q: '' }, rep: {}, open: null, req: 0, nw: null };
 
   const money = (v) => (v == null || v === '' ? '-' : '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const short = (v) => { v = Number(v) || 0; return v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : '₹' + Math.round(v).toLocaleString('en-IN'); };
@@ -14,6 +14,7 @@
   const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '-');
   const day = (s) => (s ? s.split('-').reverse().join('-') : '-');
   const mins = (n) => (n < 60 ? `${Math.max(0, Math.round(n))} min` : n < 1440 ? `${Math.floor(n / 60)} h ${Math.round(n % 60)} min` : `${Math.floor(n / 1440)} d ${Math.floor((n % 1440) / 60)} h`);
+  const dueText = (x) => (!x.due_at ? '' : x.late ? `Late by ${since(x.due_at)}` : `Due ${when(x.due_at)}`);
   const since = (d) => mins((Date.now() - new Date(d)) / 60000);
   const st = (k) => (S.meta.statuses[k] || { label: k });
   const dept = (k) => S.meta.depts[k] || '';
@@ -28,23 +29,23 @@
   }
 
   // ---------------- tabs ----------------
+  const works = () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'admin'].some((k) => R()[k]);
   function tabs() {
     const r = R(), t = [];
-    const works = ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'admin'].some((k) => r[k]);
-    if (works) t.push(['queue', 'My queue', 'bi-inbox']);
-    if (r.gate || r.admin) t.push(['new', 'New inward', 'bi-camera']);
-    if (r.gate || r.dock || r.admin || r.view_all) t.push(['docks', 'Dock board', 'bi-truck']);
-    t.push(['dashboard', 'Dashboard', 'bi-speedometer2'], ['register', 'All invoices', 'bi-journal-text']);
-    if (r.view_all || r.admin) t.push(['reports', 'Reports', 'bi-bar-chart-line']);
-    if (r.admin) t.push(['settings', 'Settings', 'bi-gear']);
+    t.push([works() ? 'queue' : 'dashboard', 'Home']); // one page: the person's queue and where every invoice is
+    if (r.gate || r.admin) t.push(['new', 'New inward']);
+    if (r.gate || r.dock || r.admin || r.view_all) t.push(['docks', 'Dock board']);
+    t.push(['register', 'All invoices']);
+    if (r.view_all || r.admin) t.push(['reports', 'Reports']);
+    if (r.admin) t.push(['settings', 'Settings']);
     return t;
   }
   function drawTabs() {
-    $('tabs').innerHTML = tabs().map(([k, l, i]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}"><i class="bi ${i}"></i> ${l}${k === 'queue' && S.queueN ? ` <b>${S.queueN}</b>` : ''}</button>`).join('');
+    $('tabs').innerHTML = tabs().filter(([k]) => k !== 'new').map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}</button>`).join('');
   }
-  const VIEWS = { queue: loadQueue, new: drawNew, docks: loadDocks, dashboard: loadDashboard, register: loadRegister, reports: loadReports, settings: loadSettings };
+  const VIEWS = { queue: loadHome, new: drawNew, docks: loadDocks, dashboard: loadHome, register: loadRegister, reports: loadReports, settings: loadSettings };
   function go(tab) {
-    if (!tabs().some(([k]) => k === tab)) tab = tabs()[0][0];
+    if (tab === 'queue' || tab === 'dashboard' || !tabs().some(([k]) => k === tab)) tab = tabs()[0][0];
     if (S.tab === 'new' && tab !== 'new' && S.nw && S.nw.docs.length && !confirm('This invoice is not saved yet. Leave it?')) { history.replaceState(null, '', '#new'); return; }
     if (tab !== S.tab) S.nw = null;
     S.tab = tab;
@@ -63,44 +64,44 @@
   function badges(x) {
     return `${x.returned ? '<span class="badge returned">Returned</span>' : ''}${x.late ? '<span class="badge late">Late</span>' : ''}${x.doc_type === 'challan' ? '<span class="badge ch">Challan</span>' : ''}${x.shortage ? '<span class="badge returned">Shortage</span>' : ''}`;
   }
-  function row(x, action) {
+  function row(x, action, note) {
+    const more = [x.inv_no, x.vehicle_no, x.dock_name && x.status === 'at_dock' ? x.dock_name : '', S.meta.factories.length > 1 && !S.factory ? facName(x.factory_id) : ''].filter(Boolean);
     return `<div class="iv" data-id="${x.id}" tabindex="0" role="button">
-      <div><div class="t1"><span class="no">${esc(x.inv_no)}</span> ${esc(x.vendor_name)} ${badges(x)}</div>
-        <div class="t2"><span>${x.doc_type === 'challan' ? 'Challan' : 'Invoice'} ${esc(x.invoice_no)}</span><span>${money(x.total)}</span>
-          <span>${esc(x.vehicle_no)}</span>${x.dock_name && x.status === 'at_dock' ? `<span>${esc(x.dock_name)}</span>` : ''}
-          <span>${esc(st(x.status).label)} for ${since(x.status_since)}</span>${S.meta.factories.length > 1 && !S.factory ? `<span>${esc(facName(x.factory_id))}</span>` : ''}</div>
-        ${x.returned ? `<div class="why">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}</div>
-      ${action || ''}</div>`;
+      <div><span class="vn">${esc(x.vendor_name)}</span>${badges({ ...x, late: false })}<div class="t2">${esc(more.join(', '))}</div></div>
+      <div class="amt">${money(x.total)}</div>
+      <div class="due ${x.late ? 'late' : ''}">${esc(note || dueText(x))}</div>
+      <div class="go">${action || ''}</div>
+      ${x.returned ? `<div class="why">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}</div>`;
   }
-  async function loadQueue(ok) {
-    const r = await api('/queue' + withFactory(new URLSearchParams()));
-    if (!ok()) return;
-    S.queueN = r.rows.length; drawTabs();
-    const coming = r.rows.filter((x) => !x.received && x.status !== 'unloaded');
-    const have = r.rows.filter((x) => x.received || x.status === 'unloaded');
+  function queueHtml(rows) {
+    const onWay = (x) => !x.received && x.status !== 'unloaded';
+    const coming = rows.filter(onWay);
     let h = '';
-    if (coming.length) {
-      h += `<div class="sec">On the way to you: tap Received when the paper is in your hand</div><div class="list">${coming.map((x) => row(x, x.status === 'ho' ? '<span class="btn ok">Check and accept</span>' : `<button class="btn ok" data-rcv="${x.id}" data-st="${x.status}"><i class="bi bi-check2"></i> Received</button>`)).join('')}</div>`;
-    }
-    const groups = {};
-    have.forEach((x) => (groups[x.status] = groups[x.status] || []).push(x));
-    Object.keys(S.meta.statuses).filter((k) => groups[k]).forEach((k) => {
-      h += `<div class="sec">${esc(st(k).label)} (${groups[k].length})</div><div class="list">${groups[k].map((x) => row(x, `<span class="btn">${esc(MAIN[k])}</span>`)).join('')}</div>`;
+    Object.keys(S.meta.statuses).forEach((k) => {
+      const l = rows.filter((x) => x.status === k && !onWay(x));
+      if (l.length) h += `<div class="sec">${esc(st(k).label)} (${l.length})</div>${l.map((x) => row(x, `<span class="btn">${esc(MAIN[k])}</span>`)).join('')}`;
     });
-    $('view').innerHTML = h || '<div class="empty">Nothing is waiting for you.</div>';
+    if (coming.length) {
+      h += `<div class="sec">On the way to you (${coming.length}): tap Received when the paper is in your hand</div>${coming.map((x) => row(x, x.status === 'ho' ? '<span class="btn">Check and accept</span>' : `<button class="btn" data-rcv="${x.id}" data-st="${x.status}">Received</button>`)).join('')}`;
+    }
+    return `<section class="card work"><h2>Waiting for you</h2>${h || '<div class="mut" style="padding-bottom:14px">Nothing is waiting for you.</div>'}</section>`;
   }
-  async function loadDashboard(ok) {
-    const r = await api('/dashboard' + withFactory(new URLSearchParams()));
+  /** Home: the person's queue, the way from the gate to H.O., and what is late elsewhere. */
+  async function loadHome(ok) {
+    const qs = withFactory(new URLSearchParams());
+    const [q, r] = await Promise.all([works() ? api('/queue' + qs) : null, api('/dashboard' + (qs ? qs + '&' : '?') + 'elsewhere=1')]);
     if (!ok()) return;
     const by = Object.fromEntries(r.depts.map((d) => [d.dept, d]));
-    $('view').innerHTML = `
-      <div class="sum"><span>Came in today <b>${r.today.came_in}</b></span><span>Completed today <b>${r.today.completed}</b></span><span>Completed this month <b>${r.today.completed_month}</b></span></div>
-      <div class="flow">${Object.entries(S.meta.depts).map(([k, l]) => {
-    const d = by[k] || { n: 0, amount: 0, late: 0 };
-    return `<button class="dept" data-dept="${k}"><span>${esc(l)}</span><b>${d.n}</b><small>${short(d.amount)}</small><small>${d.n ? `Oldest ${since(d.oldest)}` : 'Nothing held'}</small>${d.late ? `<small class="lt">${d.late} late</small>` : ''}</button>`;
-  }).join('')}</div>
-      <div class="card"><h2>Late invoices</h2>${r.late.length ? `<div class="tw"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th class="n">Amount</th><th>Status</th><th>Held by</th><th>Late by</th></tr></thead><tbody>
-        ${r.late.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td>${esc(x.vendor_name)}</td><td class="n">${money(x.total)}</td><td>${esc(st(x.status).label)}</td><td>${esc(dept(x.holder_dept))}</td><td>${since(x.due_at)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="mut">No invoice is late.</div>'}</div>`;
+    const total = r.depts.reduce((n, d) => n + d.n, 0);
+    const late = r.late;
+    const flow = Object.entries(S.meta.depts).map(([k, l]) => {
+      const d = by[k] || { n: 0, amount: 0, late: 0 };
+      return `<button class="dept ${d.late ? 'late' : ''} ${q && q.depts.includes(k) ? 'mine' : ''}" data-dept="${k}"><span>${esc(l)}</span><b>${d.n}</b><small class="m">${short(d.amount)}</small>${d.late ? `<small class="old lt">${d.late} late</small>` : `<small class="old">${d.n ? `Oldest ${since(d.oldest)}` : 'Nothing held'}</small>`}</button>`;
+    }).join('');
+    $('view').innerHTML = `<div class="home ${q ? '' : 'solo'}">
+      <section class="route"><div class="rh"><h2>${total} invoice${total === 1 ? '' : 's'} between the gate and H.O.</h2><span>Today: ${r.today.came_in} came in, ${r.today.completed} completed. This month: ${r.today.completed_month} completed</span></div><div class="flow">${flow}</div></section>
+      ${q ? queueHtml(q.rows) : ''}
+      <section class="side"><h2 class="h">${q ? 'Late in other departments' : 'Late invoices'}</h2>${late.length ? `<ul class="lates">${late.map((x) => `<li><button data-id="${x.id}"><span><b>${esc(x.vendor_name)}</b><small>${esc(st(x.status).label)}, ${esc(x.inv_no)}</small></span><em>${since(x.due_at)}</em></button></li>`).join('')}</ul>` : `<div class="mut">No invoice is late${q ? ' in other departments' : ''}.</div>`}</section></div>`;
   }
   async function loadRegister(ok) {
     if (!$('fQ')) {
@@ -119,9 +120,9 @@
     if (!ok() || !$('list')) return;
     $('list').innerHTML = !r.rows.length ? '<div class="empty">No invoice matches.</div>'
       : `<div class="sum"><span><b>${r.sum.n}</b> invoices</span><span><b>${money(r.sum.amount)}</b></span>${r.sum.n > r.rows.length ? `<span>Showing the newest ${r.rows.length}. Excel has all of them.</span>` : ''}</div>
-      <div class="card tw" style="padding:0"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th>Invoice</th><th>Date</th><th class="n">Amount</th><th>Status</th><th>Held by</th><th>Since</th><th>GRN</th></tr></thead><tbody>
-      ${r.rows.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td>${esc(x.vendor_name)}</td><td>${esc(x.invoice_no)}</td><td class="dtm">${day(x.invoice_date)}</td><td class="n">${money(x.total)}</td>
-        <td>${esc(st(x.status).label)} ${badges(x)}</td><td>${x.holder_dept ? esc(dept(x.holder_dept)) : ''}${x.holder_dept && !x.received ? ' <span class="badge way">On the way</span>' : ''}</td><td class="dtm">${when(x.status_since)}</td><td>${esc(x.grn_nos)}</td></tr>`).join('')}</tbody></table></div>`;
+      <div class="card tw reg"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th>Invoice</th><th>Date</th><th class="n">Amount</th><th>Status</th><th>Held by</th><th>Since</th><th>GRN</th></tr></thead><tbody>
+      ${r.rows.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td class="vn">${esc(x.vendor_name)}</td><td class="ino">${esc(x.invoice_no)}</td><td class="dtm x">${day(x.invoice_date)}</td><td class="n">${money(x.total)}</td>
+        <td class="stt">${esc(st(x.status).label)} ${badges(x)}</td><td class="x">${x.holder_dept ? esc(dept(x.holder_dept)) : ''}${x.holder_dept && !x.received ? ' <span class="badge way">On the way</span>' : ''}</td><td class="dtm x">${when(x.status_since)}</td><td class="x">${esc(x.grn_nos)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const filters = () => { const q = new URLSearchParams(); Object.entries(S.f).forEach(([k, v]) => { if (v) q.set(k, v); }); return q; };
 
@@ -136,7 +137,7 @@
         ${S.meta.factories.length > 1 && !S.factory ? `<div class="mut">${esc(facName(d.factory_id))}</div>` : ''}
         ${on.length ? `<div class="veh">${esc(on[0].vehicle_no)}</div><div class="mut">On the dock for ${since(on[0].status_since)}</div>${on.map((x) => `<button class="lnk" data-id="${x.id}">${esc(x.inv_no)} · ${esc(x.vendor_name)}</button>`).join('')}` : ''}</div>`;
     }).join('')}</div>` : `<div class="empty">No dock is set up yet. ${R().admin ? 'Add the docks in Settings.' : 'Ask the Invoice admin to add the docks.'}</div>`}
-      <div class="sec">Trucks waiting (${waiting.length})</div>${waiting.length ? `<div class="list">${waiting.map((x) => row(x, R().gate || R().admin ? '<span class="btn">Send to dock</span>' : '')).join('')}</div>` : '<div class="mut">No truck is waiting.</div>'}`;
+      <div class="sec">Trucks waiting (${waiting.length})</div>${waiting.length ? `<div class="card">${waiting.map((x) => row(x, R().gate || R().admin ? '<span class="btn">Send to dock</span>' : '')).join('')}</div>` : '<div class="mut">No truck is waiting.</div>'}`;
   }
 
   // ---------------- new inward ----------------
@@ -213,7 +214,7 @@
     const named = (l) => l.map((k) => (document.querySelector(`label[for="n_${k}"]`) || { textContent: k }).textContent.replace(/\s*\*$/, '')).join(', ');
     const missing = ['vendor_name', 'invoice_no', 'invoice_date', 'total'].filter((k) => !r.fields[k] && !nw.touched.has(k));
     $('rd').innerHTML = r.readBy === 'qr' ? '<div class="note good">The GST QR code was read. Vendor GSTIN, number, date and total are exact.</div>'
-      : got ? '<div class="note warn">The details were read automatically. Check every yellow box against the paper.' + (r.doubt.length ? ` <b>Not sure about: ${esc(named(r.doubt))}.</b>` : '') + (missing.length ? ` Not read: ${esc(named(missing))}. A closer photo of only the paper reads better.` : '') + '</div>'
+      : got ? '<div class="note warn">The details were read automatically. Check every marked box against the paper.' + (r.doubt.length ? ` <b>Not sure about: ${esc(named(r.doubt))}.</b>` : '') + (missing.length ? ` Not read: ${esc(named(missing))}. A closer photo of only the paper reads better.` : '') + '</div>'
         : '<div class="note warn">Nothing could be read. Take the photo once more, or type the main details and continue.</div>';
     $('nwItems').textContent = r.items.length ? `${r.items.length} item line${r.items.length > 1 ? 's' : ''} read${r.itemCount ? ` of ${r.itemCount}` : ''}. Store checks and corrects them.` : 'No item lines were read. Store will enter them.';
     checkNew();
@@ -287,11 +288,13 @@
     const x = r.invoice, can = r.can, at = TRAVEL.indexOf(x.status);
     const main = Object.keys(BTN).filter((k) => can[k] && !(k === 'receive' && ['unloaded', 'ho'].includes(x.status)));
     const meta = (list) => `<dl class="meta">${list.filter(([, v]) => v).map(([l, v]) => `<div><dt>${l}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+    const acts = main.length || can.return || can.cancel || can.remark;
     const holder = x.holder_dept ? `Held by ${dept(x.holder_dept)}${x.received ? '' : `, on the way to ${dept(x.next_dept)}`} · ${since(x.status_since)}` : x.status === 'cancelled' ? `Cancelled: ${x.cancel_reason || ''}` : `Completed ${when(x.completed_at)}`;
-    $('md').innerHTML = `<div class="dh"><div><h2 id="mdT">${esc(x.inv_no)} · ${esc(x.vendor_name)}</h2><div class="mut">${esc(holder)} ${badges(x)}</div></div><button class="btn" id="mdX" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
-      ${x.status === 'cancelled' ? '' : `<ol class="steps">${TRAVEL.map((s, i) => `<li class="${i < at || x.status === 'completed' ? 'past' : i === at ? 'now' : ''}">${esc(st(s).label)}</li>`).join('')}</ol>`}
+    $('md').innerHTML = `<div class="mh"><div class="dh"><div><h2 id="mdT">${esc(x.vendor_name)}</h2><div class="mut">${esc(x.inv_no)}, ${x.doc_type === 'challan' ? 'challan' : 'invoice'} ${esc(x.invoice_no)}</div><div class="mut">${esc(holder)} ${badges(x)}</div></div><div class="tot">${money(x.total)}</div><button class="btn" id="mdX" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+      ${x.status === 'cancelled' ? '' : `<ol class="steps">${TRAVEL.map((s, i) => `<li class="${i < at || x.status === 'completed' ? 'past' : i === at ? 'now' : ''}">${esc(st(s).label)}</li>`).join('')}</ol>`}</div>
+      <div class="mb ${acts ? 'act' : ''}">
       ${x.returned ? `<div class="note bad">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}
-      ${main.length || can.return || can.cancel || can.remark ? `<div class="mainact acts">${main.map((k) => `<button class="btn big ${BTN[k][2]}" data-act="${k}"><i class="bi ${BTN[k][1]}"></i> ${BTN[k][0]}</button>`).join('')}
+      ${acts ? `<div class="mainact acts">${main.map((k) => `<button class="btn big ${BTN[k][2]}" data-act="${k}"><i class="bi ${BTN[k][1]}"></i> ${BTN[k][0]}</button>`).join('')}
         ${can.return ? '<button class="btn danger" data-act="return"><i class="bi bi-arrow-return-left"></i> Return</button>' : ''}${can.remark ? '<button class="btn" data-act="remark"><i class="bi bi-chat-left-text"></i> Remark</button>' : ''}${can.cancel ? '<button class="btn danger" data-act="cancel">Cancel invoice</button>' : ''}</div>` : ''}
       <div class="dt"><div class="pics"><div class="acts" style="margin-bottom:10px">${can.add_file ? `<select class="inp" id="fKind" aria-label="What is the file">${opts(S.meta.file_kinds, { unloaded: 'signed', at_dock: 'damage', store: 'damage', commercial: 'grn' }[x.status] || 'other')}</select><button class="btn" id="bAdd"><i class="bi bi-camera"></i> Add photo or PDF</button><input type="file" id="iAdd" accept="image/*,application/pdf" multiple hidden>` : ''}</div>
         ${r.files.map((f) => `<figure><div data-file="${f.id}" data-mime="${esc(f.mime)}">${f.mime === 'application/pdf' ? '<div class="note">Opening the PDF…</div>' : `<a href="/api/invoices/files/${f.id}" target="_blank" rel="noopener"><img loading="lazy" src="/api/invoices/files/${f.id}" alt="${esc(S.meta.file_kinds[f.kind])}"></a>`}</div>
@@ -304,12 +307,14 @@
     ['Factory', facName(x.factory_id)], ['Gate', x.gate], ['Vehicle', x.vehicle_no], ['Driver', [x.driver_name, x.driver_mobile].filter(Boolean).join(', ')], ['Time in', when(x.time_in)], ['Time out', x.time_out && when(x.time_out)], ['Dock', x.dock_name], ['Count', x.count_result && S.meta.count_results[x.count_result]], ['Count remark', x.count_note],
     ['GRN', x.grn_nos], ['Authorised', x.authorised_at && `${x.authorised_by}, ${when(x.authorised_at)}`], ['Sent with', x.sent_with]])}</div>
         <div class="card"><h3>Items</h3><div id="items"></div></div>
-        <div class="card"><h3>History</h3><ul class="hist">${r.events.map(ev).join('')}</ul></div></div></div>`;
+        <div class="card"><h3>History</h3><ul class="hist">${r.events.map(ev).join('')}</ul></div></div></div></div>`;
     drawItems(r.items);
     $('mdX').onclick = closeInv;
     if ($('bEdit')) $('bEdit').onclick = editInv;
     if ($('bAdd')) { $('bAdd').onclick = () => $('iAdd').click(); $('iAdd').onchange = () => addFiles([...$('iAdd').files], $('fKind').value, $('bAdd')); }
     $('ovl').classList.add('on');
+    const now = $('md').querySelector('.steps .now');
+    if (now) now.parentElement.scrollLeft = now.offsetLeft - 16; // a phone shows only a part of the steps
     drawPdfs();
   }
   function ev(e) {
@@ -564,10 +569,10 @@
     $('bNew').hidden = !(R().gate || R().admin);
     $('bNew').onclick = () => { if (S.tab !== 'new') go('new'); };
     $('bRefresh').onclick = () => { if (S.tab !== 'new') load(); };
+    const i = new URLSearchParams(location.search).get('i'); // before go(), which clears it from the address
     go(location.hash.slice(1) || tabs()[0][0]);
-    const i = new URLSearchParams(location.search).get('i');
     if (i) openInv(i);
-    setInterval(() => { if (!document.hidden && ['queue', 'docks', 'dashboard'].includes(S.tab) && !$('ovl').classList.contains('on')) load(); }, 30000);
+    setInterval(() => { if (!document.hidden && ['queue', 'dashboard', 'docks'].includes(S.tab) && !$('ovl').classList.contains('on')) load(); }, 30000);
   }
   boot();
 })();
