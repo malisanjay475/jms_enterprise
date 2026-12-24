@@ -19,6 +19,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const pkg = require('./package.json');
 const tspl = require('./tspl-label');
+const { serverOriginOf, removeLabelZoomEntries } = require('./app-settings');
 
 const DEFAULT_SERVER = 'https://jmsocean.cloud';
 // Updates always come from MAIN, also when the app works on a factory LOCAL server
@@ -49,10 +50,9 @@ function writeCfg(patch) {
   return c;
 }
 function serverUrl() {
-  const s = String(readCfg().server || DEFAULT_SERVER).trim().replace(/\/+$/, '');
-  return /^https?:\/\//i.test(s) ? s : DEFAULT_SERVER;
+  return serverOriginOf(readCfg().server) || DEFAULT_SERVER;
 }
-const serverOrigin = () => new URL(serverUrl()).origin;
+const serverOrigin = () => serverUrl();
 
 /* ---------- window ---------- */
 function createWindow() {
@@ -67,7 +67,6 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      backgroundThrottling: false, // the QC station keeps polling when minimised
     },
   });
   win.on('page-title-updated', e => e.preventDefault());
@@ -96,6 +95,8 @@ function createWindow() {
   win.webContents.on('did-navigate', (_e, url) => {
     try {
       const u = new URL(url);
+      // Only the QC station must keep polling when minimised; every other page may rest.
+      win.webContents.setBackgroundThrottling(!(u.origin === serverOrigin() && u.pathname === STATION_PAGE));
       if (u.origin !== serverOrigin()) return;
       if (u.pathname === STATION_PAGE || u.pathname === START_PAGE) writeCfg({ startPage: u.pathname });
     } catch (_) { /* ignore */ }
@@ -110,7 +111,7 @@ function createWindow() {
   buildMenu();
 }
 function openSetup(error) {
-  const query = { server: readCfg().server || '' };
+  const query = { server: readCfg().server ? serverUrl() : '' };
   if (error) query.error = error;
   win.loadFile(path.join(__dirname, 'setup.html'), { query });
 }
@@ -241,17 +242,25 @@ ipcMain.handle('lp:printHtml', (event, opts) => {
 const qcPrinterName = () => { const c = readCfg(); return c.qcPrinter || c.printer || ''; };
 const qcSettings = () => tspl.cleanSettings(readCfg().qcLabel, qcPrinterName());
 
+// Chromium remembers a zoom level per address. With the label itself as the address every
+// label was kept for good, so all labels use one file, in a session that is not saved.
+// Labels are drawn one at a time (queueQc), so the one file is enough.
+const LABEL_SESSION = 'qc-label-render';
+const labelFile = () => path.join(app.getPath('temp'), `jms-qc-label-${process.pid}.html`);
+
 async function renderLabel(html, set) {
   const { w, h } = tspl.dotsFor(set);
   const zoom = w / (set.widthMm * 96 / 25.4);
   const pw = new BrowserWindow({
     show: false, width: w, height: h, useContentSize: true, enableLargerThanScreen: true,
-    webPreferences: { offscreen: true, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: zoom },
+    webPreferences: { partition: LABEL_SESSION, offscreen: true, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, zoomFactor: zoom },
   });
   let painted = null;
   pw.webContents.on('paint', (_e, _dirty, image) => { painted = image; });
+  const file = labelFile();
   try {
-    await pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    fs.writeFileSync(file, '\ufeff' + html); // the BOM makes it UTF-8
+    await pw.loadFile(file);
     pw.webContents.setZoomFactor(zoom);
     await pw.webContents.insertCSS('html,body{overflow:hidden !important}'
       + (set.scalePct < 100 ? `body{transform:scale(${set.scalePct / 100});transform-origin:0 0}` : ''));
@@ -264,6 +273,8 @@ async function renderLabel(html, set) {
     return { bgra: img.toBitmap(), w, h };
   } finally {
     if (!pw.isDestroyed()) pw.destroy();
+    // now, not later: the next label uses the same file
+    try { fs.unlinkSync(file); } catch (_) { /* already gone */ }
   }
 }
 
@@ -364,8 +375,8 @@ ipcMain.handle('pv:close', event => { if (fromPreview(event)) preview.close(); r
 ipcMain.handle('lp:setServer', (event, url) => {
   // only from the local setup page
   if (!String(event.senderFrame.url).startsWith('file:')) return false;
-  const s = String(url || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/[^\s/]+/i.test(s)) throw new Error('Enter an address like https://jmsocean.cloud');
+  const s = serverOriginOf(url);
+  if (!s) throw new Error('Enter an address like https://jmsocean.cloud');
   writeCfg({ server: s });
   openJms();
   return true;
@@ -460,6 +471,7 @@ async function checkForUpdate(manual) {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  removeLabelZoomEntries(path.join(app.getPath('userData'), 'Preferences'));
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     createWindow();
