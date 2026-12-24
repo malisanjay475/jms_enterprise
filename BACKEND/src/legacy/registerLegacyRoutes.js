@@ -607,6 +607,7 @@ const MASTER_UPLOAD_SCHEMAS = {
       { key: 'sfg_std_packing', label: 'SFG STD PACKING', headers: ['SFG STD PACKING', 'SFG QTY'], required: true },
       { key: 'sfg_bag_type', label: 'SFG BAG TYPE', headers: ['SFG BAG TYPE'], required: false },
       { key: 'sfg_bag_size', label: 'SFG BAG SIZE', headers: ['SFG BAG SIZE'], required: false },
+      { key: 'sfg_label_print', label: 'SFG LABEL PRINT', headers: ['SFG LABEL PRINT', 'SFG LABEL PRINT (YES/NO)'], required: false },
       { key: 'std_volume_cap', label: 'STD VOLUME CAP.', headers: ['STD VOLUME CAP.', 'STD VOLUME CAP', 'STD VOLUME CAPACITY'], required: true },
       { key: 'factory_id', label: 'FACTORY ID', headers: ['FACTORY ID', 'FACTORY', 'FACTORY CODE'], required: false }
     ]
@@ -1942,6 +1943,7 @@ async function qIdx(text, params) {
     return [];
   }
 }
+const { ensureSfgLabelFlag, normalizeSfgLabelPrint, sfgLabelBlockReason } = require('../modules/jobLabels/sfgLabelFlag');
 const MOULD_MASTER_FIELDS = [
   'mould_number',
   'mould_name',
@@ -1962,6 +1964,7 @@ const MOULD_MASTER_FIELDS = [
   'sfg_std_packing',
   'sfg_bag_type',
   'sfg_bag_size',
+  'sfg_label_print',
   'std_volume_cap',
   'labour_job_machine'
 ];
@@ -1986,7 +1989,8 @@ function normalizeMouldMasterPayload(payload = {}, options = {}) {
     if (partial && !Object.prototype.hasOwnProperty.call(payload, field)) continue;
     normalized[field] = MOULD_MASTER_NUMERIC_FIELDS.has(field)
       ? toNum(payload[field])
-      : normalizeOptionalText(payload[field]);
+      : field === 'sfg_label_print' ? normalizeSfgLabelPrint(payload[field])
+        : normalizeOptionalText(payload[field]);
   }
 
   return normalized;
@@ -2116,6 +2120,7 @@ async function migrateMouldMasterSchema() {
   for (const [name, typeSql] of ensureColumns) {
     await q(`ALTER TABLE moulds ADD COLUMN IF NOT EXISTS ${name} ${typeSql}`);
   }
+  await ensureSfgLabelFlag(pool);
 
   await q(`
     ALTER TABLE moulds
@@ -3165,23 +3170,24 @@ function getUploadTemplateDefinition(type, factoryContext = {}) {
         'MOULD NUMBER', 'MOULD NAME', 'STD WT (KG)', 'RUNNER WEIGHT', 'PRIMARY MACHINE',
         'SECONDARY MACHINE', 'MOULDING SQN.', 'CONSUMPTION RATIO(QTY)', 'TONNAGE', 'NO OF CAV', 'CYCLE TIME',
         'PCS/HOUR', 'TARGET PCS/DAY', 'MATERIAL', 'MANPOWER', 'OPERATOR ACTIVITIES',
-        'SFG STD PACKING', 'SFG BAG TYPE', 'SFG BAG SIZE', 'STD VOLUME CAP.', 'FACTORY ID'
+        'SFG STD PACKING', 'SFG BAG TYPE', 'SFG BAG SIZE', 'SFG LABEL PRINT', 'STD VOLUME CAP.', 'FACTORY ID'
       ],
       sample: [
         'MLD-001', '20L Bucket', 0.82, 0.06, 'B-L1>HYD-300-1',
         'B-L1>HYD-300-2', 'SQN-A', 1.25, 300, 2, 38,
         190, 4560, 'PP', 2, 'Change insert, cleaning, packing check',
-        '25 PCS', 'PP Woven', 'Medium', '20 L', factoryId
+        '25 PCS', 'PP Woven', 'Medium', 'Yes', '20 L', factoryId
       ],
       notes: [
         ['Rule', 'Value'],
         ['Master', 'Moulds Master'],
         ['Upload sheet', 'Use the first sheet only'],
-        ['Column order', 'Do not change the column order from A to U'],
+        ['Column order', 'Do not change the column order from A to V'],
         ['Header row', 'Keep row 1 as headers'],
         ['Factory ID', factoryId ? `Optional. Current scope is ${factoryName || `Factory ${factoryId}`} (${factoryId}). Leave blank to use selected Factory Scope.` : 'Optional. Leave blank to use selected Factory Scope.'],
         ['Numeric columns', 'STD WT (KG), RUNNER WEIGHT, CONSUMPTION RATIO(QTY), TONNAGE, NO OF CAV, CYCLE TIME, PCS/HOUR, TARGET PCS/DAY, and MANPOWER must be numeric'],
-        ['Machine columns', 'PRIMARY MACHINE and SECONDARY MACHINE can be text']
+        ['Machine columns', 'PRIMARY MACHINE and SECONDARY MACHINE can be text'],
+        ['SFG LABEL PRINT', 'Yes or No. SFG labels print only for Yes. A blank cell keeps what Mould Master already has']
       ]
     },
     orjrwise: {
@@ -20095,6 +20101,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
           m.sfg_std_packing,
           m.sfg_bag_type,
           m.sfg_bag_size,
+          m.sfg_label_print,
           m.operator_activities
         FROM plan_board pb
         LEFT JOIN orders o
@@ -20129,6 +20136,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
             sfg_std_packing,
             sfg_bag_type,
             sfg_bag_size,
+            sfg_label_print,
             operator_activities
           FROM moulds mm
           -- Factory Transfer plan: the sending factory's master when this one has no row
@@ -20278,6 +20286,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
         sfg_pack_size: plan.sfg_std_packing || '',
         sfg_bag_type: plan.sfg_bag_type || '',
         sfg_bag_size: plan.sfg_bag_size || '',
+        sfg_label_print: plan.sfg_label_print || '',
         target_pcs: plan.target_pcs || '',
         pcs_per_hour: plan.pcs_per_hour || '',
         operator_activities: plan.operator_activities || ''
@@ -20309,6 +20318,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
     m.sfg_std_packing as sfg_pack_size,
     m.sfg_bag_type,
     m.sfg_bag_size,
+    m.sfg_label_print,
     m.operator_activities,
     ojr.item_code as fg_code,
     ojr.or_qty as fg_qty,
@@ -20344,6 +20354,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
         m.sfg_std_packing AS sfg_pack_size,
         m.sfg_bag_type,
         m.sfg_bag_size,
+        m.sfg_label_print,
         m.operator_activities,
         m.material,
         m.manpower,
@@ -20573,10 +20584,15 @@ async function jobLabelSummary(job, factoryId) {
   await ensureJobCardLabelLogTable();
   const { header, items } = await loadJobCardPrintData(job, factoryId);
   const h = header || {};
+  const blocked = sfgLabelBlockReason(h.sfg_label_print, h.mould_name || h.mould_no);
+  // Set to No: nothing to put right, so the QC auto queue stays silent (sfgLabelOff).
+  const labelOff = normalizeSfgLabelPrint(h.sfg_label_print) === 'No';
+  if (blocked && labelOff) throw Object.assign(jobCardPrintError(409, blocked), { sfgLabelOff: true });
   const sfgStd = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
   if (!sfgStd) {
     throw jobCardPrintError(400, 'SFG STD Packing is missing in Mould Master. Fill SFG STD PACKING first, then print labels.');
   }
+  if (blocked) throw jobCardPrintError(409, blocked);
   const rows = Array.isArray(items) && items.length ? items : [{ plan_qty: h.plan_qty || h.fg_qty || 0 }];
   const colours = [];
   rows.forEach((item) => {
@@ -21021,6 +21037,7 @@ async function autoQueueQcLabels(ref, action, qty, by, factoryId) {
     }
     return out;
   } catch (e) {
+    if (e && e.sfgLabelOff) return null; // this mould prints no labels
     if (!(e && e.printStatus)) console.error('[labels] auto queue failed', e);
     return { queued: 0, carry_left: 0, error: e && e.printStatus ? e.message : 'Labels could not be added to the print queue.' };
   }
@@ -26878,6 +26895,8 @@ VALUES($1, $2, $3, $4, $5, $6, $7, 'Pending', NOW(), $8)
             sfg_std_packing: row.sfg_std_packing,
             sfg_bag_type: row.sfg_bag_type,
             sfg_bag_size: row.sfg_bag_size,
+            // An old template (no such column) or a blank cell keeps what is set.
+            sfg_label_print: normalizeSfgLabelPrint(row.sfg_label_print) || existing?.sfg_label_print,
             std_volume_cap: row.std_volume_cap
           });
 

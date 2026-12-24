@@ -11,8 +11,34 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.292.0",
+  "latest": "1.293.0",
   "versions": [
+    {
+      "version": "1.293.0",
+      "date": "2026-12-24",
+      "title": "Choose which moulds print SFG labels",
+      "modules": [
+        {
+          "app": "masters",
+          "changes": [
+            { "type": "feat", "text": "Mould Master has a new column, SFG Label Print (Yes / No). Moulds with an SFG Std below 10 start as No, 10 and above start as Yes." },
+            { "type": "feat", "text": "The mould Excel template has the same column. A blank cell keeps the value already set." }
+          ]
+        },
+        {
+          "app": "planning",
+          "changes": [
+            { "type": "improvement", "text": "SFG labels print only for moulds set to Yes. If a mould is No or not set, Print Label tells you why it did not print." }
+          ]
+        },
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "improvement", "text": "A QC check no longer adds labels to the print queue for moulds set to No." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.292.0",
       "date": "2026-12-24",

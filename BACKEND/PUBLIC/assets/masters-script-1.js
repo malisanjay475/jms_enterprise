@@ -7,7 +7,7 @@
       'primary_machine', 'secondary_machine', 'labour_job_machine',
       'moulding_sqn', 'consumption_ratio_qty', 'tonnage', 'no_of_cav', 'cycle_time', 'pcs_per_hour',
       'target_pcs_day', 'material', 'manpower', 'operator_activities', 'sfg_std_packing', 'sfg_bag_type', 'sfg_bag_size',
-      'std_volume_cap'
+      'sfg_label_print', 'std_volume_cap'
     ];
     const mouldColumnTitles = {
       mould_number: 'MOULD NUMBER',
@@ -30,6 +30,7 @@
       sfg_std_packing: 'SFG STD PACKING',
       sfg_bag_type: 'SFG BAG TYPE',
       sfg_bag_size: 'SFG BAG SIZE',
+      sfg_label_print: 'SFG LABEL PRINT',
       std_volume_cap: 'STD VOLUME CAP.'
     };
     const orjrWiseSummaryColumns = [

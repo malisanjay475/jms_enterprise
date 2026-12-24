@@ -180,6 +180,16 @@ function sweepDeletedEntries(pool, factoryId) {
     [factoryId], { reason: 'DPR entry was deleted', by: 'System' });
 }
 
+/** Queued labels of moulds switched to "SFG Label Print = No" since must not print. */
+function sweepNoLabelMoulds(pool, factoryId) {
+  return cancelQueued(pool,
+    `($1::int IS NULL OR j.factory_id = $1 OR j.factory_id IS NULL)
+     AND EXISTS (SELECT 1 FROM moulds m
+                  WHERE m.sfg_label_print = 'No' AND TRIM(m.mould_number) = TRIM(j.labels->0->>'mould_no')
+                    AND (m.factory_id = j.factory_id OR m.factory_id IS NULL OR j.factory_id IS NULL))`,
+    [factoryId], { reason: 'SFG label printing is set to No in Mould Master', by: 'System' });
+}
+
 // ---- settings ----
 /**
  * Does Verify put labels in the queue by itself? The switch on the page decides; until
@@ -266,6 +276,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
   app.get('/api/label-queue', wrap('/api/label-queue', async (req, res) => {
     const f = fid(req);
     await sweepDeletedEntries(pool, f);
+    await sweepNoLabelMoulds(pool, f);
     const inFactory = '($1::int IS NULL OR j.factory_id = $1 OR j.factory_id IS NULL)';
     const [queued, recent, parts, settings, devices, order, may, auto] = await Promise.all([
       pool.query(`SELECT ${JOB_COLS} FROM label_print_jobs j WHERE ${inFactory} AND j.status = 'QUEUED' ORDER BY j.id LIMIT 3000`, [f]),
@@ -324,6 +335,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
     if (!ids.length) return res.status(400).json({ ok: false, error: 'Choose the labels to print.' });
     const reprint = req.body.reprint === true;
     await sweepDeletedEntries(pool, f);
+    await sweepNoLabelMoulds(pool, f);
     const order = await machineOrderFor(f);
     const client = await pool.connect();
     try {

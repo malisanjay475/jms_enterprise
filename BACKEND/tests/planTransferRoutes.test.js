@@ -436,7 +436,7 @@ dbDescribe('factory transfers', () => {
       ALTER TABLE moulds ADD COLUMN IF NOT EXISTS runner_weight NUMERIC;
       ALTER TABLE moulds ADD COLUMN IF NOT EXISTS manpower NUMERIC, ADD COLUMN IF NOT EXISTS material TEXT,
         ADD COLUMN IF NOT EXISTS operator_activities TEXT, ADD COLUMN IF NOT EXISTS sfg_bag_size TEXT,
-        ADD COLUMN IF NOT EXISTS sfg_bag_type TEXT, ADD COLUMN IF NOT EXISTS sfg_std_packing NUMERIC,
+        ADD COLUMN IF NOT EXISTS sfg_bag_type TEXT, ADD COLUMN IF NOT EXISTS sfg_label_print TEXT, ADD COLUMN IF NOT EXISTS sfg_std_packing NUMERIC,
         ADD COLUMN IF NOT EXISTS std_volume_cap NUMERIC, ADD COLUMN IF NOT EXISTS target_pcs_day NUMERIC;
       CREATE TABLE IF NOT EXISTS jc_details (id SERIAL PRIMARY KEY, data JSONB);
       ALTER TABLE or_jr_report ADD COLUMN IF NOT EXISTS std_pack NUMERIC, ADD COLUMN IF NOT EXISTS item_code TEXT;

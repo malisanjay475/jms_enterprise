@@ -55,6 +55,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
       CREATE TABLE users (username TEXT, role_code TEXT);
       CREATE TABLE machines (id SERIAL, machine TEXT, line TEXT, building TEXT, factory_id INT);
       CREATE TABLE dpr_hourly (id INT, machine TEXT, line TEXT, is_deleted BOOLEAN DEFAULT false);
+      CREATE TABLE moulds (mould_number TEXT, factory_id INT, sfg_label_print TEXT);
       CREATE TABLE job_card_label_print_log (label_uid TEXT, source TEXT, print_reason TEXT, printed_at TIMESTAMP);
       INSERT INTO roles VALUES ('jms_supervisor', 'JMS Supervisor'), ('operator', 'Operator');
       INSERT INTO users VALUES ('sup', 'jms_supervisor'), ('op', 'operator'), ('adm', 'admin');
@@ -147,6 +148,16 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     const id = await add(1, 'B-1');
     await pool.query('UPDATE dpr_hourly SET is_deleted = true WHERE id = 1');
     expect((await as('sup', 'post', '/api/label-queue/print', { ids: [id] })).status).toBe(409);
+  });
+
+  test('labels of a mould switched to No are not printed', async () => {
+    const id = await add(1, 'B-1');
+    await pool.query(`UPDATE label_print_jobs SET labels = jsonb_set(labels, '{0,mould_no}', '"M-1"')`);
+    await pool.query(`INSERT INTO moulds VALUES ('M-1', 2, 'No'), ('M-1', 1, 'Yes')`);
+    expect((await as('sup', 'get', '/api/label-queue')).body.data.queued.length).toBe(1); // another factory's No
+    await pool.query(`UPDATE moulds SET sfg_label_print = 'No'`);
+    expect((await as('sup', 'post', '/api/label-queue/print', { ids: [id] })).status).toBe(409);
+    expect((await pool.query('SELECT COUNT(*)::int n FROM job_card_label_print_log WHERE source IS NOT NULL')).rows[0].n).toBe(0);
   });
 
   test('Verify queues labels only where QC labels are used, or where Admin says so', async () => {
