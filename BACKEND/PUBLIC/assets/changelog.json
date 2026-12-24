@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.294.0",
+  "latest": "1.295.0",
   "versions": [
+    {
+      "version": "1.295.0",
+      "date": "2026-12-24",
+      "title": "Date on QC labels",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "QC labels now show the production (DPR) date above the shift. A label printed the next day still shows the day the pieces were made." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.294.0",
       "date": "2026-12-24",

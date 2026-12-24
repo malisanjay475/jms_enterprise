@@ -53,6 +53,7 @@ const { userChangeError } = require('../app/userAccessGuards');
 const accessEngine = require('../modules/access/accessEngine');
 const labelQueue = require('../modules/jobLabels/labelQueue');
 const directPrinter = require('../modules/jobLabels/directPrinter');
+const { datedJobs } = require('../modules/jobLabels/labelDate');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -21151,11 +21152,11 @@ app.post('/api/label-print-jobs/:id/claim', async (req, res) => {
           AND ($3::int IS NULL OR factory_id = $3 OR factory_id IS NULL)
           AND (status = 'PENDING' OR (status = 'PRINTING' AND claimed_at < NOW() - INTERVAL '3 minutes')
                OR ($4::boolean AND status IN ('FAILED', 'PRINTED')))
-        RETURNING id, line, machine, qc_status, label_count, labels`,
+        RETURNING id, line, machine, qc_status, label_count, labels, dpr_date::text AS dpr_date`,
       [id, who, getFactoryId(req) || null, req.body && req.body.reprint === true]
     );
     if (!rows.length) return res.status(409).json({ ok: false, error: 'Another label PC is printing this job.' });
-    res.json({ ok: true, data: rows[0] });
+    res.json({ ok: true, data: datedJobs(rows)[0] });
   } catch (e) {
     console.error('/api/label-print-jobs/claim', e);
     sendServerError(res, e);
