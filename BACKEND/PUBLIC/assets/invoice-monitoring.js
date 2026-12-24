@@ -569,8 +569,8 @@
     $('bNew').hidden = !(R().gate || R().admin);
     $('bNew').onclick = () => { if (S.tab !== 'new') go('new'); };
     $('bRefresh').onclick = () => { if (S.tab !== 'new') load(); };
+    const i = new URLSearchParams(location.search).get('i'); // before go(), which clears it from the address
     go(location.hash.slice(1) || tabs()[0][0]);
-    const i = new URLSearchParams(location.search).get('i');
     if (i) openInv(i);
     setInterval(() => { if (!document.hidden && ['queue', 'dashboard', 'docks'].includes(S.tab) && !$('ovl').classList.contains('on')) load(); }, 30000);
   }

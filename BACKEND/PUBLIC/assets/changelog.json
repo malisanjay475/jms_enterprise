@@ -22,7 +22,8 @@
           "app": "all",
           "changes": [
             { "type": "feat", "text": "Invoice Monitoring has a new Home: your own work, where every invoice is between the gate and H.O., and what is late in other departments." },
-            { "type": "improvement", "text": "Larger text on every tab, and on phones the invoice list and the buttons fit the screen." }
+            { "type": "improvement", "text": "Larger text on every tab, and on phones the invoice list and the buttons fit the screen." },
+            { "type": "fix", "text": "Tapping an invoice notification now opens that invoice." }
           ]
         }
       ]
