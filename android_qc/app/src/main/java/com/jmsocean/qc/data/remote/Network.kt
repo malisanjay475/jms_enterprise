@@ -205,18 +205,24 @@ object Network {
      * access points or wake from sleep. Retry reads (GET) up to 3 times with a
      * short back-off, and turn a final network failure into a plain message
      * instead of "Failed to connect to /192.168.1.173:3001".
+     * An API read that goes quiet is given up after 12 s and tried once more: the server
+     * answers in milliseconds, so a long silence means the reply was lost on the Wi-Fi.
      */
     private val networkRetry = okhttp3.Interceptor { chain ->
         val req = chain.request()
         val attempts = if (req.method == "GET") 3 else 1
+        // Photos and the app update are big and keep the longer wait.
+        val apiRead = req.method == "GET" && req.url.encodedPath.startsWith("/api/")
+        val sender = if (apiRead) chain.withReadTimeout(12, TimeUnit.SECONDS) else chain
         var last: java.io.IOException? = null
         for (i in 1..attempts) {
             try {
-                return@Interceptor chain.proceed(req)
+                return@Interceptor sender.proceed(req)
             } catch (e: java.io.IOException) {
                 if (chain.call().isCanceled()) throw e
                 last = e
-                if (i < attempts) Thread.sleep(1000L * i)
+                if (e is java.net.SocketTimeoutException && i >= 2) break
+                if (i < attempts) Thread.sleep(400L * i)
             }
         }
         throw java.io.IOException(
@@ -242,10 +248,14 @@ object Network {
         }
     }
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    val client: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
-        .connectTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // Photos on weak Wi-Fi can pause for longer than the default 10 s.
+        .writeTimeout(30, TimeUnit.SECONDS)
+        // The server closes an idle connection after 60 s; let go of it just before.
+        .connectionPool(okhttp3.ConnectionPool(5, 55, TimeUnit.SECONDS))
         .addInterceptor(factoryHost)
         .addInterceptor(networkRetry)
         .addInterceptor(HttpLoggingInterceptor().apply {
@@ -260,6 +270,12 @@ object Network {
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(ApiService::class.java)
+
+    /** For photos: same login, but its own request queue, so photos never hold up the data. */
+    val imageClient: OkHttpClient by lazy { client.newBuilder().dispatcher(okhttp3.Dispatcher()).build() }
+
+    /** Call when the phone changes network. */
+    fun dropIdleConnections() = client.connectionPool.evictAll()
 
     val baseUrl: String get() = FactoryServer.url
 

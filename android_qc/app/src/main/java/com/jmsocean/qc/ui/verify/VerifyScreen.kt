@@ -144,7 +144,12 @@ fun VerifyScreen(
                     val running = j.Status.equals("RUNNING", ignoreCase = true)
                     JobPickCard(j, running, false, emptyList()) { vm.selectJob(j); changing = false }
                 }
-                if (s.jobs.isEmpty() && !s.loading) item {
+                if (s.jobs.isEmpty() && s.loadingJobs) item {
+                    Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (s.jobs.isEmpty() && !s.loading && !s.loadingJobs) item {
                     Text("No plans on this machine.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {

@@ -223,8 +223,15 @@ fun QueueScreen(
 
             Spacer(Modifier.height(8.dp))
 
+            // Jobs already on screen stay there while the fresh list is fetched.
+            if (s.loadingJobs && s.jobs.isNotEmpty()) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    color = Accent, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                )
+            }
+
             when {
-                s.loadingJobs || s.loadingMachines -> CenterLoader()
+                (s.loadingJobs && s.jobs.isEmpty()) || s.loadingMachines -> CenterLoader()
                 s.error != null -> Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
                     Text(s.error!!, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(10.dp))
