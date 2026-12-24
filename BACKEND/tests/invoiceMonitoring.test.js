@@ -281,6 +281,10 @@ describe('vendor lookup when an invoice is saved', () => {
     expect(src).toMatch(/SELECT v\.\* FROM vendors v/);
     expect(src).toMatch(/v\.mobile \|\| v\.phone/);
   });
+  test('never passes on PAN or bank details of a vendor', () => {
+    expect(src).toMatch(/all\.map\(\(v\) => \(\{ id: v\.id, vendor_name: v\.vendor_name, gst_no: v\.gst_no, address: v\.address, phone: /);
+    expect(src).not.toMatch(/bank_|pan_no/);
+  });
   test('no SQL error is hidden: it would abort the transaction that saves the invoice', () => {
     expect(src).not.toMatch(/catch\(\(\) => \(\{ rows: \[\] \}\)\)/);
   });
