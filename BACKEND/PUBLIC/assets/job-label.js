@@ -4,6 +4,7 @@
  * (qc_label_station.html: QC OK / QC HOLD / QC REJECT from the QC app).
  * No QR (owner, 18-Dec-2026): the status box at the bottom is the big part.
  * 19-Dec-2026 (owner): no "IDENTIFICATION LABEL" title, machine number bigger, all text bigger.
+ * 24-Dec-2026 (owner): production date above the shift.
  *
  * The factory server draws the same label for direct printing (src/modules/jobLabels/
  * labelImage.js): change both.
@@ -35,6 +36,7 @@
     .label-sheet:last-child { page-break-after: auto; break-after: auto; }
     .label { position: absolute; top: 1mm; left: 1mm; width: 48mm; height: 48mm; border: 1.3px solid #000; background: #fff; overflow: hidden;
       display: grid; grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 4.2mm 4.2mm 7mm 1fr; }
+    .label.dated { grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 4.2mm 4.2mm 9mm 1fr; }
     .row { display: grid; grid-template-columns: 14.8mm 1fr; border-bottom: 1px solid #000; min-height: 0; }
     .row > div { min-width: 0; padding: 0 .5mm; display: flex; align-items: center; overflow: hidden; }
     .k { border-right: 1px solid #000; font-size: 7.4px; font-weight: 900; white-space: nowrap; }
@@ -48,11 +50,13 @@
     .info .ik { font-size: 6.6px; font-weight: 900; line-height: 1; white-space: nowrap; }
     .info .iv { font-size: 11px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
     .info .iv.small { font-size: 8.6px; }
+    .info .iv.date { font-size: 10.5px; margin: .3mm 0; }
     .status { display: flex; align-items: center; justify-content: center; min-height: 0; font-weight: 900; white-space: nowrap; letter-spacing: .3px; line-height: 1; }
     .st-ok { font-size: 7.4mm; }
     /* v1.288.0: HOLD prints black like REJECT (owner); REWORK has the double frame. */
     .st-hold { font-size: 6.6mm; background: #000; color: #fff; }
     .st-rework { font-size: 5.6mm; margin: .7mm; border: 1.1mm double #000; }
+    .dated .st-rework { font-size: 5.1mm; margin: .4mm; }
     .st-reject { font-size: 5.6mm; background: #000; color: #fff; }
     .st-pending { font-size: 5mm; }
     /* Separator: printed before each machine's labels (Print STD Label page). */
@@ -80,6 +84,8 @@
     const status = String(l.qc_status || 'QC PENDING').toUpperCase();
     const cls = STATUS_CLASS[status] || 'st-pending';
     const shift = String(l.shift_text || '').trim();
+    // Production (DPR) date of QC labels, DD-MM-YYYY; Planning Board labels have none.
+    const date = String(l.label_date || '').trim();
     // Qty cell: a full box shows the SFG std; pieces carried from the last check show as
     // new + carried (28+4); a part box shows its own qty.
     const carry = Number(l.carry_in) || 0;
@@ -88,7 +94,7 @@
     if (carry > 0 && qty > carry) qtyCell = `<span class="ik">Qty${l.part_box ? ' (part)' : ''}</span><span class="iv small">${esc(qty - carry)}+${esc(carry)}</span>`;
     else if (l.part_box) qtyCell = `<span class="ik">Qty (part)</span><span class="iv">${esc(qty)}</span>`;
     return `
-      <section class="label">
+      <section class="label${date ? ' dated' : ''}">
         <div class="row mc"><div class="k">M/C No:-</div><div class="v big">${esc(l.machine_name)}</div></div>
         <div class="row"><div class="k">Job No:-</div><div class="v">${esc(l.jc_no || l.plan_id)}</div></div>
         <div class="row"><div class="k">Item Name</div><div class="v wrap">${esc(l.item_name)}</div></div>
@@ -97,7 +103,7 @@
         <div class="row"><div class="k">Color :-</div><div class="v">${esc(l.colour)}</div></div>
         <div class="info">
           <div>${qtyCell}</div>
-          <div><span class="ik">Shift</span><span class="iv small">${esc(shift)}</span></div>
+          <div><span class="ik">${date ? 'Date / Shift' : 'Shift'}</span>${date ? `<span class="iv date">${esc(date)}</span>` : ''}<span class="iv small">${esc(shift)}</span></div>
           <div><span class="ik">Label</span><span class="iv${String(l.label_no).length + String(l.total_labels).length > 6 ? ' small' : ''}">${esc(l.label_no)}/${esc(l.total_labels)}</span></div>
         </div>
         <div class="status ${cls}">${esc(status)}</div>
