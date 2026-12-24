@@ -276,7 +276,7 @@ function escHtml(value) {
             const j = await r.json();
             if (!j || !j.ok) return null;
             const a = {
-                username: j.username, role: j.role, superadmin: !!j.superadmin,
+                username: j.username, role: j.role, superadmin: !!j.superadmin, main: j.main === true,
                 rights: j.rights || {}, pages: j.pages || {}, role_apps: j.role_apps || null, at: Date.now()
             };
             localStorage.setItem(ACCESS_STORE_KEY, JSON.stringify(a));
@@ -293,6 +293,12 @@ function escHtml(value) {
         if (!a || !a.pages) return undefined;
         const v = a.pages[normalizeAppPath(pathname)];
         return typeof v === 'boolean' ? v : undefined;
+    }
+
+    /** Smart Ops opens from the main server only, for people with the "Open Smart Ops" right. */
+    function canOpenSmartops() {
+        const a = readAccess();
+        return !!a && a.main === true && hasRightClient('smartops.open');
     }
 
     /** May the logged-in user do this special right? fallback (bool or fn(user)) is used
@@ -784,6 +790,7 @@ function escHtml(value) {
             return true;
         },
         hasRight: (key, fallback) => hasRightClient(key, fallback),
+        canOpenSmartops: () => canOpenSmartops(),
         loadAccess: () => loadAccess(),
         getAccess: () => readAccess(),
         hasRole: (role) => {
@@ -1727,6 +1734,16 @@ function escHtml(value) {
             ]
         },
         {
+            // Smart Ops (PO to Sales Order), a separate app: opens in a new tab, signed in.
+            id: 'smartops',
+            label: 'Smart Ops',
+            icon: 'bi-box-arrow-up-right',
+            href: '/api/smartops/open',
+            newTab: true,
+            visibleIf: () => canOpenSmartops(),
+            items: []
+        },
+        {
             // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
             // sees it (no app permission needed). Runs in the browser on MAIN and LOCAL.
             id: 'pdf_tools',
@@ -2032,7 +2049,7 @@ function escHtml(value) {
                 navHtml += `
                 <li class="nav-item ${isParentActive ? 'active open' : ''} ${hasSub ? 'has-sub' : ''}" data-menu-id="${menu.id}">
                     <div class="nav-link-row">
-                        <a href="${menu.href}" target="_self" class="nav-link-main">
+                        <a href="${menu.href}" ${menu.newTab ? 'target="_blank" rel="noopener"' : 'target="_self"'} class="nav-link-main">
                             <i class="bi ${menu.icon || 'bi-circle'}"></i> 
                             <span class="nav-text">${menu.label}</span>
                         </a>

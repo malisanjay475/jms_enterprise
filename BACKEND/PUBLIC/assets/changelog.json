@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.295.1",
+  "latest": "1.296.0",
   "versions": [
+    {
+      "version": "1.296.0",
+      "date": "2026-12-24",
+      "title": "Open Smart Ops from JMS OCean",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "Smart Ops is now in the menu and on the dashboard of the main server. It opens in a new tab, already signed in, for people who have been given access." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.295.1",
       "date": "2026-12-24",
