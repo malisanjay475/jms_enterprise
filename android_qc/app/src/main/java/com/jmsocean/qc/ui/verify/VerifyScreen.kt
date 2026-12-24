@@ -355,7 +355,7 @@ private fun SlotCard(
                         TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(0.dp)) { Text("Re-verify") }
                     }
                     if (onLabels != null) {
-                        TextButton(onClick = onLabels, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("🏷 Print labels", fontWeight = FontWeight.Bold) }
+                        TextButton(onClick = onLabels, enabled = !busy, contentPadding = PaddingValues(0.dp)) { Text("🏷 Labels", fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -460,7 +460,7 @@ private fun LabelPrintDialog(
     val done = info?.already_labels != null
     AlertDialog(
         onDismissRequest = { if (!offer.sending) onDismiss() },
-        title = { Text("Print labels · ${offer.slot.hour_slot}") },
+        title = { Text("Labels · ${offer.slot.hour_slot}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
@@ -473,8 +473,8 @@ private fun LabelPrintDialog(
                         Text("Checking the plan qty…", fontSize = 13.sp)
                     }
                     info != null && done -> Text(
-                        "Labels for this check were already done (${info.already_labels}). Ask PPC to reprint from the Planning Board if a label is lost.",
-                        color = Crit, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        "Labels for this check are already in the print queue or printed (${info.already_labels}). If a label is lost, the JMS Supervisor can print it again from DPR > Print STD Label.",
+                        color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold
                     )
                     info != null -> {
                         val std = info.sfg_std.toInt()
@@ -482,12 +482,12 @@ private fun LabelPrintDialog(
                         Text("${offer.qty} pcs$carried ÷ SFG std $std = ${info.suggested_count} full label${if (info.suggested_count == 1) "" else "s"}", fontSize = 14.sp)
                         if (left > 0) {
                             Text(
-                                if (short) "$left pcs print now on a part-box label." else "$left pcs carry to the next label of this job.",
+                                if (short) "$left pcs get a part-box label now." else "$left pcs carry to the next label of this job.",
                                 fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Warn
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = short, onCheckedChange = { short = it })
-                                Text("Print the $left pcs now (job end / part box)", fontSize = 13.sp)
+                                Text("Label the $left pcs now (job end / part box)", fontSize = 13.sp)
                             }
                         }
                         Text(
@@ -496,7 +496,7 @@ private fun LabelPrintDialog(
                         )
                         if (max > 0 && !short) OutlinedTextField(
                             value = count, onValueChange = { count = it.filter(Char::isDigit).take(4) },
-                            label = { Text("Labels to print (max $max)") }, singleLine = true,
+                            label = { Text("Labels to add (max $max)") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = n < 1 || n > max,
                             modifier = Modifier.fillMaxWidth()
@@ -507,7 +507,7 @@ private fun LabelPrintDialog(
                     }
                 }
                 offer.error?.let { Text(it, color = Crit, fontSize = 13.sp) }
-                Text("Prints on the QC label PC.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("The JMS Supervisor prints the queue line by line.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
@@ -521,7 +521,7 @@ private fun LabelPrintDialog(
                 enabled = !offer.loading && !offer.sending && ok
             ) {
                 if (offer.sending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                else Text(if (labels > 0) "Print $labels" else "Carry $left pcs")
+                else Text(if (labels > 0) "Add $labels to queue" else "Carry $left pcs")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !offer.sending) { Text("Not now") } }

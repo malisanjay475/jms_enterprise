@@ -36,8 +36,9 @@
     <div class="main-content">
         <div class="page-header">
             <h1><i class="bi bi-printer"></i> Label Print Station</h1>
-            <p class="ls-hint" style="margin:4px 0 0">Keep this page open on the QC label PC. When QC presses Print in the QC app, the labels print here by themselves.</p>
+            <p class="ls-hint" style="margin:4px 0 0">Keep this page open on the label PC. When the JMS Supervisor presses Print in DPR &gt; Print STD Label, the labels print here by themselves, line by line.</p>
             <p class="ls-hint" id="lsServer" style="margin:2px 0 0"></p>
+            <div class="ls-btns" id="lsLink" style="align-items:center"></div>
         </div>
 
         <div class="card">
@@ -48,7 +49,7 @@
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="lsLines">Lines this PC prints for</label>
-                    <input id="lsLines" class="form-control" placeholder="All lines (or L1, L2)">
+                    <input id="lsLines" class="form-control" placeholder="All lines (or B-L1, C-L1)">
                 </div>
                 <div class="form-group">
                     <label class="form-label" style="display:flex;gap:8px;align-items:center;cursor:pointer">
@@ -103,11 +104,16 @@
 
     <iframe id="lsFrame" title="Label print area" aria-hidden="true" tabindex="-1"></iframe>
 
-    <script src="/assets/app.min.js?v=1583"></script>
-    <script src="/assets/job-label.js?v=3"></script>
+    <script src="/assets/app.min.js?v=1585"></script>
+    <script src="/assets/job-label.js?v=4"></script>
     <script>
-        JPSMS.auth.requireAuth();
-        JPSMS.renderShell('qc_labels');
+        // A linked label PC has its own key (Link this PC, done once by an Admin). It works
+        // without a login: the key can only fetch and print released labels of its factory.
+        const LS_KEY = 'jms_label_station_key';
+        let labelKey = localStorage.getItem(LS_KEY) || '';
+        const me = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch (_) { return {}; } })();
+        if (!labelKey) JPSMS.auth.requireAuth();
+        if (me.username) JPSMS.renderShell('qc_labels');
 
         // Inside the JMS Label Printer app (v1.4.0+) labels go straight to the printer;
         // in a normal browser each job opens the print dialog.
@@ -115,17 +121,53 @@
         const SILENT = !!(APP && typeof APP.printHtml === 'function');
         // JMS Label Printer 1.5.0+: exact TSPL dots straight to the TSC printer.
         const DIRECT = !!(APP && typeof APP.printLabels === 'function');
-        const api = JPSMS.api;
+        // Label PC requests carry the PC's key; without one, the login is used.
+        async function call(url, body) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (labelKey) headers['x-label-key'] = labelKey;
+            else {
+                const f = localStorage.getItem('jpsms_factory_id');
+                if (f) headers['X-Factory-ID'] = f;
+                if (me.username) headers['X-User-Name'] = me.username;
+            }
+            const res = await fetch('/api/label-station/' + url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal: AbortSignal.timeout(20000) });
+            const d = await res.json().catch(() => null);
+            if (d && d.code === 'LABEL_KEY') {
+                // The link was removed: go back to login so an Admin can link this PC again.
+                localStorage.removeItem(LS_KEY);
+                location.reload();
+            }
+            if (!d || d.ok === false) throw new Error((d && d.error) || 'Server did not answer');
+            return d.data;
+        }
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const $ = id => document.getElementById(id);
         const LS_LINES = 'jms_label_station_lines';
         const LS_AUTO = 'jms_label_station_auto';
         let busy = false;
-        let lastOk = 0;
         // Phones send jobs to the server they are logged in to (the factory LOCAL),
         // so every factory needs its own label PC on its own server and printer.
         $('lsServer').textContent = 'Jobs from this server: ' + location.host
-            + '. QC phones must be logged in to the same server (factory) to print here.';
+            + '. QC phones and the supervisor must use the same server (factory) to print here.';
+
+        function showLink(name) {
+            const isAdmin = ['admin', 'superadmin'].includes(String(me.role_code || '').toLowerCase());
+            if (labelKey) $('lsLink').innerHTML = '<span class="ls-state"><span class="ls-dot on"></span>Linked' + (name ? ' as ' + esc(name) : '') + ': prints without login</span>';
+            else if (SILENT && isAdmin) {
+                $('lsLink').innerHTML = '<button class="btn btn-primary" id="lsLinkBtn"><i class="bi bi-link-45deg"></i> Link this PC (print without login)</button>';
+                $('lsLinkBtn').onclick = linkPc;
+            } else if (SILENT) $('lsLink').innerHTML = '<span class="ls-hint">This PC stops printing when the login ends. An Admin can log in here once and press Link this PC.</span>';
+        }
+        async function linkPc() {
+            $('lsLinkBtn').disabled = true;
+            try {
+                const r = await JPSMS.api.post('/label-queue/devices', { name: 'Label PC ' + new Date().toLocaleDateString('en-IN') });
+                labelKey = r.data.key;
+                localStorage.setItem(LS_KEY, labelKey);
+                showLink(r.data.name);
+                alert('This PC is linked. You can log out now; labels keep printing. In the App menu, keep "Start with Windows" ticked.');
+            } catch (e) { $('lsLinkBtn').disabled = false; }
+        }
 
         $('lsLines').value = localStorage.getItem(LS_LINES) || '';
         $('lsAuto').checked = localStorage.getItem(LS_AUTO) !== '0';
@@ -224,7 +266,8 @@
                 const head = doc.head.outerHTML;
                 const pages = [...doc.querySelectorAll('.label-sheet')].map(el =>
                     '<!DOCTYPE html><html>' + head + '<body>' + el.outerHTML + '</body></html>');
-                await APP.printLabels({ pages });
+                // the app takes at most 200 pages at once
+                for (let i = 0; i < pages.length; i += 100) await APP.printLabels({ pages: pages.slice(i, i + 100) });
             } else if (SILENT) {
                 const html = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
                 await APP.printHtml({ html, widthMm: 50, heightMm: 50 });
@@ -236,19 +279,33 @@
             }
         }
 
-        async function runJob(id, reprint) {
-            const c = await api.post('/label-print-jobs/' + id + '/claim', { reprint: !!reprint });
-            if (!c || c.ok === false) throw new Error((c && c.error) || 'Could not take the job');
-            const job = c.data || {};
-            const labels = Array.isArray(job.labels) ? job.labels : [];
+        // Take these jobs and print them as one run, in the supervisor's order: no other
+        // job can come in between, and a 2-across roll wastes no label between jobs.
+        async function runJobs(ids, retry) {
+            const jobs = await call('claim', { ids, retry: !!retry });
+            if (!jobs.length) throw new Error('Another label PC is printing these labels.');
+            const got = jobs.map(j => j.id);
             try {
+                const labels = jobs.flatMap(j => [...(j.separator ? [j.separator] : []), ...(Array.isArray(j.labels) ? j.labels : [])]);
                 if (!labels.length) throw new Error('The job has no labels');
                 await printLabels(labels);
-                await api.post('/label-print-jobs/' + id + '/done', { ok: true });
             } catch (e) {
-                await api.post('/label-print-jobs/' + id + '/done', { ok: false, error: e.message || String(e) });
+                await call('done', { ids: got, ok: false, error: e.message || String(e) });
                 throw e;
             }
+            // On paper now: keep telling the server, or the jobs would look unfinished and print twice.
+            for (let i = 0; ; i++) {
+                try { await call('done', { ids: got, ok: true }); break; }
+                catch (e) { if (i >= 40) throw e; await new Promise(r => setTimeout(r, 3000)); }
+            }
+        }
+
+        // "B-L1" typed here matches the Machine Master line "B -L1"; "L1" matches every L1.
+        const norm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        function myLine(job) {
+            const want = $('lsLines').value.split(',').map(norm).filter(Boolean);
+            const line = norm(job.line);
+            return !want.length || want.some(w => line === w || (/^L\d+$/.test(w) && line.endsWith(w)));
         }
 
         function qcClass(s) {
@@ -259,63 +316,74 @@
             $('lsBody').innerHTML = rows.length ? rows.map(r => {
                 const t = new Date(r.created_at);
                 const time = isNaN(t) ? '' : t.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-                const again = (r.status === 'FAILED' || r.status === 'PRINTED' || r.stale)
-                    ? '<button class="btn btn-outline btn-sm" data-reprint="' + r.id + '">' + (r.status === 'PRINTED' ? 'Print again' : 'Try again') + '</button>'
+                const again = (r.status === 'FAILED' || r.stale)
+                    ? '<button class="btn btn-outline btn-sm" data-retry="' + r.id + '">Try again</button>'
                     : (r.status === 'PENDING' ? '<button class="btn btn-primary btn-sm" data-print="' + r.id + '">Print</button>' : '');
                 return '<tr><td>' + r.id + '</td><td>' + esc(time) + '</td><td>' + esc(r.line) + '</td><td>' + esc(r.machine) + '</td><td>' + esc(r.jc_no)
                     + '</td><td>' + esc(r.item_name) + (r.colour ? '<br><span class="ls-hint">' + esc(r.colour) + '</span>' : '')
                     + '</td><td><span class="ls-qc ' + qcClass(r.qc_status) + '">' + esc(r.qc_status) + '</span></td><td>' + esc(r.label_count)
                     + '</td><td>' + esc(r.requested_by) + '</td><td><span class="ls-pill ls-' + esc(r.status) + '">' + esc(r.status) + '</span>'
                     + (r.error ? '<br><span class="ls-hint" style="color:#b91c1c">' + esc(r.error) + '</span>' : '') + '</td><td>' + again + '</td></tr>';
-            }).join('') : '<tr><td colspan="11" class="ls-hint" style="text-align:center;padding:24px">No labels waiting. New QC prints show here.</td></tr>';
+            }).join('') : '<tr><td colspan="11" class="ls-hint" style="text-align:center;padding:24px">No labels to print. They come here when the supervisor presses Print.</td></tr>';
         }
 
-        async function manual(id, reprint) {
+        async function manual(id, retry) {
             if (busy) return;
-            if (reprint === 'confirm' && !confirm('Print these labels again? They are not counted again in the Label Log.')) return;
             busy = true;
-            try { await runJob(id, reprint); } catch (e) { alert('Print failed: ' + (e.message || e)); } finally { busy = false; poll(); }
+            try { await runJobs([id], retry); } catch (e) { alert('Print failed: ' + (e.message || e)); } finally { busy = false; poll(); }
         }
         $('lsBody').addEventListener('click', e => {
             const b = e.target.closest('button');
             if (!b) return;
             if (b.dataset.print) manual(Number(b.dataset.print), false);
-            if (b.dataset.reprint) manual(Number(b.dataset.reprint), b.textContent.includes('Print again') ? 'confirm' : true);
+            if (b.dataset.retry) manual(Number(b.dataset.retry), true);
         });
 
+        /** The next jobs in order, about 60 labels, so the state on screen stays fresh. */
+        function nextRun(pending) {
+            const out = [];
+            let n = 0;
+            for (const j of pending) {
+                if (out.length && n + Number(j.label_count) > 60) break;
+                out.push(j.id);
+                n += Number(j.label_count) || 0;
+            }
+            return out;
+        }
+
+        let pauseUntil = 0;
         async function poll() {
             if (busy) return;
             busy = true;
+            let again = false;
             try {
-                const lines = $('lsLines').value.split(',').map(s => s.trim()).filter(Boolean).join(',');
-                const r = await api.get('/label-print-jobs' + (lines ? '?lines=' + encodeURIComponent(lines) : ''));
-                if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
-                let rows = r.data || [];
-                render(rows);
-                lastOk = Date.now();
-                // PENDING, plus jobs a label PC took but never finished (closed mid-print)
-                const pending = rows.filter(x => x.status === 'PENDING' || x.stale).sort((a, b) => a.id - b.id);
                 // Auto print only inside the JMS Label Printer app: a browser can only open the
                 // print dialog, which used to mark jobs PRINTED with nothing on paper.
                 const canAuto = $('lsAuto').checked && SILENT && !!$('lsPrinter').value;
-                if (!SILENT) setState(pending.length ? pending.length + ' waiting: open this page in JMS Label Printer 1.5 to print by itself' : 'Cannot print by itself here: open this page in JMS Label Printer 1.5', 'bad');
+                const d = await call('jobs' + (canAuto ? '?ready=1' : ''));
+                const rows = d.jobs.filter(myLine);
+                render(rows);
+                if (labelKey) showLink(d.name);
+                // In the supervisor's order; includes jobs a label PC took but never finished.
+                const pending = rows.filter(x => x.status === 'PENDING' || x.stale);
+                const wait = d.waiting ? ' (' + d.waiting + ' waiting for the supervisor)' : '';
+                if (!SILENT) setState(pending.length ? pending.length + ' to print: open this page in the JMS Label Printer app' : 'Cannot print by itself here: open this page in the JMS Label Printer app', 'bad');
                 else if (!$('lsPrinter').value) setState('Choose the label printer', 'bad');
-                else setState($('lsAuto').checked ? 'Waiting for labels' : 'Auto print is off', $('lsAuto').checked ? 'on' : '');
-                for (const job of (canAuto ? pending.slice(0, 10) : [])) {
-                    setState('Printing job ' + job.id + '...', 'on');
-                    try { await runJob(job.id, false); } catch (e) { console.warn('label job', job.id, e); }
-                }
-                if (canAuto && pending.length) {
-                    const r2 = await api.get('/label-print-jobs' + (lines ? '?lines=' + encodeURIComponent(lines) : ''));
-                    if (r2 && r2.ok !== false) render(r2.data || []);
-                    setState('Waiting for labels', 'on');
+                else if (Date.now() < pauseUntil) setState('Print failed. Trying again in a few seconds', 'bad');
+                else setState(($('lsAuto').checked ? 'Ready to print' : 'Auto print is off') + wait, $('lsAuto').checked ? 'on' : '');
+                if (canAuto && pending.length && Date.now() >= pauseUntil) {
+                    setState('Printing ' + pending[0].line + ' ' + pending[0].machine + '...', 'on');
+                    try { await runJobs(nextRun(pending), false); again = true; }
+                    catch (e) { pauseUntil = Date.now() + 15000; setState('Print failed: ' + (e.message || e), 'bad'); console.warn('labels', e); }
                 }
             } catch (e) {
                 setState('No connection: ' + (e.message || e), 'bad');
             } finally {
                 busy = false;
             }
+            if (again) setTimeout(poll, 50);
         }
+        showLink();
 
         initPrinter().catch(e => { $('lsAppHint').textContent = 'Printer list failed: ' + e.message; }).finally(poll);
         setInterval(poll, 3000);

@@ -52,9 +52,28 @@
     .st-rework { font-size: 5.6mm; margin: .7mm; border: 1.1mm double #000; }
     .st-reject { font-size: 5.6mm; background: #000; color: #fff; }
     .st-pending { font-size: 5mm; }
+    /* Separator: printed before each machine's labels (Print STD Label page). */
+    .label.sep { grid-template-rows: 8mm 14mm 13mm 1fr; text-align: center; }
+    .sep > div { min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 1mm; font-weight: 900; line-height: 1; white-space: nowrap; }
+    .sep .st { background: #000; color: #fff; font-size: 3.6mm; letter-spacing: .4px; }
+    .sep .sl { font-size: 9mm; }
+    .sep .sm { font-size: 6mm; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+    .sep .sn { font-size: 5mm; }
   `;
 
+  function separatorHtml(l) {
+    const n = Number(l.labels) || 0;
+    return `
+      <section class="label sep">
+        <div class="st">NEXT MACHINE</div>
+        <div class="v sl">${esc(l.line || '-')}</div>
+        <div class="v sm">${esc(l.machine_name)}</div>
+        <div class="sn">${n} LABEL${n === 1 ? '' : 'S'}</div>
+      </section>`;
+  }
+
   function cardHtml(l) {
+    if (l.separator) return separatorHtml(l);
     const status = String(l.qc_status || 'QC PENDING').toUpperCase();
     const cls = STATUS_CLASS[status] || 'st-pending';
     const shift = String(l.shift_text || '').trim();
@@ -63,7 +82,7 @@
     const carry = Number(l.carry_in) || 0;
     const qty = Number(l.label_qty) || 0;
     let qtyCell = `<span class="ik">SFG std</span><span class="iv">${esc(l.sfg_std_packing)}</span>`;
-    if (carry > 0 && qty > 0) qtyCell = `<span class="ik">Qty${l.part_box ? ' (part)' : ''}</span><span class="iv small">${esc(qty - carry)}+${esc(carry)}</span>`;
+    if (carry > 0 && qty > carry) qtyCell = `<span class="ik">Qty${l.part_box ? ' (part)' : ''}</span><span class="iv small">${esc(qty - carry)}+${esc(carry)}</span>`;
     else if (l.part_box) qtyCell = `<span class="ik">Qty (part)</span><span class="iv">${esc(qty)}</span>`;
     return `
       <section class="label">

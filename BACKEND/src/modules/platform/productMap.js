@@ -92,6 +92,7 @@ const MODULES = [
     pages: [
       { href: 'dpr.html', name: 'Daily production report', disposition: 'keep' },
       { href: 'dpr_daily_report.html', name: 'Daily report', disposition: 'keep' },
+      { href: 'std_label_print.html', name: 'Print STD label', disposition: 'keep' },
       { href: 'supervisor.html', name: 'Moulding supervisor portal', disposition: 'keep' },
       { href: 'production_dashboard.html', name: 'Production dashboard', disposition: 'keep' },
       { href: 'job_summary.html', name: 'Job summary', disposition: 'keep' },

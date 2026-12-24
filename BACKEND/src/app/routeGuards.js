@@ -48,6 +48,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/invoices(\/|$)/, need: 'session' },
   // KRA online: who you are decides whose KRA you fill, review and approve.
   { method: '*', path: /^\/api\/kra(\/|$)/, need: 'session' },
+  // QC label print queue (rights inside). The label PC uses /api/label-station with its own key.
+  { method: '*', path: /^\/api\/label-queue(\/|$)/, need: 'session' },
   // Points the Modbus collector at factory-LAN IPs.
   { method: 'PUT', path: /^\/api\/machine-data\/config\/[^/]+\/?$/, need: 'admin' },
   // DPR data changes. These handlers took the actor's role from the request body

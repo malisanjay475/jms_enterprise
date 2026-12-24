@@ -51,6 +51,7 @@ const bcrypt = require('bcryptjs');
 const { passwordLengthError } = require('../app/passwordPolicy');
 const { userChangeError } = require('../app/userAccessGuards');
 const accessEngine = require('../modules/access/accessEngine');
+const labelQueue = require('../modules/jobLabels/labelQueue');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -20674,6 +20675,7 @@ async function issueJobLabels(job, opts, factoryId) {
     let labelQtys = null;
     let carryIn = 0;
     let carryLeft = 0;
+    let carryLogId = null;
     if (o.carry) {
       const cr = await client.query('SELECT qty FROM qc_label_carry WHERE carry_key = $1 FOR UPDATE', [o.carry.key]);
       carryIn = Math.max(0, Math.round(Number(cr.rows[0]?.qty) || 0));
@@ -20702,7 +20704,7 @@ async function issueJobLabels(job, opts, factoryId) {
       }
     }
 
-    const runStamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+    const runStamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 17);
     const h = sum.header;
     const labels = [];
     let remainingQty = sum.remaining_qty;
@@ -20763,15 +20765,16 @@ async function issueJobLabels(job, opts, factoryId) {
         [c.key, factoryId || null, sum.order_no, sum.jc_no, sum.plan_id, batch.colour, qcStatus, carryLeft,
           jobLabelClean(o.printedBy).slice(0, 100) || 'QC']
       );
-      await client.query(
+      const logRow = await client.query(
         `INSERT INTO qc_label_carry_log (carry_key, dpr_entry_id, qc_status, qty, carry_in, labels, carry_left, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [c.key, Number.isInteger(o.dprEntryId) ? o.dprEntryId : null, qcStatus, Math.round(Number(c.qty) || 0), carryIn,
           labels.length, carryLeft, jobLabelClean(o.printedBy).slice(0, 100) || 'QC']
       );
+      carryLogId = logRow.rows[0].id;
     }
     await client.query('COMMIT');
-    return { labels, summary: { ...sum, header: undefined }, over_plan: overPlan, carry_in: carryIn, carry_left: carryLeft };
+    return { labels, carry_log_id: carryLogId, summary: { ...sum, header: undefined }, over_plan: overPlan, carry_in: carryIn, carry_left: carryLeft };
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch (_) { }
     throw e;
@@ -20829,60 +20832,19 @@ app.post('/api/planning/job-card-labels/issue', async (req, res) => {
 // it is not synced. The labels themselves are in job_card_label_print_log, which syncs.
 // QC label carry-over (local to the factory server, like label_print_jobs): pieces
 // short of a full SFG box per job + colour + QC status, and one log row per QC print.
-let _qcLabelCarryReady = null;
-function ensureQcLabelCarryTables() {
-  if (!_qcLabelCarryReady) {
-    _qcLabelCarryReady = (async () => {
-      await q(`CREATE TABLE IF NOT EXISTS qc_label_carry (
-        carry_key TEXT PRIMARY KEY, factory_id INTEGER, order_no TEXT, jc_no TEXT, plan_id TEXT,
-        colour TEXT, qc_status TEXT, qty INTEGER NOT NULL DEFAULT 0, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`);
-      await q(`CREATE TABLE IF NOT EXISTS qc_label_carry_log (
-        id SERIAL PRIMARY KEY, carry_key TEXT, dpr_entry_id INTEGER, qc_status TEXT, qty INTEGER,
-        carry_in INTEGER, labels INTEGER, carry_left INTEGER, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW())`);
-      await q(`CREATE INDEX IF NOT EXISTS idx_qc_label_carry_log_entry ON qc_label_carry_log (dpr_entry_id, qc_status)`);
-    })().catch((e) => { _qcLabelCarryReady = null; throw e; });
-  }
-  return _qcLabelCarryReady;
-}
+// Tables and the print queue itself: src/modules/jobLabels/labelQueue.js.
+const ensureQcLabelCarryTables = () => labelQueue.ensureLabelQueueSchema(pool);
+const ensureLabelPrintJobsTable = ensureQcLabelCarryTables;
 function qcLabelCarryKey(sum, colour, statusKey, factoryId) {
   const c = colour || (sum.colours.length === 1 ? sum.colours[0].colour : '');
   return [factoryId || '', sum.order_no, sum.jc_no, sum.plan_id, jobLabelColourKey(c), statusKey].join('|');
-}
-
-let _labelPrintJobsReady = null;
-function ensureLabelPrintJobsTable() {
-  if (!_labelPrintJobsReady) {
-    _labelPrintJobsReady = (async () => {
-      await q(`
-        CREATE TABLE IF NOT EXISTS label_print_jobs (
-          id SERIAL PRIMARY KEY,
-          factory_id INTEGER,
-          line TEXT,
-          machine TEXT,
-          qc_status TEXT,
-          label_count INTEGER,
-          labels JSONB,
-          source TEXT,
-          requested_by TEXT,
-          status TEXT NOT NULL DEFAULT 'PENDING',
-          printed_by TEXT,
-          claimed_at TIMESTAMPTZ,
-          printed_at TIMESTAMPTZ,
-          error TEXT,
-          created_at TIMESTAMPTZ DEFAULT NOW()
-        )
-      `);
-      await q(`CREATE INDEX IF NOT EXISTS idx_label_print_jobs_pending ON label_print_jobs (factory_id, status, id)`);
-    })().catch((e) => { _labelPrintJobsReady = null; throw e; });
-  }
-  return _labelPrintJobsReady;
 }
 
 // The DPR entry a QC check was made on, and the job it belongs to.
 async function qcLabelEntry(b, factoryId) {
   const entryId = parseInt(b.dpr_entry_id, 10);
   const rows = await q(
-    `SELECT d.id, d.machine, d.dpr_date, d.shift, d.hour_slot, d.line, d.colour, d.good_qty, d.reject_qty,
+    `SELECT d.id, d.machine, d.dpr_date::text AS dpr_date, d.shift, d.hour_slot, d.line, d.colour, d.good_qty, d.reject_qty,
             d.plan_id, d.order_no, d.jobcard_no, pb.our_code, pb.order_no AS plan_order_no
        FROM dpr_hourly d
        LEFT JOIN LATERAL (
@@ -20915,7 +20877,9 @@ async function qcLabelEntry(b, factoryId) {
 // Body: { session, dpr_entry_id, machine, dpr_date, shift, hour_slot,
 //         qc_status: OK|HOLD|REJECT, qty (pieces), count?, dry_run? }
 // dry_run answers how many labels the qty makes and how many are left; otherwise the
-// labels are issued and queued for the label PC of this factory.
+// labels are issued and wait in the print queue; the JMS Supervisor prints them line by
+// line (DPR > Print STD Label). Verify / Hold / Rework / Reject also queue by themselves
+// (autoQueueQcLabels), so the QC app uses this only for what that could not do.
 app.post('/api/qc/labels/print', async (req, res) => {
   try {
     const b = req.body || {};
@@ -20956,7 +20920,7 @@ app.post('/api/qc/labels/print', async (req, res) => {
     if (b.dry_run) return res.json({ ok: true, data: info });
 
     if (done) {
-      return res.json({ ok: false, error: `Labels for this check were already done (${Number(done.labels) || 0} label${Number(done.labels) === 1 ? '' : 's'}). Ask PPC to reprint from the Planning Board if a label is lost.` });
+      return res.json({ ok: false, error: `Labels for this check were already done (${Number(done.labels) || 0} label${Number(done.labels) === 1 ? '' : 's'}). The JMS Supervisor prints them from DPR > Print STD Label, and can print them again there.` });
     }
     const count = b.count === undefined || b.count === null || b.count === '' ? suggested : parseInt(b.count, 10);
     if (!Number.isInteger(count) || count < 0) return res.json({ ok: false, error: 'Enter how many labels to print.' });
@@ -20979,15 +20943,10 @@ app.post('/api/qc/labels/print', async (req, res) => {
       return res.json({ ok: true, data: { job_id: null, printed: 0, carry_in: out.carry_in, carry_left: out.carry_left, remaining_labels: sum.remaining_labels } });
     }
 
-    await ensureLabelPrintJobsTable();
-    const line = jobLabelClean((b.session && b.session.line) || entry.line).slice(0, 50);
-    const jobRows = await q(
-      `INSERT INTO label_print_jobs (factory_id, line, machine, qc_status, label_count, labels, source, requested_by)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, 'qc', $7) RETURNING id`,
-      [factoryId || null, line || null, entry.machine, JOB_LABEL_QC_STATUS[statusKey], out.labels.length,
-        JSON.stringify(out.labels.map(({ qr_payload, ...l }) => l)), who]
-    );
-    res.json({ ok: true, data: { job_id: jobRows[0].id, printed: out.labels.length, carry_in: out.carry_in, carry_left: out.carry_left, remaining_labels: Math.max(0, sum.remaining_labels - out.labels.length) } });
+    const jobId = await labelQueue.enqueue(pool, {
+      labels: out.labels, carryLogId: out.carry_log_id, entry, qcStatus: JOB_LABEL_QC_STATUS[statusKey], by: who, factoryId
+    });
+    res.json({ ok: true, data: { job_id: jobId, printed: out.labels.length, carry_in: out.carry_in, carry_left: out.carry_left, remaining_labels: Math.max(0, sum.remaining_labels - out.labels.length) } });
   } catch (e) {
     // The QC app reads the message from a 200 answer (its HTTP client drops 4xx bodies).
     if (e && e.printStatus) {
@@ -20996,6 +20955,115 @@ app.post('/api/qc/labels/print', async (req, res) => {
     sendJobLabelError(res, e, '/api/qc/labels/print');
   }
 });
+
+/**
+ * After a QC check, put its labels in the print queue without asking. A check that
+ * changes takes back the labels it queued before, unless they were already released:
+ *   OK      good pieces, less any still on hold     REJECT  the entry's good pieces
+ *   HOLD / REWORK  the held pieces; waiting OK labels are made again for the rest
+ * Never throws: the check is saved either way. Returns { queued, carry_left, error }.
+ */
+async function autoQueueQcLabels(ref, action, qty, by, factoryId) {
+  try {
+    if (!(await labelQueue.autoQueueOn(pool, factoryId))) return null;
+    const { entry, job } = await qcLabelEntry(ref, factoryId);
+    const out = { queued: 0, carry_left: 0 };
+    const issue = async (statusKey, pcs) => {
+      const pieces = Math.max(0, Math.round(jobLabelNum(pcs)));
+      if (!pieces) return;
+      const done = await q('SELECT 1 FROM qc_label_carry_log WHERE dpr_entry_id = $1 AND qc_status = $2 LIMIT 1',
+        [entry.id, JOB_LABEL_QC_STATUS[statusKey]]);
+      if (done.length) return; // already released or printed for this check
+      const sum = await jobLabelSummary(job, factoryId);
+      const key = qcLabelCarryKey(sum, entry.colour, statusKey, factoryId);
+      const carryIn = Math.max(0, Number((await q('SELECT qty FROM qc_label_carry WHERE carry_key = $1', [key]))[0]?.qty) || 0);
+      const full = Math.floor((pieces + carryIn) / sum.sfg_std);
+      if (full > 0 && sum.remaining_labels === 0) {
+        throw jobCardPrintError(409, `All labels for this job are printed (plan ${sum.plan_qty} pcs). Ask PPC to print more.`);
+      }
+      const r = await issueJobLabels(job, {
+        count: Math.min(full, sum.remaining_labels),
+        colour: entry.colour,
+        qcStatus: statusKey,
+        source: 'qc',
+        canOverPrint: false,
+        printedBy: by,
+        shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
+        dprEntryId: entry.id,
+        carry: { key, qty: pieces, short: false }
+      }, factoryId);
+      out.carry_left += r.carry_left;
+      if (!r.labels.length) return;
+      await labelQueue.enqueue(pool, {
+        labels: r.labels, carryLogId: r.carry_log_id, entry, qcStatus: JOB_LABEL_QC_STATUS[statusKey], by, factoryId
+      });
+      out.queued += r.labels.length;
+    };
+    // Pieces of this entry that are not on hold.
+    const free = async (good) => {
+      const h = await q(
+        `SELECT COALESCE(SUM(COALESCE(qty_on_hold, $2::numeric)), 0)::numeric AS qty FROM qc_holds
+          WHERE dpr_entry_id = $1 AND status = 'ACTIVE'`, [entry.id, jobLabelNum(good)]);
+      return jobLabelNum(good) - jobLabelNum(h[0]?.qty);
+    };
+
+    if (action === 'HOLD' || action === 'REWORK') {
+      const hadOk = await labelQueue.undoEntry(pool, entry.id, ['QC OK'], { reason: `QC ${action}`, by });
+      await issue(action, qty);
+      if (hadOk) {
+        const v = await q('SELECT qc_good_qty FROM qc_verifications WHERE dpr_entry_id = $1 LIMIT 1', [entry.id]);
+        await issue('OK', await free(v[0]?.qc_good_qty));
+      }
+    } else {
+      await labelQueue.undoEntry(pool, entry.id, ['QC OK', 'QC REJECT'], { reason: 'QC checked this entry again', by });
+      if (action === 'REJECT') await issue('REJECT', entry.good_qty);
+      else await issue('OK', await free(qty));
+    }
+    return out;
+  } catch (e) {
+    if (!(e && e.printStatus)) console.error('[labels] auto queue failed', e);
+    return { queued: 0, carry_left: 0, error: e && e.printStatus ? e.message : 'Labels could not be added to the print queue.' };
+  }
+}
+
+/** Verify answer -> what to queue. A Deviation waits for QC to choose (Labels button). */
+async function autoQueueVerified(result, item, by, factoryId) {
+  if (!result || !result.ok || !result.dpr_entry_id || result.status === 'Deviation') return null;
+  return autoQueueQcLabels({ dpr_entry_id: result.dpr_entry_id }, result.status === 'Rejected' ? 'REJECT' : 'OK',
+    item.qc_good_qty, by, factoryId);
+}
+
+/** Pieces short of a full box, printed as a part-box label (Print STD Label page). */
+async function printPartBoxLabel({ carryKey, by, factoryId }) {
+  const c = (await q(
+    `SELECT c.*, l.dpr_entry_id FROM qc_label_carry c
+       JOIN LATERAL (SELECT dpr_entry_id FROM qc_label_carry_log l0
+                      WHERE l0.carry_key = c.carry_key AND l0.dpr_entry_id IS NOT NULL ORDER BY l0.id DESC LIMIT 1) l ON true
+      WHERE c.carry_key = $1 AND ($2::int IS NULL OR c.factory_id = $2 OR c.factory_id IS NULL)`, [carryKey, factoryId || null]))[0];
+  if (!c || !(Number(c.qty) > 0)) throw jobCardPrintError(409, 'There are no part-box pieces left for this job.');
+  const jobFactory = factoryId || c.factory_id || null;
+  const { entry, job } = await qcLabelEntry({ dpr_entry_id: c.dpr_entry_id }, jobFactory);
+  const sum = await jobLabelSummary(job, jobFactory);
+  const statusKey = Object.keys(JOB_LABEL_QC_STATUS).find((k) => JOB_LABEL_QC_STATUS[k] === c.qc_status) || 'OK';
+  const r = await issueJobLabels(job, {
+    count: Math.floor(Number(c.qty) / sum.sfg_std),
+    colour: c.colour,
+    qcStatus: statusKey,
+    source: 'qc',
+    canOverPrint: false,
+    printedBy: by,
+    shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
+    carry: { key: carryKey, qty: 0, short: true }
+  }, jobFactory);
+  // Two people at once: the second finds the pieces already used.
+  if (!r.labels.length) throw jobCardPrintError(409, 'There are no part-box pieces left for this job.');
+  const jobId = await labelQueue.enqueue(pool, {
+    labels: r.labels, carryLogId: r.carry_log_id, entry, qcStatus: c.qc_status, by, factoryId: jobFactory
+  });
+  return { job_id: jobId, labels: r.labels.length };
+}
+
+labelQueue.registerLabelQueueRoutes(app, pool, { makeMachineOrder, printPartBox: printPartBoxLabel });
 
 // GET /api/qc/labels/jobs?machine= — the QC app's last print requests and their state.
 app.get('/api/qc/labels/jobs', async (req, res) => {
@@ -21019,7 +21087,8 @@ app.get('/api/qc/labels/jobs', async (req, res) => {
   }
 });
 
-// Label PC (qc_label_station.html, signed in). ?lines=L1,L2 limits it to some lines.
+// Label PCs that still have the page from before v1.292.0 open; the page now uses
+// /api/label-station (labelQueue.js). Labels waiting for the supervisor are not listed.
 app.get('/api/label-print-jobs', async (req, res) => {
   try {
     await ensureLabelPrintJobsTable();
@@ -21035,6 +21104,7 @@ app.get('/api/label-print-jobs', async (req, res) => {
          FROM label_print_jobs
         WHERE ($1::int IS NULL OR factory_id = $1 OR factory_id IS NULL)
           AND (cardinality($2::text[]) = 0 OR line = ANY($2::text[]))
+          AND status NOT IN ('QUEUED', 'CANCELLED')
           AND (status IN ('PENDING', 'PRINTING', 'FAILED') OR created_at > NOW() - INTERVAL '1 day')
         ORDER BY (status = 'PENDING') DESC, id DESC
         LIMIT 100`,
@@ -34310,8 +34380,11 @@ function qcVerifierName(session) {
 app.post('/api/qc/verify/submit', async (req, res) => {
   try {
     const body = req.body || {};
-    const r = await saveQcVerification(body, qcVerifierName(body.session), getFactoryId(req));
-    res.json(r);
+    const by = qcVerifierName(body.session);
+    const factoryId = getFactoryId(req);
+    const r = await saveQcVerification(body, by, factoryId);
+    const labels = await autoQueueVerified(r, body, by, factoryId);
+    res.json(labels ? { ...r, labels } : r);
   } catch (e) {
     console.error('/api/qc/verify/submit', e);
     sendServerError(res, e);
@@ -34331,7 +34404,11 @@ app.post('/api/qc/verify/submit-batch', async (req, res) => {
     const by = qcVerifierName(body.session);
     const factoryId = getFactoryId(req);
     const results = [];
-    for (const it of items) results.push(await saveQcVerification(it, by, factoryId));
+    for (const it of items) {
+      const r = await saveQcVerification(it, by, factoryId);
+      const labels = await autoQueueVerified(r, it, by, factoryId);
+      results.push(labels ? { ...r, labels } : r);
+    }
     res.json({ ok: results.every(r => r.ok), results });
   } catch (e) {
     console.error('/api/qc/verify/submit-batch', e);
@@ -35213,7 +35290,10 @@ app.post('/api/qc/hold', (req, res, next) => {
        VALUES ($1,'Moulding Manager',$5 || ' placed on machine ' || $2 || ' by ' || $3,'HOLD',$4)`,
       [factoryId, machine, hold_by, r[0].id, holdType === 'REWORK' ? 'QC REWORK' : 'QC HOLD']
     );
-    res.json({ ok: true, id: r[0].id });
+    const labels = await autoQueueQcLabels(
+      { dpr_entry_id: Number.isInteger(entryId) ? entryId : null, machine, dpr_date, shift: shift || 'Day', hour_slot: slot || '' },
+      holdType, holdQty, hold_by, factoryId);
+    res.json({ ok: true, id: r[0].id, ...(labels ? { labels } : {}) });
   } catch (e) {
     sendServerError(res, e);
   }
