@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.302.0",
+  "latest": "1.302.1",
   "versions": [
+    {
+      "version": "1.302.1",
+      "date": "2026-12-25",
+      "title": "Tonnage Report: fast and correct",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "Reports > Tonnage Report now opens in seconds on the main server instead of taking minutes." },
+            { "type": "fix", "text": "Tonnage Report no longer counts the same production entry more than once when a plan number is also used in another factory, so its tonnage is lower than before and now correct." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.302.0",
       "date": "2026-12-25",
