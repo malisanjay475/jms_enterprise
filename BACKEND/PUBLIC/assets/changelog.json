@@ -84,20 +84,6 @@
       ]
     },
     {
-      "version": "1.297.0",
-      "date": "2026-12-25",
-      "title": "New JOYO login page",
-      "modules": [
-        {
-          "app": "all",
-          "changes": [
-            { "type": "feat", "text": "The login page has a new look: the JOYO badge fills with blue the first time you open it each day, and a click or any key skips it." },
-            { "type": "improvement", "text": "While your password is checked, the badge empties and refills in place of the loading screen that covered the page." }
-          ]
-        }
-      ]
-    },
-    {
       "version": "1.296.0",
       "date": "2026-12-24",
       "title": "Open Smart Ops from JMS OCean",
