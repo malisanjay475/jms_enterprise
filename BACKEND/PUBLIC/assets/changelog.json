@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.302.1",
+  "latest": "1.302.2",
   "versions": [
+    {
+      "version": "1.302.2",
+      "date": "2026-12-25",
+      "title": "Tonnage Report: weight from your own factory only",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "Tonnage Report now uses only your own factory's plan when it has to look up a mould weight, never another factory's plan with the same number." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.302.1",
       "date": "2026-12-25",
