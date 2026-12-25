@@ -23,6 +23,36 @@ const canEdit = u => !!u && accessEngine.hasRight(u, 'dpr.one_page_edit');
 const fid = req => { const f = getFactoryId(req); return Number.isInteger(f) && f > 0 ? f : null; };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/* Mould planned but not started, as it stood at the end of $1: the plan is on a machine
+   (Running now when $1 is today, or it has a DPR entry on $1) and has not made a single
+   piece up to that date. A mould that ran on an earlier day is a stoppage, not "not started". */
+const NOT_STARTED_SQL = `
+  WITH day_plans AS MATERIALIZED (
+    SELECT DISTINCT plan_id, factory_id FROM dpr_hourly
+     WHERE dpr_date = $1::date AND is_deleted = false AND plan_id IS NOT NULL
+       AND ($2::int IS NULL OR factory_id = $2)
+  ), cand AS MATERIALIZED (
+    SELECT pb.id FROM day_plans e
+      JOIN plan_board pb ON pb.plan_id = e.plan_id AND pb.factory_id = e.factory_id
+    UNION
+    SELECT pb.id FROM plan_board pb
+     WHERE UPPER(COALESCE(pb.status, '')) = 'RUNNING'
+       AND $1::date = (NOW() AT TIME ZONE 'Asia/Kolkata' - INTERVAL '7 hours')::date
+       AND ($2::int IS NULL OR pb.factory_id = $2)
+  )
+  SELECT pb.machine, pb.plan_id, pb.mould_name, pb.item_name, pb.order_no
+    FROM cand c
+    JOIN plan_board pb ON pb.id = c.id
+    -- LATERAL + LIMIT 1 keeps this an index probe per plan (a NOT EXISTS became a full scan)
+    LEFT JOIN LATERAL (
+      SELECT 1 AS yes FROM dpr_hourly d
+       WHERE d.plan_id = pb.plan_id AND d.factory_id = pb.factory_id AND d.is_deleted = false
+         AND d.dpr_date <= $1::date
+         AND COALESCE(d.good_qty, 0) + COALESCE(d.reject_qty, 0) > 0
+       LIMIT 1) made ON true
+   WHERE made.yes IS NULL AND pb.is_deleted IS NOT TRUE
+   ORDER BY pb.machine`;
+
 async function ensureSchema(pool) {
   await pool.query(`
     SELECT pg_advisory_xact_lock(hashtext('one_page_report_schema'));
@@ -64,21 +94,23 @@ function registerOnePageReportRoutes(app, pool) {
       const date = String(req.query.date || '');
       if (!DATE_RE.test(date)) return res.status(400).json({ ok: false, error: 'date must be YYYY-MM-DD' });
       const factoryId = fid(req);
-      const [u, man, plans] = await Promise.all([
+      const [u, man, plans, notStarted] = await Promise.all([
         loadUser((req.auth && req.auth.username) || getRequestUsername(req)),
         pool.query(`SELECT data, updated_by, updated_at FROM one_page_report_manual
                      WHERE factory_id = $1 AND report_date = $2`, [factoryId || 0, date]),
-        // Plans standing on a machine now (Running), so the page can tell "No plan" from
-        // "Planned but not started" and name the mould.
+        // Plans standing on a machine NOW (Running). The page uses them only for today,
+        // to tell "No plan" from "No DPR entry"; they say nothing about a past date.
         pool.query(`SELECT pb.machine, pb.plan_id, pb.mould_name, pb.item_name, pb.order_no, pb.status
                       FROM plan_board pb
                      WHERE UPPER(COALESCE(pb.status, '')) = 'RUNNING'
+                       AND pb.is_deleted IS NOT TRUE
                        AND ($1::int IS NULL OR pb.factory_id = $1)
-                     ORDER BY pb.machine`, [factoryId]).catch(() => ({ rows: [] }))
+                     ORDER BY pb.machine`, [factoryId]),
+        pool.query(NOT_STARTED_SQL, [date, factoryId])
       ]);
       const m = man.rows[0];
       res.json({ ok: true, can_edit: canEdit(u), data: m ? m.data : {}, updated_by: m ? m.updated_by : null,
-        updated_at: m ? m.updated_at : null, plans: plans.rows });
+        updated_at: m ? m.updated_at : null, plans: plans.rows, not_started: notStarted.rows });
     } catch (err) { sendServerError(res, err); }
   });
 
@@ -109,4 +141,4 @@ function registerOnePageReportRoutes(app, pool) {
   });
 }
 
-module.exports = { registerOnePageReportRoutes };
+module.exports = { registerOnePageReportRoutes, NOT_STARTED_SQL };
