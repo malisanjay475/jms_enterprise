@@ -179,7 +179,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     const id = await add(1, 'B-1');
     await pool.query(`UPDATE label_print_jobs SET status = 'PRINTED', printed_at = '2026-12-20T05:00:00Z', printed_by = 'pc' WHERE id = $1`, [id]);
     await pool.query('DROP TABLE label_print_history');
-    const other = () => new Pool({ ...pool.options });
+    const other = () => new Pool({ ...pool.options, password: process.env.DB_PASSWORD });
     const [p1, p2] = [other(), other()]; // two server processes starting together
     await Promise.all([ensureLabelQueueSchema(p1), ensureLabelQueueSchema(p2)]);
     expect((await pool.query('SELECT labels, pieces::int, reprint, by_user FROM label_print_history')).rows).toEqual([{ labels: 2, pieces: 20, reprint: false, by_user: 'pc' }]);
