@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.298.0",
+  "latest": "1.298.1",
   "versions": [
+    {
+      "version": "1.298.1",
+      "date": "2026-12-25",
+      "title": "Login animation on every visit",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "The opening animation now plays every time the login page opens. A click or any key still skips it." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.298.0",
       "date": "2026-12-25",
