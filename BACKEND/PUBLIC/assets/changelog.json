@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.301.0",
+  "latest": "1.301.1",
   "versions": [
+    {
+      "version": "1.301.1",
+      "date": "2026-12-25",
+      "title": "One Page Report: right machine on past dates",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "fix", "text": "One Page Report: on past dates, Mould planned but not started now shows the machine the mould was on that day, even if the plan was moved later." },
+            { "type": "fix", "text": "One Page Report: Mould planned but not started lists moulding machines only." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.301.0",
       "date": "2026-12-25",
