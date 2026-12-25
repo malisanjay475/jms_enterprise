@@ -39,44 +39,61 @@ function idList(v, max = 1000) {
 }
 
 // ---- schema ----
+const SCHEMA_SQL = `
+  SELECT pg_advisory_xact_lock(hashtext('label_queue_schema'));
+  CREATE TABLE IF NOT EXISTS label_print_jobs (
+    id SERIAL PRIMARY KEY, factory_id INTEGER, line TEXT, machine TEXT, qc_status TEXT,
+    label_count INTEGER, labels JSONB, source TEXT, requested_by TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING', printed_by TEXT, claimed_at TIMESTAMPTZ,
+    printed_at TIMESTAMPTZ, error TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
+  ALTER TABLE label_print_jobs
+    ADD COLUMN IF NOT EXISTS dpr_entry_id INTEGER,
+    ADD COLUMN IF NOT EXISTS dpr_date DATE,
+    ADD COLUMN IF NOT EXISTS shift TEXT,
+    ADD COLUMN IF NOT EXISTS hour_slot TEXT,
+    ADD COLUMN IF NOT EXISTS carry_log_id INTEGER,
+    ADD COLUMN IF NOT EXISTS batch_no BIGINT,
+    ADD COLUMN IF NOT EXISTS print_seq INTEGER,
+    ADD COLUMN IF NOT EXISTS separator JSONB,
+    ADD COLUMN IF NOT EXISTS released_by TEXT,
+    ADD COLUMN IF NOT EXISTS released_at TIMESTAMPTZ;
+  CREATE INDEX IF NOT EXISTS idx_label_print_jobs_pending ON label_print_jobs (factory_id, status, id);
+  CREATE INDEX IF NOT EXISTS idx_label_print_jobs_entry ON label_print_jobs (dpr_entry_id);
+  CREATE TABLE IF NOT EXISTS qc_label_carry (
+    carry_key TEXT PRIMARY KEY, factory_id INTEGER, order_no TEXT, jc_no TEXT, plan_id TEXT,
+    colour TEXT, qc_status TEXT, qty INTEGER NOT NULL DEFAULT 0, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
+  CREATE TABLE IF NOT EXISTS qc_label_carry_log (
+    id SERIAL PRIMARY KEY, carry_key TEXT, dpr_entry_id INTEGER, qc_status TEXT, qty INTEGER,
+    carry_in INTEGER, labels INTEGER, carry_left INTEGER, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
+  CREATE INDEX IF NOT EXISTS idx_qc_label_carry_log_entry ON qc_label_carry_log (dpr_entry_id, qc_status);
+  CREATE TABLE IF NOT EXISTS label_print_devices (
+    id SERIAL PRIMARY KEY, factory_id INTEGER, name TEXT, key_hash TEXT UNIQUE NOT NULL,
+    created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), last_seen_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ);
+  CREATE TABLE IF NOT EXISTS label_queue_settings (
+    factory_id INTEGER PRIMARY KEY, auto_queue BOOLEAN, station_seen_at TIMESTAMPTZ, station_name TEXT,
+    updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
+`;
+// Changes whenever SCHEMA_SQL does, so a new column still reaches every server once.
+const SCHEMA_MARK = `label-queue-schema:${hashKey(SCHEMA_SQL)}`;
+
+/**
+ * ALTER TABLE needs an exclusive lock even when every column already exists. During the
+ * 30-minute backup (pg_dump) it waits for the whole dump, and every label query then
+ * queues behind it. So the DDL runs once per schema version, remembered as the table's
+ * comment; every later boot only reads that comment.
+ */
+async function applySchema(pool) {
+  const { rows } = await pool.query(`SELECT obj_description(to_regclass('label_print_jobs'), 'pg_class') AS mark`);
+  if (rows[0] && rows[0].mark === SCHEMA_MARK) return;
+  await pool.query(`${SCHEMA_SQL}
+    COMMENT ON TABLE label_print_jobs IS '${SCHEMA_MARK}';`);
+}
+
 const readyByPool = new WeakMap();
 function ensureLabelQueueSchema(pool) {
   let p = readyByPool.get(pool);
   if (!p) {
-    p = pool.query(`
-      SELECT pg_advisory_xact_lock(hashtext('label_queue_schema'));
-      CREATE TABLE IF NOT EXISTS label_print_jobs (
-        id SERIAL PRIMARY KEY, factory_id INTEGER, line TEXT, machine TEXT, qc_status TEXT,
-        label_count INTEGER, labels JSONB, source TEXT, requested_by TEXT,
-        status TEXT NOT NULL DEFAULT 'PENDING', printed_by TEXT, claimed_at TIMESTAMPTZ,
-        printed_at TIMESTAMPTZ, error TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
-      ALTER TABLE label_print_jobs
-        ADD COLUMN IF NOT EXISTS dpr_entry_id INTEGER,
-        ADD COLUMN IF NOT EXISTS dpr_date DATE,
-        ADD COLUMN IF NOT EXISTS shift TEXT,
-        ADD COLUMN IF NOT EXISTS hour_slot TEXT,
-        ADD COLUMN IF NOT EXISTS carry_log_id INTEGER,
-        ADD COLUMN IF NOT EXISTS batch_no BIGINT,
-        ADD COLUMN IF NOT EXISTS print_seq INTEGER,
-        ADD COLUMN IF NOT EXISTS separator JSONB,
-        ADD COLUMN IF NOT EXISTS released_by TEXT,
-        ADD COLUMN IF NOT EXISTS released_at TIMESTAMPTZ;
-      CREATE INDEX IF NOT EXISTS idx_label_print_jobs_pending ON label_print_jobs (factory_id, status, id);
-      CREATE INDEX IF NOT EXISTS idx_label_print_jobs_entry ON label_print_jobs (dpr_entry_id);
-      CREATE TABLE IF NOT EXISTS qc_label_carry (
-        carry_key TEXT PRIMARY KEY, factory_id INTEGER, order_no TEXT, jc_no TEXT, plan_id TEXT,
-        colour TEXT, qc_status TEXT, qty INTEGER NOT NULL DEFAULT 0, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
-      CREATE TABLE IF NOT EXISTS qc_label_carry_log (
-        id SERIAL PRIMARY KEY, carry_key TEXT, dpr_entry_id INTEGER, qc_status TEXT, qty INTEGER,
-        carry_in INTEGER, labels INTEGER, carry_left INTEGER, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW());
-      CREATE INDEX IF NOT EXISTS idx_qc_label_carry_log_entry ON qc_label_carry_log (dpr_entry_id, qc_status);
-      CREATE TABLE IF NOT EXISTS label_print_devices (
-        id SERIAL PRIMARY KEY, factory_id INTEGER, name TEXT, key_hash TEXT UNIQUE NOT NULL,
-        created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), last_seen_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ);
-      CREATE TABLE IF NOT EXISTS label_queue_settings (
-        factory_id INTEGER PRIMARY KEY, auto_queue BOOLEAN, station_seen_at TIMESTAMPTZ, station_name TEXT,
-        updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
-    `).catch((e) => { readyByPool.delete(pool); throw e; });
+    p = applySchema(pool).catch((e) => { readyByPool.delete(pool); throw e; });
     readyByPool.set(pool, p);
   }
   return p;
