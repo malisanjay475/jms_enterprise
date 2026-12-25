@@ -402,6 +402,10 @@ function registerRoutes(app, deps) {
   const { registerErpMastersRoutes } = require('../modules/erpMasters/registerErpMastersRoutes');
   registerErpMastersRoutes(app, pool);
 
+  // Open Smart Ops from the menu, already signed in (MAIN only)
+  const { registerSmartopsRoutes } = require('../modules/smartops/registerSmartopsRoutes');
+  registerSmartopsRoutes(app, { isMainServer: () => String(process.env.SERVER_TYPE || '').toUpperCase() !== 'LOCAL' });
+
   // Product map: the job spine and role workspaces. Read-only, no database.
   const { registerPlatformRoutes } = require('../modules/platform/registerPlatformRoutes');
   registerPlatformRoutes(app);

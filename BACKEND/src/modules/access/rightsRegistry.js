@@ -51,7 +51,8 @@ const RIGHT_GROUPS = [
   { id: 'npd_cols', label: 'NPD · columns a person can edit' },
   { id: 'hr', label: 'HR' },
   { id: 'kra', label: 'KRA (online check list)' },
-  { id: 'invoice', label: 'Invoice Monitoring' }
+  { id: 'invoice', label: 'Invoice Monitoring' },
+  { id: 'smartops', label: 'Smart Ops' }
 ];
 
 const RIGHTS = [
@@ -171,7 +172,12 @@ const RIGHTS = [
   { key: 'invoice.view_all', group: 'invoice', label: 'View all invoices and reports',
     desc: 'See every invoice and report of their factories, change nothing.', roles: [] },
   { key: 'invoice.admin', group: 'invoice', label: 'Invoice admin',
-    desc: 'Docks, time limits, cancelling an invoice, and acting for any department.', roles: [] }
+    desc: 'Docks, time limits, cancelling an invoice, and acting for any department.', roles: [] },
+
+  // Smart Ops (smartops.jmsocean.cloud), opened from the menu on the main server. What the
+  // person may do there is set in Smart Ops, on the user their JMS username is linked to.
+  { key: 'smartops.open', group: 'smartops', label: 'Open Smart Ops',
+    desc: 'Show Smart Ops in the menu and open it already signed in (main server only). Link the person in Smart Ops > User Management too.', roles: [] }
 ];
 
 // Admin-only and Superadmin-only actions. They are fixed for safety (backups, data wipes,
