@@ -23533,6 +23533,7 @@ async function erpAuthedGet(url) {
 }
 
 // Fetch from ERP and upsert into the store. Keeps existing rows on empty/failure.
+const { upsertErpRows } = require('../modules/erp/upsertErpRows');
 async function syncErpReport(cfgKey) {
   const cfg = ERP_REPORTS[cfgKey];
   const raw = await erpAuthedGet(cfg.url);
@@ -23541,10 +23542,6 @@ async function syncErpReport(cfgKey) {
   if (raw.length === 0) return { skipped: true, inserted: 0, updated: 0, total: 0 };
 
   const { table, columns, keyCols, mapRow } = cfg;
-  const colList = columns.map((c) => `"${c}"`).join(', ');
-  const updates = columns.map((c) => `"${c}" = EXCLUDED."${c}"`).join(', ');
-  const perRow = columns.length + 1; // +1 for row_key
-
   // Build every (row_key, ...values) tuple up front, applying the same-key
   // occurrence-order disambiguation. The ERP legitimately returns several rows
   // that share the same natural key (same OR/JR + mould + item more than once);
@@ -23563,33 +23560,11 @@ async function syncErpReport(cfgKey) {
     return [rowKey, ...columns.map((c) => (mapped[c] == null ? null : String(mapped[c])))];
   });
 
-  // Batch the upsert into chunked multi-row INSERTs. The old code ran one query
-  // per ERP row inside the transaction, so a feed of thousands of rows meant
-  // thousands of round-trips — the main reason "Fetch Latest Data" was slow.
-  // Postgres caps a statement at 65535 bound params; keep chunks well under that.
-  const CHUNK = Math.max(1, Math.min(500, Math.floor(60000 / perRow)));
-  let inserted = 0, updated = 0;
+  let counts;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    for (let i = 0; i < tuples.length; i += CHUNK) {
-      const slice = tuples.slice(i, i + CHUNK);
-      const valuesSql = slice.map((_, rowIdx) => {
-        const base = rowIdx * perRow;
-        const ph = Array.from({ length: perRow }, (_, j) => `$${base + j + 1}`);
-        // row_key is ph[0]; the mapped columns follow.
-        return `(${ph[0]}, ${ph.slice(1).join(', ')}, now(), now())`;
-      }).join(', ');
-      const sql = `
-        INSERT INTO ${table} (row_key, ${colList}, synced_at, updated_at)
-        VALUES ${valuesSql}
-        ON CONFLICT (row_key) DO UPDATE SET ${updates}, synced_at = now(), updated_at = now()
-        RETURNING (xmax = 0) AS inserted
-      `;
-      const params = slice.flat();
-      const out = await client.query(sql, params);
-      for (const row of out.rows) { if (row.inserted) inserted++; else updated++; }
-    }
+    counts = await upsertErpRows(client, { table, columns, tuples });
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');
@@ -23597,7 +23572,7 @@ async function syncErpReport(cfgKey) {
   } finally {
     client.release();
   }
-  return { skipped: false, inserted, updated, total: raw.length };
+  return { skipped: false, ...counts, total: raw.length };
 }
 
 // POST sync handler (superadmin only).
@@ -23619,7 +23594,7 @@ async function handleErpSync(cfgKey, req, res) {
     const result = await syncErpReport(cfgKey);
     const message = result.skipped
       ? 'ERP returned no data — kept existing records.'
-      : `Fetched ${result.total} row(s): ${result.inserted} added, ${result.updated} updated.`;
+      : `Fetched ${result.total} row(s): ${result.inserted} added, ${result.updated} updated, ${result.unchanged} unchanged.`;
     res.json({ ok: true, ...result, message });
   } catch (e) {
     console.error(`/api/reports/${ERP_REPORTS[cfgKey].table} sync`, e.message);
