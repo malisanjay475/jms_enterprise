@@ -540,44 +540,37 @@
     </div>
 
     <script>
-        // "Currents" animation: coloured streams flow in, curl over like the wave and paint the
-        // JMS OCEAN logo. The page above is already the finished picture, so if this script
-        // cannot run (old browser, reduced motion, logo not loaded) it simply shows it still.
-        const loginCurrents = (() => {
+        // "Splash" animation: a drop falls, splashes, and the JMS OCEAN logo springs out of it.
+        // The page above is already the finished picture, so if this script cannot run
+        // (old browser, reduced motion, pictures not loaded) it simply shows it still.
+        const loginSplash = (() => {
             const off = { start() {}, stop() {} };
             const logo = document.getElementById('jmsLogo'), card = document.getElementById('loginCard');
             if (!logo.animate || !logo.decode || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return off;
 
             const LW = 820, LH = 615, ART = 485;           // logo size; the name starts below ART
             const LETTERS = [[10, 58], [86, 105], [204, 76], [288, 43], [339, 100], [445, 83], [537, 73], [612, 105], [722, 91]];
-            const PAINTED = 2150, DOCK = 2750, DOCKED = 3500; // ms
+            const SQUARES = [[298, 38, 20, 20], [226, 41, 22, 21], [368, 41, 19, 18], [344, 49, 21, 20], [268, 57, 30, 30], [244, 61, 19, 16],
+                [316, 67, 22, 21], [178, 78, 17, 17], [225, 81, 41, 40], [202, 90, 18, 18], [178, 117, 32, 31], [155, 152, 31, 29]];
+            const COLOURS = ['#0183ca', '#026cae', '#0195cd', '#001242', '#004e7d', '#0085b2', '#00133f', '#014a78', '#006891',
+                '#032454', '#02608c', '#018db3', '#02bde3', '#053863', '#078ebb', '#04bcd3', '#fa9700', '#fdaf01']; // from the logo
+            const HIT = 520, DOCK = 2500, DOCKED = 3250;   // ms: drop lands, logo moves to the card, logo is there
             const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
             const mix = (a, b, k) => a + (b - a) * k;
             const easeOut = x => 1 - (1 - x) ** 3;
             const easeInOut = x => x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
             const at = (t, start, length) => clamp((t - start) / length);
+            const spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.exp(-6 * k) * Math.cos(11 * k);
+            const drops = Array.from({ length: 190 }, () => ({
+                colour: COLOURS[Math.floor(Math.random() * COLOURS.length)], angle: -Math.PI / 2 + (Math.random() - 0.5) * 2.3,
+                speed: 0.45 + Math.random() * 0.85, size: 2.5 + Math.random() * 6.5, late: Math.random() * 90
+            }));
 
-            let cells = null, canvas = null, g = null, mask = null, W = 0, H = 0, D = 1;
+            // The sun, the wave and the small squares as separate pictures, one below the other.
+            const parts = new Image();
+
+            let canvas = null, g = null, W = 0, H = 0, D = 1;
             let frame = 0, forms = [], introOn = false, waiting = false;
-
-            // One cell per 8 px of the picture, with its colour and some fixed randomness.
-            function readCells() {
-                if (cells) return;
-                const c = document.createElement('canvas');
-                c.width = Math.ceil(LW / 8); c.height = Math.ceil(LH / 8);
-                const x = c.getContext('2d');
-                x.imageSmoothingQuality = 'high';
-                x.drawImage(logo, 0, 0, LW / 8, LH / 8);
-                const px = x.getImageData(0, 0, c.width, c.height).data, found = [];
-                for (let row = 0; row < Math.floor(ART / 8); row++) for (let col = 0; col < c.width; col++) {
-                    const i = (row * c.width + col) * 4;
-                    if (px[i + 3] > 60) found.push({
-                        x: col * 8 + 4, y: row * 8 + 4, colour: `rgb(${px[i]},${px[i + 1]},${px[i + 2]})`,
-                        a: Math.random(), b: Math.random(), late: Math.random(), stream: col % 2 === 0 && row % 2 === 0
-                    });
-                }
-                cells = found;
-            }
 
             function openCanvas() {
                 closeCanvas();
@@ -585,7 +578,6 @@
                 canvas.className = 'jl-canvas';
                 canvas.setAttribute('aria-hidden', 'true');
                 g = canvas.getContext('2d');
-                mask = document.createElement('canvas');
                 W = 0;
                 document.body.appendChild(canvas);
                 logo.style.opacity = 0;
@@ -594,14 +586,14 @@
             function closeCanvas() {
                 cancelAnimationFrame(frame);
                 if (canvas) canvas.remove();
-                canvas = g = mask = null;
+                canvas = g = null;
                 logo.style.opacity = '';
             }
 
             function clear() {
                 if (W !== innerWidth || H !== innerHeight) {
                     W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1);
-                    for (const c of [canvas, mask]) { c.width = Math.round(W * D); c.height = Math.round(H * D); }
+                    canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
                 }
                 g.setTransform(D, 0, 0, D, 0, 0);
                 g.clearRect(0, 0, W, H);
@@ -620,50 +612,59 @@
                 };
             }
 
-            const drawArt = (c, p) => c.drawImage(logo, 0, 0, LW, ART, p.x, p.y, LW * p.s, ART * p.s);
+            // One part of the logo, stretched by kx / ky about the logo point cx, cy.
+            function drawPart(n, p, cx, cy, kx, ky = kx) {
+                if (kx <= 0 || ky <= 0) return;
+                g.drawImage(parts, 0, n * ART, LW, ART, p.x + cx * (1 - kx) * p.s, p.y + cy * (1 - ky) * p.s, LW * kx * p.s, ART * ky * p.s);
+            }
 
             function drawIntro(t) {
                 clear();
-                const p = place(t), whole = at(t, PAINTED, 300);
-                if (whole < 1) {
-                    const m = mask.getContext('2d');
-                    m.setTransform(D, 0, 0, D, 0, 0);
-                    m.globalCompositeOperation = 'source-over';
-                    m.clearRect(0, 0, W, H);
-                    g.lineCap = 'round';
-                    for (const c of cells) {
-                        if (!c.stream) continue;
-                        const start = 80 + c.late * 560 + clamp((c.x - 85) / 660) * 380, k = (t - start) / 1050;
-                        if (k <= 0) continue;
-                        const tx = p.x + c.x * p.s, ty = p.y + c.y * p.s;
-                        const landed = at(t, start + 930, 280);
-                        if (landed > 0) { m.beginPath(); m.arc(tx, ty, 27 * p.s * easeOut(landed), 0, 7); m.fill(); }
-                        if (k >= 1.2) continue;
-                        const x0 = -90 - c.a * W * 0.2, y0 = H * (0.35 + c.b * 0.6);
-                        const x1 = W * (0.42 + c.a * 0.12), y1 = H * (1.02 + c.b * 0.12);
-                        const x2 = W * (0.98 + c.b * 0.12), y2 = H * (-0.12 + c.a * 0.3);
-                        g.strokeStyle = c.colour;
-                        g.globalAlpha = 0.75;
-                        g.lineWidth = 1.2 + c.a * 2.6;
-                        g.beginPath();
-                        for (let i = 0; i <= 9; i++) {
-                            const u = clamp(k - i * 0.022), q = easeInOut(u) * 0.55 + u * 0.45, v = 1 - q;
-                            const n0 = v * v * v, n1 = 3 * v * v * q, n2 = 3 * v * q * q, n3 = q * q * q;
-                            g.lineTo(n0 * x0 + n1 * x1 + n2 * x2 + n3 * tx, n0 * y0 + n1 * y1 + n2 * y2 + n3 * ty);
-                        }
-                        g.stroke();
-                    }
-                    g.globalAlpha = 1;
-                    m.globalCompositeOperation = 'source-in';
-                    drawArt(m, p);
-                    g.drawImage(mask, 0, 0, W, H);
+                const p = place(t), x = W / 2, y = p.y + 275 * p.s; // where the drop lands
+                if (t < HIT) {
+                    const k = (t / HIT) ** 2, top = mix(-60, y, k), r = 15;
+                    g.fillStyle = '#0b9fc4';
+                    g.beginPath();
+                    g.arc(x, top, r, 0, Math.PI);
+                    g.quadraticCurveTo(x - r, top - r * 0.9, x, top - r * (2.2 + k));
+                    g.quadraticCurveTo(x + r, top - r * 0.9, x + r, top);
+                    g.fill();
+                    return;
                 }
-                if (whole > 0) { g.globalAlpha = whole; drawArt(g, p); }
-                LETTERS.forEach(([x, w], i) => {
-                    const k = at(t, 1950 + i * 50, 600);
+                for (let i = 0; i < 5; i++) { // rings on the water
+                    const k = at(t, HIT + i * 150, 1500), r = easeOut(k) * Math.max(W, H) * 0.62;
+                    if (k <= 0 || k >= 1) continue;
+                    g.strokeStyle = i % 2 ? '#0b74b8' : '#19b6d6';
+                    g.globalAlpha = (1 - k) * 0.55;
+                    g.lineWidth = mix(9, 1, k);
+                    g.beginPath(); g.ellipse(x, y, r, r * 0.34, 0, 0, Math.PI * 2); g.stroke();
+                }
+                for (const d of drops) {
+                    const q = (t - HIT - d.late) / 1000, v = d.speed * H * 1.25;
+                    if (q <= 0 || q >= 1.7) continue;
+                    g.globalAlpha = clamp((1.7 - q) * 2);
+                    g.fillStyle = d.colour;
+                    g.beginPath();
+                    g.arc(x + Math.cos(d.angle) * v * q * 0.9, y + Math.sin(d.angle) * v * q + H * 1.15 * q * q, d.size * (1 - q * 0.3), 0, 7);
+                    g.fill();
+                }
+                g.globalAlpha = 1;
+                const wave = spring(at(t, HIT + 60, 1250)), wobble = at(t, HIT, 900);
+                drawPart(0, p, 528, 143, spring(at(t, HIT + 430, 1100)));
+                drawPart(1, p, 412, 275, wave, wave * (1 + 0.12 * Math.sin(wobble * Math.PI * 3) * (1 - wobble)));
+                SQUARES.forEach(([sx, sy, w, h], i) => {
+                    const k = spring(at(t, HIT + 300 + i * 35, 950)), size = clamp(k, 0.2, 1.3);
                     if (k <= 0) return;
-                    g.globalAlpha = k;
-                    g.drawImage(logo, x, ART, w, LH - ART, p.x + (x + (1 - easeOut(k)) * 70) * p.s, p.y + ART * p.s, w * p.s, (LH - ART) * p.s);
+                    g.globalAlpha = clamp(k * 3);
+                    g.drawImage(parts, sx, 2 * ART + sy, w, h, p.x + (sx + (1 - k) * (320 - sx) + w * (1 - size) / 2) * p.s,
+                        p.y + (sy + (1 - k) * (265 - sy) + h * (1 - size) / 2) * p.s, w * size * p.s, h * size * p.s);
+                });
+                LETTERS.forEach(([lx, w], i) => { // the name drops in and bounces once
+                    const k = at(t, 1350 + i * 55, 700);
+                    if (k <= 0) return;
+                    const q = k < 0.55 ? (k / 0.55) ** 2 : 1 - Math.abs(Math.sin((k - 0.55) / 0.45 * Math.PI)) * 0.264 * (1 - k);
+                    g.globalAlpha = clamp(k * 4);
+                    g.drawImage(logo, lx, ART, w, LH - ART, p.x + lx * p.s, p.y + (ART + (1 - q) * 210) * p.s, w * p.s, (LH - ART) * p.s);
                 });
                 g.globalAlpha = 1;
             }
@@ -671,11 +672,11 @@
             function playIntro() {
                 introOn = true;
                 openCanvas();
-                const parts = [...card.querySelectorAll('.auth-subtitle, .form-group, .login-actions, .sign-in-btn, .auth-foot')];
+                const fields = [...card.querySelectorAll('.auth-subtitle, .form-group, .login-actions, .sign-in-btn, .auth-foot')];
                 forms = [
-                    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, delay: 3000, fill: 'both', easing: 'ease-out' }),
-                    ...parts.map((el, i) => el.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
-                        { duration: 600, delay: 3150 + i * 90, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' }))
+                    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, delay: 2750, fill: 'both', easing: 'ease-out' }),
+                    ...fields.map((el, i) => el.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+                        { duration: 600, delay: 2900 + i * 90, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' }))
                 ];
                 addEventListener('pointerdown', endIntro, true);
                 addEventListener('keydown', endIntro, true);
@@ -703,37 +704,31 @@
                 closeCanvas();
             }
 
-            // Streams ripple through the logo for as long as the password check takes.
+            // The logo bounces on the water for as long as the password check takes.
             function start() {
                 endIntro();
                 if (!logo.naturalWidth) return;
-                try { readCells(); } catch (_e) { return; }
                 openCanvas();
                 const from = performance.now();
                 const step = now => {
-                    const w = Math.max(0, now - from) % 1500;
                     clear();
-                    const p = place(DOCKED), size = 8 * p.s, moving = [];
-                    g.drawImage(logo, p.x, p.y, LW * p.s, LH * p.s);
-                    for (const c of cells) {
-                        const k = (w - clamp((c.x - 85) / 660) * 950 - c.late * 90) / 460;
-                        if (k > 0 && k < 1) moving.push([c, Math.sin(k * Math.PI)]);
+                    const p = place(DOCKED), u = Math.max(0, now - from) % 750 / 750;
+                    const up = Math.sin(u * Math.PI) * 42, squash = u < 0.12 || u > 0.88 ? 0.06 : 0, floor = 457;
+                    g.strokeStyle = '#19b6d6';
+                    g.lineWidth = 2.5 * Math.min(1, p.s * 2);
+                    for (const k of [u, (u + 0.5) % 1]) {
+                        g.globalAlpha = (1 - k) * 0.5;
+                        g.beginPath(); g.ellipse(p.x + 412 * p.s, p.y + floor * p.s, (200 + k * 210) * p.s, (16 + k * 24) * p.s, 0, 0, 7); g.stroke();
                     }
-                    for (const [c] of moving) g.clearRect(p.x + (c.x - 4) * p.s - 0.2, p.y + (c.y - 4) * p.s - 0.2, size + 0.4, size + 0.4);
-                    g.lineCap = 'round';
-                    g.lineWidth = size * 1.15;
-                    for (const [c, k] of moving) {
-                        if (c.b > 0.45) continue;
-                        const x = p.x + c.x * p.s + k * c.a * 16, y = p.y + c.y * p.s + Math.sin(c.x / 40 + now / 90) * 9 * k;
-                        g.strokeStyle = c.colour;
-                        g.beginPath(); g.moveTo(x - k * 13, y); g.lineTo(x, y); g.stroke();
-                    }
+                    g.globalAlpha = 1;
+                    g.drawImage(logo, 0, 0, LW, ART, p.x - 412 * squash * p.s, p.y + (floor * squash - up) * p.s, LW * (1 + squash) * p.s, ART * (1 - squash) * p.s);
+                    g.drawImage(logo, 0, ART, LW, LH - ART, p.x, p.y + ART * p.s, LW * p.s, (LH - ART) * p.s);
                     frame = requestAnimationFrame(step);
                 };
                 frame = requestAnimationFrame(step);
             }
 
-            // Fade from wherever the ripple is now back to the still logo.
+            // Fade from wherever the bounce is now back to the still logo.
             function stop() {
                 if (!canvas || introOn) return;
                 cancelAnimationFrame(frame);
@@ -753,9 +748,9 @@
                     waiting = true;
                     card.style.opacity = 0;
                     setTimeout(() => { if (waiting) endIntro(); }, 1500); // slow network: show the form instead
-                    logo.decode().then(() => {
+                    parts.src = '/assets/jms-login-parts.webp';
+                    Promise.all([logo.decode(), parts.decode()]).then(() => {
                         if (!waiting) return;
-                        readCells();
                         waiting = false;
                         card.style.opacity = '';
                         playIntro();
@@ -804,7 +799,7 @@
         function setLoading(loading) {
             const btn = document.getElementById('signInBtn');
             btn.disabled = loading;
-            if (loading) loginCurrents.start(); else loginCurrents.stop();
+            if (loading) loginSplash.start(); else loginSplash.stop();
             btn.innerHTML = loading
                 ? '<i class="bi bi-arrow-repeat spin"></i><span>Signing in…</span>'
                 : '<span>Sign In</span><i class="bi bi-arrow-right"></i>';
