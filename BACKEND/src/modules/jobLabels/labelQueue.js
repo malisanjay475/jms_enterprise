@@ -24,6 +24,7 @@ const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
 const direct = require('./directPrinter');
 const { datedJobs } = require('./labelDate');
+const { ensurePrintHistory, withHistory, printedToday, dailyReport } = require('./printHistory');
 
 const RIGHT = 'dpr.std_label_print';
 const STALE_SQL = `(j.status = 'PRINTING' AND j.claimed_at < NOW() - INTERVAL '3 minutes' - COALESCE(j.label_count, 0) * INTERVAL '1 second')`;
@@ -93,7 +94,7 @@ const readyByPool = new WeakMap();
 function ensureLabelQueueSchema(pool) {
   let p = readyByPool.get(pool);
   if (!p) {
-    p = applySchema(pool).catch((e) => { readyByPool.delete(pool); throw e; });
+    p = applySchema(pool).then(() => ensurePrintHistory(pool)).catch((e) => { readyByPool.delete(pool); throw e; });
     readyByPool.set(pool, p);
   }
   return p;
@@ -299,7 +300,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
     await sweepDeletedEntries(pool, f);
     await sweepNoLabelMoulds(pool, f);
     const inFactory = '($1::int IS NULL OR j.factory_id = $1 OR j.factory_id IS NULL)';
-    const [queued, recent, parts, settings, devices, order, may, auto] = await Promise.all([
+    const [queued, recent, parts, settings, devices, order, may, auto, today] = await Promise.all([
       pool.query(`SELECT ${JOB_COLS} FROM label_print_jobs j WHERE ${inFactory} AND j.status = 'QUEUED' ORDER BY j.id LIMIT 3000`, [f]),
       pool.query(`SELECT ${JOB_COLS} FROM label_print_jobs j
                    WHERE ${inFactory} AND j.status <> 'QUEUED'
@@ -324,7 +325,8 @@ function registerLabelQueueRoutes(app, pool, deps) {
         : { rows: [] },
       machineOrderFor(f),
       canPrint(req),
-      autoQueueOn(pool, f)
+      autoQueueOn(pool, f),
+      printedToday(pool, f)
     ]);
     const st = settings.rows[0] || {};
     const here = direct.isFactoryServer();
@@ -347,10 +349,26 @@ function registerLabelQueueRoutes(app, pool, deps) {
         printer: p ? { enabled: p.enabled, host: p.host, port: p.port, settings: p.settings, ok: !!(state && state.ok), text: state ? state.text : '' } : null,
         devices: devices.rows,
         auto_queue: auto,
+        today,
         can_print: may,
         is_admin: isAdmin(req.auth)
       }
     });
+  }));
+
+  // Labels printed per day. ?from=YYYY-MM-DD&to=YYYY-MM-DD, at most 31 days.
+  app.get('/api/label-queue/report', wrap('/api/label-queue/report', async (req, res) => {
+    const f = fid(req);
+    const dates = [req.query.from, req.query.to].map((v) => {
+      const t = /^\d{4}-\d\d-\d\d$/.test(String(v)) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+      return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v ? t : NaN;
+    });
+    const days = (dates[1] - dates[0]) / 86400000 + 1;
+    if (!(days >= 1)) return res.status(400).json({ ok: false, error: 'Choose a From date and a To date after it.' });
+    if (days > 31) return res.status(400).json({ ok: false, error: 'Choose at most 31 days.' });
+    const [rows, order] = await Promise.all([dailyReport(pool, f, req.query.from, req.query.to), machineOrderFor(f)]);
+    rows.sort((a, b) => a.day.localeCompare(b.day) || order(a.machine, b.machine));
+    res.json({ ok: true, data: { from: req.query.from, to: req.query.to, rows } });
   }));
 
   // Release the picked jobs to the label PC in line > machine > hour order.
@@ -562,9 +580,9 @@ function registerLabelQueueRoutes(app, pool, deps) {
     const s = await station(req, res);
     if (!s) return;
     const ok = req.body?.ok === true;
-    await pool.query(
+    await pool.query(withHistory(
       `UPDATE label_print_jobs SET status = $2, printed_at = CASE WHEN $2 = 'PRINTED' THEN NOW() ELSE printed_at END, error = $3
-        WHERE id = ANY($1::int[]) AND status = 'PRINTING' AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`,
+        WHERE id = ANY($1::int[]) AND status = 'PRINTING' AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`),
       [idList(req.body?.ids, 200), ok ? 'PRINTED' : 'FAILED', ok ? null : clean(req.body?.error, 300) || 'Print failed', s.factoryId]);
     res.json({ ok: true });
   }));

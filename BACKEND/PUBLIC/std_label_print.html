@@ -30,6 +30,7 @@
 .slp button{cursor:pointer}
 .slp button:focus-visible,.slp input:focus-visible{outline:3px solid #7db4dc;outline-offset:2px}
 .slp .btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;gap:7px}
+.slp .btn[aria-pressed="true"]{background:#eaf3fa;border-color:var(--primary);color:var(--primary)}
 .slp .btn:hover{background:var(--soft)}
 .slp .btn:disabled{opacity:.5;cursor:not-allowed}
 .slp .btn.go{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -70,6 +71,15 @@
 .slp .fields input,.slp .fields select{font:inherit;color:var(--ink);background:#fff;border:1px solid #b9ccd8;border-radius:8px;padding:8px 10px;min-height:40px;width:100%;margin:0}
 .slp .empty{padding:36px 16px;text-align:center;color:var(--muted)}
 .slp .warnbox{padding:10px 16px;background:var(--warn-bg);color:var(--warn);border-radius:10px;font-weight:600}
+/* Daily report */
+.slp .state.today{background:var(--blue-bg);color:#17508a;font-variant-numeric:tabular-nums}
+.slp .fields.pick{grid-template-columns:repeat(2,minmax(150px,190px));padding:0}
+.slp .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:4px 16px 16px}
+.slp .cards>div{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.slp .cards b{display:block;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+.slp tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0;background:var(--soft)}
+.slp .rep{display:flex;flex-direction:column;gap:14px}
+@media (max-width:900px){.slp .cards{grid-template-columns:repeat(2,1fr)}}
 /* room on the right: the chat button floats there */
 .slp #btnPrint{margin-right:120px}
 .slp .foot{position:sticky;bottom:10px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.14)}
@@ -92,6 +102,7 @@
       <div class="muted">Labels checked by QC wait here. Choose the lines and press Print.</div>
     </div>
     <span class="sp"></span>
+    <span class="state today" id="today" hidden></span>
     <span class="state" id="station" role="status"></span>
     <button class="btn" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
   </div>
@@ -101,6 +112,7 @@
     <button data-tab="wait" aria-pressed="true">Waiting <b id="nWait"></b></button>
     <button data-tab="part" aria-pressed="false">Part boxes <b id="nPart"></b></button>
     <button data-tab="done" aria-pressed="false">Sent to printer <b id="nDone"></b></button>
+    <button data-tab="rep" aria-pressed="false">Daily report</button>
     <button data-tab="set" aria-pressed="false" id="tabSet" hidden>Settings</button>
   </div></div>
 
@@ -134,6 +146,26 @@
       <div class="bar"><h2>Sent to the printer, last 2 days</h2><span class="sp"></span>
         <button class="btn sm" id="retryAll" hidden><i class="bi bi-arrow-repeat"></i> Print all failed again</button></div>
       <div class="tw"><table><thead><tr><th>Time</th><th>Line</th><th>Machine</th><th>Hour</th><th>Job card</th><th>Item / colour</th><th>QC</th><th class="num">Labels</th><th>State</th><th></th></tr></thead><tbody id="recent"></tbody></table></div>
+    </div>
+  </section>
+
+  <section data-view="rep" hidden>
+    <div class="rep">
+      <div class="card">
+        <div class="bar"><h2>Labels printed</h2><span class="sp"></span>
+          <button class="btn sm" data-range="0">Today</button><button class="btn sm" data-range="1">Yesterday</button>
+          <button class="btn sm" data-range="7">Last 7 days</button><button class="btn sm" data-range="m">This month</button></div>
+        <div class="bar"><div class="fields pick"><label>From<input type="date" id="repFrom"></label><label>To<input type="date" id="repTo"></label></div>
+          <span class="sp"></span><button class="btn" id="repXls" disabled><i class="bi bi-file-earmark-excel"></i> Download Excel</button></div>
+        <div class="cards" id="repCards" aria-live="polite"></div>
+        <div class="bar muted" style="padding-top:0">A day is from midnight to midnight. Planning Board labels and test labels are not counted. "Printed again" counts only from the day this report was added (v1.299.0).</div>
+      </div>
+      <div class="warnbox" id="repErr" role="alert" hidden></div>
+      <div class="card"><div class="bar"><h2>Day by day</h2></div><div class="tw"><table id="repDay"></table></div></div>
+      <div class="card"><div class="bar"><h2>By line</h2></div><div class="tw"><table id="repLine"></table></div></div>
+      <div class="card"><div class="bar"><h2>By person</h2></div><div class="tw"><table id="repUser"></table></div></div>
+      <div class="card"><div class="bar"><h2>By QC status</h2></div><div class="tw"><table id="repQc"></table></div></div>
+      <div class="card"><div class="bar"><h2>By machine</h2></div><div class="tw"><table id="repMc"></table></div></div>
     </div>
   </section>
 
@@ -260,6 +292,9 @@ JPSMS.renderShell('std_label_print');
       : !st.online && D.is_admin ? 'No printer is set. Open Settings and add the label printer, or link a label PC. Labels you print now wait until then.'
       : !st.online ? 'The label PC is not connected to ' + location.host + '. Labels you print now wait, and come out when it is on again.' : '';
     $('warn').textContent = warn; $('warn').hidden = !warn;
+    const T = D.today;
+    $('today').hidden = !T;
+    if (T) $('today').textContent = 'Printed today: ' + num(T.labels) + (T.reprints ? ' + ' + num(T.reprints) + ' again' : '');
     $('nWait').textContent = count(D.queued) || '';
     $('nPart').textContent = D.parts.length || '';
     const going = D.recent.filter(j => j.status !== 'PRINTED' && j.status !== 'CANCELLED');
@@ -291,6 +326,114 @@ JPSMS.renderShell('std_label_print');
     $('devices').innerHTML = D.devices.length ? D.devices.map(d => '<tr><td><b>' + esc(d.name) + '</b></td><td>' + esc(d.created_by) + ', ' + esc(when(d.created_at)) + '</td><td>' + esc(when(d.last_seen_at) || 'Never')
       + '</td><td><button class="btn sm no" data-dev="' + d.id + '">Remove link</button></td></tr>').join('') : '<tr><td colspan="4" class="empty">No PC is linked.</td></tr>';
   }
+
+  // ---- Daily report ----
+  const num = n => Number(n || 0).toLocaleString('en-IN');
+  const dmy = v => String(v).split('-').reverse().join('-');
+  const shiftDay = (v, n) => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  let R = null;        // the report on screen
+  let repSeq = 0;      // only the newest answer is shown
+  const total = r => r.labels + r.reprints + r.separators;
+
+  /** Add up the rows per key, in the order the server sent them (line, machine number). */
+  function sumBy(rows, keyOf) {
+    const m = new Map();
+    rows.forEach(r => {
+      const k = keyOf(r);
+      let g = m.get(k);
+      if (!g) m.set(k, g = { k, line: r.line, labels: 0, reprints: 0, separators: 0, pieces: 0, machines: new Set() });
+      ['labels', 'reprints', 'separators', 'pieces'].forEach(c => { g[c] += Number(r[c]) || 0; });
+      g.machines.add(r.machine);
+    });
+    return [...m.values()];
+  }
+  function reportParts() {
+    const byName = (a, b) => String(a.k).localeCompare(String(b.k), 'en', { numeric: true });
+    return {
+      all: sumBy(R.rows, () => 'Total')[0] || { labels: 0, reprints: 0, separators: 0, pieces: 0, machines: new Set() },
+      day: sumBy(R.rows, r => r.day),
+      line: sumBy(R.rows, lineOf).sort(byName),
+      user: sumBy(R.rows, r => r.by_user || 'Not known').sort((a, b) => total(b) - total(a)),
+      qc: sumBy(R.rows, r => r.qc_status || 'Not known').sort((a, b) => total(b) - total(a)),
+      // rows come day by day: put the machines back in line and number order over all days
+      mc: sumBy(R.rows, r => lineOf(r) + '|' + r.machine).sort(byName)
+    };
+  }
+  const REP_COLS = [['QC labels', 'labels'], ['Printed again', 'reprints'], ['Separators', 'separators'], ['Total printed', null], ['Pieces', 'pieces']];
+  const cell = (g, c) => (c ? g[c] : total(g));
+  function repTable(id, heads, list, first, mcCol, all) {
+    const cols = '<td class="num">';
+    const nums = g => (mcCol ? cols + num(g.machines.size) + '</td>' : '') + REP_COLS.map(([, c]) => cols + (c ? num(cell(g, c)) : '<b>' + num(total(g)) + '</b>') + '</td>').join('');
+    $(id).innerHTML = '<thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + (mcCol ? '<th class="num">Machines</th>' : '') + REP_COLS.map(([t]) => '<th class="num">' + t + '</th>').join('') + '</tr></thead><tbody>'
+      + (list.length ? list.map(g => '<tr>' + first(g).map(v => '<td class="nw">' + v + '</td>').join('') + nums(g) + '</tr>').join('')
+        : '<tr><td class="empty" colspan="8">No labels printed in these days.</td></tr>') + '</tbody>'
+      + (list.length > 1 ? '<tfoot><tr><td colspan="' + heads.length + '">Total</td>' + nums(all) + '</tr></tfoot>' : '');
+  }
+  function renderReport() {
+    const p = reportParts();
+    const days = Math.max(1, p.day.length);
+    $('repCards').innerHTML = [['QC labels', p.all.labels, p.day.length > 1 ? num(Math.round(p.all.labels / days)) + ' a day, on ' + days + ' days' : ''],
+      ['Printed again', p.all.reprints, 'lost or damaged labels'], ['Separators', p.all.separators, 'NEXT MACHINE labels'], ['Total printed', total(p.all), 'labels used from the roll']]
+      .map(([t, n, s]) => '<div><span class="muted">' + t + '</span><b>' + num(n) + '</b><span class="muted">' + s + '</span></div>').join('');
+    repTable('repDay', ['Date'], p.day.slice().reverse(), g => ['<b>' + esc(dmy(g.k)) + '</b>'], true, p.all);
+    repTable('repLine', ['Line'], p.line, g => ['<b>' + esc(g.k) + '</b>'], true, p.all);
+    repTable('repUser', ['Person'], p.user, g => [esc(g.k)], false, p.all);
+    repTable('repQc', ['QC'], p.qc, g => [qc(g.k)], false, p.all);
+    repTable('repMc', ['Line', 'Machine'], p.mc, g => [esc(g.line || NOLINE), '<b>' + esc(g.k.split('|').pop()) + '</b>'], false, p.all);
+    $('repXls').disabled = !R.rows.length;
+    const today = D && D.today && D.today.date;
+    const on = { 0: [today, today] };
+    if (today) { on[1] = [shiftDay(today, -1), shiftDay(today, -1)]; on[7] = [shiftDay(today, -6), today]; on.m = [today.slice(0, 8) + '01', today]; }
+    document.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', !!on[b.dataset.range] && on[b.dataset.range][0] === R.from && on[b.dataset.range][1] === R.to));
+  }
+  async function loadReport() {
+    if (!$('repFrom').value && D && D.today) $('repFrom').value = $('repTo').value = D.today.date;
+    const from = $('repFrom').value, to = $('repTo').value;
+    if (!from || !to) return;
+    const seq = ++repSeq;
+    try {
+      const r = await call('/label-queue/report?from=' + from + '&to=' + to);
+      if (seq !== repSeq) return;
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      R = r.data;
+      $('repErr').hidden = true;
+      renderReport();
+    } catch (e) {
+      if (seq !== repSeq) return;
+      $('repErr').hidden = false;
+      $('repErr').textContent = (e.message || String(e)) + (R ? ' The numbers below are for ' + dmy(R.from) + ' to ' + dmy(R.to) + '.' : '');
+    }
+  }
+  async function reportExcel() {
+    if (!R) return;
+    if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the Excel tool.')); document.head.appendChild(s); });
+    const p = reportParts();
+    const wb = XLSX.utils.book_new();
+    const add = (name, heads, list, first, mcCol) => {
+      const line = g => [...(mcCol ? [g.machines.size] : []), ...REP_COLS.map(([, c]) => cell(g, c))];
+      const rows = [[...heads, ...(mcCol ? ['Machines'] : []), ...REP_COLS.map(c => c[0])], ...list.map(g => [...first(g), ...line(g)]), ['Total', ...heads.slice(1).map(() => ''), ...line(p.all)]];
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = rows[0].map((h, i) => ({ wch: i < heads.length ? 22 : 14 }));
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    };
+    add('Day by day', ['Date'], p.day, g => [dmy(g.k)], true);
+    add('By line', ['Line'], p.line, g => [g.k], true);
+    add('By machine', ['Line', 'Machine'], p.mc, g => [g.line || NOLINE, g.k.split('|').pop()], false);
+    add('By person', ['Person'], p.user, g => [g.k], false);
+    add('By QC status', ['QC'], p.qc, g => [g.k], false);
+    const all = [['Date', 'Line', 'Machine', 'QC', 'Person', ...REP_COLS.map(c => c[0])], ...R.rows.map(r => [dmy(r.day), lineOf(r), r.machine, r.qc_status, r.by_user, ...REP_COLS.map(([, c]) => cell(r, c))])];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(all), 'All rows');
+    XLSX.writeFile(wb, 'STD_Labels_' + R.from + (R.to === R.from ? '' : '_to_' + R.to) + '.xlsx');
+  }
+  document.querySelectorAll('[data-range]').forEach(b => { b.onclick = () => {
+    if (!D || !D.today) return;
+    const t = D.today.date, k = b.dataset.range;
+    $('repTo').value = k === '1' ? shiftDay(t, -1) : t;
+    $('repFrom').value = k === 'm' ? t.slice(0, 8) + '01' : shiftDay(t, k === '7' ? -6 : -Number(k));
+    loadReport();
+  }; });
+  $('repFrom').onchange = $('repTo').onchange = loadReport;
+  $('repXls').onclick = () => reportExcel().catch(e => JPSMS.toast(e.message || String(e), 'error'));
 
   let prEdited = false;   // do not overwrite what the Admin is typing
   const PR = { prDpi: 'dpi', prAcross: 'across', prScale: 'scalePct', prGap: 'gapMm', prDark: 'density', prSpeed: 'speed', prX: 'offsetXmm', prY: 'offsetYmm' };
@@ -399,12 +542,14 @@ JPSMS.renderShell('std_label_print');
     tab = b.dataset.tab;
     document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
     document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== tab; });
+    if (tab === 'rep') loadReport();
   });
-  $('btnRefresh').onclick = load;
+  $('btnRefresh').onclick = () => { load(); if (tab === 'rep') loadReport(); };
 
   load();
   // Do not redraw under someone's hand: skip while a dialog is open or the tab is hidden.
   setInterval(() => { if (!document.hidden && !busy && !$('dlg').open) load(); }, 5000);
+  setInterval(() => { if (!document.hidden && tab === 'rep') loadReport(); }, 60000);
 })();
 </script>
 </body>

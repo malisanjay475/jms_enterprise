@@ -85,7 +85,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
   });
   beforeEach(async () => {
     pr = await fakePrinter().listen();
-    await pool.query('TRUNCATE label_print_jobs, label_direct_printers RESTART IDENTITY');
+    await pool.query('TRUNCATE label_print_jobs, label_print_history, label_direct_printers RESTART IDENTITY');
     await direct.savePrinter(pool, 1, { host: '127.0.0.1', port: pr.port, enabled: true, settings: {} }, 'adm');
   });
   afterEach(() => pr.close());
@@ -100,6 +100,8 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     await add(2, 1); await add(1, 2); await add(1, 1); await add(3, 1, 2, 'QUEUED');
     await Promise.all([direct.tick(pool, fast), direct.tick(pool, fast)]);
     expect((await all()).map((j) => j.status)).toEqual(['PRINTED', 'PRINTED', 'PRINTED', 'QUEUED']);
+    expect((await pool.query('SELECT job_id, labels, separators, reprint FROM label_print_history ORDER BY job_id')).rows.map((r) => [r.job_id, r.labels, r.separators, r.reprint]))
+      .toEqual([[1, 2, 1, false], [2, 2, 0, false], [3, 2, 1, false]]);
     expect(pr.jobs.map(rows)).toEqual([3, 2]); // 1 + 2 + 2 labels, then 1 + 2
   });
 
