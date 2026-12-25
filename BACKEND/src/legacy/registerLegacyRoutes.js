@@ -32668,61 +32668,70 @@ app.get('/api/reports/tonnage', async (req, res) => {
     let shiftCond = '';
     if (shift === 'Day' || shift === 'Night') { params.push(shift); shiftCond = ` AND h.shift = $${params.length}`; }
 
-    // When splitting, add the shift dimension to SELECT / GROUP BY / ORDER BY.
-    const shiftSel   = split ? 'h.shift AS shift,' : '';
-    const shiftGrp   = split ? ', shift' : '';
-    const shiftOrd   = split ? ', shift ASC' : '';
+    // Entries are added up first, then each distinct mould/plan pair looks up ONE weight.
+    // Do not join plan_board / moulds to the entries: plan_id repeats across factories, so a
+    // join counts the same entry once per matching plan, and an OR join on plan_board scans
+    // the whole table for every entry (minutes on MAIN). Own factory's plan/mould wins.
+    // Keys are made non-null so the weights join can be a plain (hashable) equality.
+    const tonnageRows = byMachine => {
+      // Missing/blank machines are normalised to 'Unassigned' rather than excluded, so the
+      // machine-wise rows always reconcile with the period summary totals.
+      const dims = ['period_start', ...(split ? ['shift'] : []), ...(byMachine ? ['machine'] : [])];
+      return q(
+        `WITH entries AS MATERIALIZED (
+           SELECT to_char(date_trunc('${truncUnit}', h.dpr_date), 'YYYY-MM-DD') AS period_start,
+                  ${split ? 'h.shift AS shift,' : ''}
+                  ${byMachine ? "COALESCE(NULLIF(TRIM(h.machine), ''), 'Unassigned') AS machine," : ''}
+                  COALESCE(h.factory_id, 0) AS factory_id,
+                  COALESCE(h.mould_no, '')  AS mould_no,
+                  COALESCE(h.plan_id, '')   AS plan_id,
+                  SUM(COALESCE(h.good_qty, 0))   AS good_qty,
+                  SUM(COALESCE(h.reject_qty, 0)) AS reject_qty
+             FROM dpr_hourly h
+            WHERE h.is_deleted = false
+              AND h.dpr_date BETWEEN $1::date AND $2::date${factoryCond}${shiftCond}
+            GROUP BY ${Array.from({ length: dims.length + 3 }, (_, i) => i + 1).join(', ')}
+         ),
+         weights AS MATERIALIZED (
+           SELECT k.factory_id, k.mould_no, k.plan_id,
+                  COALESCE(
+                    (SELECT m.std_wt_kg
+                       FROM moulds m
+                      WHERE m.mould_number = k.mould_no
+                        AND (m.factory_id = k.factory_id OR m.factory_id IS NULL)
+                      ORDER BY (m.std_wt_kg IS NULL), (m.factory_id IS NULL)
+                      LIMIT 1),
+                    (SELECT pm.std_wt_kg
+                       FROM plan_board pb
+                       JOIN moulds pm ON pm.mould_number = pb.item_code
+                        AND (pm.factory_id = k.factory_id OR pm.factory_id IS NULL)
+                      WHERE pb.plan_id = k.plan_id
+                         OR pb.id = (CASE WHEN k.plan_id ~ '^[0-9]{1,9}$' THEN k.plan_id::int END)
+                      ORDER BY (pm.std_wt_kg IS NULL),
+                               (COALESCE(pb.factory_id, 0) = k.factory_id) DESC,
+                               (pm.factory_id IS NULL), pb.id
+                      LIMIT 1),
+                    0) AS wt_kg
+             FROM (SELECT DISTINCT factory_id, mould_no, plan_id FROM entries) k
+         )
+         SELECT ${dims.map(d => `e.${d}`).join(', ')},
+                ROUND((SUM(e.good_qty * w.wt_kg) / 1000.0)::numeric, 3)                    AS good_tonnage,
+                ROUND((SUM(e.reject_qty * w.wt_kg) / 1000.0)::numeric, 3)                  AS reject_tonnage,
+                ROUND((SUM((e.good_qty + e.reject_qty) * w.wt_kg) / 1000.0)::numeric, 3)   AS overall_tonnage
+           FROM entries e
+           JOIN weights w ON w.factory_id = e.factory_id
+                         AND w.mould_no   = e.mould_no
+                         AND w.plan_id    = e.plan_id
+          GROUP BY ${dims.map(d => `e.${d}`).join(', ')}
+          ORDER BY ${dims.map(d => `e.${d}${d === 'period_start' ? ' DESC' : ' ASC'}`).join(', ')}`,
+        params
+      );
+    };
 
-    // Per-entry tonnage with resolved STD weight (kg per piece).
-    const baseCte = `
-      WITH per_entry AS (
-        SELECT
-          to_char(date_trunc('${truncUnit}', h.dpr_date), 'YYYY-MM-DD') AS period_start,
-          ${shiftSel}
-          h.machine,
-          (COALESCE(h.good_qty, 0)   * COALESCE(m.std_wt_kg, pm.std_wt_kg, 0)) / 1000.0 AS good_ton,
-          (COALESCE(h.reject_qty, 0) * COALESCE(m.std_wt_kg, pm.std_wt_kg, 0)) / 1000.0 AS reject_ton
-        FROM dpr_hourly h
-        LEFT JOIN moulds m ON m.mould_number = h.mould_no
-          AND (m.factory_id = h.factory_id OR m.factory_id IS NULL)
-        LEFT JOIN plan_board pb ON pb.id::TEXT = h.plan_id OR pb.plan_id = h.plan_id
-        LEFT JOIN moulds pm ON pm.mould_number = pb.item_code
-          AND (pm.factory_id = h.factory_id OR pm.factory_id IS NULL)
-        WHERE h.is_deleted = false
-          AND h.dpr_date BETWEEN $1::date AND $2::date${factoryCond}${shiftCond}
-      )`;
-
-    // Detail: per period (+ shift when split), broken down per machine only when requested.
-    // Missing/blank machines are normalised to 'Unassigned' rather than excluded, so the
-    // machine-wise rows always reconcile with the period summary totals below.
-    const machineExpr = "COALESCE(NULLIF(TRIM(machine), ''), 'Unassigned')";
-    const detail = await q(
-      `${baseCte}
-       SELECT period_start,
-              ${shiftSel ? 'shift,' : ''}
-              ${machineWise ? `${machineExpr} AS machine,` : ''}
-              ROUND(SUM(good_ton)::numeric, 3)              AS good_tonnage,
-              ROUND(SUM(reject_ton)::numeric, 3)            AS reject_tonnage,
-              ROUND(SUM(good_ton + reject_ton)::numeric, 3) AS overall_tonnage
-         FROM per_entry
-        GROUP BY period_start${shiftGrp}${machineWise ? `, ${machineExpr}` : ''}
-        ORDER BY period_start DESC${shiftOrd}${machineWise ? ', machine ASC' : ''}`,
-      params
-    );
-
-    // Summary: per period (+ shift when split) rollup
-    const periods = await q(
-      `${baseCte}
-       SELECT period_start,
-              ${shiftSel ? 'shift,' : ''}
-              ROUND(SUM(good_ton)::numeric, 3)              AS good_tonnage,
-              ROUND(SUM(reject_ton)::numeric, 3)            AS reject_tonnage,
-              ROUND(SUM(good_ton + reject_ton)::numeric, 3) AS overall_tonnage
-         FROM per_entry
-        GROUP BY period_start${shiftGrp}
-        ORDER BY period_start DESC${shiftOrd}`,
-      params
-    );
+    // Summary: per period (+ shift when split). Detail: the same rows, broken down per
+    // machine only when requested.
+    const periods = await tonnageRows(false);
+    const detail = machineWise ? await tonnageRows(true) : periods;
 
     if (machineWise) {
       // Standard machine order (Line, then machine number) within each period/shift.
