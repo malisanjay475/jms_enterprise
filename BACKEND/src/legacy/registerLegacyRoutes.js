@@ -27608,10 +27608,19 @@ app.get('/api/dpr/change-counts', async (req, res) => {
            ORDER BY ${DPR_HOURLY_KEY}, id DESC
         ) d
         LEFT JOIN LATERAL (
-          SELECT pb2.mould_code, pb2.mould_name FROM plan_board pb2
-           WHERE (pb2.plan_id = d.plan_id OR CAST(pb2.id AS TEXT) = CAST(d.plan_id AS TEXT))
-             AND (pb2.factory_id = d.factory_id OR pb2.factory_id IS NULL OR d.factory_id IS NULL)
-           ORDER BY (pb2.plan_id = d.plan_id) DESC, pb2.id DESC
+          -- Two indexed lookups (plan_id, then the numeric row id some old entries carry).
+          -- "plan_id = x OR CAST(id AS TEXT) = x" could use no index and read the whole
+          -- plan board once per hourly entry: 24 s for one day.
+          SELECT c.mould_code, c.mould_name FROM (
+            SELECT p1.mould_code, p1.mould_name, p1.factory_id, p1.id, 1 AS by_plan
+              FROM plan_board p1 WHERE p1.plan_id = d.plan_id
+            UNION ALL
+            SELECT p2.mould_code, p2.mould_name, p2.factory_id, p2.id, 0
+              FROM plan_board p2
+             WHERE p2.id = CASE WHEN d.plan_id ~ '^[1-9][0-9]{0,8}$' THEN d.plan_id::int END
+          ) c
+           WHERE (c.factory_id = d.factory_id OR c.factory_id IS NULL OR d.factory_id IS NULL)
+           ORDER BY c.by_plan DESC, c.id DESC
            LIMIT 1
         ) pb ON true`, [date, factoryId || null]);
 
@@ -27740,12 +27749,18 @@ app.get('/api/dpr/summary-matrix', async (req, res) => {
       -- each hourly entry by the number of plan copies — the fan-out that made the
       -- Compliance Summary still double on MAIN even after dpr_hourly was deduped (KAN-119).
       LEFT JOIN LATERAL (
-        SELECT * FROM plan_board pb2
-        WHERE (pb2.plan_id = d.plan_id OR CAST(pb2.id AS TEXT) = CAST(d.plan_id AS TEXT))
+        -- Two indexed lookups instead of "plan_id = x OR CAST(id AS TEXT) = x", which
+        -- read the whole plan board once per hourly entry (10+ s for one shift).
+        SELECT c.* FROM (
+          SELECT p1.*, 1 AS by_plan FROM plan_board p1 WHERE p1.plan_id = d.plan_id
+          UNION ALL
+          SELECT p2.*, 0 AS by_plan FROM plan_board p2
+           WHERE p2.id = CASE WHEN d.plan_id ~ '^[1-9][0-9]{0,8}$' THEN d.plan_id::int END
+        ) c
           -- Factory-scope: plan_id repeats across factories, so pick the plan in the
           -- SAME factory as the hourly entry, not a same-plan_id plan elsewhere (KAN-127).
-          AND (pb2.factory_id = d.factory_id OR pb2.factory_id IS NULL OR d.factory_id IS NULL)
-        ORDER BY (pb2.plan_id = d.plan_id) DESC, pb2.id DESC
+        WHERE (c.factory_id = d.factory_id OR c.factory_id IS NULL OR d.factory_id IS NULL)
+        ORDER BY c.by_plan DESC, c.id DESC
         LIMIT 1
       ) pb ON true
       -- mould_no fallback from the plan summary. Was a whole-table GROUP BY

@@ -11,8 +11,26 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.300.0",
+  "latest": "1.301.0",
   "versions": [
+    {
+      "version": "1.301.0",
+      "date": "2026-12-25",
+      "title": "One Page Report: new design and correct figures",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "One Page Report has a new design: key figures on top, Day and Night shift shown separately, lost time by reason, QC holds, and a clean one-page A4 print." },
+            { "type": "fix", "text": "Buildings and lines marked closed are no longer counted as machines not running." },
+            { "type": "fix", "text": "Mould planned but not started now lists only moulds that have not made a single piece, and is right for past dates too." },
+            { "type": "fix", "text": "Breakdown and material hours now include reasons typed by supervisors, such as Mould maintenance or Controller problem." },
+            { "type": "fix", "text": "The previous day now includes late DPR entries, and every PC shows the same figures." },
+            { "type": "perf", "text": "One Page Report, Daily Report and Compliance Summary load much faster." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.300.0",
       "date": "2026-12-25",
