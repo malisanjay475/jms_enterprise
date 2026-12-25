@@ -82,6 +82,7 @@ class FakeJms {
             } else no("Wrong username or password", 401)
             "/api/shifting/locations" -> ok(JSONArray(listOf("Assembly Hall", "Packing Floor 1", "Packing Floor 2", "SFG Store")))
             "/api/shifting/line-team" -> if (r.method == "POST") {
+                Thread.sleep(300) // a real save is not instant
                 teams[body.getString("line")] = body.getString("supervisor") to body.getString("incharge"); ok(null)
             } else {
                 val l = lines.split(",").map { it.trim() }

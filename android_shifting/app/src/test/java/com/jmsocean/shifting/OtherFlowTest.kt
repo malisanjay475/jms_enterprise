@@ -21,10 +21,11 @@ class OtherFlowTest : AppHarness() {
         shot("02-team-gate")
         listOf("Line 1", "Line 2").forEach { line ->
             until("$line form") { has("Save $line") }
-            val i = if (has("Save Line 1")) 0 else 1
+            val i = if (line == "Line 1") 0 else 1
             rule.onAllNodes(hasSetTextAction() and hasText("Shifting Supervisor", substring = true))[i].performScrollTo().performTextReplacement("Ramesh P")
             rule.onAllNodes(hasSetTextAction() and hasText("Shifting Incharge", substring = true))[i].performScrollTo().performTextReplacement("Dinesh K")
             tap("Save $line", scroll = true)
+            gone("Save $line") // the other line's button is off while this one saves
         }
         gone("Who is shifting")
         see("pcs ready on")
