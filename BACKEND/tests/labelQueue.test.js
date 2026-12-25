@@ -76,7 +76,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     if (pool) await pool.end();
     if (admin) { await admin.query(`DROP SCHEMA ${SCHEMA} CASCADE`); await admin.end(); }
   });
-  beforeEach(() => pool.query(`TRUNCATE label_print_jobs, label_print_devices, label_queue_settings, job_card_label_print_log, qc_label_carry, qc_label_carry_log RESTART IDENTITY; UPDATE dpr_hourly SET is_deleted = false`));
+  beforeEach(() => pool.query(`TRUNCATE label_print_jobs, label_print_history, label_print_devices, label_queue_settings, job_card_label_print_log, qc_label_carry, qc_label_carry_log RESTART IDENTITY; UPDATE dpr_hourly SET is_deleted = false`));
 
   const as = (user, method, url, body, headers = {}) => {
     const r = request(app)[method](url).set(headers);
@@ -127,6 +127,8 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     expect(job.separator.labels).toBe(2);
     expect(job.labels[0].label_date).toBe('24-12-2026');
     await as(null, 'post', '/api/label-station/done', { ids: [id], ok: true }, key);
+    await as(null, 'post', '/api/label-station/done', { ids: [id], ok: true }, key); // sent twice: counted once
+    expect((await as('sup', 'get', '/api/label-queue')).body.data.today).toMatchObject({ labels: 2, reprints: 0, separators: 1 });
     expect((await pool.query('SELECT status FROM label_print_jobs')).rows[0].status).toBe('PRINTED');
     expect((await pool.query('SELECT key_hash FROM label_print_devices')).rows[0].key_hash).not.toBe(dev.key);
     await as('adm', 'post', `/api/label-queue/devices/${dev.id}/remove`, {});
@@ -144,6 +146,44 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     const id = await add(2, 'B-10');
     await as('sup', 'post', '/api/label-queue/print', { ids: [id] });
     expect(await undoEntry(pool, 2, ['QC OK'], { reason: 'again', by: 'qc' })).toBe(0);
+  });
+
+  test('daily report: first prints, reprints and separators per India day, line and machine', async () => {
+    const print = async (id, reprint) => {
+      await as('sup', 'post', '/api/label-queue/print', { ids: [id], reprint, separators: !reprint });
+      await as('sup', 'post', '/api/label-station/claim', { ids: [id] });
+      await as('sup', 'post', '/api/label-station/done', { ids: [id], ok: true });
+    };
+    const b = await add(1, 'B-1'); const b10 = await add(2, 'B-10', 3);
+    await print(b10, false); await print(b, false); await print(b, true);
+    const failed = await add(3, 'C-1');
+    await as('sup', 'post', '/api/label-queue/print', { ids: [failed] });
+    await as('sup', 'post', '/api/label-station/claim', { ids: [failed] });
+    await as('sup', 'post', '/api/label-station/done', { ids: [failed], ok: false });
+    // 18:29 UTC is still the 1st in India, 18:30 UTC is the 2nd; an old row has the login lines
+    await pool.query(`UPDATE label_print_history SET printed_at = '2026-12-01T18:29:59Z' WHERE job_id = $1 AND NOT reprint`, [b]);
+    await pool.query(`UPDATE label_print_history SET printed_at = '2026-12-01T18:30:00Z' WHERE job_id = $1 AND reprint`, [b]);
+    await pool.query(`UPDATE label_print_history SET printed_at = '2026-12-01T18:30:00Z', line = 'A,Z' WHERE job_id = $1`, [b10]);
+    const rep = (from, to) => as('sup', 'get', `/api/label-queue/report?from=${from}&to=${to}`);
+    const row = { by_user: 'sup', qc_status: 'QC OK', line: 'B' };
+    expect((await rep('2026-12-01', '2026-12-02')).body.data.rows).toEqual([
+      { ...row, day: '2026-12-01', machine: 'B-1', labels: 2, reprints: 0, separators: 1, pieces: 20 },
+      { ...row, day: '2026-12-02', machine: 'B-1', labels: 0, reprints: 2, separators: 0, pieces: 0 },
+      { ...row, day: '2026-12-02', machine: 'B-10', labels: 3, reprints: 0, separators: 1, pieces: 30 }
+    ]);
+    expect((await rep('2026-12-01', '2026-12-01')).body.data.rows).toHaveLength(1);
+    for (const [x, y] of [['2026-12-02', '2026-12-01'], ['2026-11-01', '2026-12-02'], ['2026-02-30', '2026-03-01'], ["1'", 'x']]) expect((await rep(x, y)).status).toBe(400);
+  });
+
+  test('labels printed before the report existed are copied in once', async () => {
+    const id = await add(1, 'B-1');
+    await pool.query(`UPDATE label_print_jobs SET status = 'PRINTED', printed_at = '2026-12-20T05:00:00Z', printed_by = 'pc' WHERE id = $1`, [id]);
+    await pool.query('DROP TABLE label_print_history');
+    const other = () => new Pool({ ...pool.options });
+    const [p1, p2] = [other(), other()]; // two server processes starting together
+    await Promise.all([ensureLabelQueueSchema(p1), ensureLabelQueueSchema(p2)]);
+    expect((await pool.query('SELECT labels, pieces::int, reprint, by_user FROM label_print_history')).rows).toEqual([{ labels: 2, pieces: 20, reprint: false, by_user: 'pc' }]);
+    await Promise.all([p1.end(), p2.end()]);
   });
 
   test('labels of a deleted DPR entry are not printed', async () => {
