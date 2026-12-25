@@ -1,5 +1,9 @@
 package com.jmsocean.shifting.data
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -25,15 +29,33 @@ object ShiftClock {
         return Slot(date, shift)
     }
 
+    /** The running shift, re-checked every 20 s so 08:00 / 20:00 is noticed while the app is open. */
+    fun ticker(): Flow<Slot> = flow {
+        while (true) {
+            emit(current())
+            delay(20_000)
+        }
+    }.distinctUntilChanged()
+
+    private fun parse(raw: String): LocalDateTime? = runCatching {
+        OffsetDateTime.parse(raw).atZoneSameInstant(IST).toLocalDateTime()
+    }.recoverCatching { LocalDateTime.parse(raw.removeSuffix("Z")) }.getOrNull()
+
+    /** Shift a server timestamp falls in; null when it cannot be read. */
+    fun slotOf(raw: String): Slot? = parse(raw)?.let { current(it) }
+
+    private val clockFmt = DateTimeFormatter.ofPattern("HH:mm")
+    fun clock(raw: String): String = parse(raw)?.format(clockFmt) ?: raw
+    fun nowClock(): String = LocalDateTime.now(IST).format(clockFmt)
+
+    private val shortDay = DateTimeFormatter.ofPattern("EEE dd MMM")
+    fun shortDate(date: LocalDate): String = date.format(shortDay)
+
     private val timeFmt = DateTimeFormatter.ofPattern("dd MMM, HH:mm")
     private val dayFmt = DateTimeFormatter.ofPattern("EEE dd MMM yyyy")
 
     fun prettyDate(date: LocalDate): String = date.format(dayFmt)
 
     /** Server timestamps arrive as ISO strings (UTC "Z" or with offset); show them in IST. */
-    fun prettyTime(raw: String): String = runCatching {
-        OffsetDateTime.parse(raw).atZoneSameInstant(IST).format(timeFmt)
-    }.recoverCatching {
-        LocalDateTime.parse(raw.removeSuffix("Z")).format(timeFmt)
-    }.getOrDefault(raw)
+    fun prettyTime(raw: String): String = parse(raw)?.format(timeFmt) ?: raw
 }
