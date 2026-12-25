@@ -23,18 +23,7 @@ data class LoginRequest(
     val username: String,
     val password: String,
     // App-access check on the server: the user needs the Shifting Supervisor App.
-    val requested_app: String = "shifting_supervisor_app",
-    val geo_lat: Double? = null,
-    val geo_lng: Double? = null,
-    val geo_acc: Double? = null
-)
-
-@Serializable
-data class ScanEntryRequest(
-    val scan: String,
-    val toLocation: String,
-    val quantity: Double? = null,
-    val weightKg: Double? = null
+    val requested_app: String = "shifting_supervisor_app"
 )
 
 @Serializable
@@ -80,10 +69,10 @@ data class AppVersion(
  * is sorted by [rank]. UNKNOWN = an older server that does not send it (no badge).
  */
 enum class ShiftState(val label: String, val rank: Int) {
-    READY("QC complete · ready", 0),
+    READY("Ready to shift", 0),
     PARTLY("Partly ready", 1),
     WAITING_QC("Waiting for QC", 2),
-    SHIFTED("Fully shifted", 3),
+    SHIFTED("All shifted", 3),
     NOT_PRODUCED("Not produced", 4),
     UNKNOWN("", 5);
 
@@ -95,112 +84,8 @@ enum class ShiftState(val label: String, val rank: Int) {
 /** Shifting of a PPC-completed job closed by hand (leftover that will never be shifted). */
 data class ShiftClosure(val leftoverQty: Double, val reason: String, val closedBy: String, val closedAt: String)
 
-data class QcHold(
-    val machine: String,
-    val date: String,
-    val shift: String,
-    val slot: String,
-    val reason: String
-)
-
-data class ColourRow(
-    val colour: String,
-    val itemName: String,
-    val planQty: Double,
-    val producedQty: Double = 0.0,
-    val qcApprovedQty: Double = 0.0,
-    val shiftedQty: Double,
-    val pendingQty: Double,
-    val floorBalanceQty: Double = 0.0,
-    val isScannedColour: Boolean = false
-)
-
-/** What a scanned label resolves to (GET /api/shifting/scan-label). */
-data class LabelInfo(
-    val labelUid: String,
-    val planCode: String,
-    val orderNo: String,
-    val jcNo: String,
-    val machine: String,
-    val line: String,
-    val mouldName: String,
-    val itemName: String,
-    val clientName: String,
-    val colour: String,
-    val labelNo: Int,
-    val totalLabels: Int,
-    val labelQty: Double,
-    val labelPendingQty: Double,
-    val colourPlanQty: Double,
-    val colourPendingQty: Double,
-    val totalProduced: Double,
-    val totalShifted: Double,
-    val shopFloorQty: Double,
-    /** kg per piece from the Mould Master; 0 when the mould has no weight. */
-    val unitWeightKg: Double,
-    val alreadyShifted: Boolean,
-    val qcHold: QcHold?,
-    val qcHoldMessage: String,
-    val colours: List<ColourRow>,
-    // Produced / QC verified / ready of the scanned colour (server: shifting availability)
-    val colourProduced: Double = 0.0,
-    val colourVerified: Double = 0.0,
-    val colourNotVerified: Double = 0.0,
-    val colourReady: Double = 0.0,
-    val holdQty: Double = 0.0,
-    val verificationEnforced: Boolean = false,
-    /** NOT_PRODUCED / NOT_VERIFIED when the label cannot be shifted now; blank otherwise. */
-    val blockCode: String = "",
-    val blockMessage: String = ""
-) {
-    val blocked: Boolean get() = alreadyShifted || qcHold != null || blockCode.isNotBlank()
-
-    /** Most that may be shifted from this label now (label left, and QC-verified ready). */
-    val maxShiftQty: Int
-        get() = if (verificationEnforced) minOf(labelPendingQty, colourReady).toInt() else labelPendingQty.toInt()
-}
-
-data class Job(
-    val planId: String,
-    val planCode: String,
-    val machine: String,
-    val line: String,
-    val orderNo: String,
-    val jcNo: String,
-    val itemName: String,
-    val mouldName: String,
-    val status: String,
-    val planQty: Double,
-    val produced: Double,
-    val qcApproved: Double,
-    val shifted: Double,
-    val labelsPrinted: Int,
-    val labelledQty: Double,
-    /** kg per piece from the Mould Master; 0 when the mould has no weight. */
-    val unitWeightKg: Double = 0.0,
-    val verified: Double = 0.0,
-    val notVerified: Double = 0.0,
-    /** QC verified - shifted: what may be shifted now. */
-    val readyQty: Double = 0.0,
-    val holdQty: Double = 0.0,
-    val onHold: Boolean = false,
-    val clientName: String = "",
-    val verificationEnforced: Boolean = false,
-    val shiftState: ShiftState = ShiftState.UNKNOWN,
-    /** PPC marked the job completed: moulding is over, only QC / shifting is left. */
-    val ppcCompleted: Boolean = false,
-    val colours: List<BoardColour> = emptyList(),
-    val lastDprDate: String = ""
-) {
-    /** Most that may be shifted now: QC-verified ready where enforced, else shop-floor balance. */
-    val maxShiftQty: Double get() = if (verificationEnforced) minOf(readyQty, floorBalance) else floorBalance
-    val isRunning: Boolean get() = status.equals("running", ignoreCase = true)
-    val floorBalance: Double get() = (produced - shifted).coerceAtLeast(0.0)
-    val pending: Double get() = ((if (qcApproved > 0) qcApproved else produced) - shifted).coerceAtLeast(0.0)
-}
-
-/** One machine on the Manual Entry board (GET /api/shifting/machine-board). */
-data class MachineApproved(
+/** One machine on the Floor board (GET /api/shifting/machine-board). */
+data class BoardMachine(
     val machine: String,
     val line: String,
     /** QC approved and not yet shifted (shop-floor balance when QC verification is off). */
@@ -217,10 +102,10 @@ data class MachineApproved(
     /** Jobs with material still on the shop floor: QC-ready first, then partly ready, then waiting for QC. */
     val pendingJobs: List<BoardJob>
         get() = jobList.filter { it.pending || it.onFloor > 0 }
-            .sortedWith(compareBy({ it.shiftState.rank }, { -it.approved }))
+            .sortedWith(compareBy({ it.shiftState.rank }, { !it.isRunning }, { -it.approved }))
 }
 
-/** One job on the Manual Entry board, with its SFG std and colour-wise ready qty. */
+/** One job on the Floor board, with its SFG std and colour-wise ready qty. */
 data class BoardJob(
     val planId: String,
     val planCode: String,
@@ -230,6 +115,7 @@ data class BoardJob(
     val clientName: String,
     val itemName: String,
     val mouldName: String,
+    val planQty: Double,
     val produced: Double,
     val verified: Double,
     val shifted: Double,
@@ -261,25 +147,6 @@ data class BoardColour(
     val ready: Double,
     val state: ShiftState = ShiftState.UNKNOWN,
     val shifted: Double = 0.0
-)
-
-data class JobDetail(
-    val planId: String,
-    val planCode: String,
-    val status: String,
-    val machine: String,
-    val orderNo: String,
-    val jcNo: String,
-    val productName: String,
-    val mouldName: String,
-    val planQty: Double,
-    val produced: Double,
-    val qcApproved: Double,
-    val shifted: Double,
-    val floorBalance: Double,
-    val pending: Double,
-    val colours: List<ColourRow>,
-    val recent: List<ShiftEntry>
 )
 
 /** One job's availability, colour-wise (GET /api/shifting/availability). */
@@ -358,12 +225,13 @@ data class AvailColour(
 data class LocQty(val location: String, val qty: Double)
 
 data class AvailEntry(
+    val id: String,
+    val manual: Boolean,
     val qty: Double,
     val kg: Double,
     val location: String,
     val colour: String,
     val by: String,
-    val label: String,
     val at: String
 )
 
@@ -377,9 +245,6 @@ data class ShiftEntry(
     val toLocation: String,
     val shiftedBy: String,
     val createdAt: String,
-    val labelNo: Int,
-    val totalLabels: Int,
-    val scanMode: String,
     val planId: String = "",
     val orderNo: String = "",
     val jcNo: String = "",
@@ -393,8 +258,6 @@ data class ShiftSummary(
     val qty: Double,
     val kg: Double,
     val entries: Int,
-    val labels: Int,
-    val manual: Int,
     val byMachine: List<SummaryRow>,
     val bySupervisor: List<SummaryRow>,
     val byLocation: List<SummaryRow>
