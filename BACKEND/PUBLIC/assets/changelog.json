@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.298.1",
+  "latest": "1.298.2",
   "versions": [
+    {
+      "version": "1.298.2",
+      "date": "2026-12-25",
+      "title": "Faster factory servers",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "Factory servers now receive only the ERP job rows that really changed, instead of about 20,000 rows again and again." },
+            { "type": "fix", "text": "Label printing no longer waits for the running backup after a server restart." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.298.1",
       "date": "2026-12-25",
