@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#051d38">
+    <meta name="theme-color" content="#006cb5">
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" type="image/png">
     <link rel="stylesheet" href="/assets/app.css?v=12">
@@ -44,33 +44,69 @@
             padding: 32px 20px 56px;
             font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
             color: var(--text-main);
-            background:
-                radial-gradient(1100px 600px at 12% 8%, rgba(1, 168, 221, 0.22), transparent 60%),
-                radial-gradient(900px 520px at 92% 96%, rgba(0, 146, 158, 0.22), transparent 60%),
-                linear-gradient(150deg, #04172d 0%, #03396a 52%, #075a78 100%);
+            background: #ffffff;
             position: relative;
         }
 
-        /* Soft wave lines at the bottom — echoes the logo without competing with the form */
+        /* iPhone home-screen app: keeps the white clock readable above the white page */
         body.login-page::before {
             content: '';
             position: fixed;
-            left: 0; right: 0; bottom: 0;
-            height: 38vh;
-            pointer-events: none;
-            background:
-                url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'><path fill='%2301a8dd' fill-opacity='0.07' d='M0,192L80,176C160,160,320,128,480,138.7C640,149,800,203,960,208C1120,213,1280,171,1360,149.3L1440,128L1440,320L0,320Z'/><path fill='%23ffffff' fill-opacity='0.04' d='M0,256L96,240C192,224,384,192,576,197.3C768,203,960,245,1152,250.7C1344,256,1392,240,1440,234.7L1440,320L0,320Z'/></svg>") bottom / 100% 100% no-repeat;
+            top: 0; left: 0; right: 0;
+            height: env(safe-area-inset-top, 0px);
+            background: #006cb5;
+            z-index: 5;
         }
 
-        .login-layout {
+        /* ---------- JOYO "Fill": the page is half white, half blue, like the badge ---------- */
+        .jl-sea {
+            position: fixed;
+            left: 0; right: 0; bottom: 0;
+            height: 50%;
+            background: #006cb5;
+            pointer-events: none;
+        }
+
+        .jl-sea svg {
+            position: absolute;
+            left: 0;
+            bottom: calc(100% - 2px);
+            width: 200%;
+            height: 34px;
+            animation: jl-drift 14s linear infinite;
+        }
+
+        @keyframes jl-drift { to { transform: translateX(-50%); } }
+
+        .login-shell {
             position: relative;
             z-index: 1;
             width: min(100%, 440px);
+        }
+
+        .jl-logo {
+            position: relative;
+            z-index: 2;
+            display: block;
+            width: 200px;
+            margin: 0 auto -62px;
+            overflow: visible;
+            pointer-events: none;
+            transform-origin: 49.6% 45.9%;
+        }
+
+        /* The badge and the button show progress here, so the app-wide loading screen stays off */
+        #global-loader { display: none !important; }
+
+        .jl-flat { transform: translateY(530px) scaleY(0); }
+        .jl-shine { transform: translateX(-700px); }
+
+        .login-layout {
+            width: 100%;
             border-radius: 26px;
             overflow: hidden;
             background: #ffffff;
-            box-shadow: 0 40px 90px rgba(2, 14, 30, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
-            animation: rise 0.45s ease-out both;
+            box-shadow: 0 24px 60px rgba(3, 30, 58, 0.28);
         }
 
         @keyframes rise {
@@ -80,54 +116,11 @@
 
         /* ---------- Form side ---------- */
         .auth-card {
-            padding: 36px 36px 26px;
+            padding: 80px 36px 24px;
             display: flex;
             flex-direction: column;
             justify-content: center;
             min-width: 0;
-        }
-
-        .mobile-brand {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            margin-bottom: 28px;
-        }
-
-        .brand-mark {
-            width: 56px;
-            height: 56px;
-            flex: none;
-            display: grid;
-            place-items: center;
-            border-radius: 16px;
-            background: #ffffff;
-            box-shadow: 0 6px 16px rgba(2, 76, 129, 0.16), 0 0 0 1px #e3eef4;
-        }
-
-        .brand-mark img { width: 46px; height: 46px; object-fit: contain; }
-
-        .brand-name {
-            display: block;
-            font-size: 1.25rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            color: var(--text-main);
-        }
-
-        .brand-tag {
-            display: block;
-            margin-top: 2px;
-            font-size: 0.8rem;
-            color: var(--text-soft);
-        }
-
-        /* Brand-coloured strip across the top of the card */
-        .login-layout::before {
-            content: '';
-            display: block;
-            height: 5px;
-            background: linear-gradient(90deg, var(--logo-blue), var(--logo-cyan), var(--logo-gold));
         }
 
         .auth-heading {
@@ -136,11 +129,13 @@
             line-height: 1.2;
             letter-spacing: -0.03em;
             font-weight: 800;
+            text-align: center;
             color: var(--text-main);
         }
 
         .auth-subtitle {
-            margin: 6px 0 28px;
+            margin: 6px 0 22px;
+            text-align: center;
             color: var(--text-soft);
             font-size: 0.93rem;
             line-height: 1.55;
@@ -364,7 +359,7 @@
             right: 0;
             text-align: center;
             font-size: 12px;
-            color: rgba(214, 233, 244, 0.6);
+            color: rgba(255, 255, 255, 0.85);
             pointer-events: none;
         }
 
@@ -453,7 +448,7 @@
 
             .login-layout { border-radius: 22px; }
 
-            .auth-card { padding: 26px 20px 20px; }
+            .auth-card { padding: 74px 20px 20px; }
 
             .auth-heading { font-size: 1.5rem; }
 
@@ -466,6 +461,15 @@
             .factory-card { padding: 20px; border-radius: 18px; }
         }
 
+        /* Short screens (small laptops): smaller badge so the Sign In button stays in view */
+        @media (max-height: 760px) {
+            html body.login-page { padding-top: 14px !important; padding-bottom: 40px !important; }
+            .jl-logo { width: 150px; margin-bottom: -46px; }
+            .auth-card { padding-top: 58px; padding-bottom: 16px; }
+            .auth-subtitle { margin-bottom: 16px; }
+            .auth-foot { margin-top: 18px; padding-top: 12px; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation: none !important; transition: none !important; }
         }
@@ -473,18 +477,46 @@
 </head>
 
 <body class="login-page">
-    <main class="login-layout">
+    <div class="jl-sea" id="joyoSea" aria-hidden="true"><svg viewBox="0 0 2400 34" preserveAspectRatio="none"><path fill="#006cb5" d="M0 34C75 34 75 0 150 0S225 34 300 34C375 34 375 0 450 0S525 34 600 34C675 34 675 0 750 0S825 34 900 34C975 34 975 0 1050 0S1125 34 1200 34C1275 34 1275 0 1350 0S1425 34 1500 34C1575 34 1575 0 1650 0S1725 34 1800 34C1875 34 1875 0 1950 0S2025 34 2100 34C2175 34 2175 0 2250 0S2325 34 2400 34Z"/></svg></div>
+
+    <div class="login-shell">
+    <svg class="jl-logo" id="joyoLogo" viewBox="0 90 1200 980" role="img" aria-label="JOYO">
+        <defs>
+            <linearGradient id="jlG1" x2="0" y2="1"><stop stop-color="#c6c8ca"/><stop offset=".5" stop-color="#dcddde"/><stop offset="1" stop-color="#fafafa"/></linearGradient>
+            <linearGradient id="jlG2" x2="0" y2="1"><stop stop-color="#6f7173"/><stop offset=".22" stop-color="#a3a5a7"/><stop offset=".42" stop-color="#cfd1d3"/><stop offset=".43" stop-color="#85878a"/><stop offset=".72" stop-color="#cbccce"/><stop offset="1" stop-color="#fdfdfd"/></linearGradient>
+            <radialGradient id="jlG3"><stop offset=".8" stop-color="#1b2a38" stop-opacity="0"/><stop offset="1" stop-color="#1b2a38" stop-opacity=".42"/></radialGradient>
+            <linearGradient id="jlG4"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+            <clipPath id="jlInner"><ellipse cx="595" cy="540" rx="490" ry="355"/></clipPath>
+            <clipPath id="jlOuter"><ellipse cx="595" cy="540" rx="563" ry="420"/></clipPath>
+            <mask id="jlM1" maskUnits="userSpaceOnUse" x="400" y="200" width="400" height="340"><path class="jl-draw" d="M452 236C500 250 560 240 560 275L560 400C562 445 600 482 664 506" pathLength="1" fill="none" stroke="#fff" stroke-width="66" stroke-dasharray="1.05 2"/></mask>
+            <mask id="jlM2" maskUnits="userSpaceOnUse" x="400" y="200" width="400" height="340"><path class="jl-draw" d="M748 236C700 250 640 240 640 275L640 400C638 445 600 482 536 506" pathLength="1" fill="none" stroke="#fff" stroke-width="66" stroke-dasharray="1.05 2"/></mask>
+        </defs>
+        <g class="jl-body">
+            <ellipse cx="595" cy="622" rx="568" ry="424" fill="#363234"/>
+            <ellipse cx="595" cy="540" rx="563" ry="420" fill="url(#jlG1)"/>
+            <ellipse cx="595" cy="540" rx="540" ry="399" fill="url(#jlG2)"/>
+            <ellipse cx="595" cy="540" rx="502" ry="367" fill="#f3f3f4"/>
+            <ellipse cx="595" cy="540" rx="490" ry="355" fill="#fefefe"/>
+            <g clip-path="url(#jlInner)"><g class="jl-lift">
+                <g class="jl-flat"><path class="jl-wave" fill="#006cb5" d="M-1200 534C-1100 534 -1090 466 -1000 466S-900 534 -800 534C-700 534 -690 466 -600 466S-500 534 -400 534C-300 534 -290 466 -200 466S-100 534 0 534C100 534 110 466 200 466S300 534 400 534C500 534 510 466 600 466S700 534 800 534C900 534 910 466 1000 466S1100 534 1200 534C1300 534 1310 466 1400 466S1500 534 1600 534C1700 534 1710 466 1800 466S1900 534 2000 534C2100 534 2110 466 2200 466S2300 534 2400 534V545H-1200Z"/></g>
+                <path fill="#006cb5" d="M60 470C104 514 134 530 190 530H1000C1056 530 1086 512 1130 466V1500H60Z"/>
+            </g></g>
+            <ellipse cx="595" cy="540" rx="490" ry="355" fill="url(#jlG3)"/>
+        </g>
+        <g mask="url(#jlM1)"><path fill="#00aeef" d="M463 235C492 240 520 238 545 240C560 241 577 236 577 252L577 400C578 440 598 462 622 484C634 494 645 498 656 497C649 510 630 509 611 498C572 474 545 440 543 400L543 263C512 259 477 259 463 235Z"/></g>
+        <g mask="url(#jlM2)"><path fill="#0067b1" d="M737 235C708 240 680 238 655 240C640 241 623 236 623 252L623 400C622 440 602 462 578 484C566 494 555 498 544 497C551 510 570 509 589 498C628 474 655 440 657 400L657 263C688 259 723 259 737 235Z"/></g>
+        <g fill="#fff" fill-rule="evenodd">
+            <path class="jl-letter" d="M268 574L332 574C327 602 331 636 331 664C330 710 290 728 229 727L223 709C262 706 277 694 277 660C277 624 281 600 268 574Z"/>
+            <path class="jl-letter" d="M342 648a116 79 0 1 0 232 0a116 79 0 1 0 -232 0ZM386 648a72 53 0 1 1 144 0a72 53 0 1 1 -144 0Z"/>
+            <path class="jl-letter" d="M545 570C572 572 595 571 617 570C632 590 652 612 670 629C688 612 706 592 722 570C744 572 764 571 786 570C756 602 720 632 694 664L694 725L636 725L636 664C612 632 580 600 545 570Z"/>
+            <path class="jl-letter" d="M754 648a116 79 0 1 0 232 0a116 79 0 1 0 -232 0ZM798 648a72 53 0 1 1 144 0a72 53 0 1 1 -144 0Z"/>
+        </g>
+        <g clip-path="url(#jlOuter)"><g transform="skewX(-20)"><rect class="jl-shine" y="60" width="380" height="960" fill="url(#jlG4)"/></g></g>
+    </svg>
+    <main class="login-layout" id="loginCard">
 
         <section class="auth-card">
-            <div class="mobile-brand">
-                <div class="brand-mark"><img src="/assets/jms-logo.png" alt="JMS OCEAN logo"></div>
-                <div>
-                    <strong class="brand-name">JMS OCEAN</strong>
-                    <span class="brand-tag">Joyo Management System</span>
-                </div>
-            </div>
-
-            <h2 class="auth-heading">Welcome back</h2>
+            <h2 class="auth-heading">Welcome to JMS OCEAN</h2>
             <p class="auth-subtitle">Sign in with your JMS username and password.</p>
 
             <form id="loginForm" novalidate onsubmit="event.preventDefault(); login();">
@@ -536,6 +568,98 @@
             </div>
         </section>
     </main>
+    </div>
+
+    <script>
+        // JOYO "Fill" animation. The markup above is already the finished picture, so if this
+        // script cannot run (old browser, reduced motion) the page simply shows it still.
+        const joyoFill = (() => {
+            const off = { start() {}, stop() {} };
+            const logo = document.getElementById('joyoLogo');
+            if (!logo.animate || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return off;
+
+            const OUT = 'cubic-bezier(.16,1,.3,1)', INOUT = 'cubic-bezier(.65,0,.35,1)';
+            const all = sel => [...logo.querySelectorAll(sel)];
+            const run = (els, frames, duration, delay = 0, easing = OUT, more = {}) =>
+                [].concat(els).map((el, i) => el.animate(frames, {
+                    duration, delay: delay + i * (more.gap || 0), easing, fill: 'both', iterations: more.loop || 1
+                }));
+
+            const LEVEL = 'translateY(0px)';
+            const CALM = 'translateY(530px) scaleY(0)', WAVY = 'translateY(0px) scaleY(1)';
+            let intro = [], work = [];
+
+            function playIntro() {
+                const box = logo.getBoundingClientRect();
+                const width = Math.min(460, innerWidth * 0.8, innerHeight * 0.75);
+                const x = innerWidth / 2 - (box.left + box.width * 0.496);
+                const y = innerHeight / 2 - (box.top + box.height * 0.459);
+                const big = `translate(${x}px,${y}px) scale(${width / box.width})`;
+                const card = document.getElementById('loginCard'), sea = document.getElementById('joyoSea');
+                intro = [
+                    ...run(all('.jl-body'), [{ opacity: 0, transform: 'translateY(-60px)' }, { opacity: 1, transform: 'none' }], 650, 80),
+                    ...run(all('.jl-lift'), [{ transform: 'translateY(480px)' }, { transform: LEVEL }], 1500, 500, INOUT),
+                    ...run(all('.jl-wave'), [{ transform: 'translateX(0px)' }, { transform: 'translateX(-1200px)' }], 2100, 400, 'linear'),
+                    ...run(all('.jl-flat'), [{ transform: WAVY }, { transform: CALM }], 700, 1700),
+                    ...run(sea, [{ transform: 'translateY(calc(100% + 40px))' }, { transform: 'none' }], 1600, 500, INOUT),
+                    ...run(all('.jl-letter'), [{ opacity: 0, transform: 'translateY(150px)' }, { opacity: 1, transform: 'none' }], 650, 1500, OUT, { gap: 80 }),
+                    ...run(all('.jl-draw'), [{ strokeDashoffset: 1.05 }, { strokeDashoffset: 0 }], 650, 1950, INOUT, { gap: 100 }),
+                    ...run(all('.jl-shine'), [{ transform: 'translateX(-700px)' }, { transform: 'translateX(1700px)' }], 900, 2550, INOUT),
+                    ...run(logo, [{ transform: big }, { transform: 'translate(0px,0px) scale(1)' }], 850, 2850, INOUT),
+                    ...run(card, [{ opacity: 0, transform: 'translateY(46px)' }, { opacity: 1, transform: 'none' }], 700, 3230)
+                ];
+                const done = intro;
+                Promise.all(done.map(a => a.finished)).then(endIntro, () => {});
+                addEventListener('pointerdown', endIntro, true);
+                addEventListener('keydown', endIntro, true);
+            }
+
+            // Removing the animations leaves the finished page. Also used to skip.
+            function endIntro() {
+                removeEventListener('pointerdown', endIntro, true);
+                removeEventListener('keydown', endIntro, true);
+                intro.forEach(a => a.cancel());
+                intro = [];
+            }
+
+            // Badge empties and refills for as long as the password check takes.
+            function start() {
+                endIntro();
+                work.forEach(a => a.cancel());
+                work = [
+                    ...run(all('.jl-lift'), [{ transform: LEVEL }, { transform: 'translateY(330px)', offset: 0.4 }, { transform: LEVEL }], 1500, 0, INOUT, { loop: Infinity }),
+                    ...run(all('.jl-wave'), [{ transform: 'translateX(0px)' }, { transform: 'translateX(-1200px)' }], 3000, 0, 'linear', { loop: Infinity }),
+                    ...run(all('.jl-flat'), [{ transform: CALM }, { transform: WAVY }], 300)
+                ];
+            }
+
+            // Settle back to full from wherever the liquid is now.
+            function stop() {
+                if (!work.length) return;
+                const lift = logo.querySelector('.jl-lift'), flat = logo.querySelector('.jl-flat');
+                const from = [getComputedStyle(lift).transform, getComputedStyle(flat).transform];
+                work.forEach(a => a.cancel());
+                work = [];
+                lift.animate([{ transform: from[0] }, { transform: LEVEL }], { duration: 300, easing: OUT });
+                flat.animate([{ transform: from[1] }, { transform: CALM }], { duration: 300, easing: OUT });
+            }
+
+            // Full opening once a day per device. Not when this visit is about to be sent on
+            // (already signed in) or has a message to show (session ended).
+            try {
+                const now = new Date();
+                const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+                const leaving = localStorage.getItem('user') || localStorage.getItem('jpsms_user');
+                const message = sessionStorage.getItem('jms_login_reason');
+                if (!leaving && !message && localStorage.getItem('jms_login_intro') !== today) {
+                    localStorage.setItem('jms_login_intro', today);
+                    playIntro();
+                }
+            } catch (_e) { /* storage blocked: no opening animation */ }
+
+            return { start, stop };
+        })();
+    </script>
 
     <footer class="page-footer">&copy; 2026 Joyo Plastics. All rights reserved.</footer>
 
@@ -574,6 +698,7 @@
         function setLoading(loading) {
             const btn = document.getElementById('signInBtn');
             btn.disabled = loading;
+            if (loading) joyoFill.start(); else joyoFill.stop();
             btn.innerHTML = loading
                 ? '<i class="bi bi-arrow-repeat spin"></i><span>Signing in…</span>'
                 : '<span>Sign In</span><i class="bi bi-arrow-right"></i>';
