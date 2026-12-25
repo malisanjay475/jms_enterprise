@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.296.0",
+  "latest": "1.298.0",
   "versions": [
+    {
+      "version": "1.298.0",
+      "date": "2026-12-25",
+      "title": "JMS OCEAN login page",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "The login page now shows the JMS OCEAN logo. The first time you open it each day, coloured streams flow in and paint the logo; a click or any key skips it." },
+            { "type": "improvement", "text": "While your password is checked, the streams ripple through the logo." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.296.0",
       "date": "2026-12-24",
