@@ -11,8 +11,23 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.299.0",
+  "latest": "1.300.0",
   "versions": [
+    {
+      "version": "1.300.0",
+      "date": "2026-12-25",
+      "title": "New Shifting app 2.0",
+      "modules": [
+        {
+          "app": "shifting_module",
+          "changes": [
+            { "type": "feat", "text": "The Shifting app is completely new: pick the machine, check the job, make the entry. Label scanning is removed because labels no longer have a QR code." },
+            { "type": "fix", "text": "If Wi-Fi drops while saving, the app checks the server first, so the same shift is not entered twice." },
+            { "type": "improvement", "text": "Send To is never chosen by itself the first time, people with two lines see both lines, and the shift team is asked again at 08:00 and 20:00 even if the app stays open." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.299.0",
       "date": "2026-12-25",

@@ -10,9 +10,9 @@ import android.os.Build
 
 /**
  * Beep + buzz so the shifter knows the result without looking at the screen:
- * one short beep for a good scan/shift, a long low tone and double buzz for an error.
+ * one short beep for a saved shift, a long low tone and double buzz for an error.
  */
-object ScanFeedback {
+object SaveFeedback {
     private var tone: ToneGenerator? = null
 
     private fun tone(): ToneGenerator? {
