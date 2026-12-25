@@ -744,14 +744,12 @@
                 old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
             }
 
-            // Full opening once a day per device. Not when this visit is about to be sent on
+            // Full opening every time the page opens. Not when this visit is about to be sent on
             // (already signed in) or has a message to show (session ended).
             try {
-                const now = new Date();
-                const today = `currents-${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
                 const leaving = localStorage.getItem('user') || localStorage.getItem('jpsms_user');
                 const message = sessionStorage.getItem('jms_login_reason');
-                if (!leaving && !message && localStorage.getItem('jms_login_intro') !== today) {
+                if (!leaving && !message) {
                     waiting = true;
                     card.style.opacity = 0;
                     setTimeout(() => { if (waiting) endIntro(); }, 1500); // slow network: show the form instead
@@ -760,7 +758,6 @@
                         readCells();
                         waiting = false;
                         card.style.opacity = '';
-                        localStorage.setItem('jms_login_intro', today);
                         playIntro();
                     }).catch(endIntro);
                 }
