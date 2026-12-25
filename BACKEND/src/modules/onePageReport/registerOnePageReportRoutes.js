@@ -25,22 +25,28 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* Mould planned but not started, as it stood at the end of $1: the plan is on a machine
    (Running now when $1 is today, or it has a DPR entry on $1) and has not made a single
-   piece up to that date. A mould that ran on an earlier day is a stoppage, not "not started". */
+   piece up to that date. A mould that ran on an earlier day is a stoppage, not "not started".
+   Machine: where the plan stands now for a Running plan today, otherwise the machine of that
+   day's last DPR entry (moving a plan later must not rewrite an earlier report).
+   Only active Moulding machines, the same list the rest of the report uses. */
 const NOT_STARTED_SQL = `
   WITH day_plans AS MATERIALIZED (
-    SELECT DISTINCT plan_id, factory_id FROM dpr_hourly
+    SELECT DISTINCT ON (plan_id, factory_id) plan_id, factory_id, machine FROM dpr_hourly
      WHERE dpr_date = $1::date AND is_deleted = false AND plan_id IS NOT NULL
        AND ($2::int IS NULL OR factory_id = $2)
+     ORDER BY plan_id, factory_id, created_at DESC, id DESC
   ), cand AS MATERIALIZED (
-    SELECT pb.id FROM day_plans e
-      JOIN plan_board pb ON pb.plan_id = e.plan_id AND pb.factory_id = e.factory_id
-    UNION
-    SELECT pb.id FROM plan_board pb
-     WHERE UPPER(COALESCE(pb.status, '')) = 'RUNNING'
-       AND $1::date = (NOW() AT TIME ZONE 'Asia/Kolkata' - INTERVAL '7 hours')::date
-       AND ($2::int IS NULL OR pb.factory_id = $2)
+    SELECT DISTINCT ON (x.id) x.id, x.machine FROM (
+      SELECT pb.id, pb.machine, 0 AS pref FROM plan_board pb
+       WHERE UPPER(COALESCE(pb.status, '')) = 'RUNNING'
+         AND $1::date = (NOW() AT TIME ZONE 'Asia/Kolkata' - INTERVAL '7 hours')::date
+         AND ($2::int IS NULL OR pb.factory_id = $2)
+      UNION ALL
+      SELECT pb.id, e.machine, 1 FROM day_plans e
+        JOIN plan_board pb ON pb.plan_id = e.plan_id AND pb.factory_id = e.factory_id
+    ) x ORDER BY x.id, x.pref
   )
-  SELECT pb.machine, pb.plan_id, pb.mould_name, pb.item_name, pb.order_no
+  SELECT c.machine, pb.plan_id, pb.mould_name, pb.item_name, pb.order_no
     FROM cand c
     JOIN plan_board pb ON pb.id = c.id
     -- LATERAL + LIMIT 1 keeps this an index probe per plan (a NOT EXISTS became a full scan)
@@ -51,7 +57,12 @@ const NOT_STARTED_SQL = `
          AND COALESCE(d.good_qty, 0) + COALESCE(d.reject_qty, 0) > 0
        LIMIT 1) made ON true
    WHERE made.yes IS NULL AND pb.is_deleted IS NOT TRUE
-   ORDER BY pb.machine`;
+     AND EXISTS (
+       SELECT 1 FROM machines m
+        WHERE m.machine = c.machine AND (m.factory_id = pb.factory_id OR m.factory_id IS NULL)
+          AND m.is_active = true
+          AND COALESCE(NULLIF(TRIM(m.machine_process), ''), 'Moulding') = 'Moulding')
+   ORDER BY c.machine`;
 
 async function ensureSchema(pool) {
   await pool.query(`
