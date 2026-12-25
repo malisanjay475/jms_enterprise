@@ -17,6 +17,7 @@ const net = require('net');
 const tspl = require('./tspl');
 const { renderLabels } = require('./labelImage');
 const { datedJobs } = require('./labelDate');
+const { ensurePrintHistory, withHistory } = require('./printHistory');
 
 const BY = 'Direct printer';
 const CHUNK = 40; // labels per job to the printer
@@ -195,10 +196,10 @@ async function takeJobs(client, factoryId) {
 }
 
 async function finish(client, ids, status, error) {
-  await client.query(
+  await client.query(withHistory(
     `UPDATE label_print_jobs SET status = $2, error = $3, printed_at = CASE WHEN $2 = 'PRINTED' THEN NOW() ELSE printed_at END,
             claimed_at = CASE WHEN $2 = 'PENDING' THEN NULL ELSE claimed_at END
-      WHERE id = ANY($1::int[]) AND status = 'PRINTING'`, [ids, status, error || null]);
+      WHERE id = ANY($1::int[]) AND status = 'PRINTING'`), [ids, status, error || null]);
 }
 
 /** Print everything released for this printer. */
@@ -263,6 +264,7 @@ async function printQueue(pool, p, opts) {
 async function tick(pool, opts) {
   await ensureSchema(pool);
   const { rows } = await pool.query('SELECT * FROM label_direct_printers WHERE enabled');
+  if (rows.length) await ensurePrintHistory(pool); // before anything prints
   await Promise.all(rows.map((p) => exclusive(p.factory_id, () => printQueue(pool, p, opts))));
 }
 

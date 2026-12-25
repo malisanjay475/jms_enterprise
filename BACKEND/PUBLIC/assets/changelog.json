@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.298.2",
+  "latest": "1.299.0",
   "versions": [
+    {
+      "version": "1.299.0",
+      "date": "2026-12-25",
+      "title": "Daily report of printed labels",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "DPR > Print STD Label shows how many labels were printed today, and has a Daily report tab: labels per day by line, machine, QC status and person, with Excel download." },
+            { "type": "feat", "text": "Labels printed again are now counted separately, so you can see how many extra labels are used each day." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.298.2",
       "date": "2026-12-25",
