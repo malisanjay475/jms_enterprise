@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.301.1",
+  "latest": "1.302.0",
   "versions": [
+    {
+      "version": "1.302.0",
+      "date": "2026-12-25",
+      "title": "New login animation: Splash",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "feat", "text": "The login page has a new opening: a drop falls, splashes, and the JMS OCEAN logo springs out of it. Click or press any key to skip it." },
+            { "type": "improvement", "text": "While your password is checked, the logo bounces gently on the water." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.301.1",
       "date": "2026-12-25",
