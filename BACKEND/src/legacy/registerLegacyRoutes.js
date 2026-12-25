@@ -54,6 +54,7 @@ const accessEngine = require('../modules/access/accessEngine');
 const labelQueue = require('../modules/jobLabels/labelQueue');
 const directPrinter = require('../modules/jobLabels/directPrinter');
 const { datedJobs } = require('../modules/jobLabels/labelDate');
+const { withHistory } = require('../modules/jobLabels/printHistory');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -21169,10 +21170,10 @@ app.post('/api/label-print-jobs/:id/done', async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'Bad job id' });
     const ok = !(req.body && req.body.ok === false);
-    await q(
+    await q(withHistory(
       `UPDATE label_print_jobs
           SET status = $2, printed_at = CASE WHEN $2 = 'PRINTED' THEN NOW() ELSE printed_at END, error = $3
-        WHERE id = $1 AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`,
+        WHERE id = $1 AND status = 'PRINTING' AND ($4::int IS NULL OR factory_id = $4 OR factory_id IS NULL)`),
       [id, ok ? 'PRINTED' : 'FAILED', ok ? null : String((req.body && req.body.error) || 'Print failed').slice(0, 300), getFactoryId(req) || null]
     );
     res.json({ ok: true });
