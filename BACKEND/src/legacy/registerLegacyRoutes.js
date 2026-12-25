@@ -4,6 +4,7 @@ const os = require('os');
 const express = require('express');
 const { stripMachinePrefix, dedupePlansById } = require('../utils/machineName');
 const { countChanges } = require('../modules/dpr/changeCounts');
+const { buildTonnagePerEntryCte } = require('../modules/dpr/tonnageSql');
 const {
   assertPlanCreator,
   assertMachinesInFactory,
@@ -32673,24 +32674,8 @@ app.get('/api/reports/tonnage', async (req, res) => {
     const shiftGrp   = split ? ', shift' : '';
     const shiftOrd   = split ? ', shift ASC' : '';
 
-    // Per-entry tonnage with resolved STD weight (kg per piece).
-    const baseCte = `
-      WITH per_entry AS (
-        SELECT
-          to_char(date_trunc('${truncUnit}', h.dpr_date), 'YYYY-MM-DD') AS period_start,
-          ${shiftSel}
-          h.machine,
-          (COALESCE(h.good_qty, 0)   * COALESCE(m.std_wt_kg, pm.std_wt_kg, 0)) / 1000.0 AS good_ton,
-          (COALESCE(h.reject_qty, 0) * COALESCE(m.std_wt_kg, pm.std_wt_kg, 0)) / 1000.0 AS reject_ton
-        FROM dpr_hourly h
-        LEFT JOIN moulds m ON m.mould_number = h.mould_no
-          AND (m.factory_id = h.factory_id OR m.factory_id IS NULL)
-        LEFT JOIN plan_board pb ON pb.id::TEXT = h.plan_id OR pb.plan_id = h.plan_id
-        LEFT JOIN moulds pm ON pm.mould_number = pb.item_code
-          AND (pm.factory_id = h.factory_id OR pm.factory_id IS NULL)
-        WHERE h.is_deleted = false
-          AND h.dpr_date BETWEEN $1::date AND $2::date${factoryCond}${shiftCond}
-      )`;
+    // One row per DPR entry, with its STD weight (kg per piece) resolved.
+    const baseCte = buildTonnagePerEntryCte({ truncUnit, split, factoryCond, shiftCond });
 
     // Detail: per period (+ shift when split), broken down per machine only when requested.
     // Missing/blank machines are normalised to 'Unassigned' rather than excluded, so the
