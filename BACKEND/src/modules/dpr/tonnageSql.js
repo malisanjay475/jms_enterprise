@@ -33,7 +33,7 @@ function buildTonnagePerEntryCte({ truncUnit, split = false, factoryCond = '', s
           JOIN moulds m ON m.mould_number = k.mould_no
            AND (m.factory_id = k.fid OR m.factory_id IS NULL)
          WHERE m.std_wt_kg IS NOT NULL
-         ORDER BY k.fid, k.mould_no, (m.factory_id IS NULL), m.id
+         ORDER BY k.fid, k.mould_no, (m.factory_id IS NULL)
       ),
       plan_keys AS (
         SELECT DISTINCT fid, plan_id FROM entries WHERE plan_id IS NOT NULL
