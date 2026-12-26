@@ -11,8 +11,35 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.302.3",
+  "latest": "1.303.0",
   "versions": [
+    {
+      "version": "1.303.0",
+      "date": "2026-12-26",
+      "title": "STD SFG Qty check in every setup",
+      "modules": [
+        {
+          "app": "supervisor_app",
+          "changes": [
+            { "type": "feat", "text": "In the One-time Setup, confirm the STD SFG Qty: press \"Yes, right\", or press \"Wrong\" and enter the correct qty. ACT SFG Qty is removed." },
+            { "type": "feat", "text": "This is compulsory. Setups saved before this update must be confirmed at the next DPR entry." }
+          ]
+        },
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "New tab SFG STD in Print STD Label. The JMS Supervisor confirms or rejects each qty entered by a supervisor. Mould Master changes only after Confirm." },
+            { "type": "improvement", "text": "STD labels wait until the qty is confirmed, then they are made with the final STD." }
+          ]
+        },
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "feat", "text": "QC cannot verify a job until Moulding has confirmed its STD SFG Qty. The QC app shows an error." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.302.3",
       "date": "2026-12-26",
