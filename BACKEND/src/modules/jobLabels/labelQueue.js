@@ -23,7 +23,7 @@ const { getRequestUsername, getFactoryId } = require('../../app/requestContext')
 const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
 const direct = require('./directPrinter');
-const { datedJobs } = require('./labelDate');
+const { stampJobs } = require('./labelStamp');
 const { ensurePrintHistory, withHistory, printedToday, dailyReport } = require('./printHistory');
 
 const RIGHT = 'dpr.std_label_print';
@@ -584,7 +584,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
           AND (j.status = 'PENDING' OR ${STALE_SQL} OR ($4::boolean AND j.status = 'FAILED'))
         RETURNING j.id, j.batch_no, j.print_seq, j.labels, j.separator, j.dpr_date::text AS dpr_date`, [ids, s.name, s.factoryId, req.body?.retry === true]);
     rows.sort((a, b) => (Number(a.batch_no) || 0) - (Number(b.batch_no) || 0) || (a.print_seq || a.id) - (b.print_seq || b.id));
-    res.json({ ok: true, data: datedJobs(rows) });
+    res.json({ ok: true, data: await stampJobs(pool, rows) });
   }));
 
   app.post('/api/label-station/done', wrap('/api/label-station/done', async (req, res) => {

@@ -5,6 +5,7 @@
 
 const express = require('express');
 const request = require('supertest');
+const { personName, printTime } = require('../src/modules/jobLabels/labelStamp');
 const { Pool } = require('pg');
 const { registerLabelQueueRoutes, ensureLabelQueueSchema, enqueue, undoEntry, autoQueueOn, sortJobs, withSeparators, hourRank } = require('../src/modules/jobLabels/labelQueue');
 const { isPublicApi } = require('../src/app/sessionPolicy');
@@ -34,6 +35,11 @@ describe('print order', () => {
   });
 });
 
+test('names and print time on a label', () => {
+  expect(['laxman', 'ABHISHEK', ' niyaj  ali ', 'Shubham Singh', '.', ',', 'Na', null].map(personName)).toEqual(['Laxman', 'Abhishek', 'Niyaj Ali', 'Shubham Singh', '-', '-', '-', '-']);
+  expect(printTime(new Date('2026-12-26T18:35:00Z'))).toBe('27-12 00:05'); // India time
+});
+
 test('only the label PC routes work without a login', () => {
   expect(isPublicApi('/api/label-station/claim')).toBe(true);
   expect(isPublicApi('/api/label-queue')).toBe(false);
@@ -54,7 +60,8 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
       CREATE TABLE roles (code TEXT, label TEXT);
       CREATE TABLE users (username TEXT, role_code TEXT);
       CREATE TABLE machines (id SERIAL, machine TEXT, line TEXT, building TEXT, factory_id INT);
-      CREATE TABLE dpr_hourly (id INT, machine TEXT, line TEXT, is_deleted BOOLEAN DEFAULT false);
+      CREATE TABLE dpr_hourly (id INT, machine TEXT, line TEXT, supervisor TEXT, is_deleted BOOLEAN DEFAULT false);
+      CREATE TABLE qc_line_teams (factory_id INT, line TEXT, dpr_date DATE, shift TEXT, qc_supervisor TEXT, saved_at TIMESTAMPTZ DEFAULT NOW());
       CREATE TABLE moulds (mould_number TEXT, factory_id INT, sfg_label_print TEXT);
       CREATE TABLE job_card_label_print_log (label_uid TEXT, source TEXT, print_reason TEXT, printed_at TIMESTAMP);
       INSERT INTO roles VALUES ('jms_supervisor', 'JMS Supervisor'), ('operator', 'Operator');
@@ -134,6 +141,29 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     await as('adm', 'post', `/api/label-queue/devices/${dev.id}/remove`, {});
     expect((await as(null, 'get', '/api/label-station/jobs', null, key)).body.code).toBe('LABEL_KEY');
     expect((await as(null, 'get', '/api/label-station/jobs')).status).toBe(401);
+  });
+
+  test('labels carry the entry person, the QC person of that line and shift, and the print time', async () => {
+    await pool.query(`UPDATE dpr_hourly SET supervisor = CASE id WHEN 1 THEN 'Shubham Singh' ELSE ' ' END`);
+    await pool.query(`INSERT INTO qc_line_teams VALUES (2, 'B', '2026-12-24', 'Day', 'Other factory'), (1, 'B', '2026-12-24', 'Night', 'Other shift'),
+      (1, 'B', '2026-12-23', 'Day', 'Other day'), (1, 'B', '2026-12-24', 'Day', 'laxman'), (1, 'C', '2026-12-24', 'Day', '.')`);
+    const ids = [await add(1, 'B-1'), await add(3, 'C-1')];
+    const claim = async () => {
+      await as('sup', 'post', '/api/label-queue/print', { ids });
+      return (await as('sup', 'post', '/api/label-station/claim', { ids })).body.data.map((j) => j.labels[1]);
+    };
+    const [b, c] = await claim();
+    expect(b).toMatchObject({ label_uid: 'L1-1', entry_by: 'Shubham Singh', qc_by: 'Laxman', print_time: expect.stringMatching(/^\d\d-\d\d \d\d:\d\d$/) });
+    expect(c).toMatchObject({ entry_by: '-', qc_by: '-' });
+    // the names are not kept in the job, so a corrected Line Team is used next time
+    expect((await pool.query('SELECT labels FROM label_print_jobs WHERE id = $1', [ids[0]])).rows[0].labels[0].qc_by).toBeUndefined();
+    // a name that cannot be read does not stop the print
+    await pool.query(`UPDATE label_print_jobs SET status = 'PENDING'`);
+    await pool.query('ALTER TABLE qc_line_teams RENAME TO x');
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await claim())[0]).toMatchObject({ entry_by: '-', label_date: '24-12-2026' });
+    } finally { err.mockRestore(); await pool.query('ALTER TABLE x RENAME TO qc_line_teams'); }
   });
 
   test('a changed check gives back its labels and carried pieces; released labels stay', async () => {
