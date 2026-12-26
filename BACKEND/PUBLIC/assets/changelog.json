@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.303.0",
+  "latest": "1.303.1",
   "versions": [
+    {
+      "version": "1.303.1",
+      "date": "2026-12-26",
+      "title": "STD labels: correct pieces after a new SFG Qty",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "fix", "text": "When a supervisor enters a new SFG Qty, waiting labels are made again with the correct number of pieces." },
+            { "type": "fix", "text": "Labels with the old qty can no longer print, also when the new qty was entered on the main website." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.303.0",
       "date": "2026-12-26",

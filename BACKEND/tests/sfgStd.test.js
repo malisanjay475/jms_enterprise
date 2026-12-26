@@ -224,6 +224,94 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
       { action: 'OK', status: 'FAILED', tries: 5 }, { action: 'REJECT', status: 'DONE', tries: 0 }]);
   });
 
+  describe('queued labels with the old STD', () => {
+    /** What issueJobLabels + enqueue do for one check: full boxes get a label, the rest is carried. */
+    const issue = async (db, entryId, qty, stdQty, status = 'QC OK') => {
+      const carry = Number((await q(db, `SELECT qty FROM qc_label_carry WHERE carry_key = $1`, [status]))[0]?.qty) || 0;
+      const n = Math.floor((qty + carry) / stdQty);
+      const left = qty + carry - n * stdQty;
+      await db.query(`INSERT INTO qc_label_carry (carry_key, qty) VALUES ($1, $2) ON CONFLICT (carry_key) DO UPDATE SET qty = $2`, [status, left]);
+      const [log] = await q(db, `INSERT INTO qc_label_carry_log (carry_key, dpr_entry_id, qc_status, qty, labels) VALUES ($1, $2, $1, $3, $4) RETURNING id`, [status, entryId, qty, n]);
+      if (!n) return null;
+      const labels = Array.from({ length: n }, () => ({ mould_no: 'M1', label_qty: stdQty, sfg_std_packing: stdQty }));
+      return (await q(db, `INSERT INTO label_print_jobs (factory_id, qc_status, labels, status, dpr_entry_id, carry_log_id) VALUES (1, $1, $2::jsonb, 'QUEUED', $3, $4) RETURNING id`,
+        [status, JSON.stringify(labels), entryId, log.id]))[0].id;
+    };
+    const check = async (db, qty) => {
+      const [e] = await q(db, `INSERT INTO dpr_hourly (plan_id, machine, shift, dpr_date, good_qty, factory_id) VALUES ('P1', 'B-P1', 'Day', '${DATE}', $1, 1) RETURNING id`, [qty]);
+      await db.query(`INSERT INTO qc_verifications VALUES ($1, $2)`, [e.id, qty]);
+      return e.id;
+    };
+    const carryNow = async (db) => (await q(db, `SELECT qty FROM qc_label_carry WHERE carry_key = 'QC OK'`))[0].qty;
+    const waiting = (db) => q(db, `SELECT action, qty::int AS qty FROM label_std_waits WHERE status = 'WAITING' ORDER BY id`);
+    const back = (db) => waits.pullBackQueued(db, labelQueue, { mouldNumber: 'M1', factoryId: 1, by: 'sup' });
+    beforeEach(async () => { for (const db of [MAIN, LOCAL]) await db.query('TRUNCATE qc_label_carry, qc_label_carry_log'); });
+
+    test('no pieces are made up when several checks are taken back', async () => {
+      const [a, b] = [await check(MAIN, 30), await check(MAIN, 10)];
+      await issue(MAIN, a, 30, 20);
+      await issue(MAIN, b, 10, 20);
+      expect(await carryNow(MAIN)).toBe(0);
+      expect(await back(MAIN)).toBe(2);
+      expect(await carryNow(MAIN)).toBe(0);
+      expect(await waiting(MAIN)).toEqual([{ action: 'OK', qty: 30 }, { action: 'OK', qty: 10 }]);
+    });
+
+    test('pieces already on a printed label are not labelled again', async () => {
+      const [a, b] = [await check(MAIN, 30), await check(MAIN, 10)];
+      await issue(MAIN, a, 30, 20);
+      await MAIN.query(`UPDATE label_print_jobs SET status = 'PRINTED' WHERE id = $1`, [await issue(MAIN, b, 10, 20)]);
+      expect(await back(MAIN)).toBe(1);
+      expect(await carryNow(MAIN)).toBe(0);
+      expect(await waiting(MAIN)).toEqual([{ action: 'OK', qty: 20 }]); // 10 of the 30 are in the printed box
+    });
+
+    test('pieces in the part box stay there', async () => {
+      const a = await check(MAIN, 25);
+      await issue(MAIN, a, 5, 20, 'QC HOLD'); // no full box: only carried
+      await issue(MAIN, a, 20, 20);
+      await back(MAIN);
+      expect((await q(MAIN, `SELECT qty FROM qc_label_carry WHERE carry_key = 'QC HOLD'`))[0].qty).toBe(5);
+      expect((await waiting(MAIN)).map((w) => w.action)).toEqual(['OK']);
+    });
+
+    test('a qty entered on the other server stops the labels here, before and after Confirm', async () => {
+      as('LOCAL');
+      await core.saveAnswer(LOCAL, key('P1'), { answer: 'RIGHT' }, who);
+      const a = await check(LOCAL, 40);
+      await issue(LOCAL, a, 40, 20);
+      expect(await waits.recheckQueued(LOCAL, labelQueue)).toBe(0);
+      const row = `INSERT INTO sfg_std_changes (sync_id, factory_id, mould_number, mould_factory_id, old_std, entered_qty, status, entered_at, updated_at)
+                   VALUES (gen_random_uuid(), 1, 'M1', 1, '20', 25, 'PENDING', NOW(), NOW())`;
+      await LOCAL.query(row); // arrived by sync
+      expect(await waits.recheckQueued(LOCAL, labelQueue)).toBe(1);
+      expect(await waits.recheckQueued(LOCAL, labelQueue)).toBe(0);
+      expect(await waits.releaseWaits(LOCAL, async () => { throw new Error('must wait'); })).toBe(0);
+
+      // Confirmed there, and the new STD arrived here: labels are made once, with 25.
+      await LOCAL.query(`UPDATE sfg_std_changes SET status = 'CONFIRMED', final_qty = 25, decided_at = NOW()`);
+      await LOCAL.query(`UPDATE moulds SET sfg_std_packing = '25' WHERE mould_number = 'M1' AND factory_id = 1`);
+      const play = (ref, _action, qty) => issue(LOCAL, ref.dpr_entry_id, qty, 25);
+      expect(await waits.releaseWaits(LOCAL, play)).toBe(1);
+      expect(await waits.recheckQueued(LOCAL, labelQueue)).toBe(0);
+
+      // Request and decision arrived together, after labels with 20 were queued.
+      await issue(LOCAL, await check(LOCAL, 20), 20, 20);
+      expect(await waits.recheckQueued(LOCAL, labelQueue)).toBe(2); // both checks: left-over pieces link them
+    });
+
+    test('many undecided checks do not block a decided one, and a late new qty keeps the check', async () => {
+      await core.saveAnswer(MAIN, key('P1'), { answer: 'RIGHT' }, who);
+      const open = (await entry('P2')).id;
+      await MAIN.query(`INSERT INTO label_std_waits (dpr_entry_id, action, qty) SELECT $1, 'OK', 1 FROM generate_series(1, 600)`, [open]);
+      const e = (await entry('P1')).id;
+      await MAIN.query(`INSERT INTO label_std_waits (dpr_entry_id, action, qty) VALUES ($1, 'OK', 7)`, [e]);
+      expect(await waits.releaseWaits(MAIN, async () => { throw Object.assign(new Error('x'), { printStatus: 409, sfgStdWait: true }); })).toBe(0);
+      expect(await waits.releaseWaits(MAIN, async () => {})).toBe(1);
+      expect(await waiting(MAIN)).toHaveLength(600);
+    });
+  });
+
   describe('factory server and MAIN', () => {
     /** Send rows through the real sync upsert. */
     const send = async (from, to, table, where = 'true') => {
