@@ -9,7 +9,7 @@
  * the final qty. This table belongs to the server the QC app uses, like the print queue.
  */
 
-const { ensureSfgStdSchema, entryState, queuedStdIsOld } = require('./sfgStd');
+const { ensureSfgStdSchema, entryState, queuedStdIsOld, jobHoldError } = require('./sfgStd');
 const { normalizeSfgLabelPrint } = require('../jobLabels/sfgLabelFlag');
 
 const MAX_TRIES = 5;
@@ -55,14 +55,16 @@ async function holdCheck(pool, labelQueue, { entry, action, qty, by, factoryId }
 /**
  * Labels of this mould that are queued but not printed carry an old STD. Take them back and
  * let their checks wait, in one transaction. Only checks that have a queued label are
- * touched: the pieces of the others stay in the part box. Returns how many checks.
+ * touched: the pieces of the others stay in the part box. planId: only that job.
+ * Returns how many checks.
  */
-async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, by }) {
+async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, planId, by }) {
   await labelQueue.ensureLabelQueueSchema(pool);
   let n = 0;
   await labelQueue.cancelQueued(pool,
     `UPPER(TRIM(j.labels->0->>'mould_no')) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR j.factory_id = $2 OR j.factory_id IS NULL)
-     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id)`, [mouldNumber, factoryId || null], {
+     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id AND ($3::text IS NULL OR d.plan_id = $3)
+                   AND ($2::int IS NULL OR d.factory_id = $2 OR d.factory_id IS NULL))`, [mouldNumber, factoryId || null, planId || null], {
       reason: 'New STD SFG Qty waits for the JMS Supervisor',
       by,
       then: async (client, jobs) => {
@@ -95,18 +97,24 @@ async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, by }) 
 
 /**
  * Check the print queue of this server against the STD: a new qty may have been entered or
- * confirmed on the other server. Runs before printing and every minute.
+ * confirmed on the other server, or a job's qty rejected there. Runs before printing and
+ * every minute.
  */
 async function recheckQueued(pool, labelQueue) {
   await ensureSfgStdSchema(pool);
   await labelQueue.ensureLabelQueueSchema(pool);
   const { rows } = await pool.query(
-    `SELECT DISTINCT UPPER(TRIM(labels->0->>'mould_no')) AS mould, factory_id, labels->0->>'sfg_std_packing' AS std
-       FROM label_print_jobs WHERE status = 'QUEUED' AND dpr_entry_id IS NOT NULL AND labels->0->>'mould_no' <> ''`);
+    `SELECT DISTINCT UPPER(TRIM(j.labels->0->>'mould_no')) AS mould, COALESCE(d.factory_id, j.factory_id) AS factory_id, j.labels->0->>'sfg_std_packing' AS std, d.plan_id
+       FROM label_print_jobs j JOIN dpr_hourly d ON d.id = j.dpr_entry_id
+      WHERE j.status = 'QUEUED' AND j.labels->0->>'mould_no' <> ''`);
   let n = 0;
   for (const r of rows) {
     const q = { mouldNumber: r.mould, factoryId: r.factory_id };
-    if (await queuedStdIsOld(pool, { ...q, std: r.std })) n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
+    if (await queuedStdIsOld(pool, { ...q, std: r.std })) {
+      n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
+    } else if (await jobHoldError(pool, { planId: r.plan_id, factoryId: r.factory_id })) {
+      n += await pullBackQueued(pool, labelQueue, { ...q, planId: r.plan_id, by: 'System' });
+    }
   }
   return n;
 }

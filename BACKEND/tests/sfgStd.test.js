@@ -31,13 +31,12 @@ describe('rules without a database', () => {
     expect(() => core.checkAnswer({ answer: 'RIGHT', seen: 20 }, { std: 25, pending: null })).toThrow('is now 25');
     expect(core.readAnswer({})).toBeNull();
   });
-  test('a rejected qty counts only when Mould Master has a STD', () => {
+  test('a rejected qty is not a confirmation', () => {
     const s = (change_status) => ({ sfg_std_at: new Date(), change_status });
-    expect(core.isConfirmed(s('PENDING'), null)).toBe(true);
-    expect(core.isConfirmed(s('REJECTED'), 20)).toBe(true);
-    expect(core.isConfirmed(s('REJECTED'), null)).toBe(false);
-    expect(core.isConfirmed({ sfg_std_at: null }, 20)).toBe(false);
-    expect(core.isConfirmed(null, 20)).toBe(false);
+    expect(core.isConfirmed(s('PENDING'))).toBe(true);
+    expect(core.isConfirmed(s('REJECTED'))).toBe(false);
+    expect(core.isConfirmed({ sfg_std_at: null })).toBe(false);
+    expect(core.isConfirmed(null)).toBe(false);
   });
   test('who may confirm', () => {
     expect(hasRight({ username: 'a', role_code: 'jms_supervisor' }, RIGHT)).toBe(true);
@@ -76,7 +75,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
         CREATE TABLE users (username TEXT, role_code TEXT);
         CREATE TABLE server_config (key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE machines (id SERIAL, machine TEXT, line TEXT, building TEXT, factory_id INT);
-        CREATE TABLE plan_board (id SERIAL, plan_id TEXT, order_no TEXT, machine TEXT, mould_name TEXT, mould_code TEXT, status TEXT, factory_id INT);
+        CREATE TABLE plan_board (id SERIAL, plan_id TEXT, order_no TEXT, our_code TEXT, machine TEXT, mould_name TEXT, mould_code TEXT, status TEXT, factory_id INT);
         CREATE TABLE mould_planning_summary (or_jr_no TEXT, mould_name TEXT, mould_no TEXT);
         CREATE TABLE moulds (id SERIAL, mould_number TEXT, mould_name TEXT, sfg_std_packing TEXT, sfg_label_print TEXT, std_wt_kg NUMERIC, runner_weight NUMERIC,
           no_of_cav NUMERIC, cycle_time NUMERIC, pcs_per_hour NUMERIC, manpower NUMERIC, factory_id INT, updated_at TIMESTAMPTZ DEFAULT '2026-01-01');
@@ -197,7 +196,7 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     const play = async (ref, action, qty) => { played.push([ref.dpr_entry_id, action, qty]); };
     expect(await waits.releaseWaits(MAIN, play)).toBe(0);
     expect(await core.pendingLabelError(MAIN, 'm1', 1)).toMatch('(25)');
-    await core.decide(MAIN, { id: change.sync_id, action: 'REJECT', reason: 'old is right', by: 'jms', factoryId: 1 });
+    await core.decide(MAIN, { id: change.sync_id, action: 'CONFIRM', qty: 25, by: 'jms', factoryId: 1 });
     await Promise.all([waits.releaseWaits(MAIN, play), waits.releaseWaits(MAIN, play)]);
     expect(played).toEqual([[e.id, 'HOLD', 10], [e.id, 'OK', 90]]);
     expect(await hold('OK', 90)).toBeNull();
@@ -207,8 +206,134 @@ const hasDb = Boolean(process.env.DB_HOST && process.env.DB_USER && process.env.
     const e = await entry('P2');
     const { change } = await core.saveAnswer(MAIN, key('P2'), wrong('15'), who);
     await core.decide(MAIN, { id: change.sync_id, action: 'REJECT', reason: 'count again', by: 'jms' });
-    expect(await core.dprBlock(MAIN, key('P2'), { production: true })).toMatch(/still blank/);
-    expect(await core.entryState(MAIN, e.id)).toMatchObject({ needsAnswer: false, wait: 'BLANK' });
+    expect(await core.dprBlock(MAIN, key('P2'), { production: true })).toMatch(/rejected 15\. Confirm STD SFG Qty again/);
+    expect(await core.entryState(MAIN, e.id)).toMatchObject({ needsAnswer: true, wait: 'REJECTED' });
+  });
+
+  describe('after a Reject nothing goes ahead until the qty is confirmed', () => {
+    let e;
+    const play = async (ref, action, qty) => { played.push([ref.dpr_entry_id, action, qty]); };
+    const state = async () => core.entryState(MAIN, e.id);
+    beforeEach(async () => {
+      e = await entry('P1');
+      const { change } = await core.saveAnswer(MAIN, key('P1'), wrong('25'), who);
+      await waits.holdCheck(MAIN, labelQueue, { entry: e, action: 'OK', qty: 100, by: 'qc', factoryId: 1 });
+      await core.decide(MAIN, { id: change.sync_id, action: 'REJECT', reason: 'count again', by: 'jms', factoryId: 1 });
+      expect(await waits.releaseWaits(MAIN, play)).toBe(0);
+      expect(await state()).toMatchObject({ needsAnswer: true, wait: 'REJECTED' });
+      expect((await core.setupState(MAIN, key('P1'))).confirmed).toBe(false);
+      expect(await core.jobHoldError(MAIN, { planId: 'P1', factoryId: 1 })).toMatch('rejected 25');
+      expect(await core.dprBlock(MAIN, key('P1'), { production: true })).toMatch('rejected 25');
+    });
+    const goesOn = async () => {
+      expect(await core.jobHoldError(MAIN, { planId: 'P1', factoryId: 1 })).toBeNull();
+      expect(await waits.releaseWaits(MAIN, play)).toBe(1);
+      expect(played).toEqual([[e.id, 'OK', 100]]);
+      expect(await state()).toMatchObject({ needsAnswer: false, wait: null });
+    };
+
+    test('"Yes, right": labels with the old STD', async () => {
+      await core.saveAnswer(MAIN, key('P1'), { answer: 'RIGHT', seen: 20 }, who);
+      await goesOn();
+    });
+
+    test('a new qty: labels only after Confirm', async () => {
+      const { change } = await core.saveAnswer(MAIN, key('P1'), wrong('24'), who);
+      expect(await state()).toMatchObject({ needsAnswer: false, wait: 'DECISION' });
+      expect(await waits.releaseWaits(MAIN, play)).toBe(0);
+      await core.decide(MAIN, { id: change.sync_id, action: 'CONFIRM', qty: 24, by: 'jms', factoryId: 1 });
+      await goesOn();
+    });
+
+    test('the shift is over: a later setup of the job, or a later Confirm of the mould, settles it', async () => {
+      await MAIN.query(`INSERT INTO std_actual (plan_id, shift, dpr_date, machine, factory_id) VALUES ('P1', 'Night', '${DATE}', 'B-P1', 1)`);
+      await core.saveAnswer(MAIN, key('P1', { shift: 'Night' }), { answer: 'RIGHT' }, who);
+      await goesOn();
+    });
+    test('a later Confirm for another job of the mould settles it', async () => {
+      const { change } = await core.saveAnswer(MAIN, key('P3'), wrong('30'), who);
+      await core.decide(MAIN, { id: change.sync_id, action: 'CONFIRM', qty: 30, by: 'jms', factoryId: 1 });
+      await goesOn();
+    });
+
+    test('the Reject holds the other shifts of the job too, and any of them can settle it', async () => {
+      await MAIN.query(`INSERT INTO std_actual (plan_id, shift, dpr_date, machine, factory_id, sfg_std_answer, sfg_std_at) VALUES ('P1', 'Night', '${DATE}', 'B-P1', 1, 'RIGHT', NOW() - INTERVAL '1 day')`);
+      const night = key('P1', { shift: 'Night' });
+      expect(core.publicState(await core.setupState(MAIN, night))).toMatchObject({ confirmed: false, change: { status: 'REJECTED', entered_qty: 25, reason: 'count again' } });
+      expect(await core.dprBlock(MAIN, night, { production: true })).toMatch('rejected 25');
+      const d = await entry('P1');
+      await MAIN.query(`UPDATE dpr_hourly SET shift = 'Night' WHERE id = $1`, [d.id]);
+      expect(await core.entryState(MAIN, d.id)).toMatchObject({ needsAnswer: true, wait: 'REJECTED' });
+      await core.saveAnswer(MAIN, night, { answer: 'RIGHT' }, who);
+      expect((await core.setupState(MAIN, night)).confirmed).toBe(true);
+      await goesOn();
+    });
+
+    test('a later "Wrong" whose request has not arrived yet does not free the labels', async () => {
+      await MAIN.query(`INSERT INTO std_actual (plan_id, shift, dpr_date, machine, factory_id, sfg_std_answer, sfg_std_at, sfg_std_change) VALUES ('P1', 'Night', '${DATE}', 'B-P1', 1, 'WRONG', NOW(), gen_random_uuid())`);
+      expect(await state()).toMatchObject({ needsAnswer: false, wait: 'DECISION' });
+      expect(await waits.releaseWaits(MAIN, play)).toBe(0);
+      // The same setup answered again: its old link to the rejected request is gone.
+      await MAIN.query(`UPDATE std_actual SET sfg_std_answer = 'WRONG', sfg_std_at = NOW(), sfg_std_change = gen_random_uuid() WHERE plan_id = 'P1'`);
+      expect((await state()).wait).toBe('DECISION');
+    });
+
+    test('a job that stopped can be verified, its labels still wait', async () => {
+      await MAIN.query(`UPDATE plan_board SET status = 'Completed' WHERE plan_id = 'P1'`);
+      expect(await state()).toMatchObject({ needsAnswer: false, wait: 'REJECTED' });
+      await MAIN.query(`UPDATE plan_board SET status = 'Running' WHERE plan_id = 'P1'`);
+      // An entry from before the update, its shift is over, but the job still runs.
+      const old = await entry('P1', { at: '2026-12-01T00:00:00Z', date: '2026-12-01' });
+      expect(await core.entryState(MAIN, old.id)).toMatchObject({ needsAnswer: true, wait: 'REJECTED' });
+    });
+
+    test('the same plan id in another factory is not held, also in All Factories mode', async () => {
+      await MAIN.query(`INSERT INTO std_actual (plan_id, shift, dpr_date, machine, factory_id, sfg_std_answer, sfg_std_at) VALUES ('P1', 'Day', '${DATE}', 'Z-9', 2, 'RIGHT', NOW() - INTERVAL '1 day')`);
+      const z = { planId: 'P1', shift: 'Day', date: DATE, machine: 'Z-9', factoryId: null };
+      expect((await core.setupState(MAIN, z)).confirmed).toBe(true);
+      expect((await core.setupState(MAIN, key('P1', { factoryId: null }))).confirmed).toBe(false);
+      const d = (await q(MAIN, `INSERT INTO dpr_hourly (plan_id, machine, shift, dpr_date, good_qty, factory_id) VALUES ('P1', 'Z-9', 'Day', '${DATE}', 90, 2) RETURNING id`))[0].id;
+      await MAIN.query(`INSERT INTO label_print_jobs (factory_id, qc_status, labels, status, dpr_entry_id) VALUES (NULL, 'QC OK', '[{"mould_no":"M1","label_qty":90,"sfg_std_packing":90}]', 'QUEUED', $1)`, [d]);
+      expect(await waits.recheckQueued(MAIN, labelQueue)).toBe(0);
+    });
+
+    test('labels asked for by plan, by batch or only by order are held', async () => {
+      await MAIN.query(`UPDATE plan_board SET our_code = 'BATCH-1' WHERE plan_id = 'P1' AND factory_id = 1`);
+      const ask = (o) => core.labelHoldError(MAIN, { orderNo: 'OR-1', mouldNumber: 'M1', ...o });
+      for (const o of [{ planId: 'P1' }, { ourCode: 'BATCH-1' }, {}]) {
+        expect(await ask({ ...o, factoryId: 1 })).toMatch('rejected 25');
+        expect(await ask({ ...o, factoryId: null })).toMatch('rejected 25');
+      }
+      expect(await ask({ planId: 'P3', factoryId: 1 })).toBeNull(); // another job of the order
+      expect(await ask({ mouldNumber: 'M2', factoryId: 1 })).toBeNull(); // another mould of the order
+      expect(await ask({ planId: 'P1', orderNo: 'OR-9', factoryId: null })).toBeNull(); // same plan id, other factory
+    });
+
+    test('the next shift had already confirmed the STD before the Reject: nothing to ask', async () => {
+      await MAIN.query(`INSERT INTO std_actual (plan_id, shift, dpr_date, machine, factory_id, sfg_std_answer, sfg_std_at)
+        SELECT 'P1', 'Night', '${DATE}', 'B-P1', 1, 'RIGHT', c.decided_at - (c.decided_at - s.sfg_std_at) / 2 FROM std_actual s JOIN sfg_std_changes c ON c.sync_id = s.sfg_std_change`);
+      await goesOn();
+    });
+
+    test('another job of the mould that confirmed the STD is not held', async () => {
+      await core.saveAnswer(MAIN, key('P3'), { answer: 'RIGHT' }, who);
+      expect(await core.jobHoldError(MAIN, { planId: 'P3', factoryId: 1 })).toBeNull();
+      expect(await core.entryState(MAIN, (await entry('P3')).id)).toMatchObject({ needsAnswer: false, wait: null });
+      expect((await state()).wait).toBe('REJECTED');
+    });
+
+    test('labels queued on the other server before the Reject arrived are taken back once', async () => {
+      await MAIN.query(`UPDATE label_std_waits SET status = 'DONE'`);
+      await core.saveAnswer(MAIN, key('P3'), { answer: 'RIGHT' }, who);
+      const other = await entry('P3');
+      for (const id of [e.id, other.id]) {
+        await MAIN.query(`INSERT INTO label_print_jobs (factory_id, qc_status, labels, status, dpr_entry_id) VALUES (1, 'QC OK', '[{"mould_no":"M1","label_qty":20,"sfg_std_packing":20}]', 'QUEUED', $1)`, [id]);
+      }
+      expect(await waits.recheckQueued(MAIN, labelQueue)).toBe(1);
+      expect(await q(MAIN, `SELECT dpr_entry_id FROM label_print_jobs WHERE status = 'QUEUED'`)).toEqual([{ dpr_entry_id: other.id }]); // the other job prints on
+      expect(await waits.recheckQueued(MAIN, labelQueue)).toBe(0);
+      expect(await waits.releaseWaits(MAIN, play)).toBe(0);
+    });
   });
 
   test('a label that keeps failing is given up, a clear answer is final', async () => {

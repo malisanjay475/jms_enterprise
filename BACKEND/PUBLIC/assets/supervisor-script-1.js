@@ -1369,6 +1369,8 @@
         <button type="button" class="primary" data-sfg="send"${off}>Confirm</button></div>
         ${back ? '<button type="button" class="lnk" data-sfg="back">Back</button>' : ''}`;
       const c = st.change;
+      const no = c && c.status === 'REJECTED'
+        ? `<p class="err">JMS Supervisor rejected ${Number(c.entered_qty)}${c.reason ? ': ' + sfgEsc(c.reason) : ''}. Confirm again.</p>` : '';
 
       if (!st.mould) {
         tone = ''; body = '<p>This mould is not in Mould Master, so there is nothing to confirm.</p>';
@@ -1386,23 +1388,18 @@
           body = `<p>Correct qty ${Number(c.entered_qty)} sent to JMS Supervisor. Waiting for confirmation.</p>` + link('Enter a different qty');
         } else if (c && c.status === 'CONFIRMED') {
           body = `<p>JMS Supervisor confirmed ${Number(c.final_qty)}</p>` + link('Change');
-        } else if (c && c.status === 'REJECTED') {
-          tone = 'wait';
-          body = `<p>JMS Supervisor kept the old STD${c.reason ? ': ' + sfgEsc(c.reason) : ''}</p>` + link('Change');
         } else {
           body = '<p>Confirmed right</p>' + link('Change');
         }
       } else if (st.pending) {
         const n = Number(st.pending.qty);
-        body = `<p>New qty ${n} (entered by ${sfgEsc(st.pending.by)}) waits for the JMS Supervisor. Is ${n} right?</p>
+        body = no + `<p>New qty ${n} (entered by ${sfgEsc(st.pending.by)}) waits for the JMS Supervisor. Is ${n} right?</p>
           <div class="sfgq-two"><button type="button" class="yes" data-sfg="same"${off}>Yes, ${n}</button>
           <button type="button" class="no" data-sfg="edit"${off}>Wrong</button></div>`;
       } else if (!st.std) {
-        body = (c && c.status === 'REJECTED'
-          ? `<p>JMS Supervisor rejected ${Number(c.entered_qty)}${c.reason ? ': ' + sfgEsc(c.reason) : ''}. Enter the correct qty.</p>`
-          : '<p>Not filled in Mould Master. Enter the correct qty.</p>') + entry(false);
+        body = no + '<p>Not filled in Mould Master. Enter the correct qty.</p>' + entry(false);
       } else {
-        body = `<p>Is this right?</p><div class="sfgq-two"><button type="button" class="yes" data-sfg="yes"${off}>Yes, right</button>
+        body = no + `<p>Is ${no ? Number(st.std) : 'this'} right?</p><div class="sfgq-two"><button type="button" class="yes" data-sfg="yes"${off}>Yes, right</button>
           <button type="button" class="no" data-sfg="edit"${off}>Wrong</button></div>`;
       }
       box.className = 'std-card sfgq ' + (sfg.need && sfgMissing() ? 'need' : tone);
@@ -1506,7 +1503,7 @@
     function sfgBlocksDpr() {
       if (!sfgMissing() || !sfg.st.saved) return '';
       return sfg.st.change && sfg.st.change.status === 'REJECTED'
-        ? 'DPR not saved. The JMS Supervisor rejected the qty and STD SFG Qty is still blank. Enter the correct qty first, then submit again.'
+        ? `DPR not saved. The JMS Supervisor rejected ${Number(sfg.st.change.entered_qty)}. Confirm STD SFG Qty again, then submit again.`
         : 'DPR not saved. This setup was saved before the update. Confirm STD SFG Qty first, then submit again.';
     }
 
