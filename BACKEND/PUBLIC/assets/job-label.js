@@ -5,6 +5,7 @@
  * No QR (owner, 18-Dec-2026): the status box at the bottom is the big part.
  * 19-Dec-2026 (owner): no "IDENTIFICATION LABEL" title, machine number bigger, all text bigger.
  * 24-Dec-2026 (owner): production date above the shift.
+ * 26-Dec-2026 (owner): JMS entry person, QC person and print time in one thin line; Mould No small.
  *
  * The factory server draws the same label for direct printing (src/modules/jobLabels/
  * labelImage.js): change both.
@@ -35,8 +36,10 @@
     .label-sheet { width: 50mm; height: 50mm; position: relative; page-break-after: always; break-after: page; overflow: hidden; }
     .label-sheet:last-child { page-break-after: auto; break-after: auto; }
     .label { position: absolute; top: 1mm; left: 1mm; width: 48mm; height: 48mm; border: 1.3px solid #000; background: #fff; overflow: hidden;
-      display: grid; grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 4.2mm 4.2mm 7mm 1fr; }
-    .label.dated { grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 4.2mm 4.2mm 9mm 1fr; }
+      display: grid; grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 3.2mm 4.2mm 7mm 1fr; }
+    .label.dated { grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 3.2mm 4.2mm 9mm 1fr; }
+    .label.named { grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 3.2mm 4.2mm 7mm 3.2mm 1fr; }
+    .label.dated.named { grid-template-rows: 6.6mm 4.2mm 6.8mm 4.2mm 3.2mm 4.2mm 9mm 3.2mm 1fr; }
     .row { display: grid; grid-template-columns: 14.8mm 1fr; border-bottom: 1px solid #000; min-height: 0; }
     .row > div { min-width: 0; padding: 0 .5mm; display: flex; align-items: center; overflow: hidden; }
     .k { border-right: 1px solid #000; font-size: 7.4px; font-weight: 900; white-space: nowrap; }
@@ -44,6 +47,12 @@
     .v.big { font-size: 15px; }
     .row.mc .k { font-size: 8.4px; }
     .v.wrap { white-space: normal; overflow-wrap: anywhere; line-height: 1.05; font-size: 8.6px; }
+    .row.mno .k { font-size: 6.2px; }
+    .row.mno .v { font-size: 7px; }
+    .names { display: grid; border-bottom: 1px solid #000; min-height: 0; }
+    .names > div { min-width: 0; padding: 0 .4mm; border-right: 1px solid #000; display: flex; align-items: center; overflow: hidden; }
+    .names > div:last-child { border-right: 0; }
+    .names .v { flex: 1; min-width: 0; text-align: center; font-size: 8.6px; }
     .info { display: grid; grid-template-columns: 1fr 1.25fr 1fr; border-bottom: 1px solid #000; min-height: 0; }
     .info > div { min-width: 0; border-right: 1px solid #000; display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden; padding: 0 .3mm; }
     .info > div:last-child { border-right: 0; }
@@ -59,6 +68,8 @@
     .dated .st-rework { font-size: 5.1mm; margin: .4mm; }
     .st-reject { font-size: 5.6mm; background: #000; color: #fff; }
     .st-pending { font-size: 5mm; }
+    .named .st-ok, .named .st-hold, .named .st-reject { font-size: 5.6mm; }
+    .named .st-rework { font-size: 4.6mm; margin: .4mm; border: .5mm solid #000; }
     /* Separator: printed before each machine's labels (Print STD Label page). */
     .label.sep { grid-template-rows: 8mm 14mm 13mm 1fr; text-align: center; }
     .sep > div { min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 1mm; font-weight: 900; line-height: 1; white-space: nowrap; }
@@ -93,19 +104,23 @@
     let qtyCell = `<span class="ik">SFG std</span><span class="iv">${esc(l.sfg_std_packing)}</span>`;
     if (carry > 0 && qty > carry) qtyCell = `<span class="ik">Qty${l.part_box ? ' (part)' : ''}</span><span class="iv small">${esc(qty - carry)}+${esc(carry)}</span>`;
     else if (l.part_box) qtyCell = `<span class="ik">Qty (part)</span><span class="iv">${esc(qty)}</span>`;
+    // Who and when (QC labels, added when they are taken for printing). Widths follow the text.
+    const who = l.print_time ? [`JMS: ${l.entry_by}`, `QC: ${l.qc_by}`, `Print ${l.print_time}`] : null;
+    const names = who ? `
+        <div class="names" style="grid-template-columns:${who.map((t) => `minmax(0,${t.length + 2}fr)`).join(' ')}">${who.map((t) => `<div><div class="v">${esc(t)}</div></div>`).join('')}</div>` : '';
     return `
-      <section class="label${date ? ' dated' : ''}">
+      <section class="label${date ? ' dated' : ''}${who ? ' named' : ''}">
         <div class="row mc"><div class="k">M/C No:-</div><div class="v big">${esc(l.machine_name)}</div></div>
         <div class="row"><div class="k">Job No:-</div><div class="v">${esc(l.jc_no || l.plan_id)}</div></div>
         <div class="row"><div class="k">Item Name</div><div class="v wrap">${esc(l.item_name)}</div></div>
         <div class="row"><div class="k">Mould Name</div><div class="v">${esc(l.mould_name)}</div></div>
-        <div class="row"><div class="k">Mould :-</div><div class="v">${esc(l.mould_no || l.mould_name)}</div></div>
+        <div class="row mno"><div class="k">Mould :-</div><div class="v">${esc(l.mould_no || l.mould_name)}</div></div>
         <div class="row"><div class="k">Color :-</div><div class="v">${esc(l.colour)}</div></div>
         <div class="info">
           <div>${qtyCell}</div>
           <div><span class="ik">${date ? 'Date / Shift' : 'Shift'}</span>${date ? `<span class="iv date">${esc(date)}</span>` : ''}<span class="iv small">${esc(shift)}</span></div>
           <div><span class="ik">Label</span><span class="iv${String(l.label_no).length + String(l.total_labels).length > 6 ? ' small' : ''}">${esc(l.label_no)}/${esc(l.total_labels)}</span></div>
-        </div>
+        </div>${names}
         <div class="status ${cls}">${esc(status)}</div>
       </section>`;
   }

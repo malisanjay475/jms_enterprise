@@ -16,7 +16,7 @@
 const net = require('net');
 const tspl = require('./tspl');
 const { renderLabels } = require('./labelImage');
-const { datedJobs } = require('./labelDate');
+const { stampJobs, printTime } = require('./labelStamp');
 const { ensurePrintHistory, withHistory } = require('./printHistory');
 
 const BY = 'Direct printer';
@@ -192,7 +192,7 @@ async function takeJobs(client, factoryId) {
   const got = await client.query(
     `UPDATE label_print_jobs SET status = 'PRINTING', printed_by = $2, claimed_at = NOW(), error = NULL
       WHERE id = ANY($1::int[]) AND status = 'PENDING' RETURNING id, batch_no, print_seq, labels, separator, dpr_date::text AS dpr_date`, [ids, BY]);
-  return datedJobs(got.rows).sort((a, b) => (a.print_seq || a.id) - (b.print_seq || b.id));
+  return (await stampJobs(client, got.rows)).sort((a, b) => (a.print_seq || a.id) - (b.print_seq || b.id));
 }
 
 async function finish(client, ids, status, error) {
@@ -291,7 +291,8 @@ async function sendTest(p, what) {
     else {
       const sample = {
         machine_name: 'B -L1-HYD-350-1', jc_no: 'JC/TEST/0001', item_name: 'TEST LABEL - do not use', mould_name: 'TEST MOULD', mould_no: 'T-1',
-        colour: 'TEST', sfg_std_packing: 32, label_qty: 32, label_date: '31-12-2026', shift_text: 'Day 08-09', label_no: 1, total_labels: 100, qc_status: 'QC OK'
+        colour: 'TEST', sfg_std_packing: 32, label_qty: 32, label_date: '31-12-2026', shift_text: 'Day 08-09', label_no: 1, total_labels: 100, qc_status: 'QC OK',
+        entry_by: 'Entry Name', qc_by: 'Qc Name', print_time: printTime()
       };
       const labels = [{ separator: true, line: 'TEST', machine_name: 'B -L1-HYD-350-1', labels: 1 }, sample].slice(-set.across);
       await sendAndWait(p, tspl.buildJob(await renderLabels(labels, set), set), async () => {}, { silentMs: 15000 });

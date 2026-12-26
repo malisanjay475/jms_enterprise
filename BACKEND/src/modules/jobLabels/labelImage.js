@@ -107,7 +107,7 @@ async function drawCard(p, l) {
     ['Job No:-', l.jc_no || l.plan_id, 4.2, 9, 7.4],
     ['Item Name', l.item_name, 6.8, 8.6, 7.4, true],
     ['Mould Name', l.mould_name, 4.2, 9, 7.4],
-    ['Mould :-', l.mould_no || l.mould_name, 4.2, 9, 7.4],
+    ['Mould :-', l.mould_no || l.mould_name, 3.2, 7, 6.2],
     ['Color :-', l.colour, 4.2, 9, 7.4]
   ];
   let y = 1;
@@ -143,14 +143,32 @@ async function drawCard(p, l) {
   y += infoH;
   p.hline(1, y - PX, 48);
 
+  // JMS entry person, QC person and print time (QC labels only), shared out by text length.
+  const named = !!l.print_time;
+  if (named) {
+    const cells2 = [`JMS: ${l.entry_by}`, `QC: ${l.qc_by}`, `Print ${l.print_time}`];
+    const sum = cells2.reduce((n, t) => n + t.length + 2, 0);
+    let x = 1;
+    for (const t of cells2) {
+      const w = 48 * (t.length + 2) / sum;
+      if (x > 1) p.vline(x - PX, y, 3.2);
+      await p.text(t, x + 0.4, y + 0.3, w - 0.8, 2.6, 8.6 * PX, { center: true });
+      x += w;
+    }
+    y += 3.2;
+    p.hline(1, y - PX, 48);
+  }
+
   const status = String(l.qc_status || 'QC PENDING').toUpperCase();
   const st = STATUS[status] || STATUS['QC PENDING'];
   if (st.black) p.rect(1, y, 48, 49 - y);
-  if (st.frame) {
+  if (st.frame && named) {
+    p.rect(1.6, y + 0.4, 46.8, 48.2 - y); p.rect(2.1, y + 0.9, 45.8, 47.2 - y, 255);
+  } else if (st.frame) {
     p.rect(1.7, y + 0.7, 46.6, 47.6 - y); p.rect(2.07, y + 1.07, 45.86, 46.86 - y, 255);
     p.rect(2.43, y + 1.43, 45.14, 46.14 - y); p.rect(2.8, y + 1.8, 44.4, 45.4 - y, 255);
   }
-  await p.text(status, 3, y + 1, 44, 47 - y, st.mm, { center: true, white: !!st.black });
+  await p.text(status, 3, y + 1, 44, 47 - y, named && st.frame ? 4.8 : st.mm, { center: true, white: !!st.black });
   frame(p);
 }
 
