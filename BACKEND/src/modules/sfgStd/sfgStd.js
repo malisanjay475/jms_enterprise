@@ -196,29 +196,34 @@ async function arrivingQty(db, { mouldNumber, factoryId, std }) {
 const onItsWay = (qty) => `Labels wait. The new STD SFG Qty ${qty} is on its way from the main server.`;
 
 /**
- * A rejected qty (c) of a setup (s) still stands. It ends when the setup is answered again
- * (it then has another answer), when a later setup of the job is answered "Yes, right", or
- * when the JMS Supervisor confirms a qty of the mould later.
+ * The rejected qty a job still has to answer, or null. It holds the whole job (every setup
+ * of it) until any setup of the job is answered after the rejected answer, or the JMS
+ * Supervisor confirms a qty of the mould later.
  */
-const REJECTION_STANDS = `c.status = 'REJECTED'
+async function jobRejection(db, { planId, factoryId }) {
+  if (!clean(planId)) return null;
+  const { rows } = await db.query(
+    `SELECT c.status AS change_status, c.entered_qty, c.final_qty, c.reason, c.decided_by, c.decided_at
+       FROM std_actual s JOIN sfg_std_changes c ON c.sync_id = s.sfg_std_change
+      WHERE s.plan_id = $1 AND ($2::int IS NULL OR s.factory_id = $2 OR s.factory_id IS NULL) AND c.status = 'REJECTED'
         AND NOT EXISTS (SELECT 1 FROM sfg_std_changes k
                          WHERE k.status = 'CONFIRMED' AND k.decided_at > c.decided_at
                            AND UPPER(TRIM(k.mould_number)) = UPPER(TRIM(c.mould_number)) AND k.mould_factory_id IS NOT DISTINCT FROM c.mould_factory_id)
+        -- A later "Wrong" counts only when its request is here too (it may still be on its way by sync).
         AND NOT EXISTS (SELECT 1 FROM std_actual r
-                         WHERE r.plan_id = s.plan_id AND r.factory_id IS NOT DISTINCT FROM s.factory_id
-                           AND r.sfg_std_answer = 'RIGHT' AND r.sfg_std_at > c.decided_at)`;
-
-/** Why a job prints no labels after a Reject (any of its setups), or null. */
-async function rejectedJobError(db, { planId, factoryId }) {
-  if (!clean(planId)) return null;
-  await ensureSfgStdSchema(db);
-  const { rows } = await db.query(
-    `SELECT c.entered_qty FROM std_actual s JOIN sfg_std_changes c ON c.sync_id = s.sfg_std_change
-      WHERE s.plan_id = $1 AND ($2::int IS NULL OR s.factory_id = $2 OR s.factory_id IS NULL) AND ${REJECTION_STANDS}
+                         WHERE r.plan_id = s.plan_id AND r.factory_id IS NOT DISTINCT FROM s.factory_id AND r.sfg_std_at > s.sfg_std_at
+                           AND (r.sfg_std_answer = 'RIGHT' OR EXISTS (SELECT 1 FROM sfg_std_changes rc WHERE rc.sync_id = r.sfg_std_change)))
       ORDER BY c.decided_at DESC LIMIT 1`, [clean(planId), factoryId || null]);
-  return rows[0]
-    ? `Labels wait. The JMS Supervisor rejected ${rows[0].entered_qty}. The Moulding Supervisor must confirm STD SFG Qty again in the Supervisor app.`
-    : null;
+  return rows[0] || null;
+}
+
+const rejectedText = (r) => `Labels wait. The JMS Supervisor rejected ${r.entered_qty}. The Moulding Supervisor must confirm STD SFG Qty again in the Supervisor app.`;
+
+/** Why a job prints no labels after a Reject, or null. */
+async function rejectedJobError(pool, key) {
+  await ensureSfgStdSchema(pool);
+  const r = await jobRejection(pool, key);
+  return r ? rejectedText(r) : null;
 }
 
 async function setupRow(db, { planId, shift, date, machine, factoryId }) {
@@ -226,7 +231,7 @@ async function setupRow(db, { planId, shift, date, machine, factoryId }) {
     `SELECT s.id, s.sfg_std_answer, s.sfg_std_qty, s.sfg_std_by, s.sfg_std_at, s.sfg_std_change::text AS sfg_std_change,
             c.status AS change_status, c.entered_qty, c.final_qty, c.reason, c.decided_by, c.decided_at
        FROM std_actual s
-       LEFT JOIN sfg_std_changes c ON c.sync_id = s.sfg_std_change AND (c.status <> 'REJECTED' OR (${REJECTION_STANDS}))
+       LEFT JOIN sfg_std_changes c ON c.sync_id = s.sfg_std_change AND c.status <> 'REJECTED'
       WHERE s.plan_id = $1 AND s.shift = $2 AND s.dpr_date::date = $3::date AND s.machine = $4
         AND ($5::int IS NULL OR s.factory_id = $5 OR s.factory_id IS NULL)
       ORDER BY s.id DESC LIMIT 1`, [String(planId), shift, date, machine, factoryId || null]);
@@ -240,10 +245,12 @@ const isConfirmed = (setup) => Boolean(setup && setup.sfg_std_at) && setup.chang
 async function setupState(pool, key, mould) {
   await ensureSfgStdSchema(pool);
   const m = mould === undefined ? await planMould(pool, key) : mould;
-  const setup = await setupRow(pool, key);
-  if (!m || !m.mould_number) return { mould: null, setup, std: null, pending: null, confirmed: true };
+  const rejection = await jobRejection(pool, key);
+  const own = await setupRow(pool, key);
+  const setup = own && rejection ? { ...own, ...rejection } : own;
+  if (!m || !m.mould_number) return { mould: null, setup, std: null, pending: null, rejection: null, confirmed: true };
   const std = stdNumber(m.sfg_std_packing);
-  return { mould: m, setup, std, pending: await pendingFor(pool, m), confirmed: isConfirmed(setup) };
+  return { mould: m, setup, std, pending: await pendingFor(pool, m), rejection, confirmed: isConfirmed(setup) };
 }
 
 /** What the Supervisor app shows (part of /api/std-actual/status). */
@@ -386,13 +393,12 @@ async function entryState(pool, entryId) {
   if (!st.mould) return free;
   const running = /^running$/i.test(st.mould.plan_status || '');
   const answered = Boolean(st.setup && st.setup.sfg_std_at);
-  const rejected = await rejectedJobError(pool, { planId: d.plan_id, factoryId: d.factory_id });
   // A downtime entry of a job without a setup has nobody to ask.
   const needsAnswer = answered ? !st.confirmed : (d.production || Boolean(st.setup)) && !(d.old && (d.shift_over || !running));
   const out = { ...free, needsAnswer, mould: st.mould };
-  if (rejected) {
+  if (st.rejection) {
     out.wait = 'REJECTED';
-    out.message = rejected;
+    out.message = rejectedText(st.rejection);
   } else if (needsAnswer) {
     out.wait = 'CONFIRM';
     out.message = 'Labels wait. Moulding has still not confirmed the SFG Qty for this job.';
