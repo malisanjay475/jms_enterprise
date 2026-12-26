@@ -1320,7 +1320,7 @@
     // Every ACT box whose STD has a value must be filled before the setup counts as saved.
     const SETUP_FIELDS = [
       ['article', 'Article'], ['runner', 'Runner'], ['cavity', 'Cavity'], ['cycle', 'Cycle'],
-      ['pcshr', 'PCS/HR'], ['man', 'Man Power'], ['sfgqty', 'SFG Qty']
+      ['pcshr', 'PCS/HR'], ['man', 'Man Power']
     ];
     function missingSetupActuals() {
       const hasVal = id => {
@@ -1330,6 +1330,184 @@
       return SETUP_FIELDS
         .filter(([k]) => hasVal('std-' + k) && !hasVal('act-' + k))
         .map(([, label]) => label);
+    }
+
+    /* ---- STD SFG Qty check ----
+       For every setup the supervisor says whether the STD SFG Qty (pieces per bag, Mould
+       Master) is right. A wrong qty goes to the JMS Supervisor (DPR > Print STD Label >
+       SFG STD). The server refuses the setup, DPR and QC verify without the answer.
+       st   = the server's state of this setup (null while loading)
+       pick = answer chosen before the setup is saved; it is sent with Save Setup */
+    let sfg = { st: null, pick: null, edit: false, err: '', need: false, busy: false, auto: false, key: '' };
+
+    const sfgEsc = v => safe(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+    // Not el(): it caches the element, and this input is made again on every redraw.
+    const sfgQtyBox = () => document.getElementById('sfg-qty');
+    const setupEnteredBy = () =>
+      (typeof shiftTeamData !== 'undefined' && shiftTeamData && shiftTeamData.entry_person) ? shiftTeamData.entry_person : (session.username || '');
+    const sfgMissing = () => !!(sfg.st && sfg.st.mould && !sfg.st.confirmed && !sfg.pick);
+
+    function sfgLoad(st, key) {
+      // Same setup loaded again before it was saved: keep what was chosen.
+      const keep = sfg.key === key && st && !st.saved && st.std === (sfg.st && sfg.st.std);
+      sfg = { st: st || null, pick: keep ? sfg.pick : null, edit: false, err: '', need: false, busy: false, auto: false, key };
+      sfgDraw();
+    }
+
+    function sfgDraw() {
+      const box = el('sfg-box');
+      if (!box) return;
+      const st = sfg.st;
+      const pcs = n => `<div class="sfgq-std">${n ? `${Number(n)} <span>pcs per bag</span>` : 'Blank'}</div>`;
+      const link = t => `<button type="button" class="lnk" data-sfg="edit">${t}</button>`;
+      const off = sfg.busy ? ' disabled' : '';
+      let tone = 'ask', body = '';
+      if (!st) { box.className = 'std-card sfgq'; box.innerHTML = '<small>STD SFG Qty</small><p>Checking…</p>'; return; }
+
+      const entry = (back) => `<label for="sfg-qty">Correct SFG Qty (pcs per bag)</label>
+        <div class="sfgq-row"><input id="sfg-qty" type="number" inputmode="numeric" min="1" step="1"${off}>
+        <button type="button" class="primary" data-sfg="send"${off}>Confirm</button></div>
+        ${back ? '<button type="button" class="lnk" data-sfg="back">Back</button>' : ''}`;
+      const c = st.change;
+
+      if (!st.mould) {
+        tone = ''; body = '<p>This mould is not in Mould Master, so there is nothing to confirm.</p>';
+      } else if (sfg.edit) {
+        body = entry(true);
+      } else if (sfg.pick) {
+        tone = sfg.pick.answer === 'RIGHT' ? 'good' : 'wait';
+        body = sfg.pick.answer === 'RIGHT'
+          ? '<p>Confirmed right. Press Save Setup.</p>' + link('Change')
+          : `<p>Correct qty ${sfg.pick.qty}. Press Save Setup to send it to the JMS Supervisor.</p>` + link('Enter a different qty');
+      } else if (st.confirmed) {
+        tone = 'good';
+        if (c && c.status === 'PENDING') {
+          tone = 'wait';
+          body = `<p>Correct qty ${Number(c.entered_qty)} sent to JMS Supervisor. Waiting for confirmation.</p>` + link('Enter a different qty');
+        } else if (c && c.status === 'CONFIRMED') {
+          body = `<p>JMS Supervisor confirmed ${Number(c.final_qty)}</p>` + link('Change');
+        } else if (c && c.status === 'REJECTED') {
+          tone = 'wait';
+          body = `<p>JMS Supervisor kept the old STD${c.reason ? ': ' + sfgEsc(c.reason) : ''}</p>` + link('Change');
+        } else {
+          body = '<p>Confirmed right</p>' + link('Change');
+        }
+      } else if (st.pending) {
+        const n = Number(st.pending.qty);
+        body = `<p>New qty ${n} (entered by ${sfgEsc(st.pending.by)}) waits for the JMS Supervisor. Is ${n} right?</p>
+          <div class="sfgq-two"><button type="button" class="yes" data-sfg="same"${off}>Yes, ${n}</button>
+          <button type="button" class="no" data-sfg="edit"${off}>Wrong</button></div>`;
+      } else if (!st.std) {
+        body = (c && c.status === 'REJECTED'
+          ? `<p>JMS Supervisor rejected ${Number(c.entered_qty)}${c.reason ? ': ' + sfgEsc(c.reason) : ''}. Enter the correct qty.</p>`
+          : '<p>Not filled in Mould Master. Enter the correct qty.</p>') + entry(false);
+      } else {
+        body = `<p>Is this right?</p><div class="sfgq-two"><button type="button" class="yes" data-sfg="yes"${off}>Yes, right</button>
+          <button type="button" class="no" data-sfg="edit"${off}>Wrong</button></div>`;
+      }
+      box.className = 'std-card sfgq ' + (sfg.need && sfgMissing() ? 'need' : tone);
+      box.innerHTML = '<small>STD SFG Qty</small>' + (st.mould ? pcs(st.std) : '') + body
+        + (sfg.err ? `<p class="err" role="alert">${sfgEsc(sfg.err)}</p>` : '');
+    }
+
+    /** Red box with the reason in it, and scroll to it. */
+    function sfgNeed(why) {
+      sfg.need = true;
+      if (why) sfg.err = String(why);
+      sfgDraw();
+      const box = el('sfg-box');
+      if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function sfgSetupKey() {
+      const job = session.activeJob || {};
+      return [job.PlanID, el('d-shift').value || 'Day', el('d-date').value, job.Machine || session.machine].join('|');
+    }
+
+    function sfgChoose(answer, qty) {
+      const st = sfg.st;
+      sfg.edit = false; sfg.err = ''; sfg.need = false;
+      if (!st.saved) {
+        sfg.pick = { answer, qty };
+        sfgDraw();
+        el('std-msg').textContent = '';
+        // "All" logins: the setup was filled with STD values and waited only for this.
+        if (sfg.auto) saveStdActual();
+        return;
+      }
+      const job = session.activeJob;
+      const key = sfg.key;
+      sfg.busy = true;
+      sfgDraw();
+      apiFetch('/api/std-actual/sfg-std', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session: { username: session.username, line: session.line },
+          payload: {
+            PlanID: String(job.PlanID || ''), Shift: el('d-shift').value || 'Day', DprDate: el('d-date').value || '',
+            Machine: job.Machine || session.machine || '', OrderNo: job.OrderNo || (job._all || {})['Order No'] || '',
+            EnteredBy: setupEnteredBy(), SfgStdAnswer: answer, SfgStdQty: qty, SfgStdSeen: st.std
+          }
+        })
+      })
+        .then(r => r.json())
+        .then(r => {
+          if (sfg.key !== key) return; // another job was opened meanwhile
+          if (r && r.ok) {
+            sfgLoad(r.data, key);
+            validateForm(); // clears the old error
+            el('std-msg').innerHTML = '<span class="ok">STD SFG Qty confirmed — you can submit DPR.</span>';
+          } else if (r && r.code === 'SFG_STD_CHANGED') {
+            return checkStdStatus().then(() => sfgNeed(r.error));
+          } else {
+            sfg.busy = false; sfg.err = (r && r.error) || 'Not saved. Try again.'; sfgDraw();
+          }
+        })
+        .catch(() => {
+          if (sfg.key !== key) return;
+          sfg.busy = false; sfg.err = 'Not saved. Check the network and try again.'; sfgDraw();
+        });
+    }
+
+    function sfgClick(e) {
+      const b = e.target.closest('[data-sfg]');
+      if (!b || sfg.busy || !sfg.st) return;
+      const a = b.dataset.sfg, st = sfg.st;
+      if (a === 'yes') return sfgChoose('RIGHT', st.std);
+      if (a === 'same') return sfgChoose('WRONG', st.pending.qty);
+      if (a === 'edit' || a === 'back') {
+        sfg.edit = a === 'edit'; sfg.err = '';
+        sfgDraw();
+        if (sfg.edit) sfgQtyBox().focus();
+        return;
+      }
+      // send
+      const typed = String(sfgQtyBox().value || '').trim();
+      const n = /^\d+$/.test(typed) ? Number(typed) : 0;
+      const bad = !n ? 'Enter a whole number above 0.'
+        : n > 100000 ? 'Enter a whole number up to 100000.'
+          : (n === st.std && !st.pending) ? 'This is the same as STD. Go back and press "Yes, right".' : '';
+      if (bad) {
+        sfg.err = bad; sfgDraw();
+        sfgQtyBox().value = typed; sfgQtyBox().focus();
+        return;
+      }
+      sfgChoose('WRONG', n);
+    }
+    if (el('sfg-box')) {
+      el('sfg-box').addEventListener('click', sfgClick);
+      el('sfg-box').addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.id === 'sfg-qty') { e.preventDefault(); el('sfg-box').querySelector('[data-sfg="send"]').click(); }
+      });
+    }
+
+    /** DPR on a setup without the answer: say so, keep the form, show the box. */
+    function sfgBlocksDpr() {
+      if (!sfgMissing() || !sfg.st.saved) return '';
+      return sfg.st.change && sfg.st.change.status === 'REJECTED'
+        ? 'DPR not saved. The JMS Supervisor rejected the qty and STD SFG Qty is still blank. Enter the correct qty first, then submit again.'
+        : 'DPR not saved. This setup was saved before the update. Confirm STD SFG Qty first, then submit again.';
     }
 
     function saveStdActual() {
@@ -1343,6 +1521,16 @@
       if (missing.length) {
         el('std-msg').innerHTML = '<span class="err">Fill all Actual values first: ' + missing.join(', ') + '</span>';
         alert('Fill all Actual values before saving the setup.\n\nMissing: ' + missing.join(', '));
+        return;
+      }
+
+      if (!sfg.st) {
+        el('std-msg').innerHTML = '<span class="err">Setup not saved. Wait until STD SFG Qty is loaded, or open the job again.</span>';
+        return;
+      }
+      if (sfgMissing()) {
+        el('std-msg').innerHTML = '<span class="err">Setup not saved. Confirm STD SFG Qty first.</span>';
+        sfgNeed('Setup not saved. Confirm STD SFG Qty first.');
         return;
       }
 
@@ -1406,8 +1594,8 @@
         CycleActual: el('act-cycle').value,
         PcsHrActual: el('act-pcshr').value,
         ManActual: el('act-man').value,
-        EnteredBy: (typeof shiftTeamData !== 'undefined' && shiftTeamData && shiftTeamData.entry_person) ? shiftTeamData.entry_person : (session.username || ''),
-        SfgQtyActual: el('act-sfgqty').value,
+        EnteredBy: setupEnteredBy(),
+        ...(sfg.pick ? { SfgStdAnswer: sfg.pick.answer, SfgStdQty: sfg.pick.qty, SfgStdSeen: sfg.st.std } : {}),
         OperatorActivities: JSON.stringify({
           mp1: el('act-ops-mp1').value || '',
           mp2: el('act-ops-mp2').value || ''
@@ -1431,9 +1619,16 @@
           if (r && r.ok) {
             el('std-msg').innerHTML = '<span class="ok">Saved.</span>';
             setupDone = true;
+            if (r.sfg) sfgLoad(r.sfg, sfgSetupKey());
+            else if (sfg.st) { sfg.st.saved = true; sfgDraw(); }
           } else {
-            el('std-msg').innerHTML = '<span class="err">' + ((r && r.error) || 'Failed') + '</span>';
+            const saveError = (r && r.error) || 'Failed';
+            el('std-msg').innerHTML = '<span class="err">' + saveError + '</span>';
             setupDone = false;
+            // Mould Master or the waiting qty changed meanwhile: show the new one.
+            if (r && /^SFG_STD/.test(r.code || '')) {
+              sfgRefresh().then(() => sfgNeed(saveError));
+            }
           }
           validateForm();
           renderColorPlanTable(job);
@@ -1446,9 +1641,21 @@
         .finally(() => hideLoading());
     }
 
+    /** Load only the STD SFG Qty state again; the values typed in the setup stay. */
+    function sfgRefresh() {
+      const job = session.activeJob || {};
+      const p = new URLSearchParams({
+        planId: String(job.PlanID || ''), shift: el('d-shift').value || 'Day', date: el('d-date').value || '',
+        machine: job.Machine || session.machine || ''
+      });
+      return apiFetch('/api/std-actual/status?' + p).then(r => r.json())
+        .then(r => { sfg.pick = null; sfgLoad(r && r.data && r.data.sfg, sfgSetupKey()); })
+        .catch(() => {});
+    }
+
     function checkStdStatus() {
       const job = session.activeJob;
-      if (!job) return;
+      if (!job) return Promise.resolve();
 
       const shift = el('d-shift').value || 'Day';
       const dprDate = el('d-date').value || '';
@@ -1467,8 +1674,10 @@
       const ids = [
         'act-article', 'act-runner', 'act-cavity',
         'act-cycle', 'act-pcshr', 'act-man',
-        'act-sfgqty', 'ops-selector-mp1', 'ops-selector-mp2'
+        'ops-selector-mp1', 'ops-selector-mp2'
       ];
+      const setupKey = sfgSetupKey();
+      if (sfg.key !== setupKey) sfgLoad(null, setupKey);
 
       show('std-actual-card');
       ids.forEach(id => el(id).disabled = true);
@@ -1484,10 +1693,11 @@
         `&date=${encodeURIComponent(String(dprDate || ''))}` +
         `&machine=${encodeURIComponent(String(machine || ''))}`;
 
-      apiFetch(url)
+      return apiFetch(url)
         .then(r => r.json())
         .then(res => {
           console.log('std-actual/status raw:', res);
+          if (sfgSetupKey() !== setupKey) return; // another job or date was opened meanwhile
           ids.forEach(id => el(id).disabled = false);
 
           if (!res) {
@@ -1521,8 +1731,8 @@
             setStd('std-cycle', s.cycle_std);
             setStd('std-pcshr', s.pcshr_std);
             setStd('std-man', s.man_std);
-            setStd('std-sfgqty', s.sfgqty_std);
           }
+          sfgLoad(data.sfg || { mould: null, saved: !!data.done, confirmed: true }, setupKey);
 
           if (!data.done) {
 
@@ -1538,8 +1748,15 @@
               el('act-cycle').value = data.std.cycle_std || '';
               el('act-pcshr').value = data.std.pcshr_std || '';
               el('act-man').value = data.std.man_std || '';
-              el('act-sfgqty').value = data.std.sfgqty_std || '';
               // el('act-ops').value = ''; // Keep empty
+
+              if (sfgMissing()) {
+                sfg.auto = true;
+                setupDone = false;
+                el('std-msg').innerHTML = '<span class="warn">Confirm STD SFG Qty. The setup then saves by itself.</span>';
+                validateForm();
+                return;
+              }
 
               // Trigger Save
               el('std-msg').innerHTML = '<span class="warn" style="color:#2563eb">Auto-saving STD values (All Access)...</span>';
@@ -1555,7 +1772,6 @@
             el('act-pcshr').value = '';
             el('act-man').value = '';
             // el('act-name').value = session.username || ''; // REMOVED
-            el('act-sfgqty').value = '';
             el('act-ops-mp1').value = '';
             el('act-ops-mp2').value = '';
             renderOpsChips('mp1');
@@ -1578,7 +1794,6 @@
           const pcs = row.ACTPCS_HR ?? row.pcshr_act ?? '';
           const man = row.ACTMANPOWER ?? row.man_act ?? '';
           const ent = row.EnteredBy ?? row.entered_by ?? session.username ?? '';
-          const sfg = row.SfgQtyActual ?? row.SFGQtyActual ?? row.sfgqty_act ?? '';
           const ops = row.OperatorActivities ?? row.operator_activities ?? '';
 
           el('act-article').value = String(art ?? '');
@@ -1589,7 +1804,6 @@
           el('act-man').value = String(man ?? '');
           if (typeof validateActWeight === 'function') validateActWeight();
           // el('act-name').value = String(ent ?? ''); // REMOVED
-          el('act-sfgqty').value = String(sfg ?? '');
           // Backwards Compat Logic: Try Parse JSON, else String
           let loadedOps = { mp1: '', mp2: '' };
           try {
@@ -1618,8 +1832,9 @@
             validateForm();
             return;
           }
-          el('std-msg').innerHTML =
-            '<span class="ok">Setup loaded — you can submit DPR.</span>';
+          el('std-msg').innerHTML = sfgMissing()
+            ? '<span class="warn">Confirm STD SFG Qty, then you can submit DPR.</span>'
+            : '<span class="ok">Setup loaded — you can submit DPR.</span>';
           setupDone = true;
           validateForm();
         })
@@ -2854,7 +3069,6 @@
       el('std-cycle').value = safe(all['STD Cycle Time'] || '');
       el('std-pcshr').value = safe(all['STD PCS/HR'] || all['STD PCS per HR'] || '');
       el('std-man').value = safe(all['STD MAN POWER'] || all['STD Man Power'] || '');
-      el('std-sfgqty').value = safe(all['SFG Qty'] || all['Sfg Qty'] || all['STD SFG Qty'] || '');
     }
 
     /* JOB COMPLIANCE SUMMARY LOGIC */
@@ -3439,6 +3653,12 @@
         unlockSubmitBtn();
         return;
       }
+      if (sfgBlocksDpr()) {
+        el('submit-errors').textContent = sfgBlocksDpr();
+        sfgNeed(sfgBlocksDpr());
+        unlockSubmitBtn();
+        return;
+      }
 
       if (appSettings.geofence_enabled === 'true') {
         if (!lastGeo || !insideGeofence(lastGeo.lat, lastGeo.lng, lastGeo.acc)) {
@@ -3652,6 +3872,10 @@
           } else {
             el('submit-errors').textContent =
               (r && r.error) ? String(r.error) : 'Save failed due to an unknown error.';
+            if (r && r.code === 'SFG_STD_CONFIRM') {
+              el('dpr-msg').textContent = '';
+              checkStdStatus().then(() => { el('submit-errors').textContent = String(r.error); sfgNeed(r.error); });
+            }
           }
         })
         .catch(err => {
@@ -3946,6 +4170,10 @@
             updateFilledSlots();
           } else {
             el('mc-msg').innerHTML = '<span class="err">' + ((r && r.error) || 'Failed') + '</span>';
+            if (r && r.code === 'SFG_STD_CONFIRM') {
+              closeMc();
+              sfgRefresh().then(() => { el('submit-errors').textContent = String(r.error); sfgNeed(r.error); });
+            }
           }
         })
         .catch(err => {

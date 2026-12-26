@@ -56,6 +56,9 @@ const labelQueue = require('../modules/jobLabels/labelQueue');
 const directPrinter = require('../modules/jobLabels/directPrinter');
 const { datedJobs } = require('../modules/jobLabels/labelDate');
 const { withHistory } = require('../modules/jobLabels/printHistory');
+const sfgStd = require('../modules/sfgStd/sfgStd');
+const sfgStdWaits = require('../modules/sfgStd/labelWaits');
+const { registerSfgStdRoutes, whoEntered } = require('../modules/sfgStd/registerSfgStdRoutes');
 const {
   checkBruteForce: _checkBruteForce,
   recordLoginFailure: _recordLoginFailure,
@@ -7898,7 +7901,7 @@ app.post('/api/std-actual/save', async (req, res) => {
     const {
       PlanID, Shift, DprDate, Machine, OrderNo, MouldName,
       ArticleActual, RunnerActual, CavityActual, CycleActual,
-      PcsHrActual, ManActual, EnteredBy, SfgQtyActual, OperatorActivities
+      PcsHrActual, ManActual, EnteredBy, OperatorActivities
     } = payload || {};
     const factoryId = await resolveSaveFactory(q, {
       factoryId: getFactoryId(req), planId: PlanID, orderNo: OrderNo, machine: Machine
@@ -7935,6 +7938,19 @@ app.post('/api/std-actual/save', async (req, res) => {
       console.warn('[std-actual/save] validation guard skipped:', guardErr.message);
     }
 
+    // STD SFG Qty must be confirmed with the setup (src/modules/sfgStd). Checked before
+    // anything is written; a setup that was answered already may be saved again without it.
+    const sfgKey = { planId: String(PlanID || ''), shift: Shift, date: DprDate, machine: Machine, factoryId };
+    let sfgAnswer = null;
+    if (PlanID) {
+      const sfg = await sfgStd.setupState(pool, sfgKey);
+      if (sfg.mould) {
+        sfgAnswer = sfgStd.readAnswer(payload);
+        if (sfgAnswer) sfgStd.checkAnswer(sfgAnswer, sfg);
+        else if (!sfg.confirmed) throw sfgStd.userError(sfgStd.NOT_SAVED + sfgStd.OLD_APP, 'SFG_STD_CONFIRM');
+      }
+    }
+
     await q(
       `
       WITH updated AS (
@@ -7949,43 +7965,46 @@ app.post('/api/std-actual/save', async (req, res) => {
                pcshr_act           = $12,
                man_act             = $13,
                entered_by          = $14,
-               sfgqty_act          = $15,
-               operator_activities = $16,
-               geo_lat             = $17,
-               geo_lng             = $18,
-               geo_acc             = $19,
-               factory_id          = COALESCE($20, factory_id),
+               operator_activities = $15,
+               geo_lat             = $16,
+               geo_lng             = $17,
+               geo_acc             = $18,
+               factory_id          = COALESCE($19, factory_id),
                is_deleted          = false,
                updated_at          = NOW()
          WHERE plan_id = $1
            AND shift = $2
            AND dpr_date::date = $3::date
            AND machine = $5
-           AND ($20::int IS NULL OR factory_id = $20 OR factory_id IS NULL)
+           AND ($19::int IS NULL OR factory_id = $19 OR factory_id IS NULL)
          RETURNING id
       )
       INSERT INTO std_actual (
         plan_id, shift, dpr_date, line, machine, order_no, mould_name,
         article_act, runner_act, cavity_act, cycle_act,
-        pcshr_act, man_act, entered_by, sfgqty_act, operator_activities,
+        pcshr_act, man_act, entered_by, operator_activities,
         geo_lat, geo_lng, geo_acc, factory_id,
         created_at, updated_at
       )
       SELECT
         $1,$2,$3,$4,$5,$6,$7,
         $8,$9,$10,$11,
-        $12,$13,$14,$15,$16,
-        $17,$18,$19,$20,
+        $12,$13,$14,$15,
+        $16,$17,$18,$19,
         NOW(), NOW()
       WHERE NOT EXISTS (SELECT 1 FROM updated)
       `,
       [
         PlanID, Shift, DprDate, session?.line || null, Machine, OrderNo, MouldName,
         toNum(ArticleActual), toNum(RunnerActual), toNum(CavityActual), toNum(CycleActual),
-        toNum(PcsHrActual), toNum(ManActual), EnteredBy || null, toNum(SfgQtyActual), OperatorActivities || null,
+        toNum(PcsHrActual), toNum(ManActual), EnteredBy || null, OperatorActivities || null,
         geo?.lat || null, geo?.lng || null, geo?.accuracy || null, factoryId
       ]
     );
+    // Also fills sfgqty_act with the qty the supervisor confirmed.
+    if (sfgAnswer) {
+      await sfgStdRoutes.answer(sfgKey, sfgAnswer, { by: whoEntered(payload, session, req), line: session?.line, orderNo: OrderNo });
+    }
 
     // Setup saved → refresh the DPR Compliance Summary now (it reads std_actual and is
     // cached for up to 5 min). This line was only in a dead duplicate handler that the
@@ -7996,8 +8015,9 @@ app.post('/api/std-actual/save', async (req, res) => {
       syncService.triggerSync();
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, ...(sfgAnswer ? { sfg: sfgStd.publicState(await sfgStd.setupState(pool, sfgKey)) } : {}) });
   } catch (e) {
+    if (e && e.sfgStd) return res.status(e.httpStatus).json({ ok: false, error: e.message, code: e.code });
     console.error('std-actual/save', e);
     sendServerError(res, e);
   }
@@ -8045,32 +8065,10 @@ app.get('/api/std-actual/status', async (req, res) => {
     // this factory, and the mould prefers the plan's own factory -- the same rule as
     // DPR Compliance.
     let std = {};
+    let sfg = null;
     if (planId) {
       try {
-        const planRows = await q(`
-          SELECT m.std_wt_kg, m.runner_weight, m.no_of_cav, m.cycle_time,
-                 m.pcs_per_hour, m.manpower, m.sfg_std_packing
-          FROM plan_board pb
-          LEFT JOIN mould_planning_summary mps
-            ON mps.or_jr_no = pb.order_no AND mps.mould_name = pb.mould_name
-          LEFT JOIN LATERAL (
-            SELECT mm.* FROM moulds mm
-            WHERE UPPER(TRIM(mm.mould_number)) = UPPER(TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')))
-              AND TRIM(COALESCE(NULLIF(TRIM(mps.mould_no),''), NULLIF(TRIM(pb.mould_code),''), '')) <> ''
-            ORDER BY (mm.factory_id IS NOT DISTINCT FROM pb.factory_id) DESC,
-                     mm.updated_at DESC NULLS LAST, mm.id DESC
-            LIMIT 1
-          ) m ON TRUE
-          WHERE pb.plan_id = $1
-            AND ($3::int IS NULL OR pb.factory_id = $3 OR pb.factory_id IS NULL)
-          ORDER BY (TRIM(COALESCE(pb.machine, '')) = $2::text) DESC,
-                   (pb.factory_id IS NOT DISTINCT FROM $3::int) DESC,
-                   (mps.mould_no IS NOT NULL) DESC,
-                   (m.no_of_cav IS NOT NULL) DESC NULLS LAST,
-                   m.updated_at DESC NULLS LAST, m.id DESC
-          LIMIT 1
-        `, [planId, String(machine || '').trim(), factoryId]);
-        const r0 = planRows.length ? planRows[0] : null;
+        const r0 = await sfgStd.planMould(pool, { planId, machine, factoryId });
         if (r0) {
           std = {
             article_std: r0.std_wt_kg,
@@ -8083,13 +8081,14 @@ app.get('/api/std-actual/status', async (req, res) => {
             sfgqty_std: String(r0.sfg_std_packing ?? '').trim() || null
           };
         }
+        sfg = sfgStd.publicState(await sfgStd.setupState(pool, { planId, shift, date, machine, factoryId }, r0));
       } catch (err) {
         console.error('Error fetching standards (MouldNo Logic)', err);
       }
     }
 
-    if (!rows.length) return res.json({ ok: true, data: { done: false, std } });
-    res.json({ ok: true, data: { done: true, row: rows[0], std } });
+    if (!rows.length) return res.json({ ok: true, data: { done: false, std, sfg } });
+    res.json({ ok: true, data: { done: true, row: rows[0], std, sfg } });
 
   } catch (e) {
     console.error('std-actual/status', e);
@@ -8393,6 +8392,12 @@ app.post('/api/dpr/submit', async (req, res) => {
       factoryId, planId: PlanID, orderNo: OrderNo, machine: Machine
     });
     if (!saveFactoryId) return res.status(400).json({ ok: false, error: NO_FACTORY_MESSAGE });
+
+    // STD SFG Qty of this setup must be confirmed first (src/modules/sfgStd).
+    const sfgError = await sfgStd.dprBlock(pool,
+      { planId: PlanID, shift: Shift, date: Date, machine: Machine, factoryId: saveFactoryId },
+      { production: isProductionEntry, entryType: EntryType });
+    if (sfgError) return res.json({ ok: false, error: sfgError, code: 'SFG_STD_CONFIRM' });
 
     // --- [NEW] QUICK ACTION CONTINUITY LOGIC ---
     if (Machine && Date && Shift && HourSlot) {
@@ -20593,8 +20598,11 @@ async function jobLabelSummary(job, factoryId) {
   // Set to No: nothing to put right, so the QC auto queue stays silent (sfgLabelOff).
   const labelOff = normalizeSfgLabelPrint(h.sfg_label_print) === 'No';
   if (blocked && labelOff) throw Object.assign(jobCardPrintError(409, blocked), { sfgLabelOff: true });
-  const sfgStd = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
-  if (!sfgStd) {
+  // A new STD SFG Qty waits for the JMS Supervisor: labels wait for the final qty.
+  const newStd = await sfgStd.pendingLabelError(pool, h.mould_no, factoryId, h.sfg_std_packing);
+  if (newStd) throw jobCardPrintError(409, newStd);
+  const stdQty = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
+  if (!stdQty) {
     throw jobCardPrintError(400, 'SFG STD Packing is missing in Mould Master. Fill SFG STD PACKING first, then print labels.');
   }
   if (blocked) throw jobCardPrintError(409, blocked);
@@ -20635,13 +20643,13 @@ async function jobLabelSummary(job, factoryId) {
     jc_no: jcNo,
     plan_id: planId,
     our_code: jobLabelClean(job.our_code || h.our_code),
-    sfg_std: sfgStd,
+    sfg_std: stdQty,
     plan_qty: planQty,
-    total_labels: Math.ceil(planQty / sfgStd),
+    total_labels: Math.ceil(planQty / stdQty),
     printed_qty: printedQty,
     printed_labels: printedLabels,
     remaining_qty: remainingQty,
-    remaining_labels: Math.ceil(remainingQty / sfgStd),
+    remaining_labels: Math.ceil(remainingQty / stdQty),
     colours
   };
 }
@@ -20910,6 +20918,8 @@ app.post('/api/qc/labels/print', async (req, res) => {
       return res.json({ ok: false, error: 'qc_status must be OK, HOLD, REWORK or REJECT' });
     }
     const { entry, job } = await qcLabelEntry(b, factoryId);
+    const std = await sfgStd.entryState(pool, entry.id);
+    if (std.wait) throw jobCardPrintError(409, std.message);
     const sum = await jobLabelSummary(job, factoryId);
     await ensureQcLabelCarryTables();
     const carryKey = qcLabelCarryKey(sum, entry.colour, statusKey, factoryId);
@@ -20982,65 +20992,77 @@ app.post('/api/qc/labels/print', async (req, res) => {
  * changes takes back the labels it queued before, unless they were already released:
  *   OK      good pieces, less any still on hold     REJECT  the entry's good pieces
  *   HOLD / REWORK  the held pieces; waiting OK labels are made again for the rest
- * Never throws: the check is saved either way. Returns { queued, carry_left, error }.
+ * Returns { queued, carry_left }.
+ */
+async function queueQcLabels(ref, action, qty, by, factoryId) {
+  const { entry, job } = await qcLabelEntry(ref, factoryId);
+  const out = { queued: 0, carry_left: 0 };
+  const issue = async (statusKey, pcs) => {
+    const pieces = Math.max(0, Math.round(jobLabelNum(pcs)));
+    if (!pieces) return;
+    const done = await q('SELECT 1 FROM qc_label_carry_log WHERE dpr_entry_id = $1 AND qc_status = $2 LIMIT 1',
+      [entry.id, JOB_LABEL_QC_STATUS[statusKey]]);
+    if (done.length) return; // already released or printed for this check
+    const sum = await jobLabelSummary(job, factoryId);
+    const key = qcLabelCarryKey(sum, entry.colour, statusKey, factoryId);
+    const carryIn = Math.max(0, Number((await q('SELECT qty FROM qc_label_carry WHERE carry_key = $1', [key]))[0]?.qty) || 0);
+    const full = Math.floor((pieces + carryIn) / sum.sfg_std);
+    if (full > 0 && sum.remaining_labels === 0) {
+      throw jobCardPrintError(409, `All labels for this job are printed (plan ${sum.plan_qty} pcs). Ask PPC to print more.`);
+    }
+    const r = await issueJobLabels(job, {
+      count: Math.min(full, sum.remaining_labels),
+      colour: entry.colour,
+      qcStatus: statusKey,
+      source: 'qc',
+      canOverPrint: false,
+      printedBy: by,
+      shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
+      dprEntryId: entry.id,
+      carry: { key, qty: pieces, short: false }
+    }, factoryId);
+    out.carry_left += r.carry_left;
+    if (!r.labels.length) return;
+    await labelQueue.enqueue(pool, {
+      labels: r.labels, carryLogId: r.carry_log_id, entry, qcStatus: JOB_LABEL_QC_STATUS[statusKey], by, factoryId
+    });
+    out.queued += r.labels.length;
+  };
+  // Pieces of this entry that are not on hold.
+  const free = async (good) => {
+    const h = await q(
+      `SELECT COALESCE(SUM(COALESCE(qty_on_hold, $2::numeric)), 0)::numeric AS qty FROM qc_holds
+        WHERE dpr_entry_id = $1 AND status = 'ACTIVE'`, [entry.id, jobLabelNum(good)]);
+    return jobLabelNum(good) - jobLabelNum(h[0]?.qty);
+  };
+
+  if (action === 'HOLD' || action === 'REWORK') {
+    const hadOk = await labelQueue.undoEntry(pool, entry.id, ['QC OK'], { reason: `QC ${action}`, by });
+    await issue(action, qty);
+    if (hadOk) {
+      const v = await q('SELECT qc_good_qty FROM qc_verifications WHERE dpr_entry_id = $1 LIMIT 1', [entry.id]);
+      await issue('OK', await free(v[0]?.qc_good_qty));
+    }
+  } else {
+    await labelQueue.undoEntry(pool, entry.id, ['QC OK', 'QC REJECT'], { reason: 'QC checked this entry again', by });
+    if (action === 'REJECT') await issue('REJECT', entry.good_qty);
+    else await issue('OK', await free(qty));
+  }
+  return out;
+}
+
+/**
+ * The same, for the check QC just saved. Never throws: the check is saved either way.
+ * While STD SFG Qty is not decided the labels wait (src/modules/sfgStd/labelWaits.js).
+ * Returns { queued, carry_left, error }.
  */
 async function autoQueueQcLabels(ref, action, qty, by, factoryId) {
   try {
     if (!(await labelQueue.autoQueueOn(pool, factoryId))) return null;
-    const { entry, job } = await qcLabelEntry(ref, factoryId);
-    const out = { queued: 0, carry_left: 0 };
-    const issue = async (statusKey, pcs) => {
-      const pieces = Math.max(0, Math.round(jobLabelNum(pcs)));
-      if (!pieces) return;
-      const done = await q('SELECT 1 FROM qc_label_carry_log WHERE dpr_entry_id = $1 AND qc_status = $2 LIMIT 1',
-        [entry.id, JOB_LABEL_QC_STATUS[statusKey]]);
-      if (done.length) return; // already released or printed for this check
-      const sum = await jobLabelSummary(job, factoryId);
-      const key = qcLabelCarryKey(sum, entry.colour, statusKey, factoryId);
-      const carryIn = Math.max(0, Number((await q('SELECT qty FROM qc_label_carry WHERE carry_key = $1', [key]))[0]?.qty) || 0);
-      const full = Math.floor((pieces + carryIn) / sum.sfg_std);
-      if (full > 0 && sum.remaining_labels === 0) {
-        throw jobCardPrintError(409, `All labels for this job are printed (plan ${sum.plan_qty} pcs). Ask PPC to print more.`);
-      }
-      const r = await issueJobLabels(job, {
-        count: Math.min(full, sum.remaining_labels),
-        colour: entry.colour,
-        qcStatus: statusKey,
-        source: 'qc',
-        canOverPrint: false,
-        printedBy: by,
-        shiftText: `${entry.shift || ''} ${entry.hour_slot || ''}`.trim(),
-        dprEntryId: entry.id,
-        carry: { key, qty: pieces, short: false }
-      }, factoryId);
-      out.carry_left += r.carry_left;
-      if (!r.labels.length) return;
-      await labelQueue.enqueue(pool, {
-        labels: r.labels, carryLogId: r.carry_log_id, entry, qcStatus: JOB_LABEL_QC_STATUS[statusKey], by, factoryId
-      });
-      out.queued += r.labels.length;
-    };
-    // Pieces of this entry that are not on hold.
-    const free = async (good) => {
-      const h = await q(
-        `SELECT COALESCE(SUM(COALESCE(qty_on_hold, $2::numeric)), 0)::numeric AS qty FROM qc_holds
-          WHERE dpr_entry_id = $1 AND status = 'ACTIVE'`, [entry.id, jobLabelNum(good)]);
-      return jobLabelNum(good) - jobLabelNum(h[0]?.qty);
-    };
-
-    if (action === 'HOLD' || action === 'REWORK') {
-      const hadOk = await labelQueue.undoEntry(pool, entry.id, ['QC OK'], { reason: `QC ${action}`, by });
-      await issue(action, qty);
-      if (hadOk) {
-        const v = await q('SELECT qc_good_qty FROM qc_verifications WHERE dpr_entry_id = $1 LIMIT 1', [entry.id]);
-        await issue('OK', await free(v[0]?.qc_good_qty));
-      }
-    } else {
-      await labelQueue.undoEntry(pool, entry.id, ['QC OK', 'QC REJECT'], { reason: 'QC checked this entry again', by });
-      if (action === 'REJECT') await issue('REJECT', entry.good_qty);
-      else await issue('OK', await free(qty));
-    }
-    return out;
+    const { entry } = await qcLabelEntry(ref, factoryId);
+    const waiting = await sfgStdWaits.holdCheck(pool, labelQueue, { entry, action, qty, by, factoryId });
+    if (waiting) return { queued: 0, carry_left: 0, error: waiting };
+    return await queueQcLabels({ dpr_entry_id: entry.id }, action, qty, by, factoryId);
   } catch (e) {
     if (e && e.sfgLabelOff) return null; // this mould prints no labels
     if (!(e && e.printStatus)) console.error('[labels] auto queue failed', e);
@@ -21086,6 +21108,15 @@ async function printPartBoxLabel({ carryKey, by, factoryId }) {
 }
 
 labelQueue.registerLabelQueueRoutes(app, pool, { makeMachineOrder, printPartBox: printPartBoxLabel });
+
+const sfgStdRoutes = registerSfgStdRoutes(app, pool, {
+  labelQueue,
+  play: queueQcLabels,
+  resolveFactory: (o) => resolveSaveFactory(q, o),
+  noFactoryMessage: NO_FACTORY_MESSAGE,
+  onMouldChanged: () => { ttlCacheClear('moulds'); ttlCacheClear('dprSummaryMatrix'); },
+  triggerSync: () => syncService.triggerSync()
+});
 
 // GET /api/qc/labels/jobs?machine= — the QC app's last print requests and their state.
 app.get('/api/qc/labels/jobs', async (req, res) => {
@@ -34337,6 +34368,10 @@ async function saveQcVerification(item, verified_by, factoryId) {
   // QC can mark an entry Rejected or as a Deviation; otherwise the qty match decides.
   const override     = ['Rejected', 'Deviation'].includes(String(status_override || '')) ? String(status_override) : null;
   const status       = override || ((good !== sgood || rej !== srej) ? 'Discrepancy' : 'Verified');
+  // No verify of any kind until Moulding confirmed STD SFG Qty. Rejecting stays possible.
+  if (dpr_entry_id !== null && status !== 'Rejected' && (await sfgStd.entryState(pool, dpr_entry_id)).needsAnswer) {
+    return { ok: false, error: sfgStd.CANNOT_VERIFY, code: 'SFG_STD_CONFIRM' };
+  }
   const params = [factoryId, dpr_entry_id, machine, dpr_date, shift, hour_slot,
                   sgood, srej, sshots, good, rej, verified_by, remarks || null, status];
   const conflict = dpr_entry_id !== null

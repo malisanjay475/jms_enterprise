@@ -177,6 +177,7 @@ const SYNC_ALL = [
     'mould_planning_summary',
     'mould_verify_notes',
     'moulds',
+    'sfg_std_changes',
     'notifications',
     'npd_files',
     'npd_products',
@@ -517,6 +518,8 @@ const CONFLICT_KEYS = {
     // Job Active Request (src/modules/jobActiveRequest): made on MAIN or any LOCAL, carries
     // factory_id; status changes (approve / reject / cancel) travel back by updated_at.
     job_active_requests: 'sync_id',
+    // STD SFG Qty changes (src/modules/sfgStd): entered and decided on any server, applied on MAIN.
+    sfg_std_changes: 'sync_id',
     // IT Helpdesk (src/modules/itHelpdesk): team list MAIN-only (id key); tickets raised on MAIN
     // or any LOCAL (sync_id, factory_id; status changes travel back by updated_at); history is
     // an append-only log (sync_id, linked by ticket_sync_id).
@@ -701,7 +704,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -787,7 +790,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-13: visitor management copy on LOCAL: vm_settings/gates/people/approvers/blocklist
 //             (MAIN-only), vm_visits / vm_visit_events (sync_id) / vm_visit_photos, both ways.
 // 2026-12-15: billing_barcode_parties (party_name), both ways; party columns on billing_barcode_master/_prints.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-15-billing-parties-v30';
+// 2026-12-26: sfg_std_changes (sync_id, factory_id), both ways; std_actual.sfg_std_*.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-26-sfg-std-changes-v31';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed
@@ -825,6 +829,7 @@ const VM_VISIT_UPSERT_RULE = (t) => `(
 // of the failure (a unique violation on a token column not in the conflict target),
 // so new tables with the same pattern need no code change here.
 const DECONFLICT_TOKEN_COLUMNS = ['sync_id', 'global_id'];
+const { SFG_STD_UPSERT_RULE, applyConfirmed: applyConfirmedSfgStd } = require('../src/modules/sfgStd/sfgStd');
 const tableColumnCache = new Map();
 const tableExistsCache = new Map();
 const jsonColumnCache = new Map();
@@ -1130,6 +1135,10 @@ router.post('/push', async (req, res) => {
         });
 
         const stats = await upsertData(table, normalized);
+        // Confirmed in the factory: write it into Mould Master now (a timer retries it).
+        if (table === 'sfg_std_changes') {
+            await applyConfirmedSfgStd(pool).catch((e) => console.error('[Sync] SFG STD apply failed:', e.message));
+        }
         if (stats.failed > 0) {
             // Partial row failures: log clearly but return 200 so the factory's
             // LAST_PUSH watermark still advances and new data keeps flowing.
@@ -1569,6 +1578,12 @@ async function ensureSyncRuntimeSchema(config = {}) {
         await require('../src/modules/jobLabels/sfgLabelFlag').ensureSfgLabelFlag(pool, { local: SERVER_TYPE === 'LOCAL' });
     } catch (e) {
         console.warn('[Sync] SFG label print column ensure failed:', e.message);
+    }
+    // STD SFG Qty check: sfg_std_changes and the std_actual.sfg_std_* columns.
+    try {
+        await require('../src/modules/sfgStd/sfgStd').ensureSfgStdSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] SFG STD schema ensure failed:', e.message);
     }
     // NPD tables are otherwise created on first page use; make them exist before the sweep
     // below, which skips (and never revisits) a missing table.
@@ -2752,6 +2767,7 @@ async function upsertData(table, data) {
                     ? `WHERE (EXCLUDED.updated_at > ${table}.updated_at OR ${table}.updated_at IS NULL)`
                     : '';
                 if (table === 'vm_visits' && hasUpdatedAtColumn) whereClause = `WHERE ${VM_VISIT_UPSERT_RULE(table)}`;
+                if (table === 'sfg_std_changes' && hasUpdatedAtColumn) whereClause = `WHERE ${SFG_STD_UPSERT_RULE(table)}`;
 
                 if (table === 'plan_board') {
                     whereClause += whereClause ? ' AND ' : 'WHERE ';
