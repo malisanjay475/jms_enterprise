@@ -9,7 +9,7 @@
  * the final qty. This table belongs to the server the QC app uses, like the print queue.
  */
 
-const { ensureSfgStdSchema, entryState, queuedStdIsOld } = require('./sfgStd');
+const { ensureSfgStdSchema, entryState, queuedStdIsOld, rejectedJobError } = require('./sfgStd');
 const { normalizeSfgLabelPrint } = require('../jobLabels/sfgLabelFlag');
 
 const MAX_TRIES = 5;
@@ -95,18 +95,20 @@ async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, by }) 
 
 /**
  * Check the print queue of this server against the STD: a new qty may have been entered or
- * confirmed on the other server. Runs before printing and every minute.
+ * confirmed on the other server, or a job's qty rejected there. Runs before printing and
+ * every minute.
  */
 async function recheckQueued(pool, labelQueue) {
   await ensureSfgStdSchema(pool);
   await labelQueue.ensureLabelQueueSchema(pool);
   const { rows } = await pool.query(
-    `SELECT DISTINCT UPPER(TRIM(labels->0->>'mould_no')) AS mould, factory_id, labels->0->>'sfg_std_packing' AS std
-       FROM label_print_jobs WHERE status = 'QUEUED' AND dpr_entry_id IS NOT NULL AND labels->0->>'mould_no' <> ''`);
+    `SELECT DISTINCT UPPER(TRIM(j.labels->0->>'mould_no')) AS mould, j.factory_id, j.labels->0->>'sfg_std_packing' AS std, d.plan_id
+       FROM label_print_jobs j JOIN dpr_hourly d ON d.id = j.dpr_entry_id
+      WHERE j.status = 'QUEUED' AND j.labels->0->>'mould_no' <> ''`);
   let n = 0;
   for (const r of rows) {
     const q = { mouldNumber: r.mould, factoryId: r.factory_id };
-    if (await queuedStdIsOld(pool, { ...q, std: r.std })) n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
+    if (await queuedStdIsOld(pool, { ...q, std: r.std }) || await rejectedJobError(pool, { planId: r.plan_id, factoryId: r.factory_id })) n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
   }
   return n;
 }
