@@ -503,6 +503,26 @@
       background: var(--surface-elevated);
     }
 
+    /* STD SFG Qty check */
+    .sfgq { border-width: 2px }
+    .sfgq.ask { border-color: #2563eb; background: #fff }
+    .sfgq.good { border-color: #059669; background: #f3fdf8 }
+    .sfgq.wait { border-color: #d97706; background: #fffcf2 }
+    .sfgq.need { border-color: #dc2626; background: #fff; box-shadow: 0 0 0 3px rgba(220,38,38,.15) }
+    .sfgq small { display: block; font-size: 12px; font-weight: 700; color: var(--muted) }
+    .sfgq-std { font-size: 2rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums }
+    .sfgq-std span { font-size: .95rem; font-weight: 600; color: var(--muted) }
+    .sfgq p { margin: 6px 0 8px; font-weight: 700 }
+    .sfgq.good p { color: #047857 }
+    .sfgq.wait p { color: #92400e }
+    .sfgq p.err { color: #b91c1c }
+    .sfgq label { display: block; font-weight: 700; margin-bottom: 4px }
+    .sfgq-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+    .sfgq-row { display: grid; grid-template-columns: 1fr auto; gap: 8px }
+    .sfgq button { min-height: 46px; font-weight: 700 }
+    .sfgq .yes { background: #059669; border-color: transparent; color: #fff }
+    .sfgq .no { background: #fff; border-color: #dc2626; color: #b91c1c }
+    .sfgq .lnk { border: 0; background: none; box-shadow: none; color: #2563eb; padding: 4px 0; min-height: 40px; font-size: 14px }
     .std-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 
     .std-pair > div {
@@ -1347,14 +1367,8 @@
               </div>
             </div>
 
-            <!-- NEW: SFG Qty STD/ACT -->
-            <div class="std-card">
-              <div class="std-pair">
-                <div><small>STD SFG Qty</small><input id="std-sfgqty" class="short" disabled></div>
-                <div><small>ACT SFG Qty</small><input id="act-sfgqty" class="short" placeholder="" inputmode="numeric">
-                </div>
-              </div>
-            </div>
+            <!-- STD SFG Qty: the supervisor confirms it for every setup (sfgDraw) -->
+            <div class="std-card sfgq" id="sfg-box"></div>
 
             <!-- Removed Supervisor Name input as per new requirement -->
 
@@ -1825,7 +1839,7 @@
       });
     })();
   </script>
-  <script src="/assets/supervisor-script-1.js?v=mob9"></script>
+  <script src="/assets/supervisor-script-1.js?v=mob11"></script>
   <script src="/assets/register-sw.js?v=release65"></script>
   <script src="/assets/app.min.js?v=1583"></script>
 

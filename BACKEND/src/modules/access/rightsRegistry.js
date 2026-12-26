@@ -71,6 +71,8 @@ const RIGHTS = [
     desc: 'Edit the manual figures on the One Page Report.', roles: ['planner'], matchLabel: true },
   { key: 'dpr.std_label_print', group: 'dpr', label: 'Print STD labels',
     desc: 'Print, reprint and remove the QC labels waiting in DPR > Print STD Label.', roles: ['jmssupervisor'], matchLabel: true },
+  { key: 'dpr.sfg_std_confirm', group: 'dpr', label: 'Confirm SFG STD changes',
+    desc: 'Confirm or reject the STD SFG Qty entered by supervisors (DPR > Print STD Label > SFG STD). Confirming changes Mould Master.', roles: ['jmssupervisor'], matchLabel: true },
 
   // Planning
   { key: 'planning.delete_plan', group: 'planning', label: 'Delete plans',
