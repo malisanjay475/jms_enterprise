@@ -11,8 +11,46 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.305.2",
+  "latest": "1.306.1",
   "versions": [
+    {
+      "version": "1.306.1",
+      "date": "2026-12-26",
+      "title": "Smoother updates and a smaller JMS Chat app",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "The JMS Chat Android app (3.21.2) is optimised: a smaller download that also meets Google Play's new rule." },
+            { "type": "fix", "text": "While JMS was being updated, saving or loading data could fail for a few seconds. The server now has enough room for the old and new version to run together." }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.306.0",
+      "date": "2026-12-26",
+      "title": "Invoice Monitoring: dashboard with charts and a new look",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New Dashboard for managers: a pie chart of who holds the open invoices, bar charts of invoices that came in and were completed, late invoices, time in each step, top vendors and the count at the dock."
+            },
+            {
+              "type": "feat",
+              "text": "Choose today, 7 days, 30 days, this month, 3 months or your own dates. Tap a figure or a chart to open the invoices behind it."
+            },
+            {
+              "type": "improvement",
+              "text": "New look on every tab. Your own work is now under My work, as cards with one button each, and every department has its own colour."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.305.2",
       "date": "2026-12-26",
