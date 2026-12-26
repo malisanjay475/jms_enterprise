@@ -321,6 +321,7 @@ describe('dashboard charts', () => {
     expect(chartPeriod('x', '', '2026-12-26')).toMatchObject({ from: '2026-12-01', to: '2026-12-26' });
     expect(chartPeriod('2026-12-20', '2026-12-10')).toMatchObject({ from: '2026-12-01', to: '2026-12-10' });
     expect(chartPeriod('1900-01-01', '2026-12-26').days).toBe(1096);
+    expect(chartPeriod(['2026-12-01', 'x'], ['2026-12-10'], '2026-12-26')).toMatchObject({ from: '2026-12-01', to: '2026-12-10' });
   });
   test('pie: one arc per part that has something, together the whole circle', () => {
     const svg = C.donut([{ label: 'Store', n: 3, color: '#111' }, { label: 'Dock', n: 0, color: '#222' }, { label: 'H.O.', n: 1, color: '#333' }], { unit: 'open' });

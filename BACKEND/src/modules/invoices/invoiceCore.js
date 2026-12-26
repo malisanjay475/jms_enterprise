@@ -73,6 +73,7 @@ const istToday = (now = Date.now()) => new Date(now + 330 * 60000).toISOString()
 function chartPeriod(from, to, today = istToday()) {
   const at = (d) => Date.parse(`${d}T00:00:00Z`);
   const iso = (t) => new Date(t).toISOString().slice(0, 10);
+  from = String(from || ''); to = String(to || ''); // a repeated ?from= arrives as an array
   if (!isDay(to)) to = today;
   if (!isDay(from) || from > to) from = `${to.slice(0, 7)}-01`;
   const oldest = iso(at(to) - 1095 * 86400000);

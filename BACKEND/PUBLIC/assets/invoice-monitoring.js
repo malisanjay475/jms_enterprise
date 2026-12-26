@@ -142,7 +142,10 @@
     if (box) box.classList.add('old');
     let r, c, p;
     try {
-      [r, c, p] = await Promise.all([api('/dashboard' + withFactory(new URLSearchParams())), api('/charts' + qs), api('/reports' + qs)]);
+      const charts = api('/charts' + qs);
+      // the server may correct typed dates (turned round, very long): the reports must use the same days
+      const reports = S.dash.p === 'own' ? charts.then((x) => api('/reports' + withFactory(new URLSearchParams({ from: x.from, to: x.to })))) : api('/reports' + qs);
+      [r, c, p] = await Promise.all([api('/dashboard' + withFactory(new URLSearchParams())), charts, reports]);
     } finally { if (box) box.classList.remove('old'); }
     if (!ok()) return;
     S.board = { r, c, p };
@@ -189,7 +192,7 @@
           ${table('late', ['Department', 'On time', 'Late', 'Value held'], depts.map((d) => [d.l, d.n - d.late, d.late, short(d.amount)]))}</section>
         <section class="card w6"><h2>Average time in each step</h2>${p.stages.length ? C.bars(stages.map((x) => ({ label: x.l, text: hours(x.avg_h), parts: [{ v: x.avg_h * 60 >= 0.5 ? Number(x.avg_h) : 0, color: hue(x.k) }], tip: `${hours(x.avg_h)} on average|${x.l}, longest ${hours(x.max_h)}, ${x.n} invoice${x.n === 1 ? '' : 's'}` })), { wide: true }) : none('No invoice came in on these days.')}
           ${table('time', ['Step', 'Invoices', 'Average', 'Longest'], stages.map((x) => [x.l, x.n, hours(x.avg_h), hours(x.max_h)]))}<p class="mut">All hours count, nights and holidays too.</p></section>
-        <section class="card w12 va"><h2>Vendors with the highest value</h2>${ven.length ? C.bars(ven.map((v) => ({ label: v.vendor_name, go: `vendor:${v.vendor_name}`, text: short(v.amount), parts: [{ v: Number(v.amount), color: PLAIN }], tip: `${short(v.amount)}|${v.vendor_name}, ${v.n} invoice${v.n === 1 ? '' : 's'}${v.shortage ? `, ${v.shortage} with shortage or damage` : ''}` })), { wide: true }) : none('No invoice came in on these days.')}</section>
+        <section class="card w12 va"><h2>Vendors with the highest value</h2>${ven.length ? C.bars(ven.map((v) => ({ label: v.vendor_name, go: `vendor:${v.vendor_key}`, text: short(v.amount), parts: [{ v: Number(v.amount), color: PLAIN }], tip: `${short(v.amount)}|${v.vendor_name}, ${v.n} invoice${v.n === 1 ? '' : 's'}${v.shortage ? `, ${v.shortage} with shortage or damage` : ''}` })), { wide: true }) : none('No invoice came in on these days.')}</section>
         <section class="card w6"><h2>How old the open invoices are</h2>${open.n ? C.columns(age.map((x) => ({ label: x.l, v: [x.n], tip: `${x.n} open|${x.l} since the gate, ${short(x.amount)}` })), [{ color: PLAIN }], { width: wide > 900 ? Math.round((wide - 20) / 2) - 52 : wide - 40, height: 230, name: 'Age of the open invoices' }) : none('No invoice is open.')}
           ${table('age', ['Since the gate', 'Invoices', 'Value'], age.map((x) => [x.l, x.n, short(x.amount)]))}</section>
         <section class="card w6"><h2>Count at the dock</h2>${checked ? `<div class="pie">${C.donut(counts.map((x) => ({ label: x.l, n: x.n, color: COUNT[x.k], tip: `${x.n}|${x.l}, ${pct(x.n, checked)}%` })), { name: 'Count at the dock', unit: 'unloaded' })}<ul class="key">${counts.map((x) => `<li><div>${dot(COUNT[x.k])}<span>${esc(x.l)}</span><b>${x.n}</b><em>${pct(x.n, checked)}%</em></div></li>`).join('')}</ul></div>` : none('Nothing was unloaded on these days.')}</section>
@@ -208,7 +211,8 @@
     if (k === 'dept' || k === 'latedept') f.dept = v;
     if (k === 'latedept') f.only = 'late';
     if (k === 'in') Object.assign(f, days, { status: 'valid' });
-    if (k === 'vendor') Object.assign(f, days, { status: 'valid', q: v.slice(0, 60) });
+    if (k === 'vendor') Object.assign(f, days, { status: 'valid', vendor: v });
+    S.venName = k === 'vendor' ? (S.board.p.vendors.find((x) => x.vendor_key === v) || {}).vendor_name : '';
     S.f = f;
     go('register');
   }
@@ -230,12 +234,13 @@
     if (!$('fQ')) {
       const statuses = Object.assign({ open: 'All open', valid: 'Open and completed', '': 'Everything' }, Object.fromEntries(Object.entries(S.meta.statuses).map(([k, v]) => [k, v.label])));
       $('view').innerHTML = `<div class="seg flt" id="fStatus" role="group" aria-label="Status">${Object.entries(statuses).map(([k, l]) => `<button data-s="${k}">${HUE[(S.meta.statuses[k] || {}).dept] ? dot(hue(k)) : ''}${esc(l)}</button>`).join('')}</div>
-        <div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="fQ" aria-label="Search" placeholder="Vendor, invoice, JMS no, vehicle, PO, GRN" value="${esc(S.f.q)}"></div>
+        ${S.f.vendor ? `<div class="bar"><button class="btn" id="fVen" aria-label="Show all vendors">Only ${esc(S.venName)} <i class="bi bi-x-lg"></i></button></div>` : ''}<div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="fQ" aria-label="Search" placeholder="Vendor, invoice, JMS no, vehicle, PO, GRN" value="${esc(S.f.q)}"></div>
         <select class="inp" id="fDept" aria-label="Held by">${opts(Object.assign({ '': 'Held by anyone' }, S.meta.depts), S.f.dept)}</select>
         <select class="inp" id="fOnly" aria-label="Show">${opts({ '': 'All kinds', late: 'Late', returned: 'Returned', shortage: 'Shortage / damage', challan: 'Challans' }, S.f.only)}</select>
         <input class="inp" type="date" id="fFrom" aria-label="From date" value="${esc(S.f.from)}"><input class="inp" type="date" id="fTo" aria-label="To date" value="${esc(S.f.to)}">
         <button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="list"></div>`;
       $('fStatus').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { S.f.status = b.dataset.s; load(); } };
+      if ($('fVen')) $('fVen').onclick = () => { $('fVen').parentElement.remove(); S.f.vendor = ''; load(); };
       [['fDept', 'dept'], ['fOnly', 'only'], ['fFrom', 'from'], ['fTo', 'to']].forEach(([id, k]) => { $(id).onchange = () => { S.f[k] = $(id).value; load(); }; });
       $('fQ').oninput = () => { clearTimeout(S.qt); S.qt = setTimeout(() => { S.f.q = $('fQ') ? $('fQ').value : S.f.q; if (S.tab === 'register') load(); }, 350); };
       $('bXls').onclick = () => { window.location.href = '/api/invoices/export.xlsx' + withFactory(filters()); };

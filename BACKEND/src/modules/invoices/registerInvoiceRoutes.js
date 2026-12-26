@@ -317,6 +317,7 @@ function registerInvoiceRoutes(app, pool) {
     if (q.status === 'open') add('i.status = ANY(?)', OPEN);
     else if (q.status === 'valid') add('i.status <> ?', 'cancelled'); // what the dashboard and the reports count
     else if (STATUSES[q.status]) add('i.status = ?', q.status);
+    if (q.vendor) add('i.vendor_key = ?', clean(q.vendor)); // one vendor, as the reports group them
     if (DEPTS[q.dept]) add(`(${HOLDER_SQL}) = ?`, q.dept);
     if (q.only === 'late') add('(i.due_at < NOW() AND i.status = ANY(?))', OPEN);
     if (q.only === 'returned') w.push('i.returned');
@@ -420,7 +421,7 @@ function registerInvoiceRoutes(app, pool) {
          FROM m WHERE status = ANY('{${OPEN.join(',')}}') GROUP BY status`, p
     );
     const { rows: vendors } = await pool.query(
-      `SELECT MAX(i.vendor_name) AS vendor_name, i.vendor_gstin, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount,
+      `SELECT MAX(i.vendor_name) AS vendor_name, i.vendor_key, i.vendor_gstin, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount,
               COUNT(*) FILTER (WHERE i.shortage)::int AS shortage, COUNT(*) FILTER (WHERE i.status = 'completed')::int AS completed
          FROM im_invoices i WHERE ${range} GROUP BY i.vendor_key, i.vendor_gstin ORDER BY amount DESC LIMIT 100`, p
     );
