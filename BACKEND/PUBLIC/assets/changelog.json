@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.303.1",
+  "latest": "1.303.3",
   "versions": [
+    {
+      "version": "1.303.3",
+      "date": "2026-12-26",
+      "title": "JMS Chat: voice calls ready for newer Android phones",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "JMS Chat Android app 3.21.1: the voice call part is updated to support the newest Android phones, as Google Play requires." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.303.1",
       "date": "2026-12-26",
