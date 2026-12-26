@@ -69,6 +69,7 @@
 .slp .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:4px 16px 8px}
 .slp .fields label{display:grid;gap:4px;font-size:.85rem;font-weight:600;color:var(--muted);margin:0}
 .slp .fields input,.slp .fields select{font:inherit;color:var(--ink);background:#fff;border:1px solid #b9ccd8;border-radius:8px;padding:8px 10px;min-height:40px;width:100%;margin:0}
+.slp .qty{width:104px;text-align:right;font-weight:700;border:1px solid #b9ccd8;border-radius:8px;padding:6px 10px;min-height:38px;color:var(--ink);background:#fff;margin:0}
 .slp .empty{padding:36px 16px;text-align:center;color:var(--muted)}
 .slp .warnbox{padding:10px 16px;background:var(--warn-bg);color:var(--warn);border-radius:10px;font-weight:600}
 /* Daily report */
@@ -112,6 +113,7 @@
     <button data-tab="wait" aria-pressed="true">Waiting <b id="nWait"></b></button>
     <button data-tab="part" aria-pressed="false">Part boxes <b id="nPart"></b></button>
     <button data-tab="done" aria-pressed="false">Sent to printer <b id="nDone"></b></button>
+    <button data-tab="std" aria-pressed="false">SFG STD <b id="nStd"></b></button>
     <button data-tab="rep" aria-pressed="false">Daily report</button>
     <button data-tab="set" aria-pressed="false" id="tabSet" hidden>Settings</button>
   </div></div>
@@ -146,6 +148,22 @@
       <div class="bar"><h2>Sent to the printer, last 2 days</h2><span class="sp"></span>
         <button class="btn sm" id="retryAll" hidden><i class="bi bi-arrow-repeat"></i> Print all failed again</button></div>
       <div class="tw"><table><thead><tr><th>Time</th><th>Line</th><th>Machine</th><th>Hour</th><th>Job card</th><th>Item / colour</th><th>QC</th><th class="num">Labels</th><th>State</th><th></th></tr></thead><tbody id="recent"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- STD SFG Qty changes entered by supervisors: src/modules/sfgStd -->
+  <section data-view="std" hidden>
+    <div class="rep">
+      <div class="warnbox" id="stdWarn" role="alert" hidden></div>
+      <div class="card">
+        <div class="bar"><div><h2>Waiting for your confirmation</h2><div class="muted">Mould Master changes only after you press Confirm. Labels of these moulds wait until then.</div></div><span class="sp"></span>
+          <button class="btn go" id="stdBulk" disabled>Confirm selected</button></div>
+        <div class="tw"><table><thead><tr><th><input type="checkbox" id="stdAll" aria-label="Select all"></th><th>Time</th><th>Machine</th><th>Mould</th><th class="num">STD now</th><th>Correct qty</th><th>Entered by</th><th></th></tr></thead><tbody id="stdWait"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="bar"><h2>Done, last 30 days</h2></div>
+        <div class="tw"><table><thead><tr><th>Mould</th><th class="num">Old STD</th><th class="num">Entered</th><th class="num">Final STD</th><th>Entered by</th><th>Result</th></tr></thead><tbody id="stdDone"></tbody></table></div>
+      </div>
     </div>
   </section>
 
@@ -444,12 +462,94 @@ JPSMS.renderShell('std_label_print');
     Object.keys(PR).forEach(id => { $(id).value = p.settings[PR[id]]; });
   }
 
+  // ---- SFG STD: qty entered by supervisors, confirmed here, then Mould Master changes ----
+  let S = null, stdSig = '';
+  const stdSel = new Set();
+  const stdQty = new Map();    // qty the JMS Supervisor typed; a newer entry of the supervisor drops it
+  const stdKey = r => r.id + '|' + r.entered_qty;
+  const std = v => (Number(v) > 0 ? num(v) : 'Blank');
+  function renderStd(force) {
+    if (!S) return;
+    const w = S.waiting;
+    const sig = JSON.stringify([S, busy]);
+    if (!force && sig === stdSig) return;
+    stdSig = sig;
+    const keys = new Set(w.map(stdKey));
+    [...stdSel].forEach(k => { if (!keys.has(k)) stdSel.delete(k); });
+    [...stdQty.keys()].forEach(k => { if (!keys.has(k)) stdQty.delete(k); });
+    const off = S.can_confirm && !busy ? '' : ' disabled';
+    const typing = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.qty : '';
+    $('nStd').textContent = w.length || '';
+    $('stdWait').innerHTML = w.length ? w.map(r => {
+      const k = esc(stdKey(r));
+      return '<tr><td><input type="checkbox" data-sel="' + k + '"' + (stdSel.has(stdKey(r)) ? ' checked' : '') + off + ' aria-label="Select ' + esc(r.mould_name) + '"></td><td class="nw">' + esc(when(r.entered_at)) + '</td><td class="nw"><b>' + esc(r.machine) + '</b></td><td><b>' + esc(r.mould_name)
+        + '</b><br><span class="muted">' + esc(r.mould_number) + '</span>' + (r.checks ? '<br><span class="muted">Labels of ' + pl(r.checks, 'QC check') + ' wait</span>' : '') + '</td><td class="num">' + std(r.std_now) + '</td><td><input class="qty" type="text" inputmode="numeric" maxlength="6" data-qty="' + k + '" value="'
+        + esc(stdQty.has(stdKey(r)) ? stdQty.get(stdKey(r)) : r.entered_qty) + '"' + off + ' aria-label="Correct qty ' + esc(r.mould_name) + '"></td><td>' + esc(r.entered_by) + '</td><td class="nw"><button class="btn sm go" data-ok="' + k + '"' + off + '>Confirm</button> <button class="btn sm no" data-rej="' + k + '"' + off + '>Reject</button></td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">No SFG STD changes waiting.</td></tr>';
+    $('stdDone').innerHTML = S.done.length ? S.done.map(r => {
+      const ok = r.status === 'CONFIRMED';
+      return '<tr><td><b>' + esc(r.mould_name) + '</b><br><span class="muted">' + esc(r.mould_number) + '</span></td><td class="num">' + std(r.old_std) + '</td><td class="num">' + num(r.entered_qty) + '</td><td class="num"><b>' + (ok ? num(r.final_qty) : std(r.old_std)) + '</b></td><td>' + esc(r.entered_by)
+        + '<br><span class="muted">' + esc([r.machine, when(r.entered_at)].filter(Boolean).join(', ')) + '</span></td><td><span class="q ' + (ok ? 'o' : 'r') + '">' + (ok ? 'Confirmed' : 'Rejected') + '</span>' + (r.reason ? ' ' + esc(r.reason) : '') + (r.apply_note ? '<br>' + esc(r.apply_note) : '')
+        + '<br><span class="muted">' + esc(r.decided_by) + ', ' + esc(when(r.decided_at)) + '</span></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">Confirmed and rejected entries show here.</td></tr>';
+    if (typing) { const i = [...$('stdWait').querySelectorAll('[data-qty]')].find(x => x.dataset.qty === typing); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    renderStdBar();
+    $('stdWarn').hidden = S.can_confirm;
+    if (!S.can_confirm) $('stdWarn').textContent = 'You can see the list, but you do not have the right to confirm. Ask Admin to tick "Confirm SFG STD changes" in User Management.';
+  }
+  function renderStdBar() {
+    const n = stdSel.size;
+    $('stdBulk').disabled = busy || !n || !S.can_confirm;
+    $('stdBulk').textContent = n ? 'Confirm ' + n + ' selected' : 'Confirm selected';
+    $('stdAll').checked = n > 0 && n === S.waiting.length;
+    $('stdAll').indeterminate = n > 0 && n < S.waiting.length;
+    $('stdAll').disabled = !S.waiting.length || !S.can_confirm;
+  }
+  async function loadStd() {
+    try {
+      const r = await call('/sfg-std');
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      S = r.data;
+      renderStd();
+    } catch (e) {
+      $('stdWarn').hidden = false;
+      $('stdWarn').textContent = 'Could not load the SFG STD list: ' + (e.message || e);
+      stdSig = '';
+    }
+  }
+  function confirmStd(rows) {
+    const items = rows.map(r => ({ id: r.id, entered: r.entered_qty, qty: String(stdQty.has(stdKey(r)) ? stdQty.get(stdKey(r)) : r.entered_qty).trim() }));
+    const bad = items.findIndex(i => !/^\d+$/.test(i.qty) || Number(i.qty) < 1);
+    if (bad >= 0) {
+      JPSMS.toast(rows[bad].mould_name + ': enter a whole number above 0.', 'error');
+      const i = [...$('stdWait').querySelectorAll('[data-qty]')].find(x => x.dataset.qty === stdKey(rows[bad])); if (i) i.focus();
+      return;
+    }
+    send('/sfg-std/confirm', { items }, d => 'Mould Master ' + (S.local ? 'will be ' : '') + 'updated for ' + pl(d.confirmed, 'mould') + '.' + (d.errors.length ? ' Not done: ' + d.errors.join(' ') : ''));
+  }
+  const stdRow = k => S.waiting.find(r => stdKey(r) === k);
+  $('stdWait').addEventListener('input', e => { if (e.target.dataset.qty) stdQty.set(e.target.dataset.qty, e.target.value); });
+  $('stdWait').addEventListener('change', e => {
+    const k = e.target.dataset.sel; if (!k) return;
+    if (e.target.checked) stdSel.add(k); else stdSel.delete(k);
+    renderStdBar();
+  });
+  $('stdAll').onchange = () => { stdSel.clear(); if ($('stdAll').checked) S.waiting.forEach(r => stdSel.add(stdKey(r))); renderStd(true); };
+  $('stdBulk').onclick = () => { if (D) confirmStd(S.waiting.filter(r => stdSel.has(stdKey(r)))); };
+  $('stdWait').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ok],[data-rej]'); if (!b || !D) return;
+    const r = stdRow(b.dataset.ok || b.dataset.rej); if (!r) return;
+    if (b.dataset.ok) return confirmStd([r]);
+    const reason = await ask('Reject this change?', r.mould_name + ': STD stays ' + std(r.std_now) + '.' + (Number(r.std_now) > 0 ? '' : ' The supervisor must enter the qty again.'), 'Reject', true);
+    if (reason) send('/sfg-std/reject', { id: r.id, entered: r.entered_qty, reason }, () => 'Rejected. Mould Master is not changed.');
+  });
+
   let loading = null;
   function load() {
     if (loading) return loading;
     loading = (async () => {
       try {
-        const r = await call('/label-queue');
+        const [r] = await Promise.all([call('/label-queue'), loadStd()]);
         if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
         D = r.data;
         render();
@@ -475,7 +575,7 @@ JPSMS.renderShell('std_label_print');
 
   async function send(url, body, done) {
     if (busy) return;
-    busy = true; render();
+    busy = true; render(); renderStd();
     try {
       const r = await call(url, { method: 'POST', body: JSON.stringify(body) });
       if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');

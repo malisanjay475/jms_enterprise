@@ -137,9 +137,9 @@ describe('Supervisor queue', () => {
     const [sql, params] = upsertCall;
     expect(sql).toContain('WITH updated AS');
     expect(sql).toContain('factory_id');
-    expect(sql).toContain('factory_id          = COALESCE($20, factory_id)');
+    expect(sql).toContain('factory_id          = COALESCE($19, factory_id)');
     expect(sql).not.toContain('ON CONFLICT');
-    expect(params[19]).toBe(2);
+    expect(params[18]).toBe(2);
     expect(services.syncService.triggerSync).toHaveBeenCalled();
   });
 
