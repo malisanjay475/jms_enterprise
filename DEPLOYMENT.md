@@ -95,6 +95,7 @@
 - Each release has its own Traefik router with a higher priority, so all users move to the new release at the same moment.
 - If the new app is not healthy, it is removed and the old one simply keeps serving.
 - The database is not restarted, unless its own settings in the compose file change (then expect a short pause).
+- Old and new app both need database connections during that time: keep `PG_MAX_CONNECTIONS` (default 200) above twice the app's own limit (80). The deploy log warns if the database refused any.
 - **Database changes must work with the old app too**, because both run for about half a minute. Add columns/tables in one release; drop or rename them in a later one.
 - The app has no host port. Test on the VPS with `docker exec jms-enterprise-v1-app-1 wget -qO- http://127.0.0.1:3000/health`.
 - `scripts/tests/test-zero-downtime-deploy.sh` checks all this in CI when the deploy files change.
