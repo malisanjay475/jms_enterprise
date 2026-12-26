@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.305.0",
+  "latest": "1.305.2",
   "versions": [
+    {
+      "version": "1.305.2",
+      "date": "2026-12-26",
+      "title": "JMS Chat app is smaller",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "The JMS Chat Android app (3.21.2) is optimised: a smaller download that also meets Google Play's new rule." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.305.0",
       "date": "2026-12-26",
