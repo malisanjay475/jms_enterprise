@@ -16,6 +16,7 @@
 
 const PUBLIC_API = [
   /^\/api\/(login|logout|logout-all|session|version|health)\/?$/,
+  /^\/api\/login\/2fa\/?$/,           // second login step: the signed 2FA-pending cookie/token (twoFactor.js)
   /^\/api\/chat-app\/(login|logout|signup|signup\/status|set-password)\/?$/, // JMS Chat app sign-in + sign-up (chatAppAuth.js, chatSignup.js)
   /^\/api\/sync(\/|$)/,                 // x-sync-api-key (LOCAL ↔ MAIN)
   /^\/api\/sync-alert(\/|$)/,           // SYNC_API_KEY (GitHub Action)
