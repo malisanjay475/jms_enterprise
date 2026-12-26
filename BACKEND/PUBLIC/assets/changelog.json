@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.302.2",
+  "latest": "1.302.3",
   "versions": [
+    {
+      "version": "1.302.3",
+      "date": "2026-12-26",
+      "title": "Supervisor app: correct SFG Qty STD",
+      "modules": [
+        {
+          "app": "supervisor_app",
+          "changes": [
+            { "type": "fix", "text": "STD SFG Qty now comes from SFG STD PACKING in Mould Master. It was showing the mould's volume, or 0." },
+            { "type": "fix", "text": "If SFG STD PACKING is not filled in Mould Master, STD SFG Qty stays blank instead of showing 0." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.302.2",
       "date": "2026-12-25",
