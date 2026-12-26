@@ -132,6 +132,7 @@ function withSeparators(jobs) {
  * against the plan qty (source = NULL; the row stays and syncs as cancelled) and the
  * pieces carried between boxes go back to what they were before the check.
  */
+/** Returns the pieces that could not be given back: they are on a later label that stays. */
 async function undoIssue(client, { labels, carryLogId, reason }) {
   const list = Array.isArray(labels) ? labels : [];
   const uids = list.map((l) => l && l.label_uid).filter(Boolean);
@@ -140,25 +141,33 @@ async function undoIssue(client, { labels, carryLogId, reason }) {
       `UPDATE job_card_label_print_log SET source = NULL, print_reason = $2, printed_at = NOW() WHERE label_uid = ANY($1::text[])`,
       [uids, `Cancelled: ${clean(reason, 200)}`]);
   }
-  if (!carryLogId) return;
+  if (!carryLogId) return 0;
   const log = (await client.query('DELETE FROM qc_label_carry_log WHERE id = $1 RETURNING carry_key, qty', [carryLogId])).rows[0];
-  if (!log) return;
+  if (!log) return 0;
   const onLabels = list.reduce((s, l) => s + (Number(l && l.label_qty) || 0), 0);
-  await client.query('UPDATE qc_label_carry SET qty = GREATEST(0, qty + $2), updated_at = NOW() WHERE carry_key = $1',
-    [log.carry_key, Math.round(onLabels - (Number(log.qty) || 0))]);
+  const had = Number((await client.query('SELECT qty FROM qc_label_carry WHERE carry_key = $1 FOR UPDATE', [log.carry_key])).rows[0]?.qty) || 0;
+  const left = had + Math.round(onLabels - (Number(log.qty) || 0));
+  await client.query('UPDATE qc_label_carry SET qty = $2, updated_at = NOW() WHERE carry_key = $1', [log.carry_key, Math.max(0, left)]);
+  return Math.max(0, -left);
 }
 
-/** Cancel QUEUED jobs (never released ones). where/params pick them; j = the job row. */
-async function cancelQueued(pool, where, params, { reason, by }) {
+/**
+ * Cancel QUEUED jobs (never released ones). where/params pick them; j = the job row.
+ * Newest first: a check's left-over pieces go into the next label, so going back in any
+ * other order would count pieces twice. then(client, rows) runs in the same transaction.
+ */
+async function cancelQueued(pool, where, params, { reason, by, then }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const n = params.length;
     const { rows } = await client.query(
       `UPDATE label_print_jobs j SET status = 'CANCELLED', error = $${n + 1}, printed_by = $${n + 2}
-        WHERE j.status = 'QUEUED' AND (${where}) RETURNING j.id, j.labels, j.carry_log_id`,
+        WHERE j.status = 'QUEUED' AND (${where}) RETURNING j.id, j.labels, j.carry_log_id, j.dpr_entry_id, j.qc_status, j.requested_by, j.factory_id`,
       [...params, clean(reason, 300), clean(by, 100) || null]);
-    for (const j of rows) await undoIssue(client, { labels: j.labels, carryLogId: j.carry_log_id, reason });
+    rows.sort((a, b) => b.id - a.id);
+    for (const j of rows) j.short = await undoIssue(client, { labels: j.labels, carryLogId: j.carry_log_id, reason });
+    if (then && rows.length) await then(client, rows);
     await client.query('COMMIT');
     return rows.length;
   } catch (e) {
@@ -251,7 +260,8 @@ async function enqueue(pool, { labels, carryLogId, entry, qcStatus, by, factoryI
 
 // ---- routes ----
 /**
- * deps: makeMachineOrder(rows), printPartBox({ carryKey, by, factoryId }) from the label
+ * deps: recheckStd() takes back labels whose STD changed (src/modules/sfgStd),
+ * makeMachineOrder(rows), printPartBox({ carryKey, by, factoryId }) from the label
  * routes (they own the plan-qty check).
  */
 function registerLabelQueueRoutes(app, pool, deps) {
@@ -381,6 +391,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
     const reprint = req.body.reprint === true;
     await sweepDeletedEntries(pool, f);
     await sweepNoLabelMoulds(pool, f);
+    if (deps.recheckStd) await deps.recheckStd();
     const order = await machineOrderFor(f);
     const client = await pool.connect();
     try {
@@ -588,4 +599,4 @@ function registerLabelQueueRoutes(app, pool, deps) {
   }));
 }
 
-module.exports = { registerLabelQueueRoutes, ensureLabelQueueSchema, enqueue, undoEntry, autoQueueOn, sortJobs, withSeparators, hourRank };
+module.exports = { registerLabelQueueRoutes, ensureLabelQueueSchema, enqueue, undoEntry, cancelQueued, autoQueueOn, sortJobs, withSeparators, hourRank };
