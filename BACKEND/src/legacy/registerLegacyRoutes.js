@@ -23982,7 +23982,9 @@ function startErpAutoSync() {
       }
     }, delayMs).unref();
   };
-  scheduleNext(15000);
+  // One minute after boot, not sooner: during a deploy the old server still runs beside
+  // this one for about half a minute, and the ERP hands each change out only once.
+  scheduleNext(60000);
 }
 
 // History read — for the "check what auto-sync did" view. Superadmin only.
@@ -36365,7 +36367,9 @@ app.use((req, res, next) => {
   if (req.method !== 'GET') return next();
   if (req.path.startsWith('/api')) return next();
   // A missing script, style, image or upload is a 404, not the home page with a 200.
-  if (isMissingFileRequest(req.path)) return res.status(404).type('text').send('Not found');
+  // Never stored: the ?v= rule above would let a browser keep this 404 for a year, so a
+  // file that arrives with the next update would stay missing for that user.
+  if (isMissingFileRequest(req.path)) return res.status(404).set('Cache-Control', 'no-store').type('text').send('Not found');
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
 });
 

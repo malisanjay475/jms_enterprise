@@ -2696,6 +2696,75 @@ function escHtml(value) {
 }());
 
 /* ============================================================
+   JMS OCEAN — "New version available" message
+   For pages that stay open across an update. It only tells the user: the page is never
+   refreshed by itself, so a half-filled form is safe.
+============================================================ */
+(function initUpdateNotice() {
+  if (typeof document === 'undefined' || typeof fetch === 'undefined') return;
+  try { if (window.top !== window) return; } catch (_e) { return; } // not inside an embedded page
+
+  var CHECK_EVERY_MS = 5 * 60 * 1000;
+  var MIN_GAP_MS = 30 * 1000;
+  var loaded = null;    // the release this page was opened on
+  var dismissed = null; // the release the user chose "Later" for
+  var lastCheck = 0;
+
+  // gitSha changes with every release; factory servers may only have the version number.
+  function releaseOf(v) {
+    return v && v.version ? v.version + '|' + (v.gitSha || '') : null;
+  }
+
+  function show(release, version) {
+    var old = document.getElementById('jms-update-notice');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'jms-update-notice';
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99998;display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:12px 14px;border-radius:12px;background:#0f172a;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 12px 32px rgba(2,6,23,.35);';
+    var noPrint = document.createElement('style'); // never on a printed label or report
+    noPrint.textContent = '@media print{#jms-update-notice{display:none!important}}';
+    var text = document.createElement('span');
+    text.textContent = 'New version available (v' + version + '). Save your work, then refresh.';
+    var refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.textContent = 'Refresh';
+    refresh.style.cssText = 'min-height:36px;padding:6px 16px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:inherit;cursor:pointer;';
+    refresh.onclick = function () { window.location.reload(); };
+    var later = document.createElement('button');
+    later.type = 'button';
+    later.textContent = 'Later';
+    later.style.cssText = 'min-height:36px;padding:6px 12px;border:1px solid #64748b;border-radius:8px;background:transparent;color:#fff;font:inherit;cursor:pointer;';
+    later.onclick = function () { dismissed = release; box.remove(); };
+    box.append(noPrint, text, refresh, later);
+    document.body.appendChild(box);
+  }
+
+  function check() {
+    // The first check always runs, so a tab opened in the background knows its release.
+    if (loaded && (document.hidden || Date.now() - lastCheck < MIN_GAP_MS)) return;
+    lastCheck = Date.now();
+    fetch('/api/version', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        var release = releaseOf(v);
+        if (!release) return;
+        if (!loaded) { loaded = release; return; }
+        var box = document.getElementById('jms-update-notice');
+        if (release === loaded) { if (box) box.remove(); return; } // rolled back
+        if (release === dismissed || (box && box.dataset.release === release)) return;
+        show(release, v.version);
+        document.getElementById('jms-update-notice').dataset.release = release;
+      })
+      .catch(function () {}); // offline or restarting: try again next time
+  }
+
+  check();
+  setInterval(check, CHECK_EVERY_MS);
+  document.addEventListener('visibilitychange', check);
+}());
+
+/* ============================================================
    JMS OCEAN — Activity Heartbeat
    Tracks which user is on which page, every 60 seconds.
    Also fires once immediately on page load (page_open).

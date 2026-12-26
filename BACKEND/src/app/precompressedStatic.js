@@ -128,8 +128,10 @@ function createPrecompressedStatic(publicDir, cacheControlFor) {
 
     // Conditional GET: our JS/CSS are served "no-cache", so browsers revalidate on every
     // page load — answer 304 when their copy is current instead of re-sending the file.
+    // Exact match, not "not newer": after a rollback the server's file is OLDER than the
+    // browser's copy, and that copy must still be replaced.
     const ims = Date.parse(req.headers['if-modified-since'] || '');
-    if (!Number.isNaN(ims) && Date.parse(entry.lastModified) <= ims) {
+    if (!Number.isNaN(ims) && Date.parse(entry.lastModified) === ims) {
       res.removeHeader('Content-Length');
       res.removeHeader('Content-Encoding');
       res.statusCode = 304;
