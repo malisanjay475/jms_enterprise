@@ -66,7 +66,7 @@
 - To roll back, run the workflow manually and provide a previous image tag such as `sha-abc123def456`
 
 ## Refresh staging from current live production data
-- Use `.github/workflows/refresh-staging-from-live.yml` when staging data has drifted from the live `jms-enterprise-v1` app on port `9092`.
+- Use `.github/workflows/refresh-staging-from-live.yml` when staging data has drifted from the live `jms-enterprise-v1` app.
 - This refresh flow is designed to mirror the isolated live `jms-enterprise-v1` stack into the isolated `jms-enterprise-v1-staging` stack.
 - The refresh job:
   - backs up the current staging database first
@@ -90,9 +90,14 @@
 7. Let production deploy automatically.
 8. Verify production health and logs.
 
-## Important note
-- This setup is much safer, but no single-container deployment can promise literal zero downtime in all cases.
-- What it does guarantee is controlled deploys, automatic health validation, and fast rollback to the previous good image.
+## How an update reaches users without a gap
+`scripts/vps-safe-deploy.sh` starts the new app container next to the old one, waits until it is healthy, and only then stops the old one.
+- Each release has its own Traefik router with a higher priority, so all users move to the new release at the same moment.
+- If the new app is not healthy, it is removed and the old one simply keeps serving.
+- The database is not restarted, unless its own settings in the compose file change (then expect a short pause).
+- **Database changes must work with the old app too**, because both run for about half a minute. Add columns/tables in one release; drop or rename them in a later one.
+- The app has no host port. Test on the VPS with `docker exec jms-enterprise-v1-app-1 wget -qO- http://127.0.0.1:3000/health`.
+- `scripts/tests/test-zero-downtime-deploy.sh` checks all this in CI when the deploy files change.
 
 ## GitHub settings to enable manually
 These are GitHub repository settings, so they must be turned on in GitHub UI:

@@ -1,0 +1,38 @@
+name: Deploy script test
+
+# Runs the real production deploy script against a throwaway stack on the runner and
+# fails if a single request is lost during an update. No VPS access, no secrets.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "scripts/vps-safe-deploy.sh"
+      - "scripts/tests/**"
+      - "docker-compose.vps-v1-isolated.yml"
+      - ".github/workflows/pr-deploy-script-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-script-test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  zero_downtime:
+    name: zero-downtime-deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+      - name: Deploy three releases while probing the site
+        env:
+          BASE_DIR: ${{ github.workspace }}/base
+        run: bash scripts/tests/test-zero-downtime-deploy.sh

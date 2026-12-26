@@ -61,7 +61,6 @@ jobs:
           DEPLOY_BRANCH: develop
           DEPLOY_PROJECT: jms-enterprise-v1-staging
           DEPLOY_COMPOSE_FILE: docker-compose.vps-v1-isolated.yml
-          STAGING_HTTP_PORT: ${{ secrets.STAGING_V1_HTTP_PORT || '9093' }}
           LIVE_DB_CONTAINER: ${{ github.event.inputs.live_db_container || 'jms-enterprise-v1-db-1' }}
           LIVE_DB_USER: ${{ github.event.inputs.live_db_user || 'jms_v1' }}
           LIVE_DB_NAME: ${{ github.event.inputs.live_db_name || 'jms_v1' }}
@@ -74,7 +73,7 @@ jobs:
           port: 22
           command_timeout: 60m
           script_stop: true
-          envs: DEPLOY_PATH,DEPLOY_BRANCH,DEPLOY_PROJECT,DEPLOY_COMPOSE_FILE,STAGING_HTTP_PORT,LIVE_DB_CONTAINER,LIVE_DB_USER,LIVE_DB_NAME,GITHUB_REPOSITORY,GIT_FETCH_TOKEN
+          envs: DEPLOY_PATH,DEPLOY_BRANCH,DEPLOY_PROJECT,DEPLOY_COMPOSE_FILE,LIVE_DB_CONTAINER,LIVE_DB_USER,LIVE_DB_NAME,GITHUB_REPOSITORY,GIT_FETCH_TOKEN
           script: |
             set -eo pipefail
             mkdir -p "$DEPLOY_PATH"
@@ -104,7 +103,6 @@ jobs:
           DEPLOY_BRANCH: develop
           DEPLOY_PROJECT: jms-enterprise-v1-staging
           DEPLOY_COMPOSE_FILE: docker-compose.vps-v1-isolated.yml
-          STAGING_HTTP_PORT: ${{ secrets.STAGING_V1_HTTP_PORT || '9093' }}
           LIVE_DB_CONTAINER: ${{ github.event.inputs.live_db_container || 'jms-enterprise-v1-db-1' }}
           LIVE_DB_USER: ${{ github.event.inputs.live_db_user || 'jms_v1' }}
           LIVE_DB_NAME: ${{ github.event.inputs.live_db_name || 'jms_v1' }}
@@ -118,7 +116,7 @@ jobs:
           port: 22
           command_timeout: 60m
           script_stop: true
-          envs: DEPLOY_PATH,DEPLOY_BRANCH,DEPLOY_PROJECT,DEPLOY_COMPOSE_FILE,STAGING_HTTP_PORT,LIVE_DB_CONTAINER,LIVE_DB_USER,LIVE_DB_NAME,GITHUB_REPOSITORY,GIT_FETCH_TOKEN
+          envs: DEPLOY_PATH,DEPLOY_BRANCH,DEPLOY_PROJECT,DEPLOY_COMPOSE_FILE,LIVE_DB_CONTAINER,LIVE_DB_USER,LIVE_DB_NAME,GITHUB_REPOSITORY,GIT_FETCH_TOKEN
           script: |
             set -eo pipefail
             mkdir -p "$DEPLOY_PATH"
