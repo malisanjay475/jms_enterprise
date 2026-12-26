@@ -397,6 +397,25 @@ async function pendingLabelError(pool, mouldNumber, factoryId, std) {
   return `Labels wait. A new STD SFG Qty (${rows[0].entered_qty}) of this mould is waiting for the JMS Supervisor: DPR > Print STD Label > SFG STD.`;
 }
 
+/**
+ * Labels in the print queue were made with this STD. True when a new qty waits for a
+ * decision, or was confirmed since: they must not print. The answer may have been given on
+ * the other server, so the queue is checked against the synced table, not only on saving.
+ */
+async function queuedStdIsOld(pool, { mouldNumber, factoryId, std }) {
+  if (await pendingLabelError(pool, mouldNumber, factoryId, std)) return true;
+  const { rows } = await pool.query(
+    `SELECT c.final_qty, (SELECT m.sfg_std_packing FROM moulds m
+                           WHERE UPPER(TRIM(m.mould_number)) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR m.factory_id = $2 OR m.factory_id IS NULL)
+                           ORDER BY (m.factory_id = $2) DESC NULLS LAST, m.id LIMIT 1) AS std_now
+       FROM sfg_std_changes c
+      WHERE c.status = 'CONFIRMED' AND c.apply_note IS NULL AND c.decided_at > NOW() - INTERVAL '30 days'
+        AND UPPER(TRIM(c.mould_number)) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR c.factory_id = $2 OR c.factory_id IS NULL)
+      ORDER BY c.decided_at DESC LIMIT 1`, [mouldNumber, factoryId || null]);
+  const c = rows[0];
+  return Boolean(c) && stdNumber(std) !== c.final_qty && stdNumber(c.std_now) === c.final_qty;
+}
+
 // ---- JMS Supervisor ----
 /**
  * Confirm or reject one waiting request. entered = the qty the JMS Supervisor saw: when the
@@ -506,6 +525,6 @@ const SFG_STD_UPSERT_RULE = (t) => `(
 
 module.exports = {
   ensureSfgStdSchema, planMould, setupState, publicState, isConfirmed, readAnswer, checkAnswer, saveAnswer,
-  dprBlock, entryState, pendingLabelError, decide, applyConfirmed, SFG_STD_UPSERT_RULE,
+  dprBlock, entryState, pendingLabelError, queuedStdIsOld, decide, applyConfirmed, SFG_STD_UPSERT_RULE,
   stdNumber, wholeQty, userError, clean, isLocal, NOT_SAVED, OLD_APP, CANNOT_VERIFY, SINCE_KEY
 };
