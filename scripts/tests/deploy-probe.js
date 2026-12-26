@@ -38,6 +38,7 @@ function ask(path) {
 (async () => {
   for (let n = 0; !fs.existsSync(stopFile); n++) {
     await ask('/api/version'); // one at a time, so "versions" is in true order
+    if (n % 4 === 0) ask('/api/health'); // needs the database
     if (n % 20 === 0) ask('/slow'); // a 4 s request, to catch cut-off work
     await new Promise((r) => setTimeout(r, 50));
   }

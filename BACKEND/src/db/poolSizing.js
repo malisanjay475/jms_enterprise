@@ -4,7 +4,8 @@ const os = require('os');
 
 // How many connections each Node process may open.
 //
-// Postgres allows max_connections (100 by default, also on the VPS) for EVERYONE:
+// Postgres allows max_connections (100 by default; 200 on the VPS, where a deploy runs
+// the old and new app together for a short time) for EVERYONE:
 // every PM2 worker, pg_dump backups, psql/pgAdmin. The pool used to be a fixed 50 per
 // process, and production runs PM2 in cluster mode with one worker per CPU (4 on the
 // VPS) — up to 200 app connections against a limit of 100, so a load spike ended in

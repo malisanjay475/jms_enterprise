@@ -27,6 +27,19 @@
       ]
     },
     {
+      "version": "1.305.1",
+      "date": "2026-12-26",
+      "title": "Smoother updates",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "While JMS was being updated, saving or loading data could fail for a few seconds. The server now has enough room for the old and new version to run together." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.305.0",
       "date": "2026-12-26",
       "title": "QC label shows who and when",
