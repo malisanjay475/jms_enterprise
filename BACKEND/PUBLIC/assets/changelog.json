@@ -27,6 +27,20 @@
       ]
     },
     {
+      "version": "1.304.0",
+      "date": "2026-12-26",
+      "title": "One refresh always shows the latest version",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "fix", "text": "After an update, one refresh now always shows the latest version. Before, the old page could stay for a few minutes or need a second refresh." },
+            { "type": "feat", "text": "If JMS is updated while your page is open, a small message says a new version is available. Save your work and press Refresh, or choose Later. The page never refreshes by itself." }
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.303.3",
       "date": "2026-12-26",
       "title": "JMS Chat: voice calls ready for newer Android phones",

@@ -158,8 +158,8 @@ function registerCoreMiddleware(app) {
 
   // ── Static asset cache headers ──────────────────────────────────────────
   // Static asset cache headers.
-  // HTML: 5-min cache (short so deploys take effect quickly) → repeat visits
-  // load in <1s. JS/CSS already ?v= versioned → 24h. Fonts → 7d. Images → 24h.
+  // HTML: checked with the server on every load (a tiny 304 when unchanged), so a
+  // refresh after an update always shows the new page. JS/CSS already ?v= versioned → 24h. Fonts → 7d. Images → 24h.
   app.use((req, res, next) => {
     if (req.method !== 'GET') return next();
     const p = req.path;
@@ -168,9 +168,8 @@ function registerCoreMiddleware(app) {
       // re-checks /sw.js on navigation; a stale SW would pin old asset logic.
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     } else if (/\.html$/i.test(p)) {
-      // 5 min cache + stale-while-revalidate so browser reuses instantly while
-      // revalidating in background. Revalidation uses ETag (Express sets it).
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=60');
+      // Same rule as staticCachePolicy.js. Revalidation uses ETag (Express sets it).
+      res.setHeader('Cache-Control', 'no-cache');
     } else if (p.startsWith('/assets/vendor/') || req.query.v) {
       // Third-party libs are pinned by version in their path (…/1.13.4/…), and
       // our own assets are busted with ?v= query strings. Either way the URL
