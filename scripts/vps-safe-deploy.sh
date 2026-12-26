@@ -179,10 +179,12 @@ wait_for_container_health() {
 # /api/version returns the build date written to .env for this deploy only.
 wait_for_traffic_switch() {
   [[ "${TRAEFIK_ENABLE:-true}" == "true" ]] || return 0
-  local i seen=0
+  local i answer seen=0
   for ((i = 1; i <= 60; i++)); do
-    if curl -fsSk --max-time 5 --resolve "${TRAEFIK_HOST}:443:127.0.0.1" "https://${TRAEFIK_HOST}/api/version" 2>/dev/null \
-      | grep -qF "$RELEASE_BUILD_DATE"; then
+    # Read the whole answer first: with pipefail, "curl | grep -q" can fail on a match,
+    # because grep closes the pipe while curl is still writing.
+    answer="$(curl -fsSk --max-time 5 --resolve "${TRAEFIK_HOST}:443:127.0.0.1" "https://${TRAEFIK_HOST}/api/version" 2>/dev/null || true)"
+    if [[ "$answer" == *"$RELEASE_BUILD_DATE"* ]]; then
       seen=$((seen + 1))
       ((seen >= 3)) && return 0
     else
