@@ -22,7 +22,7 @@ android {
         // versionCode is set by CI (APP_VERSION_CODE = 1000 + run number) so it always
         // increases and phones auto-update. Local builds fall back to 1.
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "3.21.0"
+        versionName = "3.21.1"
 
         // JMS Chat always talks to the MAIN server: everyone signs in there with the
         // chat-only login (/api/chat-app/login), from anywhere, no geofence.
@@ -130,8 +130,9 @@ dependencies {
     // Chat photos
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    // Voice calls (WebRTC audio)
-    implementation("io.getstream:stream-webrtc-android:1.1.3")
+    // Voice calls (WebRTC audio). Keep >= 1.3.10: 1.1.3 .so files are not aligned for
+    // 16 KB memory pages and Google Play refuses the production release.
+    implementation("io.getstream:stream-webrtc-android:1.3.10")
     // Video: compress to 480p before sending, play in the chat
     val media3 = "1.4.1"
     implementation("androidx.media3:media3-transformer:$media3")
