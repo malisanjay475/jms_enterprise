@@ -11,8 +11,21 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.303.3",
+  "latest": "1.304.1",
   "versions": [
+    {
+      "version": "1.304.1",
+      "date": "2026-12-26",
+      "title": "No more 404 page while JMS is being updated",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "improvement", "text": "You can keep working while JMS is being updated. The old version stays open until the new one is ready, so the 404 page no longer appears." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.303.3",
       "date": "2026-12-26",

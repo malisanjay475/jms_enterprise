@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Runs the real scripts/vps-safe-deploy.sh + compose file against a real Traefik and
+# Postgres, with a small stand-in app, and checks that users never notice a deploy:
+#   1. first deploy after the previous script (BASE_DIR), 2. normal deploy,
+#   3. a broken release (must leave the old app serving).
+# Needs docker, node and free ports 80/443/5000. Meant for CI, NOT for the VPS.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+BASE_DIR="${BASE_DIR:-$REPO}"
+T="$(mktemp -d)"
+export DEPLOY_PROJECT=jms-zdt DEPLOY_COMPOSE_FILE=docker-compose.vps-v1-isolated.yml DEPLOY_ENVIRONMENT=production
+export DB_USER=jms_v1 DB_PASSWORD=ci-only DB_NAME=jms_v1 V1_HTTP_PORT=9092 PGADMIN_DEFAULT_PASSWORD=ci-only
+export TRAEFIK_HOST=jms.test.localhost TRAEFIK_WWW_HOST=www.jms.test.localhost
+IMG=localhost:5000/jms-stub
+fail() { echo "FAIL: $*" >&2; docker ps -a >&2; docker logs --tail 40 zdt-traefik >&2 || true; exit 1; }
+
+docker run -d --name zdt-registry -p 5000:5000 registry:2 >/dev/null
+docker run -d --name zdt-traefik --network host -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
+  --providers.docker=true --providers.docker.exposedbydefault=false \
+  --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 >/dev/null
+
+cat > "$T/server.js" <<'JS'
+if (process.env.VERSION === 'broken') { console.error('broken release'); process.exit(1); }
+const s = require('http').createServer((q, r) => {
+  const send = () => r.end(JSON.stringify({ ok: true, version: process.env.VERSION, buildDate: process.env.APP_BUILD_DATE }));
+  if (q.url === '/slow') setTimeout(send, 4000); else send();
+});
+setTimeout(() => s.listen(3000), 4000); // like the real app: starting is not instant
+process.on('SIGTERM', () => { s.close(() => process.exit(0)); s.closeIdleConnections(); });
+JS
+for v in v1 v2 v3 broken; do
+  printf 'FROM node:24-alpine\nENV VERSION=%s\nCOPY server.js /server.js\nCMD ["node","/server.js"]\n' "$v" > "$T/Dockerfile"
+  docker build -q -t "$IMG:$v" "$T" >/dev/null && docker push -q "$IMG:$v" >/dev/null
+done
+
+W="$T/deploy"; mkdir -p "$W/scripts" "$W/seed"; cd "$W"
+use_files() { cp "$1/docker-compose.vps-v1-isolated.yml" . && cp "$1/scripts/vps-safe-deploy.sh" scripts/; }
+deploy() { APP_IMAGE="$IMG:$1" DEPLOY_GIT_SHA="$1" bash scripts/vps-safe-deploy.sh; }
+db_started() { docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$DEPLOY_PROJECT-db-1"; }
+probe_start() { rm -f "$T/stop"; node "$REPO/scripts/tests/deploy-probe.js" "$TRAEFIK_HOST" "$T/stop" > "$T/probe.json" & PROBE=$!; sleep 2; }
+probe_stop() { sleep 3; touch "$T/stop"; wait "$PROBE"; cat "$T/probe.json"; }
+field() { node -p "JSON.parse(require('fs').readFileSync('$T/probe.json')).$1"; }
+one_app() {
+  [[ "$(docker ps -aq --filter label=com.docker.compose.project=$DEPLOY_PROJECT --filter label=com.docker.compose.service=app | wc -l)" == 1 ]] || fail "expected exactly one app container"
+  docker inspect "$DEPLOY_PROJECT-app-1" >/dev/null || fail "the app container lost its usual name"
+}
+
+echo "=== v1 with the previous deploy script"
+use_files "$BASE_DIR"; deploy v1; sleep 5
+DB="$(db_started)"
+use_files "$REPO"
+
+for step in "v1 v2" "v2 v3"; do
+  read -r from to <<<"$step"
+  echo "=== $from -> $to"
+  probe_start; deploy "$to"; probe_stop
+  [[ "$(field bad)" == 0 ]] || fail "$from -> $to: $(field bad) failed requests"
+  # Exactly one change, never back to the old release.
+  [[ "$(field 'versions.join()')" == "$from,$to" ]] || fail "versions seen: $(field 'versions.join()')"
+  [[ "$(db_started)" == "$DB" ]] || fail "the database was restarted"
+  one_app
+done
+
+echo "=== broken release"
+cp .env "$T/env.before"
+probe_start
+if deploy broken; then fail "a broken release was reported as deployed"; fi
+probe_stop
+[[ "$(field bad)" == 0 && "$(field 'versions.join()')" == v3 ]] || fail "users noticed the broken release"
+cmp -s .env "$T/env.before" || fail ".env does not describe the running app"
+one_app
+
+echo "=== self-check: the probe does notice an outage"
+probe_start; docker rm -f "$DEPLOY_PROJECT-app-1" >/dev/null; probe_stop
+(($(field bad) > 0)) || fail "the probe missed an outage"
+echo "PASS"

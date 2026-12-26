@@ -3,7 +3,7 @@
 #
 #   docker compose -p jms-enterprise-v1 -f docker-compose.vps-v1-isolated.yml up -d --build
 #
-# App: http://YOUR_VPS_IP:9091
+# App: through Traefik on TRAEFIK_HOST (no host port)
 
 services:
   db:
@@ -76,11 +76,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      # Loopback only: the public entry points are Traefik (https://jmsocean.cloud and
-      # https://staging.jmsocean.cloud), which reach the container over the Docker
-      # network. Plain-HTTP access on the public IP (:9092 / :9093) is closed.
-      - "${V1_HTTP_BIND:-127.0.0.1}:${V1_HTTP_PORT:-9091}:3000"
+    # No host port: a deploy runs the old and new app side by side for a moment
+    # (scripts/vps-safe-deploy.sh) and two containers cannot share one. The public entry
+    # point is Traefik (https://jmsocean.cloud, https://staging.jmsocean.cloud), which
+    # reaches the container over the Docker network. To test on the VPS itself:
+    #   docker exec <app container> wget -qO- http://127.0.0.1:3000/health
     volumes:
       - ./seed:/seed:ro
       # Persist uploaded files (machine icons, operator photos, etc.) across Docker deploys.
@@ -179,7 +179,11 @@ services:
       # router/service name, or Traefik round-robins the domain across prod+staging
       # and serves the wrong database. Defaults below are production's exact values.
       - "traefik.enable=${TRAEFIK_ENABLE:-true}"
+      # TRAEFIK_ROUTER and TRAEFIK_PRIORITY change with every deploy: the newest release
+      # has the highest priority, so all users move to it at once when it is healthy.
       # Apex router — serves the app.
+      - "traefik.http.routers.${TRAEFIK_ROUTER:-jms}.priority=${TRAEFIK_PRIORITY:-1000}"
+      - "traefik.http.routers.${TRAEFIK_ROUTER:-jms}-www.priority=${TRAEFIK_PRIORITY:-1000}"
       - "traefik.http.routers.${TRAEFIK_ROUTER:-jms}.rule=Host(`${TRAEFIK_HOST:-jmsocean.cloud}`)"
       - "traefik.http.routers.${TRAEFIK_ROUTER:-jms}.entrypoints=websecure"
       - "traefik.http.routers.${TRAEFIK_ROUTER:-jms}.tls.certresolver=letsencrypt"

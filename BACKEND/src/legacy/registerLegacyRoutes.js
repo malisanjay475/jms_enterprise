@@ -23982,7 +23982,9 @@ function startErpAutoSync() {
       }
     }, delayMs).unref();
   };
-  scheduleNext(15000);
+  // One minute after boot, not sooner: during a deploy the old server still runs beside
+  // this one for about half a minute, and the ERP hands each change out only once.
+  scheduleNext(60000);
 }
 
 // History read — for the "check what auto-sync did" view. Superadmin only.

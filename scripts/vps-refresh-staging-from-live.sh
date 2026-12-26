@@ -69,7 +69,6 @@ LIVE_DB_USER="${LIVE_DB_USER:-jms_v1}"
 LIVE_DB_NAME="${LIVE_DB_NAME:-jms_v1}"
 STAGING_DB_USER="${STAGING_DB_USER:-${DB_USER:-jms_v1}}"
 STAGING_DB_NAME="${STAGING_DB_NAME:-${DB_NAME:-jms_v1}}"
-STAGING_HTTP_PORT="${STAGING_HTTP_PORT:-${V1_HTTP_PORT:-9093}}"
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
 refresh_root=".deploy/staging-refresh"
@@ -220,8 +219,10 @@ if ! wait_for_app_health "$DC" "$DEPLOY_COMPOSE_FILE" "$DEPLOY_PROJECT" 36 10; t
 fi
 
 echo "[staging-refresh] verifying staging health endpoint"
-curl -fsS "http://127.0.0.1:${STAGING_HTTP_PORT}/health" > "${work_dir}/health.json"
-curl -fsS "http://127.0.0.1:${STAGING_HTTP_PORT}/api/health" > "${work_dir}/api-health.json"
+# Inside the container: the app has no host port (docker-compose.vps-v1-isolated.yml).
+staging_app_container="$($DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" ps -q app | head -n 1)"
+docker exec "$staging_app_container" wget -qO- http://127.0.0.1:3000/health > "${work_dir}/health.json"
+docker exec "$staging_app_container" wget -qO- http://127.0.0.1:3000/api/health > "${work_dir}/api-health.json"
 
 printf '%s\n' "${work_dir}/staging-before-refresh.dump" > "${refresh_root}/last_staging_backup"
 printf '%s\n' "${work_dir}" > "${refresh_root}/last_refresh_run"
