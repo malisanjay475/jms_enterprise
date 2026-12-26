@@ -55,14 +55,15 @@ async function holdCheck(pool, labelQueue, { entry, action, qty, by, factoryId }
 /**
  * Labels of this mould that are queued but not printed carry an old STD. Take them back and
  * let their checks wait, in one transaction. Only checks that have a queued label are
- * touched: the pieces of the others stay in the part box. Returns how many checks.
+ * touched: the pieces of the others stay in the part box. planId: only that job.
+ * Returns how many checks.
  */
-async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, by }) {
+async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, planId, by }) {
   await labelQueue.ensureLabelQueueSchema(pool);
   let n = 0;
   await labelQueue.cancelQueued(pool,
     `UPPER(TRIM(j.labels->0->>'mould_no')) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR j.factory_id = $2 OR j.factory_id IS NULL)
-     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id)`, [mouldNumber, factoryId || null], {
+     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id AND ($3::text IS NULL OR d.plan_id = $3))`, [mouldNumber, factoryId || null, planId || null], {
       reason: 'New STD SFG Qty waits for the JMS Supervisor',
       by,
       then: async (client, jobs) => {
@@ -108,7 +109,11 @@ async function recheckQueued(pool, labelQueue) {
   let n = 0;
   for (const r of rows) {
     const q = { mouldNumber: r.mould, factoryId: r.factory_id };
-    if (await queuedStdIsOld(pool, { ...q, std: r.std }) || await rejectedJobError(pool, { planId: r.plan_id, factoryId: r.factory_id })) n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
+    if (await queuedStdIsOld(pool, { ...q, std: r.std })) {
+      n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
+    } else if (await rejectedJobError(pool, { planId: r.plan_id, factoryId: r.factory_id })) {
+      n += await pullBackQueued(pool, labelQueue, { ...q, planId: r.plan_id, by: 'System' });
+    }
   }
   return n;
 }
