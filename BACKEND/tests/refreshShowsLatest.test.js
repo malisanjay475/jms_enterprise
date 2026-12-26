@@ -4,8 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const express = require('express');
-const request = require('supertest');
+const { Writable } = require('stream');
 const createPrecompressedStatic = require('../src/app/precompressedStatic');
 
 const PUBLIC = path.join(__dirname, '..', 'PUBLIC');
@@ -83,11 +82,23 @@ describe('server side', () => {
     try {
       fs.writeFileSync(path.join(dir, 'a.js'), 'x');
       fs.writeFileSync(path.join(dir, 'a.js.gz'), require('zlib').gzipSync('x'));
-      const app = express();
-      app.use(createPrecompressedStatic(dir, () => 'no-cache'));
+      const serve = createPrecompressedStatic(dir, () => 'no-cache');
+      const ask = (ifModifiedSince) => new Promise((resolve, reject) => {
+        const headers = {};
+        const res = new Writable({ write(_chunk, _enc, done) { done(); } });
+        Object.assign(res, {
+          statusCode: 200,
+          setHeader(k, v) { headers[k.toLowerCase()] = v; },
+          removeHeader(k) { delete headers[k.toLowerCase()]; }
+        });
+        res.on('finish', () => resolve({ status: res.statusCode, headers }));
+        serve({ method: 'GET', path: '/a.js', headers: { 'accept-encoding': 'gzip', 'if-modified-since': ifModifiedSince } },
+          res, () => reject(new Error('not served')));
+      });
       const newer = new Date(Date.now() + 3600 * 1000).toUTCString();
-      const res = await request(app).get('/a.js').set('Accept-Encoding', 'gzip').set('If-Modified-Since', newer);
-      expect(res.status).toBe(200);
+      const first = await ask(newer);
+      expect(first.status).toBe(200);
+      expect((await ask(first.headers['last-modified'])).status).toBe(304);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
