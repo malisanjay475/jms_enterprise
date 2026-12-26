@@ -30,7 +30,10 @@ services:
       - "-c"
       - "effective_io_concurrency=${PG_EFFECTIVE_IO_CONCURRENCY:-200}"
       - "-c"
-      - "max_connections=${PG_MAX_CONNECTIONS:-100}"
+      # Each app may open 80 (BACKEND/src/db/poolSizing.js), and a deploy runs the old and
+      # new app together for about half a minute: 100 was not enough (26-Dec-2026, "too
+      # many clients already"). Changing this value restarts the database once.
+      - "max_connections=${PG_MAX_CONNECTIONS:-200}"
       # Hard backstop against a stalled/abandoned transaction holding locks and
       # freezing the app (root cause of the 2026-08-17 outage: a transaction sat
       # "idle in transaction" for 14 min because the event loop was starved).
