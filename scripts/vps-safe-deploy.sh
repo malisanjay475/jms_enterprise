@@ -37,6 +37,17 @@ resolve_traefik_settings() {
   fi
 }
 
+# Every release gets its OWN Traefik router (jms-r<time>) with a higher priority than
+# the one before. While the old and new app run side by side, both routers match the
+# domain and Traefik sends everyone to the higher one: the moment the new container is
+# healthy, all users move to it together. One shared router name would instead mix both
+# releases (new page + old script) until the old container is gone.
+resolve_release_routing() {
+  resolve_traefik_settings
+  TRAEFIK_ROUTER="${TRAEFIK_ROUTER%-r[0-9]*}-r${RELEASE_ID}"
+  TRAEFIK_PRIORITY="${RELEASE_ID}"
+}
+
 # Push keys (JMS Chat): taken from the workflow (GitHub secrets) when given, else kept
 # from the current .env. write_env_file rewrites .env from scratch, so before this a key
 # added by hand on the VPS was silently dropped by the next deploy.
@@ -86,7 +97,7 @@ normalize_push_keys() {
 
 write_env_file() {
   local image_ref="$1"
-  resolve_traefik_settings
+  resolve_release_routing
   local k
   for k in FCM_SERVICE_ACCOUNT VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT TURN_URLS TURN_SECRET SMARTOPS_URL SMARTOPS_USER SMARTOPS_PASS SMARTOPS_SYNC_MINUTES; do keep_env_value "$k"; done
   normalize_push_keys
@@ -100,7 +111,7 @@ V1_HTTP_PORT=${V1_HTTP_PORT}
 V1_HTTP_BIND=${V1_HTTP_BIND:-127.0.0.1}
 GEMINI_API_KEY=${GEMINI_API_KEY:-}
 APP_GIT_SHA=${DEPLOY_GIT_SHA:-}
-APP_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+APP_BUILD_DATE=${RELEASE_BUILD_DATE}
 SERVER_TYPE=${SERVER_TYPE:-MAIN}
 ERP_PULL_ENABLED=${ERP_PULL_ENABLED:-$(default_erp_pull_enabled)}
 MAIN_SERVER_URL=${MAIN_SERVER_URL:-}
@@ -116,6 +127,7 @@ AUTO_IMPORT_DB_PATH=${AUTO_IMPORT_DB_PATH:-}
 AUTO_IMPORT_DB_FORCE=${AUTO_IMPORT_DB_FORCE:-0}
 TRAEFIK_ENABLE=${TRAEFIK_ENABLE:-true}
 TRAEFIK_ROUTER=${TRAEFIK_ROUTER}
+TRAEFIK_PRIORITY=${TRAEFIK_PRIORITY}
 TRAEFIK_HOST=${TRAEFIK_HOST}
 TRAEFIK_WWW_HOST=${TRAEFIK_WWW_HOST}
 TRAEFIK_WWW_PATH=${TRAEFIK_WWW_PATH}
@@ -135,38 +147,51 @@ SMARTOPS_SYNC_MINUTES=${SMARTOPS_SYNC_MINUTES:-}
 EOF
 }
 
-wait_for_app_health() {
-  local compose_cmd="$1"
-  local compose_file="$2"
-  local project_name="$3"
-  local attempts="${4:-36}"
-  local sleep_seconds="${5:-10}"
+# Containers of this stack's app service. Exact labels, not a name filter: Docker's name
+# filter is a substring match, so "jms-enterprise-v1" would also hit staging.
+app_containers() {
+  docker ps "$@" --no-trunc -q \
+    --filter "label=com.docker.compose.project=${DEPLOY_PROJECT}" \
+    --filter "label=com.docker.compose.service=app"
+}
 
-  for ((i = 1; i <= attempts; i++)); do
-    local container_id
-    container_id="$($compose_cmd -p "$project_name" -f "$compose_file" ps -q app 2>/dev/null || true)"
-
-    if [[ -z "$container_id" ]]; then
-      echo "[deploy] waiting for app container id (${i}/${attempts})"
-      sleep "$sleep_seconds"
-      continue
+# Waits up to 6 minutes for one container to report healthy.
+wait_for_container_health() {
+  local id="$1" i status restarts
+  for ((i = 1; i <= 180; i++)); do
+    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || echo missing)"
+    restarts="$(docker inspect --format '{{.RestartCount}}' "$id" 2>/dev/null || echo 0)"
+    if ((i % 5 == 1)) || [[ "$status" != "starting" ]]; then
+      echo "[deploy] new app container: ${status} (${i}/180)"
     fi
-
-    local status
-    status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
-    echo "[deploy] app container status: ${status:-unknown} (${i}/${attempts})"
-
-    if [[ "$status" == "healthy" ]]; then
-      return 0
+    [[ "$status" == "healthy" ]] && return 0
+    case "$status" in unhealthy | exited | dead | missing) return 1 ;; esac
+    if ((restarts >= 3)); then
+      echo "[deploy] new app container keeps crashing (${restarts} restarts)" >&2
+      return 1
     fi
-
-    if [[ "$status" == "unhealthy" || "$status" == "exited" || "$status" == "dead" ]]; then
-      break
-    fi
-
-    sleep "$sleep_seconds"
+    sleep 2
   done
+  return 1
+}
 
+# True once the public address (through Traefik on this host) answers with this release.
+# /api/version returns the build date written to .env for this deploy only.
+wait_for_traffic_switch() {
+  [[ "${TRAEFIK_ENABLE:-true}" == "true" ]] || return 0
+  local i answer seen=0
+  for ((i = 1; i <= 60; i++)); do
+    # Read the whole answer first: with pipefail, "curl | grep -q" can fail on a match,
+    # because grep closes the pipe while curl is still writing.
+    answer="$(curl -fsSk --max-time 5 --resolve "${TRAEFIK_HOST}:443:127.0.0.1" "https://${TRAEFIK_HOST}/api/version" 2>/dev/null || true)"
+    if [[ "$answer" == *"$RELEASE_BUILD_DATE"* ]]; then
+      seen=$((seen + 1))
+      ((seen >= 3)) && return 0
+    else
+      seen=0
+    fi
+    sleep 1
+  done
   return 1
 }
 
@@ -196,6 +221,16 @@ require_var V1_HTTP_PORT
 DC="$(choose_compose)"
 DEPLOY_META_DIR=".deploy"
 mkdir -p "$DEPLOY_META_DIR"
+
+# One deploy at a time: two would each see the other's new container as "old".
+exec 9>"$DEPLOY_META_DIR/lock"
+if ! flock -w 1800 9; then
+  echo "[deploy] another deploy is still running; stopping" >&2
+  exit 1
+fi
+
+RELEASE_ID="$(date -u +%s)"
+RELEASE_BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 PREVIOUS_IMAGE=""
 if [[ -f "$DEPLOY_META_DIR/last_successful_app_image" ]]; then
@@ -277,6 +312,19 @@ backup_before_deploy() {
   ls -1t "$backup_dir/${DEPLOY_ENVIRONMENT:-production}-"*.dump 2>/dev/null     | tail -n +"$((keep + 1))"     | while read -r old; do rm -f "$old" && echo "[deploy] pruned old backup $(basename "$old")"; done
 }
 
+# .env must always describe the app that is really running (a later manual
+# "docker compose up" reads it). Until the new app has taken over, any exit puts the
+# old .env back.
+DEPLOY_DONE=0
+PREVIOUS_ENV=""
+[[ -f .env ]] && PREVIOUS_ENV="$(cat .env)"
+restore_env_if_failed() {
+  if [[ "$DEPLOY_DONE" != 1 && -n "$PREVIOUS_ENV" ]]; then
+    printf '%s\n' "$PREVIOUS_ENV" > .env
+  fi
+}
+trap restore_env_if_failed EXIT
+
 write_env_file "$APP_IMAGE"
 
 if [[ -n "${GHCR_PULL_TOKEN:-}" ]]; then
@@ -320,25 +368,65 @@ prune_old_app_images() {
   docker image prune -f >/dev/null 2>&1 || true
 }
 
-# Pre-clean ALL stale containers with conflicting names before compose up.
-# --remove-orphans can race against containers that were just removed, causing
-# "No such container" errors. Removing them here (with || true so we never abort)
-# before compose up avoids the race.
-# Match the exact compose project label, not the name: Docker's name filter is a
-# substring match, so "jms-enterprise-v1" also hit every
-# "jms-enterprise-v1-staging-*" container and each prod deploy deleted staging.
-docker ps -a --filter "label=com.docker.compose.project=${DEPLOY_PROJECT}" --format "{{.ID}}" | xargs -r docker rm -f || true
+# The database is started only if it is not running, and recreated only if its own
+# settings changed. It used to be force-removed with the app on every deploy, which
+# killed Postgres mid-write (crash recovery on each start) and took the site down.
+$DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --wait --wait-timeout 180 db
 
-$DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --remove-orphans db
-$DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --remove-orphans app
+# Leftovers of an earlier failed deploy (stopped or crash-looping) are not serving anyone.
+mapfile -t OLD_APPS < <(app_containers --filter status=running)
+while read -r id; do
+  [[ -z "$id" || " ${OLD_APPS[*]} " == *" $id "* ]] && continue
+  echo "[deploy] removing leftover app container ${id:0:12}"
+  docker rm -f "$id" >/dev/null || true
+done < <(app_containers -a)
 
-# Web pgAdmin — bring it up alongside the app so Traefik has a backend for the
-# pgadmin.jmsocean.cloud router. Non-fatal (|| true): a pgAdmin failure must
-# never abort or roll back the core app deploy. Skipped implicitly on stacks
-# where the service carries traefik.enable=false (e.g. staging).
-$DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d pgadmin || true
+# Start the new app NEXT TO the old one. The old one keeps serving everyone.
+start_new_app() {
+  local running
+  running="$(app_containers)"
+  $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --no-deps --no-recreate \
+    --scale "app=$(($(grep -c . <<<"$running" || true) + 1))" app
+  NEW_APP="$(app_containers | grep -vxF "${running:-none}" | head -n 1 || true)"
+}
 
-if wait_for_app_health "$DC" "$DEPLOY_COMPOSE_FILE" "$DEPLOY_PROJECT"; then
+remove_new_app() {
+  [[ -n "${NEW_APP:-}" ]] || return 0
+  docker logs --tail=200 "$NEW_APP" 2>&1 || true
+  docker rm -f "$NEW_APP" >/dev/null 2>&1 || true
+}
+
+echo "[deploy] starting the new app next to ${#OLD_APPS[@]} running one(s)"
+NEW_APP=""
+start_new_app
+
+FAILED=""
+if [[ -z "$NEW_APP" ]] || ! wait_for_container_health "$NEW_APP"; then
+  FAILED="new image failed health checks: $APP_IMAGE"
+elif ! wait_for_traffic_switch; then
+  if ((${#OLD_APPS[@]} > 0)); then
+    FAILED="the new app is healthy but https://${TRAEFIK_HOST} does not reach it"
+  else
+    echo "[deploy] WARNING: https://${TRAEFIK_HOST} does not answer with the new release yet" >&2
+  fi
+fi
+
+if [[ -z "$FAILED" ]]; then
+  DEPLOY_DONE=1
+  if ((${#OLD_APPS[@]} > 0)); then
+    echo "[deploy] users are on the new app; letting the old one finish open requests"
+    sleep 10
+    docker stop -t 20 "${OLD_APPS[@]}" >/dev/null || true
+    docker rm -f "${OLD_APPS[@]}" >/dev/null || true
+  fi
+  # Backups (vps-cron-setup.sh, vps-backup-to-cloud.sh) and docs/RECOVERY.md use this name.
+  [[ "$(docker inspect --format '{{.Name}}' "$NEW_APP")" == "/${DEPLOY_PROJECT}-app-1" ]] \
+    || docker rename "$NEW_APP" "${DEPLOY_PROJECT}-app-1" \
+    || echo "[deploy] WARNING: could not rename the app container to ${DEPLOY_PROJECT}-app-1" >&2
+
+  # Web pgAdmin. Non-fatal: it must never fail the app deploy.
+  $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --no-deps pgadmin || true
+
   printf '%s\n' "$APP_IMAGE" > "$DEPLOY_META_DIR/last_successful_app_image"
   printf '%s\n' "${DEPLOY_GIT_SHA:-unknown}" > "$DEPLOY_META_DIR/last_successful_git_sha"
   printf '%s\n' "${DEPLOY_ENVIRONMENT:-production}" > "$DEPLOY_META_DIR/last_successful_environment"
@@ -347,20 +435,27 @@ if wait_for_app_health "$DC" "$DEPLOY_COMPOSE_FILE" "$DEPLOY_PROJECT"; then
   exit 0
 fi
 
-echo "[deploy] new image failed health checks: $APP_IMAGE" >&2
-$DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" logs --tail=200 app || true
+echo "[deploy] $FAILED" >&2
+remove_new_app
 
-if [[ -n "$PREVIOUS_IMAGE" && "$PREVIOUS_IMAGE" != "$APP_IMAGE" ]]; then
+if ((${#OLD_APPS[@]} > 0)); then
+  echo "[deploy] the old app was never stopped and keeps serving; nothing to roll back" >&2
+elif [[ -n "$PREVIOUS_IMAGE" && "$PREVIOUS_IMAGE" != "$APP_IMAGE" ]]; then
+  # No app was running before this deploy: bring the last good image up.
   echo "[deploy] attempting rollback to $PREVIOUS_IMAGE"
-  write_env_file "$PREVIOUS_IMAGE"
+  # The workflow exports APP_IMAGE, and compose prefers the environment over .env, so
+  # writing .env alone would start the failed image again.
+  export APP_IMAGE="$PREVIOUS_IMAGE"
+  write_env_file "$APP_IMAGE"
   $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" pull app || true
-  $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --remove-orphans app
-
-  if wait_for_app_health "$DC" "$DEPLOY_COMPOSE_FILE" "$DEPLOY_PROJECT" 24 10; then
+  start_new_app
+  if [[ -n "$NEW_APP" ]] && wait_for_container_health "$NEW_APP"; then
+    DEPLOY_DONE=1 # .env now describes the rolled-back app
+    docker rename "$NEW_APP" "${DEPLOY_PROJECT}-app-1" 2>/dev/null || true
     echo "[deploy] rollback succeeded"
   else
     echo "[deploy] rollback failed" >&2
-    $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" logs --tail=200 app || true
+    [[ -z "$NEW_APP" ]] || docker logs --tail=200 "$NEW_APP" 2>&1 || true
   fi
 else
   echo "[deploy] no previous successful image recorded; rollback skipped" >&2
