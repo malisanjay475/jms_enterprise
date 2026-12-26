@@ -3,13 +3,14 @@
 // JSON summary. Used by test-zero-downtime-deploy.sh.
 const https = require('https');
 const fs = require('fs');
-const [host, stopFile] = process.argv.slice(2);
+const [host, stopFile, certFile] = process.argv.slice(2);
+const ca = fs.readFileSync(certFile); // the test's own certificate
 const out = { ok: 0, bad: 0, badSamples: [], versions: [] };
 const pending = new Set();
 
 function ask(path) {
   const p = new Promise((resolve) => {
-    const req = https.request({ host: '127.0.0.1', port: 443, path, servername: host, rejectUnauthorized: false, headers: { Host: host }, timeout: 15000 }, (res) => {
+    const req = https.request({ host: '127.0.0.1', port: 443, path, servername: host, ca, headers: { Host: host }, timeout: 15000 }, (res) => {
       let body = '';
       res.on('data', (d) => { body += d; });
       res.on('end', () => resolve({ status: res.statusCode, body }));

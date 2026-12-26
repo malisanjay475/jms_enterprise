@@ -15,8 +15,12 @@ IMG=localhost:5000/jms-stub
 fail() { echo "FAIL: $*" >&2; docker ps -a >&2; docker logs --tail 40 zdt-traefik >&2 || true; exit 1; }
 
 docker run -d --name zdt-registry -p 5000:5000 registry:2 >/dev/null
-docker run -d --name zdt-traefik --network host -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
-  --providers.docker=true --providers.docker.exposedbydefault=false \
+mkdir -p "$T/tls"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$TRAEFIK_HOST" -addext "subjectAltName=DNS:$TRAEFIK_HOST" \
+  -keyout "$T/tls/key.pem" -out "$T/tls/cert.pem" 2>/dev/null
+printf 'tls:\n  stores:\n    default:\n      defaultCertificate:\n        certFile: /tls/cert.pem\n        keyFile: /tls/key.pem\n' > "$T/tls/tls.yml"
+docker run -d --name zdt-traefik --network host -v "$T/tls:/tls:ro" -v /var/run/docker.sock:/var/run/docker.sock:ro traefik:v3.6 \
+  --providers.file.filename=/tls/tls.yml --providers.docker=true --providers.docker.exposedbydefault=false \
   --entrypoints.web.address=:80 --entrypoints.websecure.address=:443 >/dev/null
 
 cat > "$T/server.js" <<'JS'
@@ -37,7 +41,7 @@ W="$T/deploy"; mkdir -p "$W/scripts" "$W/seed"; cd "$W"
 use_files() { cp "$1/docker-compose.vps-v1-isolated.yml" . && cp "$1/scripts/vps-safe-deploy.sh" scripts/; }
 deploy() { APP_IMAGE="$IMG:$1" DEPLOY_GIT_SHA="$1" bash scripts/vps-safe-deploy.sh; }
 db_started() { docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$DEPLOY_PROJECT-db-1"; }
-probe_start() { rm -f "$T/stop"; node "$REPO/scripts/tests/deploy-probe.js" "$TRAEFIK_HOST" "$T/stop" > "$T/probe.json" & PROBE=$!; sleep 2; }
+probe_start() { rm -f "$T/stop"; node "$REPO/scripts/tests/deploy-probe.js" "$TRAEFIK_HOST" "$T/stop" "$T/tls/cert.pem" > "$T/probe.json" & PROBE=$!; sleep 2; }
 probe_stop() { sleep 3; touch "$T/stop"; wait "$PROBE"; cat "$T/probe.json"; }
 field() { node -p "JSON.parse(require('fs').readFileSync('$T/probe.json')).$1"; }
 one_app() {
