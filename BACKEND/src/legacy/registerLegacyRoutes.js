@@ -8049,7 +8049,7 @@ app.get('/api/std-actual/status', async (req, res) => {
       try {
         const planRows = await q(`
           SELECT m.std_wt_kg, m.runner_weight, m.no_of_cav, m.cycle_time,
-                 m.pcs_per_hour, m.manpower, m.std_volume_cap
+                 m.pcs_per_hour, m.manpower, m.sfg_std_packing
           FROM plan_board pb
           LEFT JOIN mould_planning_summary mps
             ON mps.or_jr_no = pb.order_no AND mps.mould_name = pb.mould_name
@@ -8079,7 +8079,8 @@ app.get('/api/std-actual/status', async (req, res) => {
             cycle_std: r0.cycle_time,
             pcshr_std: r0.pcs_per_hour,
             man_std: r0.manpower,
-            sfgqty_std: r0.std_volume_cap
+            // SFG STD PACKING (pieces per bag), not STD VOLUME CAP. (the container's litres).
+            sfgqty_std: String(r0.sfg_std_packing ?? '').trim() || null
           };
         }
       } catch (err) {
@@ -31380,7 +31381,7 @@ WITH RankedPlans AS (
 
     --Calculated or Report Fields
     COALESCE(mps.mould_item_qty, 0) as "Jc Target Qty", 
-    COALESCE(m.std_volume_cap, '0') as "STD SFG Qty", 
+    NULLIF(TRIM(m.sfg_std_packing), '') as "STD SFG Qty",
 
     --JOB CARD NO from OR - JR Report
     r.job_card_no as "JobCardNo",
