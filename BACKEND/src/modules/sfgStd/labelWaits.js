@@ -9,11 +9,11 @@
  * the final qty. This table belongs to the server the QC app uses, like the print queue.
  */
 
-const { ensureSfgStdSchema, entryState } = require('./sfgStd');
+const { ensureSfgStdSchema, entryState, queuedStdIsOld } = require('./sfgStd');
 const { normalizeSfgLabelPrint } = require('../jobLabels/sfgLabelFlag');
 
-const ALL_QC = ['QC OK', 'QC HOLD', 'QC REWORK', 'QC REJECT'];
 const MAX_TRIES = 5;
+const BATCH = 500;
 
 async function add(pool, { entryId, action, qty, by, factoryId, mouldNumber }) {
   await pool.query(
@@ -53,33 +53,60 @@ async function holdCheck(pool, labelQueue, { entry, action, qty, by, factoryId }
 }
 
 /**
- * A new qty was entered: labels of this mould that are queued but not printed carry the old
- * one. Take them back and let their checks wait. Returns how many checks.
+ * Labels of this mould that are queued but not printed carry an old STD. Take them back and
+ * let their checks wait, in one transaction. Only checks that have a queued label are
+ * touched: the pieces of the others stay in the part box. Returns how many checks.
  */
 async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, by }) {
   await labelQueue.ensureLabelQueueSchema(pool);
-  const { rows } = await pool.query(
-    `SELECT j.dpr_entry_id AS id, array_agg(DISTINCT j.qc_status) AS st, MAX(j.requested_by) AS by, MAX(j.factory_id) AS factory_id,
-            MAX(d.good_qty) AS good_qty
-       FROM label_print_jobs j JOIN dpr_hourly d ON d.id = j.dpr_entry_id
-      WHERE j.status = 'QUEUED' AND UPPER(TRIM(j.labels->0->>'mould_no')) = UPPER(TRIM($1::text))
-        AND ($2::int IS NULL OR j.factory_id = $2 OR j.factory_id IS NULL)
-      GROUP BY j.dpr_entry_id ORDER BY MIN(j.id)`, [mouldNumber, factoryId || null]);
   let n = 0;
-  for (const e of rows) {
-    const undone = await labelQueue.undoEntry(pool, e.id, ALL_QC, { reason: 'New STD SFG Qty waits for the JMS Supervisor', by });
-    if (!undone) continue; // sent to the printer meanwhile
-    n += 1;
-    const w = { entryId: e.id, by: e.by, factoryId: e.factory_id, mouldNumber };
-    for (const type of ['HOLD', 'REWORK']) {
-      if (!e.st.includes(`QC ${type}`)) continue;
-      const held = await pool.query(
-        `SELECT COALESCE(SUM(COALESCE(qty_on_hold, $2::numeric)), 0) AS qty FROM qc_holds
-          WHERE dpr_entry_id = $1 AND status = 'ACTIVE' AND COALESCE(hold_type, 'HOLD') = $3`, [e.id, Number(e.good_qty) || 0, type]);
-      await add(pool, { ...w, action: type, qty: held.rows[0].qty });
-    }
-    if (e.st.includes('QC REJECT')) await add(pool, { ...w, action: 'REJECT', qty: e.good_qty });
-    if (e.st.includes('QC OK')) await add(pool, { ...w, action: 'OK', qty: await qcGood(pool, e.id) });
+  await labelQueue.cancelQueued(pool,
+    `UPPER(TRIM(j.labels->0->>'mould_no')) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR j.factory_id = $2 OR j.factory_id IS NULL)
+     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id)`, [mouldNumber, factoryId || null], {
+      reason: 'New STD SFG Qty waits for the JMS Supervisor',
+      by,
+      then: async (client, jobs) => {
+        const entries = new Map(); // oldest check first
+        for (const j of [...jobs].sort((x, y) => x.id - y.id)) {
+          const e = entries.get(j.dpr_entry_id) || { by: j.requested_by, factoryId: j.factory_id, short: {} };
+          e.short[j.qc_status] = (e.short[j.qc_status] || 0) + j.short;
+          entries.set(j.dpr_entry_id, e);
+        }
+        n = entries.size;
+        for (const [entryId, e] of entries) {
+          const good = Number((await client.query('SELECT good_qty FROM dpr_hourly WHERE id = $1', [entryId])).rows[0].good_qty) || 0;
+          const wait = (action, qty) => add(client, {
+            entryId, action, qty: Math.max(0, Number(qty) - e.short[`QC ${action}`]), by: e.by, factoryId: e.factoryId, mouldNumber
+          });
+          for (const type of ['HOLD', 'REWORK']) {
+            if (!(`QC ${type}` in e.short)) continue;
+            const held = await client.query(
+              `SELECT COALESCE(SUM(COALESCE(qty_on_hold, $2::numeric)), 0) AS qty FROM qc_holds
+                WHERE dpr_entry_id = $1 AND status = 'ACTIVE' AND COALESCE(hold_type, 'HOLD') = $3`, [entryId, good, type]);
+            await wait(type, held.rows[0].qty);
+          }
+          if ('QC REJECT' in e.short) await wait('REJECT', good);
+          if ('QC OK' in e.short) await wait('OK', await qcGood(client, entryId));
+        }
+      }
+    });
+  return n;
+}
+
+/**
+ * Check the print queue of this server against the STD: a new qty may have been entered or
+ * confirmed on the other server. Runs before printing and every minute.
+ */
+async function recheckQueued(pool, labelQueue) {
+  await ensureSfgStdSchema(pool);
+  await labelQueue.ensureLabelQueueSchema(pool);
+  const { rows } = await pool.query(
+    `SELECT DISTINCT UPPER(TRIM(labels->0->>'mould_no')) AS mould, factory_id, labels->0->>'sfg_std_packing' AS std
+       FROM label_print_jobs WHERE status = 'QUEUED' AND dpr_entry_id IS NOT NULL AND labels->0->>'mould_no' <> ''`);
+  let n = 0;
+  for (const r of rows) {
+    const q = { mouldNumber: r.mould, factoryId: r.factory_id };
+    if (await queuedStdIsOld(pool, { ...q, std: r.std })) n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
   }
   return n;
 }
@@ -97,27 +124,32 @@ async function releaseWaits(pool, play) {
   try {
     locked = (await client.query(`SELECT pg_try_advisory_lock(hashtext('label_std_waits')) AS ok`)).rows[0].ok === true;
     if (!locked) return 0;
-    const { rows } = await pool.query(`SELECT * FROM label_std_waits WHERE status = 'WAITING' ORDER BY id LIMIT 500`);
     const states = new Map();
     const finish = (id, status, note) => pool.query(
       `UPDATE label_std_waits SET status = $2, note = $3, done_at = NOW() WHERE id = $1 AND status = 'WAITING'`, [id, status, note || null]);
-    for (const w of rows) {
-      try {
-        if (!states.has(w.dpr_entry_id)) states.set(w.dpr_entry_id, await entryState(pool, w.dpr_entry_id));
-        if (states.get(w.dpr_entry_id).wait) {
-          if (Date.now() - new Date(w.created_at).getTime() > 30 * 86400000) await finish(w.id, 'CANCELLED', 'Not decided in 30 days');
-          continue;
+    // All of them: many undecided checks must not keep a decided one waiting.
+    for (let last = 0, rows = null; !rows || rows.length === BATCH;) {
+      ({ rows } = await pool.query(`SELECT * FROM label_std_waits WHERE status = 'WAITING' AND id > $1 ORDER BY id LIMIT ${BATCH}`, [last]));
+      if (rows.length) last = rows[rows.length - 1].id;
+      for (const w of rows) {
+        try {
+          if (!states.has(w.dpr_entry_id)) states.set(w.dpr_entry_id, await entryState(pool, w.dpr_entry_id));
+          if (states.get(w.dpr_entry_id).wait) {
+            if (Date.now() - new Date(w.created_at).getTime() > 30 * 86400000) await finish(w.id, 'CANCELLED', 'Not decided in 30 days');
+            continue;
+          }
+          await play({ dpr_entry_id: w.dpr_entry_id }, w.action, Number(w.qty), w.requested_by, w.factory_id);
+          await finish(w.id, 'DONE');
+          done += 1;
+        } catch (e) {
+          if (e && e.sfgStdWait) continue; // a new qty came in just now: keep waiting
+          // An answer for people (job full, labels switched off) is final; anything else is tried again.
+          if (e && e.printStatus) { await finish(w.id, 'DONE', e.message); continue; }
+          console.error('[sfg-std] waiting label failed', w.id, e);
+          await pool.query(
+            `UPDATE label_std_waits SET tries = tries + 1, note = $2, status = CASE WHEN tries + 1 >= $3 THEN 'FAILED' ELSE status END WHERE id = $1`,
+            [w.id, String(e.message || e).slice(0, 300), MAX_TRIES]);
         }
-        await play({ dpr_entry_id: w.dpr_entry_id }, w.action, Number(w.qty), w.requested_by, w.factory_id);
-        await finish(w.id, 'DONE');
-        done += 1;
-      } catch (e) {
-        // An answer for people (job full, labels switched off) is final; anything else is tried again.
-        if (e && e.printStatus) { await finish(w.id, 'DONE', e.message); continue; }
-        console.error('[sfg-std] waiting label failed', w.id, e);
-        await pool.query(
-          `UPDATE label_std_waits SET tries = tries + 1, note = $2, status = CASE WHEN tries + 1 >= $3 THEN 'FAILED' ELSE status END WHERE id = $1`,
-          [w.id, String(e.message || e).slice(0, 300), MAX_TRIES]);
       }
     }
     return done;
@@ -127,4 +159,4 @@ async function releaseWaits(pool, play) {
   }
 }
 
-module.exports = { holdCheck, pullBackQueued, releaseWaits };
+module.exports = { holdCheck, pullBackQueued, recheckQueued, releaseWaits };

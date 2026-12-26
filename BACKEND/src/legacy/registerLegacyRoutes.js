@@ -20600,7 +20600,7 @@ async function jobLabelSummary(job, factoryId) {
   if (blocked && labelOff) throw Object.assign(jobCardPrintError(409, blocked), { sfgLabelOff: true });
   // A new STD SFG Qty waits for the JMS Supervisor: labels wait for the final qty.
   const newStd = await sfgStd.pendingLabelError(pool, h.mould_no, factoryId, h.sfg_std_packing);
-  if (newStd) throw jobCardPrintError(409, newStd);
+  if (newStd) throw Object.assign(jobCardPrintError(409, newStd), { sfgStdWait: true });
   const stdQty = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
   if (!stdQty) {
     throw jobCardPrintError(400, 'SFG STD Packing is missing in Mould Master. Fill SFG STD PACKING first, then print labels.');
@@ -21107,7 +21107,9 @@ async function printPartBoxLabel({ carryKey, by, factoryId }) {
   return { job_id: jobId, labels: r.labels.length };
 }
 
-labelQueue.registerLabelQueueRoutes(app, pool, { makeMachineOrder, printPartBox: printPartBoxLabel });
+labelQueue.registerLabelQueueRoutes(app, pool, {
+  makeMachineOrder, printPartBox: printPartBoxLabel, recheckStd: () => sfgStdRoutes.recheck()
+});
 
 const sfgStdRoutes = registerSfgStdRoutes(app, pool, {
   labelQueue,

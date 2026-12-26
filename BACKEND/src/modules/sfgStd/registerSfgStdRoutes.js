@@ -21,6 +21,7 @@ function registerSfgStdRoutes(app, pool, deps) {
   const fid = (req) => { const f = Number(getFactoryId(req)); return Number.isInteger(f) && f > 0 ? f : null; };
   const pushNow = () => { try { deps.triggerSync(); } catch (_) { /* sync not running */ } };
   const release = () => waits.releaseWaits(pool, deps.play).catch((e) => console.error('[sfg-std] release', e));
+  const recheck = () => waits.recheckQueued(pool, deps.labelQueue);
   const wrap = (where, fn) => async (req, res) => {
     try { await core.ensureSfgStdSchema(pool); await fn(req, res); } catch (e) {
       if (e && e.sfgStd) return res.status(e.httpStatus).json({ ok: false, error: e.message, code: e.code });
@@ -123,15 +124,16 @@ function registerSfgStdRoutes(app, pool, deps) {
   }));
 
   // Decisions made on the other server arrive by sync: MAIN writes them into Mould Master,
-  // and the server QC uses makes the labels that waited.
+  // and the server QC uses takes back queued labels with the old qty and makes the ones that waited.
   if (process.env.NODE_ENV !== 'test') {
     setInterval(async () => {
       try { if (await core.applyConfirmed(pool)) deps.onMouldChanged(); } catch (e) { console.error('[sfg-std] apply', e.message); }
+      await recheck().catch((e) => console.error('[sfg-std] queued labels not checked', e));
       await release();
     }, 60000).unref();
   }
 
-  return { answer, release };
+  return { answer, release, recheck };
 }
 
 /** "Ravi (BL1 & CL1)": the person of the shift team, and the login used. */
