@@ -37,17 +37,27 @@ and backups failed from 28-Sep-2026). The backup log warns while this is unset.
    ```
    Same Google account = same Drive folder; existing backups stay where they are.
 
-### 1c. What is on Drive (`JMS-Backups/`)
+### 1c. Encrypt the Drive copies (recommended)
+Without this, the database dump on Drive is plaintext: anyone with access to the
+Drive account (or the rclone token on the VPS) can read it. Make an age key pair,
+keep the private key offline, and give the public key to the backup as
+`BACKUP_AGE_RECIPIENT`. Full steps, restore and rollback:
+[BACKUP-ENCRYPTION.md](BACKUP-ENCRYPTION.md).
+
+### 1d. What is on Drive (`JMS-Backups/`)
 | Folder | Written by | Content |
 |--------|-----------|---------|
 | `db/<month>/` | Scheduled backup workflow, 4 a day | DB dumps, 35 days |
 | `uploads-files/` | Scheduled backup workflow | every uploaded photo/file, only new ones are sent |
-| `dumps/` | VPS cron (`vps-cron-setup.sh`), every 6 h | copy of the VPS `dumps/` folder |
+| `dumps/` | VPS cron (`vps-cron-setup.sh`), every 6 h | copy of the VPS `dumps/` folder (plaintext; not installed once 1c is set up) |
 | `uploads/` | nothing by default | old full archives; kept until `uploads-files/` is complete |
 
 The cron must sync only `dumps/`. Syncing the whole backup folder deletes the
 workflow's folders on Drive. To restore photos:
 `rclone copy gdrive:JMS-Backups/uploads-files/ <target folder>`.
+With encryption (1c) the DB dumps are `*.sql.gz.age` and `uploads-files/` is not
+sent unless `BACKUP_MIRROR_PLAINTEXT=1`; photos then go in the encrypted full
+archive (`FULL_ARCHIVE_DAYS=7`).
 
 ## 2. Alert emails (Gmail app password) — 5 min
 1. On a Gmail account, enable 2-Step Verification.

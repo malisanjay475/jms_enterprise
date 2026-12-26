@@ -51,14 +51,31 @@ awk -v b="$BEGIN_MARK" -v e="$END_MARK" '
   { print }
 ' "$OLD_CRON" > "$NEW_CRON"
 
-cat >> "$NEW_CRON" <<CRON
-$BEGIN_MARK
-# 1. DB dump every 30 minutes (keeps last 48 = 24 hours)
-*/30 * * * * DB_CONTAINER=$DB_CONTAINER APP_CONTAINER=$APP_CONTAINER BACKUP_DIR=$BACKUP_DIR MAX_BACKUPS=48 bash $DEPLOY_PATH/scripts/backup-db.sh >> $LOG_FILE 2>&1
-# 2. Offsite sync of the DB dumps (only) to Google Drive every 6 hours
-10 */6 * * * flock -n /tmp/rclone-jms.lock timeout 5h rclone sync "$BACKUP_DIR/dumps" "gdrive:JMS-Backups/dumps" --copy-links --bwlimit 20M --tpslimit 8 --log-file=/var/log/rclone-sync.log 2>&1
-$END_MARK
-CRON
+# Offsite encryption (docs/BACKUP-ENCRYPTION.md): once an age public key is set in
+# /etc/jms-backup.env, the plaintext 6-hourly Drive sync of dumps/ is NOT installed — it would
+# copy unencrypted dumps to Drive next to the encrypted ones. Offsite copies then come
+# only from scheduled-backup.yml (encrypted, every 6 h). Without a key: unchanged.
+BACKUP_ENV_FILE="${BACKUP_ENV_FILE:-/etc/jms-backup.env}"
+AGE_RECIPIENT_SET=""
+if [ -r "$BACKUP_ENV_FILE" ] && grep -Eq '^[[:space:]]*BACKUP_AGE_RECIPIENT=["'"'"']?age1' "$BACKUP_ENV_FILE"; then
+  AGE_RECIPIENT_SET=1
+fi
+
+{
+  echo "$BEGIN_MARK"
+  echo "# 1. DB dump every 30 minutes (keeps last 48 = 24 hours)"
+  echo "*/30 * * * * DB_CONTAINER=$DB_CONTAINER APP_CONTAINER=$APP_CONTAINER BACKUP_DIR=$BACKUP_DIR MAX_BACKUPS=48 bash $DEPLOY_PATH/scripts/backup-db.sh >> $LOG_FILE 2>&1"
+  if [ -z "$AGE_RECIPIENT_SET" ]; then
+    echo "# 2. Offsite sync of the DB dumps (only) to Google Drive every 6 hours"
+    echo "10 */6 * * * flock -n /tmp/rclone-jms.lock timeout 5h rclone sync \"$BACKUP_DIR/dumps\" \"gdrive:JMS-Backups/dumps\" --copy-links --bwlimit 20M --tpslimit 8 --log-file=/var/log/rclone-sync.log 2>&1"
+  else
+    echo "# 2. (Plaintext Drive sync off: offsite backups are age-encrypted by scheduled-backup.yml)"
+  fi
+  echo "$END_MARK"
+} >> "$NEW_CRON"
+if [ -n "$AGE_RECIPIENT_SET" ]; then
+  echo "[Cron] BACKUP_AGE_RECIPIENT is set in $BACKUP_ENV_FILE: plaintext Drive sync not installed."
+fi
 
 crontab "$NEW_CRON"
 echo "[Cron] Installed:"
