@@ -9,7 +9,7 @@
  * the final qty. This table belongs to the server the QC app uses, like the print queue.
  */
 
-const { ensureSfgStdSchema, entryState, queuedStdIsOld, rejectedJobError } = require('./sfgStd');
+const { ensureSfgStdSchema, entryState, queuedStdIsOld, jobHoldError } = require('./sfgStd');
 const { normalizeSfgLabelPrint } = require('../jobLabels/sfgLabelFlag');
 
 const MAX_TRIES = 5;
@@ -63,7 +63,8 @@ async function pullBackQueued(pool, labelQueue, { mouldNumber, factoryId, planId
   let n = 0;
   await labelQueue.cancelQueued(pool,
     `UPPER(TRIM(j.labels->0->>'mould_no')) = UPPER(TRIM($1::text)) AND ($2::int IS NULL OR j.factory_id = $2 OR j.factory_id IS NULL)
-     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id AND ($3::text IS NULL OR d.plan_id = $3))`, [mouldNumber, factoryId || null, planId || null], {
+     AND EXISTS (SELECT 1 FROM dpr_hourly d WHERE d.id = j.dpr_entry_id AND ($3::text IS NULL OR d.plan_id = $3)
+                   AND ($2::int IS NULL OR d.factory_id = $2 OR d.factory_id IS NULL))`, [mouldNumber, factoryId || null, planId || null], {
       reason: 'New STD SFG Qty waits for the JMS Supervisor',
       by,
       then: async (client, jobs) => {
@@ -103,7 +104,7 @@ async function recheckQueued(pool, labelQueue) {
   await ensureSfgStdSchema(pool);
   await labelQueue.ensureLabelQueueSchema(pool);
   const { rows } = await pool.query(
-    `SELECT DISTINCT UPPER(TRIM(j.labels->0->>'mould_no')) AS mould, j.factory_id, j.labels->0->>'sfg_std_packing' AS std, d.plan_id
+    `SELECT DISTINCT UPPER(TRIM(j.labels->0->>'mould_no')) AS mould, COALESCE(d.factory_id, j.factory_id) AS factory_id, j.labels->0->>'sfg_std_packing' AS std, d.plan_id
        FROM label_print_jobs j JOIN dpr_hourly d ON d.id = j.dpr_entry_id
       WHERE j.status = 'QUEUED' AND j.labels->0->>'mould_no' <> ''`);
   let n = 0;
@@ -111,7 +112,7 @@ async function recheckQueued(pool, labelQueue) {
     const q = { mouldNumber: r.mould, factoryId: r.factory_id };
     if (await queuedStdIsOld(pool, { ...q, std: r.std })) {
       n += await pullBackQueued(pool, labelQueue, { ...q, by: 'System' });
-    } else if (await rejectedJobError(pool, { planId: r.plan_id, factoryId: r.factory_id })) {
+    } else if (await jobHoldError(pool, { planId: r.plan_id, factoryId: r.factory_id })) {
       n += await pullBackQueued(pool, labelQueue, { ...q, planId: r.plan_id, by: 'System' });
     }
   }
