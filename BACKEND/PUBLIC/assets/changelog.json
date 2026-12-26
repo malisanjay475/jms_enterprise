@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.305.1",
+  "latest": "1.306.0",
   "versions": [
+    {
+      "version": "1.306.0",
+      "date": "2026-12-26",
+      "title": "Invoice Monitoring: dashboard with charts and a new look",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New Dashboard for managers: a pie chart of who holds the open invoices, bar charts of invoices that came in and were completed, late invoices, time in each step, top vendors and the count at the dock."
+            },
+            {
+              "type": "feat",
+              "text": "Choose today, 7 days, 30 days, this month, 3 months or your own dates. Tap a figure or a chart to open the invoices behind it."
+            },
+            {
+              "type": "improvement",
+              "text": "New look on every tab. Your own work is now under My work, as cards with one button each, and every department has its own colour."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.305.1",
       "date": "2026-12-26",

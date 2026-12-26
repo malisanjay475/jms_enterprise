@@ -1,4 +1,4 @@
-/* Invoice Monitoring page (invoice_monitoring.html). API: /api/invoices. Reader: invoice-reader.js */
+/* Invoice Monitoring page (invoice_monitoring.html). API: /api/invoices. Reader: invoice-reader.js. Charts: invoice-charts.js */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -6,7 +6,13 @@
   const toast = (m, t) => JPSMS.toast(m, t);
   const api = (url, opt) => JPSMS.api.request('/invoices' + url, Object.assign({ skipLoader: true }, opt));
   const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
-  const S = { meta: null, tab: '', factory: '', f: { from: '', to: '', status: 'open', dept: '', only: '', q: '' }, rep: {}, open: null, req: 0, nw: null };
+  const S = { meta: null, tab: '', factory: '', f: { from: '', to: '', status: 'open', dept: '', only: '', q: '' }, rep: {}, dash: { p: '30' }, open: null, req: 0, nw: null };
+  /** One colour per department, the same on every screen (checked for colour-blind readers in this order). */
+  const HUE = { gate: '#0b63b5', dock: '#f47230', store: '#00a5a0', purchase: '#f2a600', commercial: '#d9468a', ho: '#6a4ce2' };
+  const LATE = '#c7342b', PLAIN = '#0b63b5', DONE = '#00a5a0';
+  const hue = (status) => HUE[(S.meta.statuses[status] || {}).dept] || (status === 'completed' ? '#0b7a4b' : '#6b8190');
+  const dot = (c) => `<i class="dot" style="background:${c}"></i>`;
+  const chip = (x) => `<span class="st">${dot(hue(x.status))}${esc(st(x.status).label)}</span>`;
 
   const money = (v) => (v == null || v === '' ? '-' : '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const short = (v) => { v = Number(v) || 0; return v >= 1e7 ? `₹${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L` : '₹' + Math.round(v).toLocaleString('en-IN'); };
@@ -30,32 +36,38 @@
 
   // ---------------- tabs ----------------
   const works = () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'admin'].some((k) => R()[k]);
+  const main = () => R().view_all || R().admin; // the people who follow every department
   function tabs() {
     const r = R(), t = [];
-    t.push([works() ? 'queue' : 'dashboard', 'Home']); // one page: the person's queue and where every invoice is
-    if (r.gate || r.admin) t.push(['new', 'New inward']);
-    if (r.gate || r.dock || r.admin || r.view_all) t.push(['docks', 'Dock board']);
-    t.push(['register', 'All invoices']);
-    if (r.view_all || r.admin) t.push(['reports', 'Reports']);
-    if (r.admin) t.push(['settings', 'Settings']);
+    if (main()) t.push(['dashboard', 'Dashboard', 'bi-pie-chart']);
+    if (works()) t.push(['queue', 'My work', 'bi-inbox']);
+    if (r.gate || r.admin) t.push(['new', 'New inward', 'bi-camera']);
+    if (r.gate || r.dock || r.admin || r.view_all) t.push(['docks', 'Dock board', 'bi-truck']);
+    t.push(['register', 'All invoices', 'bi-receipt']);
+    if (main()) t.push(['reports', 'Reports', 'bi-table']);
+    if (r.admin) t.push(['settings', 'Settings', 'bi-gear']);
     return t;
   }
   function drawTabs() {
-    $('tabs').innerHTML = tabs().filter(([k]) => k !== 'new').map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}</button>`).join('');
+    $('tabs').innerHTML = tabs().filter(([k]) => k !== 'new').map(([k, l, i]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}"><i class="bi ${i}"></i>${l}</button>`).join('');
+    show($('tabs').querySelector('.on'));
   }
-  const VIEWS = { queue: loadHome, new: drawNew, docks: loadDocks, dashboard: loadHome, register: loadRegister, reports: loadReports, settings: loadSettings };
+  /** Keep the chosen button of a sideways list in view on a phone. */
+  function show(el) { if (el) el.parentElement.scrollLeft = el.offsetLeft - el.parentElement.offsetLeft - 40; }
+  const VIEWS = { dashboard: loadDashboard, queue: loadWork, new: drawNew, docks: loadDocks, register: loadRegister, reports: loadReports, settings: loadSettings };
   function go(tab) {
-    if (tab === 'queue' || tab === 'dashboard' || !tabs().some(([k]) => k === tab)) tab = tabs()[0][0];
+    if (!tabs().some(([k]) => k === tab)) tab = tabs()[0][0];
     if (S.tab === 'new' && tab !== 'new' && S.nw && S.nw.docs.length && !confirm('This invoice is not saved yet. Leave it?')) { history.replaceState(null, '', '#new'); return; }
     if (tab !== S.tab) S.nw = null;
     S.tab = tab;
     if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
     drawTabs();
-    $('view').innerHTML = tab === 'new' ? '' : '<div class="empty">Loading…</div>';
+    $('view').innerHTML = tab === 'new' ? '' : '<div class="wait" role="status" aria-label="Loading"><i></i><i></i><i></i></div>';
     load();
   }
   async function load() {
     const n = ++S.req;
+    tip(null);
     try { await VIEWS[S.tab](() => n === S.req); } catch (e) { if (n === S.req) $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   }
 
@@ -64,65 +76,179 @@
   function badges(x) {
     return `${x.returned ? '<span class="badge returned">Returned</span>' : ''}${x.late ? '<span class="badge late">Late</span>' : ''}${x.doc_type === 'challan' ? '<span class="badge ch">Challan</span>' : ''}${x.shortage ? '<span class="badge returned">Shortage</span>' : ''}`;
   }
-  function row(x, action, note) {
-    const more = [x.inv_no, x.vehicle_no, x.dock_name && x.status === 'at_dock' ? x.dock_name : '', S.meta.factories.length > 1 && !S.factory ? facName(x.factory_id) : ''].filter(Boolean);
-    return `<div class="iv" data-id="${x.id}" tabindex="0" role="button">
-      <div><span class="vn">${esc(x.vendor_name)}</span>${badges({ ...x, late: false })}<div class="t2">${esc(more.join(', '))}</div></div>
-      <div class="amt">${money(x.total)}</div>
-      <div class="due ${x.late ? 'late' : ''}">${esc(note || dueText(x))}</div>
-      <div class="go">${action || ''}</div>
-      ${x.returned ? `<div class="why">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}</div>`;
+  function ticket(x, action) {
+    const more = [`${x.doc_type === 'challan' ? 'Challan' : 'Invoice'} ${x.invoice_no}`, x.vehicle_no, x.status === 'at_dock' ? x.dock_name : '', S.meta.factories.length > 1 && !S.factory ? facName(x.factory_id) : ''].filter(Boolean);
+    return `<div class="tk ${x.late ? 'late' : ''}" data-id="${x.id}" tabindex="0" role="button">
+      <div class="tt">${chip(x)}<span class="due ${x.late ? 'late' : ''}">${x.late ? '<i class="bi bi-exclamation-triangle-fill"></i> ' : ''}${esc(dueText(x))}</span></div>
+      <div class="vn">${esc(x.vendor_name)}</div><div class="t2">${esc(more.join(', '))}</div>
+      ${x.returned ? `<div class="why">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}<div class="bg">${badges({ ...x, late: false, returned: false })}</div>
+      <div class="tf"><div><b>${money(x.total)}</b><span class="no">${esc(x.inv_no)}</span></div>${action || ''}</div></div>`;
   }
   function queueHtml(rows) {
     const onWay = (x) => !x.received && x.status !== 'unloaded';
     const coming = rows.filter(onWay);
+    const part = (title, note, list) => `<section class="grp"><h2>${esc(title)} <span class="cnt">${list.length}</span></h2>${note ? `<p>${esc(note)}</p>` : ''}<div class="tks">`;
     let h = '';
+    if (coming.length) {
+      h += `${part('On the way to you', 'Tap Received when the paper is in your hand.', coming)}${coming.map((x) => ticket(x, x.status === 'ho' ? '<span class="btn pri">Check and accept</span>' : `<button class="btn pri" data-rcv="${x.id}" data-st="${x.status}">Received</button>`)).join('')}</div></section>`;
+    }
     Object.keys(S.meta.statuses).forEach((k) => {
       const l = rows.filter((x) => x.status === k && !onWay(x));
-      if (l.length) h += `<div class="sec">${esc(st(k).label)} (${l.length})</div>${l.map((x) => row(x, `<span class="btn">${esc(MAIN[k])}</span>`)).join('')}`;
+      if (l.length) h += `${part(MAIN[k], '', l)}${l.map((x) => ticket(x, `<span class="btn pri">${esc(MAIN[k])}</span>`)).join('')}</div></section>`;
     });
-    if (coming.length) {
-      h += `<div class="sec">On the way to you (${coming.length}): tap Received when the paper is in your hand</div>${coming.map((x) => row(x, x.status === 'ho' ? '<span class="btn">Check and accept</span>' : `<button class="btn" data-rcv="${x.id}" data-st="${x.status}">Received</button>`)).join('')}`;
-    }
-    return `<section class="card work"><h2>Waiting for you</h2>${h || '<div class="mut" style="padding-bottom:14px">Nothing is waiting for you.</div>'}</section>`;
+    return h || '<div class="empty"><i class="bi bi-check2-circle"></i><b>Nothing is waiting for you</b>New work shows here by itself.</div>';
   }
-  /** Home: the person's queue, the way from the gate to H.O., and what is late elsewhere. */
-  async function loadHome(ok) {
-    const qs = withFactory(new URLSearchParams());
-    const [q, r] = await Promise.all([works() ? api('/queue' + qs) : null, api('/dashboard' + (qs ? qs + '&' : '?') + 'elsewhere=1')]);
-    if (!ok()) return;
+  /** Where every open invoice is, gate to H.O.; each department opens its list. */
+  function beltHtml(r, mine = []) {
     const by = Object.fromEntries(r.depts.map((d) => [d.dept, d]));
-    const total = r.depts.reduce((n, d) => n + d.n, 0);
-    const late = r.late;
-    const flow = Object.entries(S.meta.depts).map(([k, l]) => {
-      const d = by[k] || { n: 0, amount: 0, late: 0 };
-      return `<button class="dept ${d.late ? 'late' : ''} ${q && q.depts.includes(k) ? 'mine' : ''}" data-dept="${k}"><span>${esc(l)}</span><b>${d.n}</b><small class="m">${short(d.amount)}</small>${d.late ? `<small class="old lt">${d.late} late</small>` : `<small class="old">${d.n ? `Oldest ${since(d.oldest)}` : 'Nothing held'}</small>`}</button>`;
-    }).join('');
-    $('view').innerHTML = `<div class="home ${q ? '' : 'solo'}">
-      <section class="route"><div class="rh"><h2>${total} invoice${total === 1 ? '' : 's'} between the gate and H.O.</h2><span>Today: ${r.today.came_in} came in, ${r.today.completed} completed. This month: ${r.today.completed_month} completed</span></div><div class="flow">${flow}</div></section>
-      ${q ? queueHtml(q.rows) : ''}
-      <section class="side"><h2 class="h">${q ? 'Late in other departments' : 'Late invoices'}</h2>${late.length ? `<ul class="lates">${late.map((x) => `<li><button data-id="${x.id}"><span><b>${esc(x.vendor_name)}</b><small>${esc(st(x.status).label)}, ${esc(x.inv_no)}</small></span><em>${since(x.due_at)}</em></button></li>`).join('')}</ul>` : `<div class="mut">No invoice is late${q ? ' in other departments' : ''}.</div>`}</section></div>`;
+    return `<div class="belt">${Object.entries(S.meta.depts).map(([k, l]) => {
+      const d = by[k] || { n: 0, late: 0 };
+      return `<button class="dept ${mine.includes(k) ? 'mine' : ''}" data-dept="${k}" style="--h:${HUE[k]}"><span>${esc(l)}</span><b>${d.n}</b><small class="${d.late ? 'lt' : ''}">${d.late ? `${d.late} late` : d.n ? `Oldest ${since(d.oldest)}` : 'Nothing held'}</small></button>`;
+    }).join('')}</div>`;
   }
+  /** My work: what the person must do now, where every invoice is, and what is late elsewhere. */
+  async function loadWork(ok) {
+    const qs = withFactory(new URLSearchParams());
+    const [q, r] = await Promise.all([api('/queue' + qs), api('/dashboard' + (qs ? qs + '&' : '?') + 'elsewhere=1')]);
+    if (!ok()) return;
+    const late = r.late;
+    $('view').innerHTML = `${beltHtml(r, q.depts)}<div class="home ${late.length ? '' : 'solo'}"><div class="work">${queueHtml(q.rows)}</div>
+      ${late.length ? `<aside class="card side"><h2>Late in other departments</h2><ul class="lates">${late.map((x) => `<li><button data-id="${x.id}"><span><b>${esc(x.vendor_name)}</b><small>${dot(hue(x.status))}${esc(st(x.status).label)}, ${esc(x.inv_no)}</small></span><em>${since(x.due_at)}</em></button></li>`).join('')}</ul></aside>` : ''}</div>`;
+  }
+
+  // ---------------- dashboard ----------------
+  const PERIODS = { 1: 'Today', 7: '7 days', 30: '30 days', month: 'This month', 90: '3 months', own: 'Dates' };
+  const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const shortDay = (d, o = { day: 'numeric', month: 'short' }) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...o });
+  const istNow = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  function period() {
+    const t = istNow(), p = S.dash.p;
+    if (p === 'own') return { from: S.dash.from, to: S.dash.to };
+    return { from: p === 'month' ? `${t.slice(0, 7)}-01` : plus(t, 1 - Number(p)), to: t };
+  }
+  const table = (key, head, rows) => `<details class="nums" data-nums="${key}" ${(S.nums = S.nums || new Set()).has(key) ? 'open' : ''}><summary>Show the numbers</summary><div class="tw"><table class="g"><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? 'n' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  /** Change against the days just before; `good` = the direction that is good, or 0. */
+  function change(now, was, good) {
+    now = Number(now); was = Number(was);
+    if (!was || !Number.isFinite(now)) return '';
+    const p = Math.round(((now - was) / was) * 100);
+    if (!p) return '<small>Same as before</small>';
+    return `<small class="${good ? (Math.sign(p) === good ? 'up' : 'down') : ''}"><i class="bi bi-arrow-${p > 0 ? 'up' : 'down'}"></i> ${Math.abs(p)}% ${p > 0 ? 'more' : 'less'} than before</small>`;
+  }
+  async function loadDashboard(ok) {
+    const { from, to } = period();
+    const qs = withFactory(new URLSearchParams({ from, to }));
+    const box = $('view').querySelector('.dash');
+    if (box) box.classList.add('old');
+    let r, c, p;
+    try {
+      [r, c, p] = await Promise.all([api('/dashboard' + withFactory(new URLSearchParams())), api('/charts' + qs), api('/reports' + qs)]);
+    } finally { if (box) box.classList.remove('old'); }
+    if (!ok()) return;
+    S.board = { r, c, p };
+    drawDashboard();
+  }
+  function drawDashboard() {
+    const { r, c, p } = S.board, C = InvoiceCharts;
+    const by = Object.fromEntries(r.depts.map((d) => [d.dept, d]));
+    const depts = Object.entries(S.meta.depts).map(([k, l]) => ({ k, l, n: 0, late: 0, amount: 0, ...by[k] }));
+    const open = depts.reduce((s, d) => ({ n: s.n + d.n, late: s.late + d.late, amount: s.amount + Number(d.amount) }), { n: 0, late: 0, amount: 0 });
+    const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+    const hours = (h) => (h == null ? '-' : mins(Number(h) * 60));
+    const half = (d) => mins(Number(d) * 1440);
+    const label = (d) => (c.step === 'month' ? shortDay(d, { month: 'short', year: '2-digit' }) : shortDay(d));
+    const span = (d) => (c.step === 'week' ? `Week from ${shortDay(d)}` : c.step === 'month' ? shortDay(d, { month: 'long', year: 'numeric' }) : shortDay(d, { weekday: 'short', day: 'numeric', month: 'short' }));
+    const FLOW = [{ name: 'Came in', color: PLAIN }, { name: 'Completed', color: DONE }];
+    const AGE = ['Under 1 day', '1 to 3 days', '3 to 7 days', 'Over 7 days'];
+    const age = AGE.map((l, i) => ({ l, n: 0, amount: 0, ...c.age.find((x) => x.k === i) }));
+    const COUNT = { ok: DONE, short: '#f47230', excess: '#6a4ce2', damaged: LATE };
+    const counts = Object.entries(S.meta.count_results).map(([k, l]) => ({ k, l, n: (c.counts.find((x) => x.k === k) || { n: 0 }).n }));
+    const checked = counts.reduce((s, x) => s + x.n, 0);
+    const stages = Object.entries(S.meta.statuses).filter(([, s]) => s.dept).map(([k, s]) => ({ k, l: s.label, avg_h: null, max_h: null, n: 0, ...p.stages.find((x) => x.status === k) }));
+    const ven = p.vendors.slice(0, 8);
+    const none = (t) => `<div class="none">${t}</div>`;
+    const wide = ($('view').clientWidth || 900);
+    const plot = wide > 900 ? Math.round((wide - 20) * 7 / 12) - 52 : wide - 40;
+    $('view').innerHTML = `<div class="dash">
+      <div class="when"><div class="seg" role="group" aria-label="Period">${Object.entries(PERIODS).sort((a, b) => ['1', '7', '30', 'month', '90', 'own'].indexOf(a[0]) - ['1', '7', '30', 'month', '90', 'own'].indexOf(b[0])).map(([k, l]) => `<button data-p="${k}" aria-pressed="${S.dash.p === k}">${l}</button>`).join('')}</div>
+        ${S.dash.p === 'own' ? `<div class="own"><input class="inp" type="date" id="dF" aria-label="From date" value="${c.from}"><span>to</span><input class="inp" type="date" id="dT" aria-label="To date" value="${c.to}"></div>` : `<span class="mut">${shortDay(c.from, { day: 'numeric', month: 'short', year: 'numeric' })}${c.days > 1 ? ` to ${shortDay(c.to, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span>`}</div>
+      <div class="kpi">
+        <button data-go="open" class="lead"><span>Open now</span><b>${open.n}</b><small>${short(open.amount)} not yet at H.O.</small></button>
+        <button data-go="late" class="${open.late ? 'bad' : ''}"><span>${open.late ? '<i class="bi bi-exclamation-triangle-fill"></i> ' : ''}Late now</span><b>${open.late}</b><small>${open.late ? `${pct(open.late, open.n)}% of the open invoices` : 'All are on time'}</small></button>
+        <button data-go="in"><span>Came in</span><b>${c.now.came_in}</b>${change(c.now.came_in, c.before.came_in, 0) || '<small>in these days</small>'}</button>
+        <div><span>Value that came in</span><b>${short(c.now.amount)}</b>${change(c.now.amount, c.before.amount, 0) || '<small>in these days</small>'}</div>
+        <div><span>Completed</span><b>${c.now.completed}</b>${change(c.now.completed, c.before.completed, 1) || '<small>in these days</small>'}</div>
+        <div><span>Gate to H.O.</span><b>${c.now.avg_days == null ? '-' : half(c.now.avg_days)}</b>${change(c.now.avg_days, c.before.avg_days, -1) || `<small>${c.now.avg_days == null ? 'None completed yet' : 'on average'}</small>`}</div>
+      </div>
+      <div class="g12">
+        <section class="card w5"><h2>Who holds the open invoices</h2>${open.n ? `<div class="pie">${C.donut(depts.map((d) => ({ label: d.l, n: d.n, color: HUE[d.k], go: `dept:${d.k}`, tip: `${d.n}|${d.l}, ${pct(d.n, open.n)}%, ${short(d.amount)}` })), { name: 'Open invoices by department', unit: 'open' })}
+          <ul class="key">${depts.map((d) => `<li><button data-go="dept:${d.k}">${dot(HUE[d.k])}<span>${esc(d.l)}</span><b>${d.n}</b><em>${short(d.amount)}</em></button></li>`).join('')}</ul></div>` : none('No invoice is open.')}</section>
+        <section class="card w7"><div class="ch"><h2>Came in and completed</h2>${C.legend(FLOW)}</div>${C.columns(c.trend.map((x) => ({ label: label(x.d), v: [x.came_in, x.completed], tip: `${x.came_in} came in, ${x.completed} completed|${span(x.d)}, ${short(x.amount)} came in` })), FLOW, { width: plot, name: 'Invoices that came in and were completed' })}
+          ${table('flow', [c.step === 'day' ? 'Day' : c.step === 'week' ? 'Week from' : 'Month', 'Came in', 'Completed', 'Value'], c.trend.map((x) => [label(x.d), x.came_in, x.completed, short(x.amount)]))}</section>
+        <section class="card w6"><div class="ch"><h2>On time and late now</h2>${C.legend([{ name: 'On time', color: PLAIN }, { name: 'Late', color: LATE }])}</div>${C.bars(depts.map((d) => ({ label: d.l, dot: HUE[d.k], go: `${d.late ? 'latedept' : 'dept'}:${d.k}`, text: String(d.n), parts: [{ v: d.n - d.late, color: PLAIN }, { v: d.late, color: LATE }], tip: `${d.late} late, ${d.n - d.late} on time|${d.l}${d.n ? `, oldest ${since(d.oldest)}` : ''}` })))}
+          ${table('late', ['Department', 'On time', 'Late', 'Value held'], depts.map((d) => [d.l, d.n - d.late, d.late, short(d.amount)]))}</section>
+        <section class="card w6"><h2>Average time in each step</h2>${p.stages.length ? C.bars(stages.map((x) => ({ label: x.l, text: hours(x.avg_h), parts: [{ v: x.avg_h * 60 >= 0.5 ? Number(x.avg_h) : 0, color: hue(x.k) }], tip: `${hours(x.avg_h)} on average|${x.l}, longest ${hours(x.max_h)}, ${x.n} invoice${x.n === 1 ? '' : 's'}` })), { wide: true }) : none('No invoice came in on these days.')}
+          ${table('time', ['Step', 'Invoices', 'Average', 'Longest'], stages.map((x) => [x.l, x.n, hours(x.avg_h), hours(x.max_h)]))}<p class="mut">All hours count, nights and holidays too.</p></section>
+        <section class="card w12 va"><h2>Vendors with the highest value</h2>${ven.length ? C.bars(ven.map((v) => ({ label: v.vendor_name, go: `vendor:${v.vendor_name}`, text: short(v.amount), parts: [{ v: Number(v.amount), color: PLAIN }], tip: `${short(v.amount)}|${v.vendor_name}, ${v.n} invoice${v.n === 1 ? '' : 's'}${v.shortage ? `, ${v.shortage} with shortage or damage` : ''}` })), { wide: true }) : none('No invoice came in on these days.')}</section>
+        <section class="card w6"><h2>How old the open invoices are</h2>${open.n ? C.columns(age.map((x) => ({ label: x.l, v: [x.n], tip: `${x.n} open|${x.l} since the gate, ${short(x.amount)}` })), [{ color: PLAIN }], { width: wide > 900 ? Math.round((wide - 20) / 2) - 52 : wide - 40, height: 230, name: 'Age of the open invoices' }) : none('No invoice is open.')}
+          ${table('age', ['Since the gate', 'Invoices', 'Value'], age.map((x) => [x.l, x.n, short(x.amount)]))}</section>
+        <section class="card w6"><h2>Count at the dock</h2>${checked ? `<div class="pie">${C.donut(counts.map((x) => ({ label: x.l, n: x.n, color: COUNT[x.k], tip: `${x.n}|${x.l}, ${pct(x.n, checked)}%` })), { name: 'Count at the dock', unit: 'unloaded' })}<ul class="key">${counts.map((x) => `<li><div>${dot(COUNT[x.k])}<span>${esc(x.l)}</span><b>${x.n}</b><em>${pct(x.n, checked)}%</em></div></li>`).join('')}</ul></div>` : none('Nothing was unloaded on these days.')}</section>
+        ${c.factories.length > 1 ? `<section class="card w12 va"><div class="ch"><h2>Open invoices by factory</h2>${C.legend([{ name: 'On time', color: PLAIN }, { name: 'Late', color: LATE }])}</div>${C.bars(c.factories.map((f) => ({ label: facName(f.factory_id), text: String(f.n), parts: [{ v: f.n - f.late, color: PLAIN }, { v: f.late, color: LATE }], tip: `${f.late} late, ${f.n - f.late} on time|${facName(f.factory_id)}, ${short(f.amount)}` })), { wide: true })}</section>` : ''}
+        <section class="card w12"><div class="ch"><h2>Late the longest</h2>${open.late > r.late.length ? `<button class="lnk" data-go="late">See all ${open.late}</button>` : ''}</div>${r.late.length ? `<div class="tw reg in"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th class="n">Amount</th><th>Step</th><th>Held by</th><th class="n">Late by</th></tr></thead><tbody>${r.late.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td class="vn">${esc(x.vendor_name)}</td><td class="n">${money(x.total)}</td><td class="stt">${chip(x)}</td><td class="x">${esc(dept(x.holder_dept))}</td><td class="lb n">${since(x.due_at)}</td></tr>`).join('')}</tbody></table></div>` : none('No invoice is late.')}</section>
+      </div></div>`;
+    ['dF', 'dT'].forEach((id) => { if ($(id)) $(id).onchange = () => { if ($('dF').value && $('dT').value) { S.dash = { p: 'own', from: $('dF').value, to: $('dT').value }; load(); } }; });
+    $('view').querySelectorAll('[data-nums]').forEach((d) => { d.ontoggle = () => S.nums[d.open ? 'add' : 'delete'](d.dataset.nums); });
+  }
+  /** Open the list behind a figure. */
+  function follow(to) {
+    const [k, v] = [to.split(':')[0], to.slice(to.indexOf(':') + 1)];
+    const f = { from: '', to: '', status: 'open', dept: '', only: '', q: '' };
+    const days = { from: S.board.c.from, to: S.board.c.to };
+    if (k === 'late') f.only = 'late';
+    if (k === 'dept' || k === 'latedept') f.dept = v;
+    if (k === 'latedept') f.only = 'late';
+    if (k === 'in') Object.assign(f, days, { status: 'valid' });
+    if (k === 'vendor') Object.assign(f, days, { status: 'valid', q: v.slice(0, 60) });
+    S.f = f;
+    go('register');
+  }
+  /** One tooltip for every chart: the figure first, then what it is. */
+  function tip(el, e) {
+    const t = $('tip');
+    if (!el || !el.dataset.tip) { t.hidden = true; return; }
+    const [a, b] = el.dataset.tip.split('|');
+    t.replaceChildren(Object.assign(document.createElement('b'), { textContent: a }), Object.assign(document.createElement('span'), { textContent: b || '' }));
+    t.hidden = false;
+    const r = el.getBoundingClientRect();
+    const x = e ? e.clientX : r.left + r.width / 2, y = e ? e.clientY : r.top;
+    t.style.left = `${Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, x - t.offsetWidth / 2))}px`;
+    t.style.top = `${y - t.offsetHeight - 14 < 8 ? y + 18 : y - t.offsetHeight - 14}px`;
+  }
+
+  // ---------------- all invoices ----------------
   async function loadRegister(ok) {
     if (!$('fQ')) {
-      const statuses = Object.assign({ '': 'All statuses', open: 'All open' }, Object.fromEntries(Object.entries(S.meta.statuses).map(([k, v]) => [k, v.label])));
-      $('view').innerHTML = `<div class="bar"><input class="inp" id="fQ" aria-label="Search" placeholder="Search vendor, invoice, JMS no, vehicle, PO, GRN" value="${esc(S.f.q)}" style="flex:1 1 240px">
-        <select class="inp" id="fStatus" aria-label="Status">${opts(statuses, S.f.status)}</select>
+      const statuses = Object.assign({ open: 'All open', valid: 'Open and completed', '': 'Everything' }, Object.fromEntries(Object.entries(S.meta.statuses).map(([k, v]) => [k, v.label])));
+      $('view').innerHTML = `<div class="seg flt" id="fStatus" role="group" aria-label="Status">${Object.entries(statuses).map(([k, l]) => `<button data-s="${k}">${HUE[(S.meta.statuses[k] || {}).dept] ? dot(hue(k)) : ''}${esc(l)}</button>`).join('')}</div>
+        <div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="fQ" aria-label="Search" placeholder="Vendor, invoice, JMS no, vehicle, PO, GRN" value="${esc(S.f.q)}"></div>
         <select class="inp" id="fDept" aria-label="Held by">${opts(Object.assign({ '': 'Held by anyone' }, S.meta.depts), S.f.dept)}</select>
-        <select class="inp" id="fOnly" aria-label="Show">${opts({ '': 'Everything', late: 'Late', returned: 'Returned', shortage: 'Shortage / damage', challan: 'Challans' }, S.f.only)}</select>
+        <select class="inp" id="fOnly" aria-label="Show">${opts({ '': 'All kinds', late: 'Late', returned: 'Returned', shortage: 'Shortage / damage', challan: 'Challans' }, S.f.only)}</select>
         <input class="inp" type="date" id="fFrom" aria-label="From date" value="${esc(S.f.from)}"><input class="inp" type="date" id="fTo" aria-label="To date" value="${esc(S.f.to)}">
         <button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div id="list"></div>`;
-      [['fStatus', 'status'], ['fDept', 'dept'], ['fOnly', 'only'], ['fFrom', 'from'], ['fTo', 'to']].forEach(([id, k]) => { $(id).onchange = () => { S.f[k] = $(id).value; load(); }; });
+      $('fStatus').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { S.f.status = b.dataset.s; load(); } };
+      [['fDept', 'dept'], ['fOnly', 'only'], ['fFrom', 'from'], ['fTo', 'to']].forEach(([id, k]) => { $(id).onchange = () => { S.f[k] = $(id).value; load(); }; });
       $('fQ').oninput = () => { clearTimeout(S.qt); S.qt = setTimeout(() => { S.f.q = $('fQ') ? $('fQ').value : S.f.q; if (S.tab === 'register') load(); }, 350); };
       $('bXls').onclick = () => { window.location.href = '/api/invoices/export.xlsx' + withFactory(filters()); };
     }
+    $('fStatus').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === S.f.status)));
+    show($('fStatus').querySelector('[aria-pressed="true"]'));
     const r = await api('/list' + withFactory(filters()));
     if (!ok() || !$('list')) return;
-    $('list').innerHTML = !r.rows.length ? '<div class="empty">No invoice matches.</div>'
+    $('list').innerHTML = !r.rows.length ? '<div class="empty"><i class="bi bi-search"></i><b>No invoice matches</b>Change the status, the dates or the search words.</div>'
       : `<div class="sum"><span><b>${r.sum.n}</b> invoices</span><span><b>${money(r.sum.amount)}</b></span>${r.sum.n > r.rows.length ? `<span>Showing the newest ${r.rows.length}. Excel has all of them.</span>` : ''}</div>
       <div class="card tw reg"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th>Invoice</th><th>Date</th><th class="n">Amount</th><th>Status</th><th>Held by</th><th>Since</th><th>GRN</th></tr></thead><tbody>
       ${r.rows.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td class="vn">${esc(x.vendor_name)}</td><td class="ino">${esc(x.invoice_no)}</td><td class="dtm x">${day(x.invoice_date)}</td><td class="n">${money(x.total)}</td>
-        <td class="stt">${esc(st(x.status).label)} ${badges(x)}</td><td class="x">${x.holder_dept ? esc(dept(x.holder_dept)) : ''}${x.holder_dept && !x.received ? ' <span class="badge way">On the way</span>' : ''}</td><td class="dtm x">${when(x.status_since)}</td><td class="x">${esc(x.grn_nos)}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="stt">${chip(x)}${badges(x)}</td><td class="x">${x.holder_dept ? esc(dept(x.holder_dept)) : ''}${x.holder_dept && !x.received ? ' <span class="badge way">On the way</span>' : ''}</td><td class="dtm x">${when(x.status_since)}</td><td class="x">${esc(x.grn_nos)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   const filters = () => { const q = new URLSearchParams(); Object.entries(S.f).forEach(([k, v]) => { if (v) q.set(k, v); }); return q; };
 
@@ -133,11 +259,11 @@
     const docks = r.docks.filter((d) => d.active);
     $('view').innerHTML = `${docks.length ? `<div class="docks">${docks.map((d) => {
       const on = r.trucks.filter((x) => x.dock_id === d.id && x.status === 'at_dock');
-      return `<div class="dk ${on.length ? '' : 'free'}"><h3>${esc(d.name)} <span class="badge ${on.length ? '' : 'completed'}">${on.length ? 'Busy' : 'Free'}</span></h3>
+      return `<div class="dk ${on.length ? (on.some((x) => x.late) ? 'late' : '') : 'free'}"><h3>${esc(d.name)} <span class="badge ${on.length ? '' : 'completed'}">${on.length ? 'Busy' : 'Free'}</span></h3>
         ${S.meta.factories.length > 1 && !S.factory ? `<div class="mut">${esc(facName(d.factory_id))}</div>` : ''}
-        ${on.length ? `<div class="veh">${esc(on[0].vehicle_no)}</div><div class="mut">On the dock for ${since(on[0].status_since)}</div>${on.map((x) => `<button class="lnk" data-id="${x.id}">${esc(x.inv_no)} · ${esc(x.vendor_name)}</button>`).join('')}` : ''}</div>`;
-    }).join('')}</div>` : `<div class="empty">No dock is set up yet. ${R().admin ? 'Add the docks in Settings.' : 'Ask the Invoice admin to add the docks.'}</div>`}
-      <div class="sec">Trucks waiting (${waiting.length})</div>${waiting.length ? `<div class="card">${waiting.map((x) => row(x, R().gate || R().admin ? '<span class="btn">Send to dock</span>' : '')).join('')}</div>` : '<div class="mut">No truck is waiting.</div>'}`;
+        ${on.length ? `<div class="veh">${esc(on[0].vehicle_no)}</div><div class="due ${on.some((x) => x.late) ? 'late' : ''}">On the dock for ${since(on[0].status_since)}</div>${on.map((x) => `<button class="lnk" data-id="${x.id}">${esc(x.inv_no)} · ${esc(x.vendor_name)}</button>`).join('')}` : '<div class="mut">Ready for the next truck</div>'}</div>`;
+    }).join('')}</div>` : `<div class="empty"><i class="bi bi-truck"></i>No dock is set up yet. ${R().admin ? 'Add the docks in Settings.' : 'Ask the Invoice admin to add the docks.'}</div>`}
+      <section class="grp"><h2>Trucks waiting <span class="cnt">${waiting.length}</span></h2>${waiting.length ? `<div class="tks">${waiting.map((x) => ticket(x, R().gate || R().admin ? '<span class="btn pri">Send to dock</span>' : '')).join('')}</div>` : '<div class="mut">No truck is waiting.</div>'}</section>`;
   }
 
   // ---------------- new inward ----------------
@@ -152,15 +278,16 @@
     const k = keep || {};
     S.nw = { docs: [], items: [], read: null, touched: new Set(Object.keys(k)), run: 0 };
     $('view').innerHTML = `<form class="nw" id="nwF" novalidate>
-      <div class="card"><h2>1. Photo of the invoice</h2>
+      <div class="card shoot"><h2>Photo of the invoice</h2>
         <div class="pick"><button type="button" class="btn pri big" id="bCam"><i class="bi bi-camera"></i> Take photo</button><button type="button" class="btn big" id="bFile"><i class="bi bi-upload"></i> Choose photo or PDF</button></div>
         <input type="file" id="iCam" accept="image/*" capture="environment" hidden><input type="file" id="iFile" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden>
         <div class="mut" style="margin-top:8px">Every page, flat and in good light. Reading is done on this device; the invoice is not sent to any outside service.</div>
         <div class="shots" id="shots"></div><div id="rd" role="status"></div></div>
-      <div class="card"><h2>2. Check the details against the paper</h2><div id="nwNote"></div>
+      <div class="card"><h2>Check the details against the paper</h2><div id="nwNote"></div>
         <div class="grid">${S.meta.factories.length > 1 ? `<div class="fld"><label for="n_fac">Factory *</label><select class="inp" id="n_fac"><option value="">Choose</option>${S.meta.factories.map((f) => `<option value="${f.id}" ${String(k.factory_id || S.factory) === String(f.id) ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></div>` : ''}
           <div class="fld"><label for="n_type">Paper</label><select class="inp" id="n_type"><option value="invoice">Invoice</option><option value="challan">Delivery challan only</option></select></div>
-          ${NF.map((f) => field(f, k[f[0]] || '')).join('')}</div>
+          ${NF.slice(0, 5).map((f) => field(f, k[f[0]] || '')).join('')}</div>
+        <h3>Truck</h3><div class="grid">${NF.slice(5).map((f) => field(f, k[f[0]] || '')).join('')}</div>
         <details><summary>More details</summary><div class="grid">${NM.map((f) => field(f, k[f[0]] || '')).join('')}</div></details>
         <div id="nwItems" class="mut"></div>
         <div class="foot"><button class="btn ok big" id="bSave" type="submit"><i class="bi bi-check2"></i> Save invoice</button></div></div></form>`;
@@ -291,7 +418,7 @@
     const acts = main.length || can.return || can.cancel || can.remark;
     const holder = x.holder_dept ? `Held by ${dept(x.holder_dept)}${x.received ? '' : `, on the way to ${dept(x.next_dept)}`} · ${since(x.status_since)}` : x.status === 'cancelled' ? `Cancelled: ${x.cancel_reason || ''}` : `Completed ${when(x.completed_at)}`;
     $('md').innerHTML = `<div class="mh"><div class="dh"><div><h2 id="mdT">${esc(x.vendor_name)}</h2><div class="mut">${esc(x.inv_no)}, ${x.doc_type === 'challan' ? 'challan' : 'invoice'} ${esc(x.invoice_no)}</div><div class="mut">${esc(holder)} ${badges(x)}</div></div><div class="tot">${money(x.total)}</div><button class="btn" id="mdX" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
-      ${x.status === 'cancelled' ? '' : `<ol class="steps">${TRAVEL.map((s, i) => `<li class="${i < at || x.status === 'completed' ? 'past' : i === at ? 'now' : ''}">${esc(st(s).label)}</li>`).join('')}</ol>`}</div>
+      ${x.status === 'cancelled' ? '' : `<ol class="steps">${TRAVEL.map((s, i) => `<li style="--h:${hue(s)}" class="${i < at || x.status === 'completed' ? 'past' : i === at ? 'now' : ''}" ${i === at ? 'aria-current="step"' : ''}>${esc(st(s).label)}</li>`).join('')}</ol>`}</div>
       <div class="mb ${acts ? 'act' : ''}">
       ${x.returned ? `<div class="note bad">Returned by ${esc(x.returned_by)}: ${esc(x.return_reason)}</div>` : ''}
       ${acts ? `<div class="mainact acts">${main.map((k) => `<button class="btn big ${BTN[k][2]}" data-act="${k}"><i class="bi ${BTN[k][1]}"></i> ${BTN[k][0]}</button>`).join('')}
@@ -494,8 +621,8 @@
     const h = (v) => (v == null ? '-' : mins(Number(v) * 60));
     const by = Object.fromEntries(r.stages.map((s) => [s.status, s]));
     $('view').innerHTML = `<div class="bar"><input class="inp" type="date" id="rF" aria-label="From date" value="${r.from}"><input class="inp" type="date" id="rT" aria-label="To date" value="${r.to}"><span class="mut">Invoices that came in between these dates</span></div>
-      <div class="sum"><span>Invoices <b>${r.sum.n}</b></span><span>Amount <b>${short(r.sum.amount)}</b></span><span>Completed <b>${r.sum.completed}</b></span><span>Gate to H.O. on average <b>${r.sum.avg_days == null ? '-' : Number(r.sum.avg_days).toFixed(1) + ' days'}</b></span><span>Returned at least once <b>${r.sum.returned}</b></span><span>Shortage or damage <b>${r.sum.shortage}</b></span></div>
-      <div class="card"><h2>Time in each status</h2><div class="tw"><table class="g"><thead><tr><th>Status</th><th>Department</th><th class="n">Invoices</th><th class="n">Average</th><th class="n">Longest</th></tr></thead><tbody>${Object.entries(S.meta.statuses).filter(([, s]) => s.dept).map(([k, s]) => `<tr><td>${esc(s.label)}</td><td>${esc(dept(s.dept))}</td><td class="n">${by[k] ? by[k].n : 0}</td><td class="n">${h(by[k] && by[k].avg_h)}</td><td class="n">${h(by[k] && by[k].max_h)}</td></tr>`).join('')}</tbody></table></div><div class="mut" style="margin-top:8px">All hours, nights and holidays included. Open invoices count up to now.</div></div>
+      <div class="kpi"><div><span>Invoices</span><b>${r.sum.n}</b></div><div><span>Amount</span><b>${short(r.sum.amount)}</b></div><div><span>Completed</span><b>${r.sum.completed}</b></div><div><span>Gate to H.O. on average</span><b>${r.sum.avg_days == null ? '-' : mins(Number(r.sum.avg_days) * 1440)}</b></div><div><span>Returned at least once</span><b>${r.sum.returned}</b></div><div><span>Shortage or damage</span><b>${r.sum.shortage}</b></div></div>
+      <div class="card"><h2>Time in each status</h2><div class="tw"><table class="g"><thead><tr><th>Status</th><th>Department</th><th class="n">Invoices</th><th class="n">Average</th><th class="n">Longest</th></tr></thead><tbody>${Object.entries(S.meta.statuses).filter(([, s]) => s.dept).map(([k, s]) => `<tr><td><span class="st">${dot(hue(k))}${esc(s.label)}</span></td><td>${esc(dept(s.dept))}</td><td class="n">${by[k] ? by[k].n : 0}</td><td class="n">${h(by[k] && by[k].avg_h)}</td><td class="n">${h(by[k] && by[k].max_h)}</td></tr>`).join('')}</tbody></table></div><div class="mut" style="margin-top:8px">All hours, nights and holidays included. Open invoices count up to now.</div></div>
       <div class="card"><h2>Vendors</h2><div class="tw"><table class="g"><thead><tr><th>Vendor</th><th class="n">Invoices</th><th class="n">Amount</th><th class="n">Completed</th><th class="n">Shortage or damage</th></tr></thead><tbody>${r.vendors.map((v) => `<tr><td>${esc(v.vendor_name)}</td><td class="n">${v.n}</td><td class="n">${money(v.amount)}</td><td class="n">${v.completed}</td><td class="n">${v.shortage}</td></tr>`).join('') || '<tr><td colspan="5">No invoices.</td></tr>'}</tbody></table></div></div>
       <div class="card"><h2>Shortage and damage</h2><div class="tw"><table class="g"><thead><tr><th>JMS no</th><th>Vendor</th><th>Invoice</th><th>Dock count</th><th>Remarks</th></tr></thead><tbody>${r.shortages.map((x) => `<tr data-id="${x.id}" tabindex="0"><td class="no">${esc(x.inv_no)}</td><td>${esc(x.vendor_name)}</td><td>${esc(x.invoice_no)}</td><td>${esc(S.meta.count_results[x.count_result] || '')}</td><td>${esc([x.count_note, x.item_notes].filter(Boolean).join('; '))}</td></tr>`).join('') || '<tr><td colspan="5">None.</td></tr>'}</tbody></table></div></div>`;
     $('rF').onchange = () => { S.rep.from = $('rF').value; load(); };
@@ -542,6 +669,10 @@
     if (a) { busy(a, async () => DO[a.dataset.act]()); return; }
     const tab = t.closest('#tabs [data-tab]');
     if (tab) { if (tab.dataset.tab !== S.tab) go(tab.dataset.tab); return; }
+    const pr = t.closest('.seg [data-p]');
+    if (pr) { const p = period(); S.dash = { p: pr.dataset.p, from: p.from, to: p.to }; load(); return; }
+    const gt = t.closest('#view [data-go]');
+    if (gt) { follow(gt.dataset.go); return; }
     const d = t.closest('.dept[data-dept]');
     if (d) { S.f = { from: '', to: '', status: 'open', dept: d.dataset.dept, only: '', q: '' }; go('register'); return; }
     const o = t.closest('#view [data-id]');
@@ -549,14 +680,19 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if ($('ask').classList.contains('on')) S.askClose(); else if ($('ovl').classList.contains('on')) closeInv(); }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.iv[data-id], tr[data-id]')) { e.preventDefault(); openInv(e.target.dataset.id); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tk[data-id], tr[data-id]')) { e.preventDefault(); openInv(e.target.dataset.id); }
   });
+  document.addEventListener('pointermove', (e) => { if (S.tab === 'dashboard') tip(e.target.closest ? e.target.closest('#view [data-tip]') : null, e); });
+  document.addEventListener('focusin', (e) => { if (S.tab === 'dashboard' && e.target.matches('[data-tip]:focus-visible')) tip(e.target); });
+  document.addEventListener('focusout', () => tip(null));
+  window.addEventListener('scroll', () => tip(null), { passive: true, capture: true });
+  window.addEventListener('resize', () => { clearTimeout(S.rt); S.rt = setTimeout(() => { if (S.tab === 'dashboard' && S.board && $('view').clientWidth !== S.wide) { S.wide = $('view').clientWidth; drawDashboard(); } }, 200); });
   window.addEventListener('beforeunload', (e) => { if (S.dirty || (S.nw && S.nw.docs.length)) e.preventDefault(); });
   window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.meta && h && h !== S.tab) go(h); });
 
   async function boot() {
     JPSMS.renderShell();
-    document.body.append($('ovl'), $('ask'));
+    document.body.append($('ovl'), $('ask'), $('tip'));
     try { S.meta = await api('/me'); } catch (e) { $('view').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (!S.meta.factories.length) { $('view').innerHTML = '<div class="empty">No factory is assigned to you. Ask the administrator.</div>'; return; }
     if (S.meta.factories.length > 1) {
@@ -572,7 +708,8 @@
     const i = new URLSearchParams(location.search).get('i'); // before go(), which clears it from the address
     go(location.hash.slice(1) || tabs()[0][0]);
     if (i) openInv(i);
-    setInterval(() => { if (!document.hidden && ['queue', 'dashboard', 'docks'].includes(S.tab) && !$('ovl').classList.contains('on')) load(); }, 30000);
+    setInterval(() => { if (!document.hidden && ['queue', 'docks'].includes(S.tab) && !$('ovl').classList.contains('on')) load(); }, 30000);
+    setInterval(() => { if (!document.hidden && S.tab === 'dashboard' && !$('ovl').classList.contains('on') && !$('view').contains(document.activeElement)) load(); }, 120000);
   }
   boot();
 })();

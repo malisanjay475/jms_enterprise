@@ -315,6 +315,7 @@ function registerInvoiceRoutes(app, pool) {
     if (core.isDay(q.from)) add("i.created_at >= (?::date)::timestamp AT TIME ZONE 'Asia/Kolkata'", q.from);
     if (core.isDay(q.to)) add("i.created_at < (?::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'", q.to);
     if (q.status === 'open') add('i.status = ANY(?)', OPEN);
+    else if (q.status === 'valid') add('i.status <> ?', 'cancelled'); // what the dashboard and the reports count
     else if (STATUSES[q.status]) add('i.status = ?', q.status);
     if (DEPTS[q.dept]) add(`(${HOLDER_SQL}) = ?`, q.dept);
     if (q.only === 'late') add('(i.due_at < NOW() AND i.status = ANY(?))', OPEN);
@@ -435,6 +436,44 @@ function registerInvoiceRoutes(app, pool) {
          FROM im_invoices i WHERE ${range}`, p
     );
     return { from, to, stages, vendors, shortages, sum };
+  }));
+
+  /** Figures behind the charts of the dashboard. What is open now comes from /dashboard, the stages and vendors from /reports. */
+  app.get('/api/invoices/charts', route(async (req, a) => {
+    if (!a.rights.view_all && !a.rights.admin) throw forbidden('The dashboard needs the "View all" right.');
+    const c = core.chartPeriod(req.query.from, req.query.to);
+    const p = [];
+    const where = `${scope(a, req.query.factory, p)} AND i.status <> 'cancelled'`;
+    const open = [...p, OPEN];
+    const day = (col) => `(i.${col} AT TIME ZONE 'Asia/Kolkata')::date`;
+    const between = (col, x, y) => `i.${col} >= ($${x}::date)::timestamp AT TIME ZONE 'Asia/Kolkata' AND i.${col} < ($${y}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'`;
+    const totals = async (from, to) => (await pool.query(
+      `SELECT COUNT(*) FILTER (WHERE ${between('created_at', 2, 3)})::int AS came_in,
+              COALESCE(SUM(i.total) FILTER (WHERE ${between('created_at', 2, 3)}), 0) AS amount,
+              COUNT(*) FILTER (WHERE ${between('completed_at', 2, 3)})::int AS completed,
+              AVG(EXTRACT(EPOCH FROM i.completed_at - i.created_at)) FILTER (WHERE ${between('completed_at', 2, 3)}) / 86400 AS avg_days
+         FROM im_invoices i WHERE ${where}`, [...p, from, to]
+    )).rows[0];
+    const [now, before, { rows: trend }, { rows: age }, { rows: counts }, { rows: factories }] = await Promise.all([
+      totals(c.from, c.to), totals(c.prev_from, c.prev_to),
+      pool.query(
+        `WITH b AS (SELECT generate_series(date_trunc($4::text, $2::date::timestamp), $3::date::timestamp, ('1 ' || $4::text)::interval)::date AS d),
+              ci AS (SELECT date_trunc($4::text, ${day('created_at')}::timestamp)::date AS d, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount FROM im_invoices i WHERE ${where} AND ${between('created_at', 2, 3)} GROUP BY 1),
+              co AS (SELECT date_trunc($4::text, ${day('completed_at')}::timestamp)::date AS d, COUNT(*)::int AS n FROM im_invoices i WHERE ${where} AND ${between('completed_at', 2, 3)} GROUP BY 1)
+         SELECT to_char(b.d, 'YYYY-MM-DD') AS d, COALESCE(ci.n, 0) AS came_in, COALESCE(ci.amount, 0) AS amount, COALESCE(co.n, 0) AS completed
+           FROM b LEFT JOIN ci USING (d) LEFT JOIN co USING (d) ORDER BY b.d`, [...p, c.from, c.to, c.step]
+      ),
+      pool.query(
+        `SELECT CASE WHEN h < 24 THEN 0 WHEN h < 72 THEN 1 WHEN h < 168 THEN 2 ELSE 3 END AS k, COUNT(*)::int AS n, COALESCE(SUM(total), 0) AS amount
+           FROM (SELECT i.total, EXTRACT(EPOCH FROM NOW() - i.created_at) / 3600 AS h FROM im_invoices i WHERE ${where} AND i.status = ANY($2)) x GROUP BY 1`, open
+      ),
+      pool.query(`SELECT i.count_result AS k, COUNT(*)::int AS n FROM im_invoices i WHERE ${where} AND i.count_result <> '' AND ${between('created_at', 2, 3)} GROUP BY 1`, [...p, c.from, c.to]),
+      pool.query(
+        `SELECT i.factory_id, COUNT(*)::int AS n, COALESCE(SUM(i.total), 0) AS amount, COUNT(*) FILTER (WHERE i.due_at < NOW())::int AS late
+           FROM im_invoices i WHERE ${where} AND i.status = ANY($2) GROUP BY 1 ORDER BY 1`, open
+      )
+    ]);
+    return { ...c, now, before, trend, age, counts, factories };
   }));
 
   app.get('/api/invoices/files/:id', route(async (req, a, res) => {
