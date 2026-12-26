@@ -69,6 +69,19 @@ function isDay(v) {
 }
 const istToday = (now = Date.now()) => new Date(now + 330 * 60000).toISOString().slice(0, 10);
 
+/** Days and column width of a dashboard chart, and the same number of days just before, to compare with. */
+function chartPeriod(from, to, today = istToday()) {
+  const at = (d) => Date.parse(`${d}T00:00:00Z`);
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+  from = String(from || ''); to = String(to || ''); // a repeated ?from= arrives as an array
+  if (!isDay(to)) to = today;
+  if (!isDay(from) || from > to) from = `${to.slice(0, 7)}-01`;
+  const oldest = iso(at(to) - 1095 * 86400000);
+  if (from < oldest) from = oldest;
+  const days = Math.round((at(to) - at(from)) / 86400000) + 1;
+  return { from, to, days, step: days <= 31 ? 'day' : days <= 184 ? 'week' : 'month', prev_from: iso(at(from) - days * 86400000), prev_to: iso(at(from) - 86400000) };
+}
+
 /** Indian financial year of a day: 2026-12-23 -> '2026-27' */
 function finYear(day) {
   const y = Number(day.slice(0, 4));
@@ -367,6 +380,6 @@ async function settingsOf(db, factoryId) {
 module.exports = {
   DEPTS, DEPT_KEYS, STATUSES, OPEN, UNITS, RETURN_TO, COUNT_RESULTS, FILE_KINDS, DEFAULT_SETTINGS,
   HttpError, bad, forbidden, isLocal, clean, lower, alnum, num, isDay, istToday, finYear, gstinOk, nameKey, invoiceKey,
-  hm, addWorking, dueAt, limitOf, mayOpen, maySee, actsFor, queueDepts, allowed, holderOf, totalsCheck, storeProblems, sniff,
+  chartPeriod, hm, addWorking, dueAt, limitOf, mayOpen, maySee, actsFor, queueDepts, allowed, holderOf, totalsCheck, storeProblems, sniff,
   ensureSchema, settingsOf
 };

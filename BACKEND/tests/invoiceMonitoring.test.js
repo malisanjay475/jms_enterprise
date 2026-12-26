@@ -308,3 +308,35 @@ describe('invoice reader: table lines go, letters stay', () => {
     expect(p.dark()).toBe(before - p.h); // only the table line is gone
   });
 });
+
+describe('dashboard charts', () => {
+  const { chartPeriod } = require('../src/modules/invoices/invoiceCore');
+  const C = require('../PUBLIC/assets/invoice-charts.js');
+  test('period, column width and the same number of days before', () => {
+    expect(chartPeriod('2026-12-01', '2026-12-26')).toEqual({ from: '2026-12-01', to: '2026-12-26', days: 26, step: 'day', prev_from: '2026-11-05', prev_to: '2026-11-30' });
+    expect(chartPeriod('2026-10-01', '2026-12-26').step).toBe('week');
+    expect(chartPeriod('2026-01-01', '2026-12-26').step).toBe('month');
+  });
+  test('wrong, turned round or very long dates still give a small answer', () => {
+    expect(chartPeriod('x', '', '2026-12-26')).toMatchObject({ from: '2026-12-01', to: '2026-12-26' });
+    expect(chartPeriod('2026-12-20', '2026-12-10')).toMatchObject({ from: '2026-12-01', to: '2026-12-10' });
+    expect(chartPeriod('1900-01-01', '2026-12-26').days).toBe(1096);
+    expect(chartPeriod(['2026-12-01', 'x'], ['2026-12-10'], '2026-12-26')).toMatchObject({ from: '2026-12-01', to: '2026-12-10' });
+  });
+  test('pie: one arc per part that has something, together the whole circle', () => {
+    const svg = C.donut([{ label: 'Store', n: 3, color: '#111' }, { label: 'Dock', n: 0, color: '#222' }, { label: 'H.O.', n: 1, color: '#333' }], { unit: 'open' });
+    const arcs = [...svg.matchAll(/class="arc"[^>]*stroke-dasharray="([\d.]+)/g)].map((m) => Number(m[1]));
+    expect(arcs).toHaveLength(2);
+    expect(arcs[0] + arcs[1] + 6).toBeCloseTo(2 * Math.PI * 82, 1);
+    expect(svg).toContain('>4</text>');
+  });
+  test('names from invoices cannot add HTML', () => {
+    const bad = '<img src=x onerror=alert(1)>"';
+    const html = C.bars([{ label: bad, text: '1', tip: bad, go: bad, parts: [{ v: 1, color: '#111' }] }]) + C.columns([{ label: bad, v: [1], tip: bad }], [{ name: bad, color: '#111' }], { name: bad }) + C.legend([{ name: bad, color: '#111' }]);
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('"">');
+  });
+  test('count axis has whole steps', () => {
+    expect([0, 1, 4, 5, 8, 21, 180].map(C.niceMax)).toEqual([4, 4, 4, 8, 8, 40, 200]);
+  });
+});
