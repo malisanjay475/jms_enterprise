@@ -54,7 +54,7 @@ const { userChangeError } = require('../app/userAccessGuards');
 const accessEngine = require('../modules/access/accessEngine');
 const labelQueue = require('../modules/jobLabels/labelQueue');
 const directPrinter = require('../modules/jobLabels/directPrinter');
-const { datedJobs } = require('../modules/jobLabels/labelDate');
+const { stampJobs } = require('../modules/jobLabels/labelStamp');
 const { withHistory } = require('../modules/jobLabels/printHistory');
 const sfgStd = require('../modules/sfgStd/sfgStd');
 const sfgStdWaits = require('../modules/sfgStd/labelWaits');
@@ -21196,7 +21196,7 @@ app.post('/api/label-print-jobs/:id/claim', async (req, res) => {
       [id, who, getFactoryId(req) || null, req.body && req.body.reprint === true]
     );
     if (!rows.length) return res.status(409).json({ ok: false, error: 'Another label PC is printing this job.' });
-    res.json({ ok: true, data: datedJobs(rows)[0] });
+    res.json({ ok: true, data: (await stampJobs(pool, rows))[0] });
   } catch (e) {
     console.error('/api/label-print-jobs/claim', e);
     sendServerError(res, e);

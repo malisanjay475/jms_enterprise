@@ -11,8 +11,27 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.304.1",
+  "latest": "1.305.0",
   "versions": [
+    {
+      "version": "1.305.0",
+      "date": "2026-12-26",
+      "title": "QC label shows who and when",
+      "modules": [
+        {
+          "app": "quality",
+          "changes": [
+            { "type": "feat", "text": "QC labels now show the JMS entry person, the QC Supervisor from Line Team, and the date and time of printing. Mould No is printed smaller to make room." }
+          ]
+        },
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "feat", "text": "Labels printed from DPR > Print STD Label carry the entry person, QC person and print time. Labels already waiting get them too." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.304.1",
       "date": "2026-12-26",
