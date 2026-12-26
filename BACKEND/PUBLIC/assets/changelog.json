@@ -11,8 +11,22 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.303.1",
+  "latest": "1.303.2",
   "versions": [
+    {
+      "version": "1.303.2",
+      "date": "2026-12-26",
+      "title": "SFG STD Reject: no labels until the qty is confirmed",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            { "type": "improvement", "text": "When the JMS Supervisor rejects a new SFG Qty, no labels of that job print until the qty is confirmed again." },
+            { "type": "improvement", "text": "The Supervisor app shows the reject reason and asks for STD SFG Qty again. DPR entry and QC Verify of that job wait until then." }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.303.1",
       "date": "2026-12-26",

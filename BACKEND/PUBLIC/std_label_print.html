@@ -540,8 +540,8 @@ JPSMS.renderShell('std_label_print');
     const b = e.target.closest('[data-ok],[data-rej]'); if (!b || !D) return;
     const r = stdRow(b.dataset.ok || b.dataset.rej); if (!r) return;
     if (b.dataset.ok) return confirmStd([r]);
-    const reason = await ask('Reject this change?', r.mould_name + ': STD stays ' + std(r.std_now) + '.' + (Number(r.std_now) > 0 ? '' : ' The supervisor must enter the qty again.'), 'Reject', true);
-    if (reason) send('/sfg-std/reject', { id: r.id, entered: r.entered_qty, reason }, () => 'Rejected. Mould Master is not changed.');
+    const reason = await ask('Reject this change?', r.mould_name + ': STD stays ' + std(r.std_now) + '.' + ' No labels of this job print until the supervisor confirms the qty again.', 'Reject', true);
+    if (reason) send('/sfg-std/reject', { id: r.id, entered: r.entered_qty, reason }, () => 'Rejected. Mould Master is not changed. Labels wait until the supervisor confirms again.');
   });
 
   let loading = null;

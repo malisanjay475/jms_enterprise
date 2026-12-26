@@ -20599,7 +20599,9 @@ async function jobLabelSummary(job, factoryId) {
   const labelOff = normalizeSfgLabelPrint(h.sfg_label_print) === 'No';
   if (blocked && labelOff) throw Object.assign(jobCardPrintError(409, blocked), { sfgLabelOff: true });
   // A new STD SFG Qty waits for the JMS Supervisor: labels wait for the final qty.
-  const newStd = await sfgStd.pendingLabelError(pool, h.mould_no, factoryId, h.sfg_std_packing);
+  // After a Reject this job waits until its supervisor confirms again.
+  const newStd = await sfgStd.rejectedJobError(pool, { planId: job.plan_id, factoryId })
+    || await sfgStd.pendingLabelError(pool, h.mould_no, factoryId, h.sfg_std_packing);
   if (newStd) throw Object.assign(jobCardPrintError(409, newStd), { sfgStdWait: true });
   const stdQty = jobLabelNum(h.sfg_std_packing || h.sfg_pack_size);
   if (!stdQty) {
