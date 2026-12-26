@@ -175,16 +175,18 @@ wait_for_container_health() {
   return 1
 }
 
-# True once the public address (through Traefik on this host) answers with this release.
+# True once the public address (through Traefik on this host) answers with this release
+# and that release can use the database (/api/health is 503 when it cannot).
 # /api/version returns the build date written to .env for this deploy only.
 wait_for_traffic_switch() {
   [[ "${TRAEFIK_ENABLE:-true}" == "true" ]] || return 0
-  local i answer seen=0
+  local i answer seen=0 site="https://${TRAEFIK_HOST}"
+  local -a ask=(curl -fsSk --max-time 5 --resolve "${TRAEFIK_HOST}:443:127.0.0.1")
   for ((i = 1; i <= 60; i++)); do
     # Read the whole answer first: with pipefail, "curl | grep -q" can fail on a match,
     # because grep closes the pipe while curl is still writing.
-    answer="$(curl -fsSk --max-time 5 --resolve "${TRAEFIK_HOST}:443:127.0.0.1" "https://${TRAEFIK_HOST}/api/version" 2>/dev/null || true)"
-    if [[ "$answer" == *"$RELEASE_BUILD_DATE"* ]]; then
+    answer="$("${ask[@]}" "$site/api/version" 2>/dev/null || true)"
+    if [[ "$answer" == *"$RELEASE_BUILD_DATE"* ]] && "${ask[@]}" -o /dev/null "$site/api/health" 2>/dev/null; then
       seen=$((seen + 1))
       ((seen >= 3)) && return 0
     else
@@ -381,6 +383,19 @@ while read -r id; do
   docker rm -f "$id" >/dev/null || true
 done < <(app_containers -a)
 
+# Says in the deploy log when old + new app together ran out of database connections.
+# The site can look fine from outside while requests that need the database fail.
+SWAP_STARTED="$(date +%s)"
+report_refused_connections() {
+  local db refused
+  db="$($DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" ps -q db 2>/dev/null || true)"
+  [[ -n "$db" ]] || return 0
+  refused="$(docker logs --since "$SWAP_STARTED" "$db" 2>&1 | grep -cE "too many clients|remaining connection slots" || true)"
+  if ((refused > 0)); then
+    echo "::warning::[deploy] the database refused ${refused} connection(s) during this update; raise PG_MAX_CONNECTIONS" >&2
+  fi
+}
+
 # Start the new app NEXT TO the old one. The old one keeps serving everyone.
 start_new_app() {
   local running
@@ -405,7 +420,7 @@ if [[ -z "$NEW_APP" ]] || ! wait_for_container_health "$NEW_APP"; then
   FAILED="new image failed health checks: $APP_IMAGE"
 elif ! wait_for_traffic_switch; then
   if ((${#OLD_APPS[@]} > 0)); then
-    FAILED="the new app is healthy but https://${TRAEFIK_HOST} does not reach it"
+    FAILED="the new app is healthy but https://${TRAEFIK_HOST} does not reach it, or it cannot use the database"
   else
     echo "[deploy] WARNING: https://${TRAEFIK_HOST} does not answer with the new release yet" >&2
   fi
@@ -423,6 +438,8 @@ if [[ -z "$FAILED" ]]; then
   [[ "$(docker inspect --format '{{.Name}}' "$NEW_APP")" == "/${DEPLOY_PROJECT}-app-1" ]] \
     || docker rename "$NEW_APP" "${DEPLOY_PROJECT}-app-1" \
     || echo "[deploy] WARNING: could not rename the app container to ${DEPLOY_PROJECT}-app-1" >&2
+
+  report_refused_connections || true
 
   # Web pgAdmin. Non-fatal: it must never fail the app deploy.
   $DC -p "$DEPLOY_PROJECT" -f "$DEPLOY_COMPOSE_FILE" up -d --no-deps pgadmin || true
