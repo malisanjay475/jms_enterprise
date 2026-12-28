@@ -52,6 +52,7 @@ const RIGHT_GROUPS = [
   { id: 'hr', label: 'HR' },
   { id: 'kra', label: 'KRA (online check list)' },
   { id: 'invoice', label: 'Invoice Monitoring' },
+  { id: 'store', label: 'Store Stock' },
   { id: 'smartops', label: 'Smart Ops' }
 ];
 
@@ -175,6 +176,19 @@ const RIGHTS = [
     desc: 'See every invoice and report of their factories, change nothing.', roles: [] },
   { key: 'invoice.admin', group: 'invoice', label: 'Invoice admin',
     desc: 'Docks, time limits, cancelling an invoice, and acting for any department.', roles: [] },
+
+  // Store Stock (store_stock.html). No default roles: store people are ticked by name or role
+  // template, for the factories the person has. Any one of them opens the page.
+  { key: 'store.view', group: 'store', label: 'See store stock and reports',
+    desc: 'See the stock, the entries of every item and the reports, change nothing.', roles: [] },
+  { key: 'store.inward', group: 'store', label: 'Inward entry',
+    desc: 'Add material that came in, and set the bin and minimum stock of an item.', roles: [] },
+  { key: 'store.outward', group: 'store', label: 'Outward entry',
+    desc: 'Issue material from the store.', roles: [] },
+  { key: 'store.adjust', group: 'store', label: 'Count and correct',
+    desc: 'Enter opening stock and stock counts, and cancel any entry. Without it a person can cancel only their own entries of the same day.', roles: [] },
+  { key: 'store.master', group: 'store', label: 'Item master',
+    desc: 'Add and change items and upload the master Excel (main server only).', roles: [] },
 
   // Smart Ops (smartops.jmsocean.cloud), opened from the menu on the main server. What the
   // person may do there is set in Smart Ops, on the user their JMS username is linked to.
