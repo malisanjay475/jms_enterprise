@@ -11,8 +11,44 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.308.0",
+  "latest": "1.309.0",
   "versions": [
+    {
+      "version": "1.309.0",
+      "date": "2026-12-28",
+      "title": "Store Stock: OR number and new label",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Inward now asks for the OR number. The first part (JR/JGUI/2627/) is already filled: type the last 4 digits and the product, customer, quantity and job card come from OR-JR Status."
+            },
+            {
+              "type": "feat",
+              "text": "New label, 150 x 100 mm, with QR, item, OR, JC, product, specification, weight, BF / BS, vendor, size, type, inward date and print time. Every printed label has its own number."
+            },
+            {
+              "type": "feat",
+              "text": "The same box can be received for two ORs on one slip, and an OR number can be added or corrected later on the entry."
+            },
+            {
+              "type": "feat",
+              "text": "Scanning a label for outward also fills its OR and job card."
+            },
+            {
+              "type": "improvement",
+              "text": "All items has a No minimum filter, so you can find the items that still need a minimum quantity."
+            },
+            {
+              "type": "improvement",
+              "text": "The bin cards and the other label sizes are removed. Bin cards already printed still scan."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.308.0",
       "date": "2026-12-28",
