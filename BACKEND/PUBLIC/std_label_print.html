@@ -81,8 +81,15 @@
 .slp tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0;background:var(--soft)}
 .slp .rep{display:flex;flex-direction:column;gap:14px}
 @media (max-width:900px){.slp .cards{grid-template-columns:repeat(2,1fr)}}
+/* Missed labels */
+.slp .fields.mspick{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.slp .fields .wide{grid-column:span 2}
+.slp tr.blk td{color:var(--muted)}
+.slp tr.pick{cursor:pointer}
+.slp tr.pick:hover td{background:var(--soft)}
+.slp .why{max-width:340px}
 /* room on the right: the chat button floats there */
-.slp #btnPrint{margin-right:120px}
+.slp #btnPrint,.slp #msGo{margin-right:120px}
 .slp .foot{position:sticky;bottom:10px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.14)}
 .slp .foot .sum{font-weight:700;font-size:1.02rem}
 .slp label.ck{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
@@ -90,7 +97,7 @@
 .slp dialog::backdrop{background:rgba(10,30,45,.45)}
 .slp dialog input[type=text]{width:100%;padding:10px 12px;border:1px solid #b9ccd8;border-radius:8px;margin:12px 0}
 .slp dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
-@media (max-width:640px){.slp .lines{grid-template-columns:repeat(2,1fr)}.slp .foot .sp{display:none}.slp #btnPrint{margin-right:96px;flex:1;justify-content:center}}
+@media (max-width:640px){.slp .lines{grid-template-columns:repeat(2,1fr)}.slp .foot .sp{display:none}.slp .fields .wide{grid-column:auto}.slp #btnPrint,.slp #msGo{margin-right:96px;flex:1;justify-content:center}}
 @media (prefers-reduced-motion:reduce){.slp *{transition:none !important}}
     </style>
 </head>
@@ -111,6 +118,7 @@
 
   <div><div class="tabs" id="tabs">
     <button data-tab="wait" aria-pressed="true">Waiting <b id="nWait"></b></button>
+    <button data-tab="miss" aria-pressed="false">Missed labels</button>
     <button data-tab="part" aria-pressed="false">Part boxes <b id="nPart"></b></button>
     <button data-tab="done" aria-pressed="false">Sent to printer <b id="nDone"></b></button>
     <button data-tab="std" aria-pressed="false">SFG STD <b id="nStd"></b></button>
@@ -133,6 +141,29 @@
       <span class="sp"></span>
       <button class="btn no" id="btnRemove">Remove</button>
       <button class="btn go" id="btnPrint"><i class="bi bi-printer"></i> <span id="printText">Print</span></button>
+    </div>
+  </section>
+
+  <!-- Hours whose labels were never made, and printed ones to print again: missedLabels.js -->
+  <section data-view="miss" hidden>
+    <div class="card">
+      <div class="bar"><div><h2>Missed labels</h2><div class="muted">Hours QC checked, but whose labels were not made. Add them to the queue, then print them from Waiting.</div></div><span class="sp"></span>
+        <div class="tabs" id="msView" role="group" aria-label="Show">
+          <button data-ms="missed" aria-pressed="true">Not made</button><button data-ms="printed" aria-pressed="false">Print again</button></div></div>
+      <div class="fields mspick">
+        <label>From date<input type="date" id="msFrom"></label>
+        <label>From shift<select id="msShift"><option>Day</option><option>Night</option></select></label>
+        <label>To date<input type="date" id="msTo"></label>
+        <label>Line<select id="msLine"><option value="">All lines</option></select></label>
+        <label class="wide">Machine, order, job card or mould<input type="search" id="msFind" placeholder="Example: 5112 or HYD-300-6" autocomplete="off"></label>
+      </div>
+      <div class="bar" id="msChips"></div>
+      <div class="warnbox" id="msErr" role="alert" hidden style="margin:0 16px 12px"></div>
+      <div class="tw"><table><thead><tr><th><input type="checkbox" id="msAll" aria-label="Select all"></th><th>Hour</th><th>Machine</th><th>Job</th><th>Mould / colour</th><th>QC</th><th class="num">Pieces</th><th class="num">Labels</th><th id="msWhyH">Reason</th></tr></thead><tbody id="msRows"></tbody></table></div>
+    </div>
+    <div class="card bar foot" id="msFoot" style="margin-top:14px" hidden>
+      <span class="sum" id="msSum" role="status"></span><span class="sp"></span>
+      <button class="btn go" id="msGo" disabled></button>
     </div>
   </section>
 
@@ -561,6 +592,140 @@ JPSMS.renderShell('std_label_print');
     return loading;
   }
 
+  // ---- Missed labels ----
+  let M = null;               // the hours on screen
+  let msSeq = 0;              // only the newest answer is shown
+  let msView = 'missed';      // or 'printed'
+  let msShow = 'can';         // can | blocked (missed), all (printed)
+  const msPick = new Set();
+  const msKey = r => (msView === 'printed' ? String(r.id) : r.id + '|' + r.status);
+  const isPrinted = () => msView === 'printed';
+  /** Rows of the chosen line and search text. */
+  function msFiltered() {
+    const line = $('msLine').value;
+    const words = $('msFind').value.toLowerCase().split(/\s+/).filter(Boolean);
+    return M.rows.filter(r => (!line || lineOf(r) === line) && (!words.length || (() => {
+      const t = [r.machine, r.order_no, r.jc_no, r.plan_id, r.mould_name, r.colour].join(' ').toLowerCase();
+      return words.every(w => t.includes(w));
+    })()));
+  }
+  const msShown = () => msFiltered().filter(r => isPrinted() || r.blocked === (msShow === 'blocked'));
+  const msChosen = () => (M ? msFiltered().filter(r => !r.blocked && msPick.has(msKey(r))) : []);
+
+  /**
+   * Labels each ticked hour will make, counted like the server does: pieces short of a box
+   * go into the next hour of the same job, colour and QC status, up to the plan qty.
+   */
+  function msCount(rows) {
+    const carry = { ...M.carry };
+    const left = {};
+    const n = new Map();
+    let labels = 0;
+    rows.forEach(r => {
+      const j = M.jobs[r.job];
+      if (left[r.job] === undefined) left[r.job] = j.remaining;
+      const total = (carry[r.carry_key] || 0) + r.qty;
+      const full = Math.floor(total / j.std);
+      if (full && !left[r.job]) { n.set(msKey(r), null); return; }   // plan qty is used up
+      const make = Math.min(full, left[r.job]);
+      left[r.job] -= make;
+      carry[r.carry_key] = total - make * j.std;
+      labels += make;
+      n.set(msKey(r), make);
+    });
+    const keys = new Set(rows.map(r => r.carry_key));
+    return { labels, n, part: [...keys].reduce((s, k) => s + (carry[k] || 0), 0) };
+  }
+
+  function renderMissed() {
+    if (!M) return;
+    const all = msFiltered();
+    const can = all.filter(r => !r.blocked).length;
+    const names = [...new Set(M.rows.map(lineOf))];
+    const cur = $('msLine').value;
+    $('msLine').innerHTML = '<option value="">All lines</option>' + names.map(l => '<option' + (l === cur ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+    $('msChips').hidden = isPrinted();
+    $('msChips').innerHTML = [['can', 'Can be added', can], ['blocked', 'Cannot be added yet', all.length - can]]
+      .map(([k, t, c]) => '<button class="btn sm" data-show="' + k + '" aria-pressed="' + (msShow === k) + '">' + t + ' <b>' + c + '</b></button>').join('');
+    const rows = msShown();
+    const may = D && D.can_print;
+    const picks = msChosen();
+    const c = isPrinted() ? null : msCount(picks);
+    $('msWhyH').textContent = isPrinted() ? 'Last print' : 'Reason';
+    const LIMIT = 500;   // a long list makes the page slow
+    $('msRows').innerHTML = rows.length ? groups(rows.slice(0, LIMIT), lineOf).map(L => '<tr><td colspan="9" class="lh" style="display:table-cell">' + esc(L.k) + '</td></tr>' + L.jobs.map(r => {
+      const on = msPick.has(msKey(r));
+      const n = isPrinted() ? r.label_count : on && !r.blocked ? c.n.get(msKey(r)) : undefined;
+      const std = !isPrinted() && r.job ? M.jobs[r.job].std : 0;
+      return '<tr class="' + (r.blocked ? 'blk' : 'pick') + '"><td>' + (r.blocked ? '' : '<input type="checkbox" data-ms-pick="' + esc(msKey(r)) + '"' + (on ? ' checked' : '') + (may && !busy ? '' : ' disabled') + ' aria-label="' + esc(r.machine + ' ' + r.hour_slot) + '">')
+        + '</td><td class="nw">' + hour(r) + '</td><td class="nw"><b>' + esc(r.machine) + '</b></td><td class="nw">' + esc(r.order_no) + '<br><span class="muted">' + esc(r.jc_no) + '</span></td><td>' + esc(r.mould_name)
+        + (r.colour ? '<br><span class="muted">' + esc(r.colour) + '</span>' : '') + '</td><td>' + qc(r.qc_status) + '</td><td class="num">' + num(isPrinted() ? r.pcs : r.qty) + (std ? '<br><span class="muted nw">' + num(std) + ' a box</span>' : '')
+        + '</td><td class="num"><b>' + (n === undefined ? '' : n === null ? 'Plan full' : num(n)) + '</b></td><td class="why">'
+        + (isPrinted() ? '<span class="q s-' + esc(r.status) + '">' + (r.status === 'FAILED' ? 'Failed' : 'Printed') + '</span> <span class="nw">' + esc(when(r.printed_at || r.released_at)) + '</span>' + (r.error ? '<br><span class="muted">' + esc(r.error) + '</span>' : '')
+          : esc(r.reason) + (r.verified_by ? '<br><span class="muted">QC: ' + esc(r.verified_by) + ', ' + esc(when(r.verified_at)) + '</span>' : '')) + '</td></tr>';
+    }).join('')).join('') + (rows.length > LIMIT ? '<tr><td colspan="9" class="empty">Showing the first ' + LIMIT + ' of ' + num(rows.length) + '. Choose a line or type a machine to see the rest.</td></tr>' : '') : '<tr><td colspan="9" class="empty">' + (isPrinted() ? 'No labels were printed for these hours.' : msShow === 'can' ? 'No missed labels here.' + (all.length - can ? ' See "Cannot be added yet" for ' + pl(all.length - can, 'hour') + '.' : '') : 'Nothing here.') + '</td></tr>';
+    const free = rows.filter(r => !r.blocked);
+    const ticked = free.filter(r => msPick.has(msKey(r))).length;
+    $('msAll').checked = !!free.length && ticked === free.length;
+    $('msAll').indeterminate = ticked > 0 && ticked < free.length;
+    $('msAll').disabled = !free.length || !may || busy;
+    $('msFoot').hidden = !isPrinted() && msShow === 'blocked';
+    const labels = isPrinted() ? count(picks) : c.labels;
+    $('msSum').textContent = !picks.length ? 'Nothing chosen' : pl(picks.length, 'hour') + ' · ' + pl(labels, 'label') + (!isPrinted() && c.part ? ' · ' + num(c.part) + ' pcs go to Part boxes' : '');
+    $('msGo').innerHTML = isPrinted() ? '<i class="bi bi-printer"></i> Print again' : '<i class="bi bi-plus-lg"></i> Add to queue';
+    $('msGo').disabled = busy || !picks.length || !may;
+  }
+
+  async function loadMissed() {
+    if (!$('msFrom').value && D && D.today) { $('msFrom').value = shiftDay(D.today.date, -1); $('msTo').value = D.today.date; }
+    const from = $('msFrom').value, to = $('msTo').value;
+    if (!from || !to) return;
+    const seq = ++msSeq;
+    const view = msView;
+    M = null; msPick.clear();
+    $('msErr').hidden = true; $('msFoot').hidden = true; $('msChips').hidden = true;
+    $('msRows').innerHTML = '<tr><td colspan="9" class="empty">Loading…</td></tr>';
+    try {
+      const r = await call('/label-queue/missed?from=' + from + '&shift=' + $('msShift').value + '&to=' + to + '&view=' + view);
+      if (seq !== msSeq) return;
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      M = r.data;
+      renderMissed();
+    } catch (e) {
+      if (seq !== msSeq) return;
+      $('msRows').innerHTML = '';
+      $('msErr').textContent = e.message || String(e); $('msErr').hidden = false;
+    }
+  }
+
+  /** Oldest first, in turns of 50: pieces short of a box go into the next hour's label. */
+  async function addMissed() {
+    const units = msChosen().map(r => ({ id: r.id, status: r.status }));
+    if (busy || !units.length) return;
+    busy = true; render(); renderMissed();
+    const t = { labels: 0, waiting: 0, already: 0, skipped: [] };
+    let error = '';
+    try {
+      for (let i = 0; i < units.length; i += 50) {
+        $('msSum').textContent = 'Adding ' + Math.min(i + 50, units.length) + ' of ' + units.length + '…';
+        const r = await call('/label-queue/missed', { method: 'POST', body: JSON.stringify({ units: units.slice(i, i + 50) }) });
+        if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+        t.labels += r.data.labels; t.waiting += r.data.waiting; t.already += r.data.already; t.skipped.push(...r.data.skipped);
+      }
+    } catch (e) { error = e.message || String(e); }
+    busy = false;
+    if (loading) await loading;
+    await load();
+    await loadMissed();
+    const info = [];
+    if (error) info.push(error);
+    if (t.waiting) info.push(pl(t.waiting, 'hour') + ' wait' + (t.waiting === 1 ? 's' : '') + ' for the SFG STD confirmation.');
+    if (t.already) info.push(pl(t.already, 'hour') + ' had labels already.');
+    if (t.skipped.length) info.push(pl(t.skipped.length, 'hour') + ' not added: ' + t.skipped[0].place + ': ' + t.skipped[0].error);
+    if (info.length) { $('msErr').textContent = info.join(' '); $('msErr').hidden = false; }
+    JPSMS.toast(pl(t.labels, 'label') + ' added to Waiting.', error || !t.labels ? 'error' : 'success');
+  }
+
   function ask(title, text, yes, reason) {
     return new Promise(resolve => {
       const d = $('dlg');
@@ -643,8 +808,36 @@ JPSMS.renderShell('std_label_print');
     document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
     document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== tab; });
     if (tab === 'rep') loadReport();
+    if (tab === 'miss') loadMissed();
   });
-  $('btnRefresh').onclick = () => { load(); if (tab === 'rep') loadReport(); };
+  ['msFrom', 'msShift', 'msTo'].forEach(id => { $(id).onchange = loadMissed; });
+  // Another line or search: what is no longer on screen must not stay ticked.
+  const msNarrow = () => { if (!M) return; const on = new Set(msFiltered().map(msKey)); [...msPick].forEach(k => { if (!on.has(k)) msPick.delete(k); }); renderMissed(); };
+  $('msLine').onchange = msNarrow;
+  $('msFind').oninput = msNarrow;
+  $('msView').addEventListener('click', e => {
+    const b = e.target.closest('[data-ms]'); if (!b || busy) return;
+    msView = b.dataset.ms;
+    document.querySelectorAll('#msView button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    loadMissed();
+  });
+  $('msChips').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; msShow = b.dataset.show; renderMissed(); });
+  $('msAll').onchange = e => { msShown().filter(r => !r.blocked).forEach(r => { if (e.target.checked) msPick.add(msKey(r)); else msPick.delete(msKey(r)); }); renderMissed(); };
+  $('msRows').addEventListener('click', e => {
+    const box = e.target.closest('tr.pick') && e.target.closest('tr.pick').querySelector('[data-ms-pick]');
+    if (!box || box.disabled) return;
+    const k = box.dataset.msPick;
+    if (msPick.has(k)) msPick.delete(k); else msPick.add(k);
+    renderMissed();
+    const again = [...document.querySelectorAll('[data-ms-pick]')].find(x => x.dataset.msPick === k); if (again) again.focus({ preventScroll: true });
+  });
+  $('msGo').onclick = async () => {
+    if (!isPrinted()) return addMissed();
+    const p = msChosen(); if (!p.length) return;
+    if (!(await ask('Print ' + pl(count(p), 'label') + ' again?', 'Use this only if the labels are lost or damaged. They count as "Printed again" in the Daily report.', 'Print again'))) return;
+    if (await send('/label-queue/print', { ids: p.map(r => r.id), reprint: true, separators: $('sep').checked }, sent)) loadMissed(); else renderMissed();
+  };
+  $('btnRefresh').onclick = () => { load(); if (tab === 'rep') loadReport(); if (tab === 'miss' && !busy) loadMissed(); };
 
   load();
   // Do not redraw under someone's hand: skip while a dialog is open or the tab is hidden.

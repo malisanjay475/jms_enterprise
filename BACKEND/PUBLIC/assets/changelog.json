@@ -11,8 +11,36 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.307.0",
+  "latest": "1.308.0",
   "versions": [
+    {
+      "version": "1.308.0",
+      "date": "2026-12-28",
+      "title": "Missed labels",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "DPR > Print STD Label has a new tab, Missed labels: choose from which date and shift, see the hours whose labels were not made and why, and add them to the queue."
+            },
+            {
+              "type": "feat",
+              "text": "Under Print again you can find old printed or failed labels by date, line, machine or order, and print the lost ones again."
+            },
+            {
+              "type": "fix",
+              "text": "Two people adding labels for the same hour at the same time can no longer make them twice."
+            },
+            {
+              "type": "perf",
+              "text": "QC labels are made faster after Verify."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.307.0",
       "date": "2026-12-27",
