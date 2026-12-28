@@ -24,6 +24,7 @@ const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
 const direct = require('./directPrinter');
 const { stampJobs } = require('./labelStamp');
+const missed = require('./missedLabels');
 const { ensurePrintHistory, withHistory, printedToday, dailyReport } = require('./printHistory');
 
 const RIGHT = 'dpr.std_label_print';
@@ -262,7 +263,7 @@ async function enqueue(pool, { labels, carryLogId, entry, qcStatus, by, factoryI
 /**
  * deps: recheckStd() takes back labels whose STD changed (src/modules/sfgStd),
  * makeMachineOrder(rows), printPartBox({ carryKey, by, factoryId }) from the label
- * routes (they own the plan-qty check).
+ * routes (they own the plan-qty check). missed: what missedLabels.js needs.
  */
 function registerLabelQueueRoutes(app, pool, deps) {
   const ensure = () => ensureLabelQueueSchema(pool);
@@ -450,6 +451,37 @@ function registerLabelQueueRoutes(app, pool, deps) {
     if (!(await needPrint(req, res))) return;
     const out = await deps.printPartBox({ carryKey: String(req.body?.carry_key || ''), by: req.auth.username, factoryId: fid(req) });
     res.json({ ok: true, data: out });
+  }));
+
+  // Hours whose labels were never made, and printed ones to print again.
+  // ?from=YYYY-MM-DD&shift=Day|Night&to=YYYY-MM-DD&view=missed|printed
+  const NOT_HERE = 'QC labels are made on your factory\'s own server. Open JMS there, then DPR > Print STD Label.';
+  app.get('/api/label-queue/missed', wrap('/api/label-queue/missed', async (req, res) => {
+    // Label jobs do not sync: on the main server every printed hour would look missed.
+    if (!direct.isFactoryServer()) return res.status(400).json({ ok: false, error: NOT_HERE });
+    const p = missed.period(req.query);
+    if (p.error) return res.status(400).json({ ok: false, error: p.error });
+    const f = fid(req);
+    if (!f) return res.status(400).json({ ok: false, error: 'Choose one factory first (not All Factories).' });
+    const order = await machineOrderFor(f);
+    const sort = (rows) => sortJobs(rows, order);
+    const data = req.query.view === 'printed'
+      ? { rows: await missed.listPrinted(pool, JOB_COLS, sort, { factoryId: f, ...p }) }
+      : await missed.listMissed(pool, { ...deps.missed, sort }, { factoryId: f, ...p });
+    res.json({ ok: true, data: { ...p, ...data } });
+  }));
+
+  // Body: { units: [{ id: dpr entry, status: OK|HOLD|REWORK|REJECT }] }
+  app.post('/api/label-queue/missed', wrap('/api/label-queue/missed', async (req, res) => {
+    if (!(await needPrint(req, res))) return;
+    if (!direct.isFactoryServer()) return res.status(400).json({ ok: false, error: NOT_HERE });
+    const f = fid(req);
+    if (!f) return res.status(400).json({ ok: false, error: 'Choose one factory first (not All Factories).' });
+    const units = missed.unitList(req.body?.units);
+    if (!units.length) return res.status(400).json({ ok: false, error: 'Choose the hours to add.' });
+    if (units.length > missed.MAX_UNITS) return res.status(400).json({ ok: false, error: `At most ${missed.MAX_UNITS} hours at a time.` });
+    const order = await machineOrderFor(f);
+    res.json({ ok: true, data: await missed.addMissed(pool, { ...deps.missed, sort: (rows) => sortJobs(rows, order) }, { units, by: req.auth.username, factoryId: f }) });
   }));
 
   app.post('/api/label-queue/settings', wrap('/api/label-queue/settings', async (req, res) => {
