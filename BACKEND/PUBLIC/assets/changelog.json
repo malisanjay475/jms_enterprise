@@ -43,7 +43,7 @@
     },
     {
       "version": "1.307.0",
-      "date": "2026-12-27",
+      "date": "2026-12-28",
       "title": "Store Stock with QR bin cards",
       "modules": [
         {
@@ -69,6 +69,20 @@
               "type": "feat",
               "text": "Dashboard, items to buy, stock statement and Excel downloads for one factory or all factories together."
             }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.306.1",
+      "date": "2026-12-26",
+      "title": "Smoother updates and a smaller JMS Chat app",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            { "type": "perf", "text": "The JMS Chat Android app (3.21.2) is optimised: a smaller download that also meets Google Play's new rule." },
+            { "type": "fix", "text": "While JMS was being updated, saving or loading data could fail for a few seconds. The server now has enough room for the old and new version to run together." }
           ]
         }
       ]
@@ -390,20 +404,6 @@
           "changes": [
             { "type": "feat", "text": "The login page now shows the JMS OCEAN logo. The first time you open it each day, coloured streams flow in and paint the logo; a click or any key skips it." },
             { "type": "improvement", "text": "While your password is checked, the streams ripple through the logo." }
-          ]
-        }
-      ]
-    },
-    {
-      "version": "1.297.0",
-      "date": "2026-12-25",
-      "title": "New JOYO login page",
-      "modules": [
-        {
-          "app": "all",
-          "changes": [
-            { "type": "feat", "text": "The login page has a new look: the JOYO badge fills with blue the first time you open it each day, and a click or any key skips it." },
-            { "type": "improvement", "text": "While your password is checked, the badge empties and refills in place of the loading screen that covered the page." }
           ]
         }
       ]
