@@ -1734,7 +1734,7 @@ function escHtml(value) {
             ]
         },
         {
-            // Store Stock: items, QR bin cards, inward / outward / count (MAIN and LOCAL).
+            // Store Stock: items, QR labels, inward / outward / count (MAIN and LOCAL).
             // Shown to people with any store.* right (User Management), not in PATH_APP_MAP.
             id: 'store_stock',
             label: 'Store Stock',
@@ -1749,7 +1749,6 @@ function escHtml(value) {
                 { id: 'st_stock', label: 'All Items & Stock', icon: 'bi-table', href: 'store_stock.html#stock' },
                 { id: 'st_moves', label: 'All Entries', icon: 'bi-journal-text', href: 'store_stock.html#entries' },
                 { id: 'st_report', label: 'Stock Statement', icon: 'bi-bar-chart-line', href: 'store_stock.html#statement' },
-                { id: 'st_cards', label: 'QR Bin Cards', icon: 'bi-qr-code', href: 'store_stock.html#cards' },
                 { id: 'st_master', label: 'Item Master & Excel', icon: 'bi-file-earmark-excel', href: 'store_stock.html#master', visibleIf: () => hasRightClient('store.master') }
             ]
         },

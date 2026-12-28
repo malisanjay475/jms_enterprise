@@ -84,3 +84,35 @@ test('API needs a session, and nobody gets a store right by role', () => {
   expect(defs).toHaveLength(keys.length);
   defs.forEach((d) => expect(d.roles).toEqual([]));
 });
+
+describe('OR numbers', () => {
+  const orders = require('../src/modules/store/storeOrders');
+  const o = { or_jr_no: 'JR/JGUI/2627/4993', product_code: '15', product_name: 'Mug', client_name: 'General Trade', jr_qty: 1000, job_cards: ['JC/JGUI/2627/1', 'JC/JGUI/2627/2'] };
+  test('the year starts in April', () => {
+    expect(orders.yearCode('2026-12-28')).toBe('2627');
+    expect(orders.yearCode('2027-03-31')).toBe('2627');
+    expect(orders.yearCode('2027-04-01')).toBe('2728');
+  });
+  test('four digits, another year or the whole number', () => {
+    const p = { prefix: 'JR/JGUI/2627/', plants: ['JG', 'JGUI'] };
+    expect(orders.candidates('5392', p)).toEqual(['JR/JGUI/2627/5392']);
+    expect(orders.candidates('92', p)[0]).toBe('JR/JGUI/2627/0092');
+    expect(orders.candidates('2526/123', p)).toEqual(['JR/JG/2526/0123', 'JR/JG/2526/123', 'JR/JGUI/2526/0123', 'JR/JGUI/2526/123']);
+    expect(orders.candidates(' jr/jp/2627/0757 ', p)[0]).toBe('JR/JP/2627/0757');
+    ['', 'abc', "1' OR 1=1", '12345678'].forEach((v) => expect(() => orders.candidates(v, p)).toThrow());
+    expect(() => orders.candidates('5392', { prefix: '', plants: [] })).toThrow(/whole OR number/);
+  });
+  test('more than one job card must be chosen', () => {
+    expect(() => orders.orderColumns(o, '')).toThrow(/2 job cards/);
+    expect(() => orders.orderColumns(o, 'JC/OTHER')).toThrow(/not a job card/);
+    expect(orders.orderColumns(o, 'jc/jgui/2627/2').job_card_no).toBe('JC/JGUI/2627/2');
+    expect(orders.orderColumns({ ...o, job_cards: [] }, '').job_card_no).toBe('');
+  });
+  test('boxes needed: cartons are rounded up, the customer line comes first', () => {
+    const p = (customer, pack, per) => ({ code: '0015', customer, pack, per });
+    expect(orders.boxNeed([p('General Trade', 432, 1)], o)).toEqual({ used: true, need: 3 });
+    expect(orders.boxNeed([p('General Trade', 432, 4), p('DMart', 100, 1)], o)).toEqual({ used: true, need: 12 });
+    expect(orders.boxNeed([p('DMart', 100, 1), p('Metro', 50, 1)], o)).toEqual({ used: true, need: null });
+    expect(orders.boxNeed([{ ...p('General Trade', 432, 1), code: '99' }], o)).toEqual({ used: false, need: null });
+  });
+});

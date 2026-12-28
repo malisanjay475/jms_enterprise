@@ -7,12 +7,15 @@
  *   store_items   item master (corrugated boxes, liners ...). Changed on MAIN only, so MAIN mints
  *                 every id and the id means the same item on every server. Never deleted
  *                 (active = FALSE). When an item code changes, the old one stays in alt_codes,
- *                 so a bin card printed earlier still scans.
+ *                 so a label printed earlier still scans.
  *   store_places  bin and minimum stock of an item in one factory. Written on any server.
  *   store_moves   the ledger: one row per inward, outward or count. Written on any server,
  *                 key sync_id (made by the page, so a double tap saves once). qty is signed;
- *                 a count stores the difference. Rows are never changed or deleted, only
- *                 cancelled (voided_at).
+ *                 a count stores the difference. Rows are never deleted, only cancelled
+ *                 (voided_at); the OR number of a row can be added or corrected later.
+ *                 The OR, job card and product are copied from or_jr_report when saved.
+ *   store_labels  one row per printed label: its number is never used twice. The QR code
+ *                 holds "<item code> <label number>".
  *
  * Stock is never stored: it is the sum of the entries that are not cancelled, so two servers
  * that were offline add up correctly once they sync.
@@ -141,6 +144,33 @@ function ensureSchema(pool) {
       CREATE INDEX IF NOT EXISTS idx_store_moves_item ON store_moves (factory_id, item_id);
       CREATE INDEX IF NOT EXISTS idx_store_moves_day ON store_moves (factory_id, move_date);
       CREATE INDEX IF NOT EXISTS idx_store_moves_slip ON store_moves (slip_no);
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS or_jr_no TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS job_card_no TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS product_code TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS product_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS client_name TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS label_no TEXT NOT NULL DEFAULT '';
+      CREATE INDEX IF NOT EXISTS idx_store_moves_or ON store_moves (or_jr_no) WHERE or_jr_no <> '';
+      CREATE TABLE IF NOT EXISTS store_labels (
+        id SERIAL PRIMARY KEY,
+        sync_id UUID NOT NULL DEFAULT gen_random_uuid(),
+        label_no TEXT NOT NULL,
+        factory_id INTEGER NOT NULL,
+        item_id INTEGER NOT NULL,
+        move_sync_id UUID,
+        printed_by TEXT NOT NULL,
+        printed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_store_labels ON store_labels (sync_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_store_labels_no ON store_labels (label_no);
+      CREATE INDEX IF NOT EXISTS idx_store_labels_move ON store_labels (move_sync_id);
+      -- a new database can lack this column of OR-JR Status; checked first so a live table is never locked
+      DO $$ BEGIN
+        IF to_regclass('or_jr_report') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('or_jr_report') AND attname = 'is_deleted' AND NOT attisdropped)
+        THEN ALTER TABLE or_jr_report ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE; END IF;
+      END $$;
     `).catch((err) => { ready = null; throw err; });
   }
   return ready;
@@ -159,8 +189,17 @@ async function nextSlip(db, type) {
   );
   return prefix + String(r.n + 1).padStart(5, '0');
 }
+/** So many new label numbers in a row. MAIN: SL-000001. A factory LOCAL: SL-F2-000001. In a transaction. */
+async function nextLabels(db, count) {
+  const prefix = `SL-${isLocal() ? `F${localFactoryId() || 0}-` : ''}`;
+  await db.query("SELECT pg_advisory_xact_lock(hashtext('store_label_no'))");
+  const { rows: [r] } = await db.query(
+    'SELECT COALESCE(MAX(substr(label_no, $2)::int), 0) AS n FROM store_labels WHERE label_no ~ $1', [`^${prefix}[0-9]{1,9}$`, prefix.length + 1]
+  );
+  return Array.from({ length: count }, (_, i) => prefix + String(r.n + 1 + i).padStart(6, '0'));
+}
 
 module.exports = {
   HttpError, bad, forbidden, isLocal, localFactoryId, clean, codeOf, nameKey, istToday, isDay, addDays, round3,
-  TYPES, RIGHTS, BACK_DAYS, mayOpen, mayVoid, readQty, readDay, ensureSchema, nextSlip
+  TYPES, RIGHTS, BACK_DAYS, mayOpen, mayVoid, readQty, readDay, ensureSchema, nextSlip, nextLabels
 };
