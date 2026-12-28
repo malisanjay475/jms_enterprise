@@ -19887,7 +19887,8 @@ function jobCardPrintError(status, message) {
   e.printStatus = status;
   return e;
 }
-async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {}, factoryId) {
+// dates: false = without the machine timeline (slow, and only the printed Job Card shows it).
+async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {}, factoryId, { dates = true } = {}) {
   {
     if (!or_jr_no) throw jobCardPrintError(200, 'Missing OR/JR No');
     let resolvedJc = String(jc_no || '').trim();
@@ -20410,7 +20411,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
       start_date: linkedPlan.start_date || null,
       end_date: linkedPlan.end_date || null
     } : {};
-    const timelinePlanDates = linkedPlan ? await computeTimelineDatesForPlan(linkedPlan) : null;
+    const timelinePlanDates = linkedPlan && dates ? await computeTimelineDatesForPlan(linkedPlan) : null;
     const header = { ...fallbackHeader, ...(headerRows[0] || {}), ...(linkedMouldRows[0] || {}), ...planHeader };
     if (timelinePlanDates?.production_start_date) {
       header.production_start_date = timelinePlanDates.production_start_date;
@@ -20592,7 +20593,7 @@ const jobLabelColourKey = (v) => jobLabelClean(v).toUpperCase().replace(/[^A-Z0-
 /** Plan, SFG std and colours of a job, plus what has been printed so far. */
 async function jobLabelSummary(job, factoryId) {
   await ensureJobCardLabelLogTable();
-  const { header, items } = await loadJobCardPrintData(job, factoryId);
+  const { header, items } = await loadJobCardPrintData(job, factoryId, { dates: false });
   const h = header || {};
   const blocked = sfgLabelBlockReason(h.sfg_label_print, h.mould_name || h.mould_no);
   // Set to No: nothing to put right, so the QC auto queue stays silent (sfgLabelOff).
@@ -20710,6 +20711,11 @@ async function issueJobLabels(job, opts, factoryId) {
     let carryLeft = 0;
     let carryLogId = null;
     if (o.carry) {
+      // Checked again under the lock: two people at once must not label one check twice.
+      if (Number.isInteger(o.dprEntryId) && (await client.query(
+        'SELECT 1 FROM qc_label_carry_log WHERE dpr_entry_id = $1 AND qc_status = $2 LIMIT 1', [o.dprEntryId, qcStatus])).rows.length) {
+        throw jobCardPrintError(409, 'Labels for this check were already made.');
+      }
       const cr = await client.query('SELECT qty FROM qc_label_carry WHERE carry_key = $1 FOR UPDATE', [o.carry.key]);
       carryIn = Math.max(0, Math.round(Number(cr.rows[0]?.qty) || 0));
       const total = Math.max(0, Math.round(Number(o.carry.qty) || 0)) + carryIn;
@@ -21112,7 +21118,13 @@ async function printPartBoxLabel({ carryKey, by, factoryId }) {
 }
 
 labelQueue.registerLabelQueueRoutes(app, pool, {
-  makeMachineOrder, printPartBox: printPartBoxLabel, recheckStd: () => sfgStdRoutes.recheck()
+  makeMachineOrder, printPartBox: printPartBoxLabel, recheckStd: () => sfgStdRoutes.recheck(),
+  missed: {
+    summary: jobLabelSummary,
+    carryKey: qcLabelCarryKey,
+    play: queueQcLabels,
+    hold: (entry, action, qty, by, factoryId) => sfgStdWaits.holdCheck(pool, labelQueue, { entry, action, qty, by, factoryId })
+  }
 });
 
 const sfgStdRoutes = registerSfgStdRoutes(app, pool, {
