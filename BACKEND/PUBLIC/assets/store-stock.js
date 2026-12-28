@@ -466,7 +466,7 @@
     $('cAll').onclick = () => { rows.forEach((x) => c.picked.add(x.id)); list(); };
     $('cNone').onclick = () => { c.picked.clear(); list(); };
     $('list').onchange = (e) => { const p = e.target.dataset.p; if (p) { if (e.target.checked) c.picked.add(Number(p)); else c.picked.delete(Number(p)); side(); } };
-    $('cSize').onchange = (e) => { c.size = e.target.value; side(); };
+    $('cSize').onchange = (e) => { c.size = Object.keys(StoreCards.SIZES).find((k) => k === e.target.value) || 'a6'; side(); };
     $('cCopies').oninput = (e) => { c.copies = Math.min(20, Math.max(1, parseInt(e.target.value, 10) || 1)); side(); };
     // let the button show it is working: drawing 1,300 codes takes a moment
     $('cPrint').onclick = (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing'; setTimeout(() => { try { StoreCards.print(S.rows.filter((x) => c.picked.has(x.id)), c.size, { factory: facName(fac), copies: c.copies }); } finally { side(); } }, 30); };
