@@ -1,0 +1,86 @@
+'use strict';
+
+const core = require('../src/modules/store/storeCore');
+const imp = require('../src/modules/store/storeImport');
+const { findGuard } = require('../src/app/routeGuards');
+const { RIGHTS } = require('../src/modules/access/rightsRegistry');
+
+const HEAD = ['SrNO', 'BOMItemCode', 'BOMItemName', 'BOMType', 'BOMQuantity', 'RMItemType', 'RMItemCode', 'RMItemName/Process', 'RMItemUOM', 'RMItemQuantity', 'BF', 'BS', 'Weight',
+  'Length', 'Width', 'Height', 'Size Unit (if written)', 'Specification ', 'Vendor 1 (Primary)', 'Vendor 2 (Backup)', 'Monthly RM Boxes'];
+const row = (o) => HEAD.map((h) => (o[h] === undefined ? null : o[h]));
+const box = (o) => row({ BOMItemCode: '0015', BOMItemName: 'Mug', BOMType: 'General Trade', BOMQuantity: 432, RMItemType: 'Corrugated Boxes', RMItemCode: 'PM-1',
+  'RMItemName/Process': 'CORRUGATED 7 PLY OUTER BOX - 30X21X23', RMItemUOM: 'pcs', RMItemQuantity: 1, Weight: 3.2, Length: 30, Width: 21, Height: 23, 'Monthly RM Boxes': 10, ...o });
+
+describe('Corrugated Master Excel', () => {
+  test('one item per code, products listed and the monthly need added up', () => {
+    const { items } = imp.readRows([HEAD, box({}), box({ BOMItemCode: '0016', 'Monthly RM Boxes': 2.5, 'Vendor 1 (Primary)': 'APS' }), box({ RMItemCode: 'pm-2 ' })]);
+    expect(items.map((x) => x.item_code)).toEqual(['PM-1', 'PM-2']);
+    expect(items[0]).toMatchObject({ monthly_qty: 12.5, vendor1: 'APS', box_type: 'Outer', ply: 7, size_unit: 'inch' });
+    expect(items[0].products).toHaveLength(2);
+  });
+  test('the same row twice counts once, TOTAL and empty rows are left out', () => {
+    const r = imp.readRows([HEAD, box({}), box({}), row({ 'RMItemName/Process': 'TOTAL (ALL PARTIES)' }), row({})]);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].monthly_qty).toBe(10);
+  });
+  test('sizes over 70 are millimetres even when the unit is blank', () => {
+    expect(imp.unitOf(null, [935, 645, 530])).toBe('mm');
+    expect(imp.unitOf(null, [52, 50, null])).toBe('inch');
+    expect(imp.unitOf('mm', [30, 20, 10])).toBe('mm');
+  });
+  test('another Excel is refused', () => {
+    expect(() => imp.readRows([['a', 'b'], [1, 2]])).toThrow(/Corrugated Master/);
+  });
+  test('items without a code get a temporary one, and keep it on the next upload', () => {
+    const { items } = imp.readRows([HEAD, box({ RMItemCode: null }), box({ RMItemCode: null, BOMItemCode: '9' })]);
+    const p = imp.plan(items, []);
+    expect(p.add).toHaveLength(1);
+    expect(p.add[0]).toMatchObject({ item_code: 'STK-0001', temp_code: true });
+    const saved = { ...p.add[0], id: 1, alt_codes: [] };
+    expect(imp.plan(items, [saved])).toMatchObject({ add: [], update: [], same: 1 });
+    // later the sheet has the real code: same item, no second one
+    const later = imp.plan(imp.readRows([HEAD, box({ RMItemCode: 'PM-77' }), box({ RMItemCode: 'PM-77', BOMItemCode: '9' })]).items, [saved]);
+    expect(later).toMatchObject({ add: [], coded: 1 });
+    expect(later.update[0].newCode).toBe('PM-77');
+  });
+  test('numbers from the database (text, other key order) do not look like a change', () => {
+    const { items } = imp.readRows([HEAD, box({})]);
+    const p = items[0].products[0];
+    const old = { ...items[0], id: 5, alt_codes: [], weight_kg: '3.200', monthly_qty: '10', products: [{ monthly: p.monthly, per: p.per, pack: p.pack, customer: p.customer, name: p.name, code: p.code }] };
+    expect(imp.plan(items, [old]).same).toBe(1);
+    expect(imp.plan(items, [{ ...old, vendor1: 'X' }]).update[0].fields).toEqual(['vendor1']);
+  });
+});
+
+describe('entries', () => {
+  test('quantity', () => {
+    expect(core.readQty('1,250')).toBe(1250);
+    expect(core.readQty('0', { zero: true })).toBe(0);
+    ['', '-5', '0', 'abc', '1e9', '1.2345'].forEach((v) => expect(() => core.readQty(v)).toThrow());
+  });
+  test('date: not in the future, not older than a month', () => {
+    expect(core.readDay('', '2026-12-27')).toBe('2026-12-27');
+    expect(core.readDay('2026-12-01', '2026-12-27')).toBe('2026-12-01');
+    ['2026-12-28', '2026-10-01', '2026-02-30', 'x'].forEach((d) => expect(() => core.readDay(d, '2026-12-27')).toThrow());
+  });
+  test('who may cancel', () => {
+    const a = (r) => ({ username: 'Ravi', factory_ids: [1], rights: { inward: true, ...r } });
+    const m = { factory_id: 1, move_type: 'IN', created_by: 'ravi', created_at: '2026-12-27T05:00:00Z' };
+    expect(core.mayVoid(a(), m, '2026-12-27')).toBe(true);
+    expect(core.mayVoid(a(), m, '2026-12-28')).toBe(false);
+    expect(core.mayVoid(a(), { ...m, created_by: 'other' }, '2026-12-27')).toBe(false);
+    expect(core.mayVoid(a(), { ...m, move_type: 'OUT' }, '2026-12-27')).toBe(false);
+    expect(core.mayVoid(a({ adjust: true }), { ...m, created_by: 'other' }, '2026-12-28')).toBe(true);
+    expect(core.mayVoid(a({ adjust: true }), { ...m, factory_id: 2 }, '2026-12-27')).toBe(false);
+    expect(core.mayVoid(a({ adjust: true }), { ...m, voided_at: new Date() }, '2026-12-27')).toBe(false);
+  });
+});
+
+test('API needs a session, and nobody gets a store right by role', () => {
+  expect(findGuard('GET', '/api/store/stock')).toBeTruthy();
+  expect(findGuard('POST', '/api/store/moves')).toBeTruthy();
+  const keys = Object.values(core.RIGHTS);
+  const defs = RIGHTS.filter((r) => keys.includes(r.key));
+  expect(defs).toHaveLength(keys.length);
+  defs.forEach((d) => expect(d.roles).toEqual([]));
+});

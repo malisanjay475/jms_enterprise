@@ -1,0 +1,572 @@
+/* Store Stock page (store_stock.html). API: /api/store. Bin cards: store-cards.js. Charts: invoice-charts.js */
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = (m, t) => JPSMS.toast(m, t);
+  const api = (url, opt) => JPSMS.api.request('/store' + url, Object.assign({ skipLoader: true }, opt));
+  const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body || {}) });
+  const num = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 }));
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const day = (s) => (s ? s.split('-').reverse().join('-') : '');
+  const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '');
+  const plus = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const size = (x) => StoreCards.size(x);
+  // crypto.randomUUID is missing on http pages (factory servers), getRandomValues is not
+  const uuid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128; const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+  const IN = '#0b63b5', OUT = '#dd5f16';
+
+  const TYPES = {
+    IN: { tab: 'in', label: 'Inward', right: 'inward', qty: 'Quantity in' },
+    OUT: { tab: 'out', label: 'Outward', right: 'outward', qty: 'Quantity out' },
+    COUNT: { tab: 'count', label: 'Stock count', right: 'adjust', qty: 'Counted' }
+  };
+  const ISSUE_TO = ['Packing', 'Dispatch', 'Moulding', 'Assembly', 'Other factory', 'Return to vendor', 'Damaged / scrap'];
+  const S = {
+    meta: null, tab: '', factory: '', rows: [], byId: new Map(), byCode: new Map(), req: 0,
+    f: { q: '', state: 'all', type: '', vendor: '', shown: 100 }, e: { q: '', type: '', from: '', to: '' }, st: { from: '', to: '', q: '' },
+    draft: { IN: null, OUT: null, COUNT: null }, card: { size: 'a6', copies: 1, picked: new Set(), q: '', only: 'all' }
+  };
+  const R = () => S.meta.me.rights;
+  const facName = (id) => (S.meta.factories.find((f) => String(f.id) === String(id)) || {}).name || '';
+  const qs = (o = {}) => { const p = new URLSearchParams(); Object.entries({ factory: S.factory, ...o }).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); }); return p.toString() ? `?${p}` : ''; };
+  async function busy(btn, fn) {
+    if (btn) btn.disabled = true;
+    try { return await fn(); } catch (e) { toast(e.message, 'error'); return undefined; } finally { if (btn) btn.disabled = false; }
+  }
+
+  // ---------------- the item list, kept in the page: search and scan need no waiting ----------------
+  async function loadStock() {
+    const { rows } = await api('/stock' + qs());
+    S.rows = rows;
+    S.byId = new Map(rows.map((x) => [x.id, x]));
+    S.byCode = new Map();
+    rows.forEach((x) => (x.alt_codes || []).forEach((c) => S.byCode.set(c, x)));
+    rows.forEach((x) => {
+      S.byCode.set(x.item_code, x);
+      x.find = `${x.item_code} ${(x.alt_codes || []).join(' ')} ${x.name} ${size(x)} ${x.bin || ''} ${x.used_for.join(' ')}`.toLowerCase();
+      x.state = !x.entries ? 'new' : x.stock <= 0 ? 'out' : x.min_qty != null && x.stock <= x.min_qty ? 'low' : 'ok';
+    });
+  }
+  const byScan = (v) => S.byCode.get(String(v || '').trim().toUpperCase());
+  function search(q, rows = S.rows) {
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!w.length) return rows;
+    const hit = rows.filter((x) => w.every((k) => x.find.includes(k)));
+    const lead = w[0];
+    // an item found by its own code or name comes before one found by a product that uses it
+    const rank = (x) => (x.item_code.toLowerCase().includes(lead) ? 0 : x.name.toLowerCase().includes(lead) ? 1 : 2);
+    return hit.map((x) => [rank(x), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+  const STATE = { ok: 'In stock', low: 'Low', out: 'Out of stock', new: 'No entry yet' };
+  const chip = (x) => `<span class="ss-st ${x.state}">${STATE[x.state]}</span>`;
+
+  // ---------------- tabs ----------------
+  function tabs() {
+    const r = R(), t = [['dashboard', 'Dashboard', 'bi-speedometer2']];
+    if (r.inward) t.push(['in', 'Inward', 'bi-box-arrow-in-down']);
+    if (r.outward) t.push(['out', 'Outward', 'bi-box-arrow-up']);
+    if (r.adjust) t.push(['count', 'Stock count', 'bi-clipboard-check']);
+    t.push(['stock', 'All items', 'bi-table'], ['entries', 'All entries', 'bi-journal-text'], ['statement', 'Statement', 'bi-bar-chart-line'], ['cards', 'QR bin cards', 'bi-qr-code']);
+    if (r.master || r.adjust) t.push(['master', 'Item master', 'bi-file-earmark-excel']);
+    return t;
+  }
+  const VIEWS = { dashboard: drawDashboard, in: () => drawEntry('IN'), out: () => drawEntry('OUT'), count: () => drawEntry('COUNT'), stock: drawStock, entries: drawEntries, statement: drawStatement, cards: drawCards, master: drawMaster };
+  function go(tab) {
+    if (!tabs().some(([k]) => k === tab)) tab = 'dashboard';
+    S.tab = tab;
+    if (location.hash !== '#' + tab) history.replaceState(null, '', location.pathname + '#' + tab);
+    $('tabs').innerHTML = tabs().map(([k, l, i]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}"><i class="bi ${i}"></i>${l}</button>`).join('');
+    const on = $('tabs').querySelector('.on');
+    $('tabs').scrollLeft = on.offsetLeft - $('tabs').offsetLeft - 40;
+    draw();
+  }
+  async function draw() {
+    const n = ++S.req;
+    tip(null);
+    try { await VIEWS[S.tab](() => n === S.req); } catch (e) { if (n === S.req) $('view').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+  }
+  async function refresh() { await loadStock(); await draw(); }
+  const more = (left) => (left > 0 ? `<div class="more"><button class="btn" id="bMore">Show ${Math.min(left, 100)} more of ${num(left)}</button></div>` : '');
+  /** Redraw a list while the person types, without losing the search box. */
+  function typing(input, fn) { let t; input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(fn, 160); }); }
+
+  // ---------------- dashboard ----------------
+  async function drawDashboard(ok) {
+    const to = today();
+    const s = await api('/summary' + qs({ from: plus(to, -29), to }));
+    if (!ok()) return;
+    const live = S.rows.filter((x) => x.active), n = (k) => live.filter((x) => x.state === k).length;
+    const inStock = live.filter((x) => x.stock > 0);
+    const kg = inStock.reduce((t, x) => t + x.stock * (x.weight_kg || 0), 0);
+    const t = s.days[s.days.length - 1] || { qty_in: 0, qty_out: 0 };
+    const one = S.factory || S.meta.factories.length === 1;
+    const buy = live.filter((x) => (x.state === 'low' || x.state === 'out')).sort((a, b) => b.monthly_qty - a.monthly_qty);
+    const wide = $('view').clientWidth;
+    const w = Math.round((matchMedia('(max-width: 1180px)').matches ? wide : (wide - 18) * 7 / 12) - 50);
+    const C = InvoiceCharts, FLOW = [{ name: 'Inward', color: IN }, { name: 'Outward', color: OUT }];
+    const any = s.days.some((d) => d.qty_in || d.qty_out);
+    const short = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+    const out = s.party.filter((p) => p.move_type === 'OUT').slice(0, 8);
+    const none = '<div class="empty">Nothing in the last 30 days.</div>';
+    $('view').innerHTML = `
+      ${live.length ? '' : `<div class="card empty"><i class="bi bi-file-earmark-excel"></i><b>No items yet</b>${R().master ? 'Upload the Corrugated Master Excel to begin. <p><button class="btn pri" data-tab="master">Open Item master</button></p>' : 'The item master has not been uploaded yet.'}</div>`}
+      <div class="kpi">
+        <button data-state="in"><span>Items in stock</span><b>${num(inStock.length)}</b><small>of ${num(live.length)} items</small></button>
+        <div><span>Pieces in stock</span><b>${num(r3(inStock.reduce((a, x) => a + x.stock, 0)))}</b><small>${num(Math.round(kg))} kg of board</small></div>
+        <button data-go="IN"><span>Inward today</span><b>${num(t.qty_in)}</b><small>pieces</small></button>
+        <button data-go="OUT"><span>Outward today</span><b>${num(t.qty_out)}</b><small>pieces</small></button>
+        <button data-state="low" class="${n('low') ? 'bad' : ''}"><span>Low stock</span><b>${one ? num(n('low')) : '-'}</b><small>${one ? 'at or under the minimum' : 'choose one factory'}</small></button>
+        <button data-state="out" class="${n('out') ? 'bad' : ''}"><span>Out of stock</span><b>${num(n('out'))}</b><small>${num(n('new'))} without an entry</small></button>
+      </div>
+      <div class="two"><section class="card"><div class="ch"><h2>Inward and outward, last 30 days</h2>${C.legend(FLOW)}</div>${any ? C.columns(s.days.map((d) => ({ label: short(d.day), v: [d.qty_in, d.qty_out], tip: `${num(d.qty_in)} in, ${num(d.qty_out)} out|${short(d.day)}` })), FLOW, { width: w, left: 50, axis: (v) => (v >= 1000 ? `${num(v / 1000)}k` : v), name: 'Pieces in and out per day' }) : none}</section>
+      <section class="card"><h2>Issued to</h2>${out.length ? C.bars(out.map((p) => ({ label: p.party, parts: [{ v: p.qty, color: OUT }], text: num(p.qty), tip: `${num(p.qty)} pieces|${p.party}` }))) : none}</section></div>
+      <div class="two"><section class="card"><h2>To buy: low or out of stock</h2>${buy.length ? `<div class="tw"><table class="sg st"><thead><tr><th>Item</th><th class="n">Stock</th><th class="n">Minimum</th><th class="n">Monthly</th><th>Vendor</th></tr></thead><tbody>${buy.slice(0, 12).map((x) => `<tr data-item="${x.id}"><td class="nm"><b>${esc(x.item_code)}</b><small>${esc(x.name)}</small></td><td class="n" data-l="Stock">${num(x.stock)}</td><td class="n" data-l="Minimum">${num(x.min_qty) || '-'}</td><td class="n" data-l="Monthly need">${num(Math.ceil(x.monthly_qty))}</td><td>${esc(x.vendor1)}</td></tr>`).join('')}</tbody></table></div>${buy.length > 12 ? `<p><button class="lnk" data-state="${n('low') ? 'low' : 'out'}">See all ${num(buy.length)}</button></p>` : ''}` : '<div class="empty">Nothing is low.</div>'}</section>
+      <section class="card"><h2>Most issued items</h2>${s.top.length ? C.bars(s.top.map((x) => ({ label: `${x.item_code} ${x.name}`, parts: [{ v: x.qty, color: OUT }], text: num(x.qty), tip: `${num(x.qty)} pieces|${x.item_code} ${x.name}`, go: `item:${x.id}` }))) : none}</section></div>`;
+  }
+
+  // ---------------- all items ----------------
+  const STATES = { all: 'All', in: 'In stock', low: 'Low', out: 'Out of stock', new: 'No entry yet' };
+  const inState = (x, k) => k === 'all' || (k === 'in' ? x.stock > 0 : x.state === k);
+  const uniq = (list) => [...new Set(list.filter(Boolean))].sort();
+  const optList = (list, v, all) => `<option value="">${all}</option>${list.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}`;
+  const cover = (x) => { const d = x.used30 > 0 ? x.used30 / 30 : 0; return d && x.stock > 0 ? `${num(Math.floor(x.stock / d))} days` : ''; };
+  function drawStock() {
+    const f = S.f;
+    $('view').innerHTML = `<div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="fq" value="${esc(f.q)}" placeholder="Search item code, name, size, bin or product" aria-label="Search"></div>
+        <select class="inp" id="fType" aria-label="Type">${optList(uniq(S.rows.map((x) => x.box_type)), f.type, 'All types')}</select>
+        <select class="inp" id="fVen" aria-label="Vendor">${optList(uniq(S.rows.map((x) => x.vendor1)), f.vendor, 'All vendors')}</select>
+        <button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div>
+      <div class="bar chips" id="fState"></div><div class="card" id="list"></div>`;
+    const list = () => {
+      const base = search(f.q).filter((x) => (!f.type || x.box_type === f.type) && (!f.vendor || x.vendor1 === f.vendor));
+      const rows = base.filter((x) => inState(x, f.state));
+      $('fState').innerHTML = Object.entries(STATES).map(([k, l]) => `<button data-st="${k}" aria-pressed="${f.state === k}">${l}<b>${num(base.filter((x) => inState(x, k)).length)}</b></button>`).join('');
+      $('list').innerHTML = rows.length ? `<div class="tw"><table class="sg st"><thead><tr><th>Code</th><th class="n">Stock</th><th>Item</th><th>Bin</th><th class="n">Minimum</th><th class="n">Lasts</th><th>Last entry</th><th></th></tr></thead><tbody>${rows.slice(0, f.shown).map((x) => `<tr data-item="${x.id}"><td class="cd"><button class="lnk">${esc(x.item_code)}</button></td><td class="n x2"><b>${num(x.stock)}</b> ${esc(x.uom)}</td><td class="nm">${esc(x.name)}<small>${esc([x.box_type, x.ply ? `${x.ply} ply` : '', x.vendor1].filter(Boolean).join(', '))}</small></td><td data-l="Bin">${esc(x.bin || '')}</td><td class="n" data-l="Minimum">${num(x.min_qty)}</td><td class="n" data-l="Lasts">${cover(x)}</td><td class="cd2" data-l="Last entry">${day(x.last_day)}</td><td>${chip(x)}${x.active ? '' : ' <span class="ss-st void">Off</span>'}</td></tr>`).join('')}</tbody></table></div>${more(rows.length - f.shown)}` : '<div class="empty"><i class="bi bi-search"></i><b>No item found</b>Try fewer words, or another filter.</div>';
+      const m = $('bMore'); if (m) m.onclick = () => { f.shown += 100; list(); };
+    };
+    const set = (k, v) => { f[k] = v; f.shown = 100; list(); };
+    typing($('fq'), () => set('q', $('fq').value.trim()));
+    $('fType').onchange = (e) => set('type', e.target.value);
+    $('fVen').onchange = (e) => set('vendor', e.target.value);
+    $('fState').onclick = (e) => { const b = e.target.closest('[data-st]'); if (b) set('state', b.dataset.st); };
+    $('bXls').onclick = () => { location.href = '/api/store/export/stock' + qs(); };
+    list();
+  }
+
+  // ---------------- one item ----------------
+  const MOVE = (m, u) => (m.move_type === 'COUNT' ? `Counted ${num(m.counted_qty)}` : `${m.qty > 0 ? '+' : '-'}${num(Math.abs(m.qty))}`) + (u ? ` ${u}` : '');
+  const about = (m) => [m.party, m.ref_no, m.order_no, m.person, m.note].filter(Boolean).join(', ');
+  const voided = (m) => (m.voided_at ? `<small>Cancelled by ${esc(m.voided_by)}: ${esc(m.void_reason)}</small>` : '');
+  async function openItem(id) {
+    const r = await busy(null, () => api(`/items/${id}` + qs()));
+    if (!r) return;
+    const x = r.item, L = S.byId.get(x.id) || {};
+    const one = S.factory || (S.meta.factories.length === 1 ? S.meta.factories[0].id : '');
+    const meta = [['Size', size(x)], ['Type', [x.box_type, x.ply ? `${x.ply} ply` : ''].filter(Boolean).join(', ')], ['Weight', x.weight_kg ? `${num(x.weight_kg)} kg` : ''], ['BF / BS', [x.bf, x.bs].filter(Boolean).join(' / ')],
+      ['Vendor 1', x.vendor1], ['Vendor 2', x.vendor2], ['Monthly need', x.monthly_qty ? `${num(Math.ceil(x.monthly_qty))} ${x.uom}` : ''], ['Specification', x.spec], ['Machine', x.machine_note], ['Earlier code', x.alt_codes.join(', ')]].filter(([, v]) => v);
+    const mayPlace = R().inward || R().adjust || R().master;
+    $('md').innerHTML = `<div class="mh">${StoreCards.qr(x.item_code)}<div><div class="mut">${esc(x.item_code)}${x.temp_code ? ' (temporary code, no ERP code in the Excel)' : ''}</div><h2 id="mdT">${esc(x.name)}</h2>${L.id ? chip(L) : ''}</div><button class="ico" id="mdX" aria-label="Close"><i class="bi bi-x-lg"></i></button></div>
+      <div class="fst">${r.places.map((p) => `<div><span class="mut">${esc(p.name)}</span><b>${num(p.stock)} <small>${esc(x.uom)}</small></b><div class="mut">Bin ${esc(p.bin) || 'not set'}, minimum ${p.min_qty == null ? 'not set' : num(p.min_qty)}</div>${mayPlace ? `<button class="lnk" data-place="${p.factory_id}">Change bin and minimum</button>` : ''}</div>`).join('')}</div>
+      <div class="ss-acts">${Object.entries(TYPES).filter(([, t]) => R()[t.right]).map(([k, t]) => `<button class="btn ${k === 'COUNT' ? '' : 'pri'}" data-add="${k}">${t.label}</button>`).join('')}<button class="btn" id="mdP"><i class="bi bi-printer"></i> Print bin card</button>${R().master && !S.meta.local ? '<button class="btn" id="mdE"><i class="bi bi-pencil"></i> Change item</button>' : ''}</div>
+      <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${x.products.length ? `<details><summary>Used for ${x.products.length} product${x.products.length > 1 ? 's' : ''}</summary><div class="tw"><table class="sg"><thead><tr><th>Product</th><th>Customer</th><th class="n">Pcs in box</th><th class="n">Per box</th><th class="n">Monthly</th></tr></thead><tbody>${x.products.map((p) => `<tr><td>${esc(p.code)} ${esc(p.name)}</td><td>${esc(p.customer)}</td><td class="n">${num(p.pack)}</td><td class="n">${num(p.per)}</td><td class="n">${num(p.monthly)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+      <h3>All entries of this item</h3>${r.moves.length ? `<div class="tw"><table class="sg st"><thead><tr><th>Date</th><th>Entry</th><th class="n">Quantity</th><th class="n">Balance</th><th>Details</th><th>By</th><th></th></tr></thead><tbody>${r.moves.map((m) => `<tr class="${m.voided_at ? 'void' : ''}"><td>${day(m.move_date)}<small>${esc(m.slip_no)}</small></td><td><span class="ss-st ${m.move_type}">${TYPES[m.move_type].label}</span></td><td class="n">${MOVE(m)}</td><td class="n" data-l="Balance">${m.voided_at ? '' : num(m.balance)}</td><td class="w nl">${esc(about(m))}${r.places.length > 1 && !S.factory ? `<small>${esc(facName(m.factory_id))}</small>` : ''}${voided(m)}</td><td>${esc(m.created_by)}<small>${when(m.created_at)}</small></td><td class="nl">${m.can_void ? `<button class="lnk" data-void="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">No entry yet.</p>'}`;
+    const o = $('ovl');
+    if (!o.classList.contains('on')) S.back = document.activeElement;
+    o.classList.add('on'); o.scrollTop = 0;
+    $('mdX').onclick = closeItem; $('mdX').focus();
+    $('mdP').onclick = () => { const p = r.places.find((k) => String(k.factory_id) === String(one)) || {}; StoreCards.print([{ ...x, bin: p.bin, min_qty: p.min_qty }], S.card.size, { factory: facName(one) }); };
+    if ($('mdE')) $('mdE').onclick = () => editItem(x);
+    $('md').onclick = (e) => {
+      const add = e.target.closest('[data-add]'), pl = e.target.closest('[data-place]'), v = e.target.closest('[data-void]');
+      if (add) { closeItem(); go(TYPES[add.dataset.add].tab); addLine(add.dataset.add, S.byId.get(x.id), false); }
+      if (pl) placeForm(x, r.places.find((p) => String(p.factory_id) === pl.dataset.place));
+      if (v) voidForm(r.moves.find((m) => String(m.id) === v.dataset.void), () => openItem(x.id));
+    };
+  }
+  function closeItem() { $('ovl').classList.remove('on'); if (S.back && document.contains(S.back)) S.back.focus(); }
+
+  function ask(title, body, label, save) {
+    const from = document.activeElement;
+    $('askMd').innerHTML = `<form id="askF" novalidate><h2 id="askT">${esc(title)}</h2>${body}<div class="ss-foot"><button type="button" class="btn" id="askX">Close</button><button class="btn pri" id="askOk">${esc(label)}</button></div></form>`;
+    const close = () => { $('ask').classList.remove('on'); if (document.contains(from)) from.focus(); };
+    $('askX').onclick = close;
+    $('askF').onsubmit = async (e) => { e.preventDefault(); if (await busy($('askOk'), () => save(Object.fromEntries(new FormData($('askF')))))) close(); };
+    $('ask').classList.add('on');
+    const first = $('askF').querySelector('input:not([type=hidden]), select');
+    if (first) first.focus();
+  }
+  const fld = (name, label, v, extra = '', cls = '') => `<div class="fld ${cls}"><label for="k_${name}">${label}</label><input class="inp" id="k_${name}" name="${name}" value="${esc(v)}" autocomplete="off" ${extra}></div>`;
+  const sel = (name, label, list, v) => `<div class="fld"><label for="k_${name}">${label}</label><select class="inp" id="k_${name}" name="${name}">${list.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  function placeForm(x, p) {
+    const half = x.monthly_qty ? Math.ceil(x.monthly_qty / 2) : 0;
+    ask(`${x.item_code} in ${p.name}`, `<div class="ss-grid">${fld('bin', 'Bin / rack', p.bin, 'maxlength="30"')}${fld('min_qty', `Minimum stock (${esc(x.uom)})`, p.min_qty == null ? '' : p.min_qty, 'inputmode="decimal"')}</div>${half ? `<p class="mut">15 days of the monthly need is ${num(half)}.</p>` : ''}`, 'Save', async (v) => {
+      await post(`/items/${x.id}/place`, { ...v, factory_id: p.factory_id });
+      toast('Saved', 'success'); await refresh(); openItem(x.id); return true;
+    });
+  }
+  function voidForm(m, then) {
+    ask(`Cancel ${m.slip_no}: ${MOVE(m)}`, `<p class="mut">The entry stays in the record, marked as cancelled, and the stock is corrected.</p>${fld('reason', 'Why?', '', 'maxlength="200"')}`, 'Cancel the entry', async (v) => {
+      await post(`/moves/${m.id}/void`, v);
+      toast('Entry cancelled', 'success'); await loadStock(); await draw(); if (then) then(); return true;
+    });
+    $('askX').textContent = 'Keep it';
+  }
+
+  // ---------------- inward / outward / count ----------------
+  const newDraft = () => ({ head: { move_date: today() }, lines: [] });
+  const draftOf = (t) => (S.draft[t] = S.draft[t] || newDraft());
+  /** The factory an entry is made for. */
+  const entryFactory = () => S.factory || (S.meta.factories.length === 1 ? String(S.meta.factories[0].id) : '');
+  const dirty = () => Object.values(S.draft).some((d) => d && d.lines.length);
+
+  function drawEntry(type) {
+    const T = TYPES[type], d = draftOf(type), h = d.head;
+    if (!entryFactory()) {
+      $('view').innerHTML = `<div class="card empty"><i class="bi bi-building"></i><b>Which factory?</b>${T.label} is entered for one factory. <p class="ss-acts" style="justify-content:center;margin-top:14px">${S.meta.factories.map((f) => `<button class="btn" data-fac="${f.id}">${esc(f.name)}</button>`).join('')}</p></div>`;
+      return;
+    }
+    const parties = type === 'IN' ? uniq(S.rows.flatMap((x) => [x.vendor1, x.vendor2])) : ISSUE_TO;
+    const f = (k, l, extra = '') => fld(k, l, h[k] || '', extra);
+    const form = type === 'COUNT'
+      ? `<p class="mut">Write what is on the rack now. JMS corrects the stock to it. Use this for the opening stock too.</p>${f('note', 'Remark', 'maxlength="300"')}`
+      : `${f('party', type === 'IN' ? 'Vendor / received from *' : 'Issued to *', 'list="dlParty" maxlength="120"')}
+        ${type === 'IN' ? f('ref_no', 'Challan / invoice no', 'maxlength="60"') + f('order_no', 'PO no', 'maxlength="60"') + f('person', 'Vehicle / brought by', 'maxlength="80"') : f('order_no', 'Order / job card no', 'maxlength="60"') + f('person', 'Taken by', 'maxlength="80"')}
+        ${fld('move_date', 'Date', h.move_date, `type="date" max="${today()}" min="${plus(today(), -S.meta.back_days)}"`)}${f('note', 'Remark', 'maxlength="300"')}`;
+    $('view').innerHTML = `${S.done && S.done.type === type ? `<div class="note good"><b>${esc(S.done.slip)}</b> saved: ${S.done.n} item${S.done.n > 1 ? 's' : ''}. <button class="lnk" data-slip="${esc(S.done.slip)}">See the slip</button></div>` : ''}
+      <div class="entry"><section class="card"><h2>${T.label}, ${esc(facName(entryFactory()))}</h2>
+        <div class="scan"><div class="find"><i class="bi bi-qr-code-scan"></i><input class="inp" id="scan" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Scan the bin card, or type code / name / product" aria-label="Scan or search an item"><div class="sug" id="sug" hidden></div></div><button class="btn" id="bCam" aria-label="Scan with the camera"><i class="bi bi-camera"></i><span>Camera</span></button></div>
+        <div id="lines"></div></section>
+      <section class="card side"><form id="head">${form}</form><datalist id="dlParty">${parties.map((p) => `<option value="${esc(p)}">`).join('')}</datalist><button class="btn pri save" id="bSave">Save</button></section></div>`;
+    S.done = null;
+    $('head').oninput = (e) => { if (e.target.name) h[e.target.name] = e.target.value; };
+    $('head').onsubmit = (e) => e.preventDefault();
+    picker($('scan'), $('sug'), (x, scanned) => addLine(type, x, scanned));
+    $('bCam').onclick = () => camera((x) => addLine(type, x, true));
+    $('bSave').onclick = () => save(type);
+    $('lines').onclick = (e) => { const b = e.target.closest('[data-rm]'); if (b) { d.lines = d.lines.filter((l) => String(l.item_id) !== b.dataset.rm); drawLines(type); $('scan').focus(); } };
+    $('lines').oninput = (e) => { if (e.target.matches('.q')) { const l = d.lines.find((k) => String(k.item_id) === e.target.dataset.q); l.qty = e.target.value; after(type, l); } };
+    $('lines').onkeydown = (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('.q')) return;
+      e.preventDefault();
+      // the next card was scanned while the cursor was still in the quantity: "50PM-02613"
+      const l = d.lines.find((k) => String(k.item_id) === e.target.dataset.q);
+      const m = /^([\d.,]*)([a-z].*)$/i.exec(e.target.value.trim());
+      if (m) { l.qty = m[1]; e.target.value = m[1]; after(type, l); const x = byScan(m[2]); if (x) addLine(type, x, true); else toast(`${m[2]} is not in the item master`, 'error'); return; }
+      $('scan').focus();
+    };
+    drawLines(type);
+    if (matchMedia('(hover: hover)').matches) $('scan').focus(); // on a phone this would open the keyboard
+  }
+  function drawLines(type) {
+    const d = draftOf(type), T = TYPES[type];
+    $('lines').innerHTML = d.lines.length ? d.lines.map((l) => {
+      const x = S.byId.get(l.item_id);
+      return `<div class="line" data-line="${x.id}"><div class="t"><div class="c">${esc(x.item_code)}</div>${esc(x.name)}${x.bin ? `<small>Bin ${esc(x.bin)}</small>` : ''}</div><div class="v"><small>In stock</small><b>${num(x.stock)}</b></div>
+        <div class="qb"><small>${T.qty} (${esc(x.uom)})</small><input class="inp q" data-q="${x.id}" inputmode="decimal" autocomplete="off" value="${esc(l.qty)}" aria-label="${T.qty} of ${esc(x.item_code)}"></div><div class="v" data-after="${x.id}"></div><button class="ico rm" data-rm="${x.id}" aria-label="Remove ${esc(x.item_code)}"><i class="bi bi-trash"></i></button></div>`;
+    }).join('') : '<div class="empty"><i class="bi bi-upc-scan"></i><b>Scan the first item</b>Every scan adds one line. Enter the quantity, then scan the next card.</div>';
+    d.lines.forEach((l) => after(type, l));
+    $('bSave').textContent = d.lines.length ? `Save ${TYPES[type].label.toLowerCase()}, ${d.lines.length} item${d.lines.length > 1 ? 's' : ''}` : 'Save';
+    $('bSave').disabled = !d.lines.length;
+  }
+  const qtyOf = (v) => { const s = String(v).replace(/,/g, '').trim(); return /^\d+(\.\d{1,3})?$/.test(s) ? Number(s) : null; };
+  function after(type, l) {
+    const x = S.byId.get(l.item_id), q = qtyOf(l.qty), el = document.querySelector(`[data-after="${x.id}"]`);
+    if (!el) return;
+    const v = q == null ? null : r3(type === 'IN' ? x.stock + q : type === 'OUT' ? x.stock - q : q - x.stock);
+    const wrong = type === 'OUT' && v != null && v < 0;
+    el.innerHTML = v == null ? '' : `<small>${wrong ? 'Not enough' : type === 'COUNT' ? 'Difference' : 'After'}</small><b>${type === 'COUNT' && v > 0 ? '+' : ''}${num(v)}</b>`;
+    el.classList.toggle('bad', wrong || (type === 'COUNT' && v < 0));
+    document.querySelector(`[data-q="${x.id}"]`).classList.toggle('err', wrong);
+  }
+  function addLine(type, x, scanned) {
+    if (!x) return;
+    const d = draftOf(type);
+    if (!d.lines.some((l) => l.item_id === x.id)) d.lines.unshift({ item_id: x.id, qty: '', sync_id: uuid(), scanned: !!scanned });
+    if (type === 'IN' && !d.head.party && x.vendor1) { d.head.party = x.vendor1; const p = document.querySelector('#head [name=party]'); if (p) p.value = x.vendor1; }
+    if (!$('lines')) return; // the factory is not chosen yet: the line waits in the draft
+    drawLines(type);
+    const q = document.querySelector(`[data-q="${x.id}"]`);
+    q.focus(); q.select();
+  }
+  async function save(type) {
+    const d = draftOf(type);
+    const miss = d.lines.find((l) => { const q = qtyOf(l.qty); return q == null || (!q && type !== 'COUNT'); });
+    if (miss) { toast(`Enter the quantity of ${S.byId.get(miss.item_id).item_code}`, 'error'); document.querySelector(`[data-q="${miss.item_id}"]`).focus(); return; }
+    if (type !== 'COUNT' && !String(d.head.party || '').trim()) { toast(type === 'IN' ? 'Enter the vendor' : 'Enter who it is issued to', 'error'); document.querySelector('#head [name=party]').focus(); return; }
+    const r = await busy($('bSave'), () => post('/moves', { ...d.head, type, factory_id: entryFactory(), lines: d.lines.map((l) => ({ ...l, qty: String(l.qty).replace(/,/g, '').trim() })) }));
+    if (!r) return;
+    S.done = { type, slip: r.slip_no, n: d.lines.length };
+    S.draft[type] = newDraft();
+    toast(`${r.slip_no} saved`, 'success');
+    await refresh();
+  }
+
+  /** Search box with suggestions; a scanner types the code and presses Enter. */
+  function picker(input, box, pick) {
+    let hits = [], at = 0;
+    const hide = () => { box.hidden = true; };
+    const drawBox = () => {
+      box.innerHTML = hits.length ? hits.map((x, i) => `<button type="button" data-i="${i}" class="${i === at ? 'on' : ''}"><span><b>${esc(x.item_code)}</b> ${esc(x.name)}</span><span>${num(x.stock)} ${esc(x.uom)}</span>${x.bin ? `<small>Bin ${esc(x.bin)}</small>` : ''}</button>`).join('') : '<div>No item found.</div>';
+      box.hidden = false;
+    };
+    const take = (x, scanned) => { input.value = ''; hits = []; hide(); pick(x, scanned); };
+    input.addEventListener('input', () => { const q = input.value.trim(); if (q.length < 2) { hits = []; hide(); return; } hits = search(q).filter((x) => x.active).slice(0, 8); at = 0; drawBox(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { hide(); return; }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; drawBox(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      const exact = byScan(q);
+      if (exact) { take(exact, true); return; }
+      // read again here: a scanner is faster than the list
+      const now = search(q).filter((x) => x.active);
+      const x = hits[at] || now[0];
+      if (x && now.includes(x)) take(x, false); else { toast(`${q} is not in the item master`, 'error'); input.select(); }
+    });
+    box.addEventListener('mousedown', (e) => e.preventDefault());
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) take(hits[b.dataset.i], false); });
+    input.addEventListener('blur', () => setTimeout(hide, 150));
+  }
+
+  // ---------------- camera ----------------
+  const libs = {};
+  const script = (src) => (libs[src] = libs[src] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete libs[src]; no(new Error('The scanner could not be loaded.')); }; document.head.append(s); }));
+  /** The QR text in a photo, or ''. Not Html5Qrcode.scanFile: that opens a blob: image, which the page's CSP refuses. */
+  async function readPhoto(file) {
+    await script('/assets/vendor/jsqr/jsQR.js');
+    const im = await createImageBitmap(file), cv = document.createElement('canvas'), g = cv.getContext('2d', { willReadFrequently: true });
+    for (const [part, max] of [[1, 1000], [1, 1800], [0.6, 1000], [0.35, 900]]) {
+      const w = im.width * part, h = im.height * part, k = Math.min(1, max / Math.max(w, h));
+      cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      g.drawImage(im, (im.width - w) / 2, (im.height - h) / 2, w, h, 0, 0, cv.width, cv.height);
+      const hit = jsQR(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height);
+      if (hit && hit.data) return hit.data;
+    }
+    return '';
+  }
+  async function camera(pick) {
+    // Browsers open the live camera only on https. On a factory server (http) a photo of the card is read instead.
+    const live = window.isSecureContext && navigator.mediaDevices;
+    $('camMd').innerHTML = `<h2>Scan the bin card</h2>${live ? '<div id="camBox"></div>' : ''}<p class="mut" id="camMsg" role="status">${live ? 'Hold the QR code inside the frame.' : 'Take a photo of the QR code on the card.'}</p>
+      <div class="ss-foot"><button class="btn" id="camX">Close</button><label class="btn ${live ? '' : 'pri'}"><i class="bi bi-camera"></i> Take a photo<input type="file" id="camF" accept="image/*" capture="environment" hidden></label></div>`;
+    $('cam').classList.add('on');
+    let reader = null, open = true, running = false;
+    const stop = async () => { open = false; $('cam').classList.remove('on'); if (running) { running = false; await reader.stop().catch(() => {}); } };
+    const got = async (text) => {
+      if (!open) return;
+      const x = byScan(text);
+      if (!x) { $('camMsg').textContent = `${String(text).slice(0, 40)} is not in the item master.`; return; }
+      if (navigator.vibrate) navigator.vibrate(60);
+      await stop(); pick(x);
+    };
+    $('camX').onclick = stop; S.camStop = stop;
+    $('camF').onchange = async () => {
+      const file = $('camF').files[0];
+      if (!file) return;
+      $('camF').value = '';
+      if (running) { running = false; await reader.stop().catch(() => {}); }
+      $('camMsg').textContent = 'Reading the photo';
+      const text = await readPhoto(file).catch(() => '');
+      if (text) await got(text); else $('camMsg').textContent = 'No QR code found in the photo. Go closer and try again.';
+    };
+    if (!live) return;
+    try {
+      await script('/assets/html5-qrcode.min.js');
+      if (!open) return;
+      reader = new Html5Qrcode('camBox');
+      await reader.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.72); return { width: s, height: s }; } }, got, () => {});
+      running = true;
+      if (!open) { running = false; await reader.stop().catch(() => {}); }
+    } catch (_) { $('camMsg').textContent = 'The camera could not be opened. Allow it in the browser, or take a photo.'; }
+  }
+
+  // ---------------- all entries ----------------
+  const dates = (o) => `<input class="inp" type="date" id="dFrom" value="${o.from}" max="${today()}" aria-label="From"><input class="inp" type="date" id="dTo" value="${o.to}" max="${today()}" aria-label="To">`;
+  async function drawEntries(ok) {
+    const e = S.e;
+    if (!e.from) { e.to = today(); e.from = plus(e.to, -29); }
+    $('view').innerHTML = `<div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="eq" value="${esc(e.q)}" placeholder="Search slip, item, vendor, challan, order or person" aria-label="Search"></div>${dates(e)}
+        <select class="inp" id="eType" aria-label="Entry">${[['', 'All entries'], ...Object.entries(TYPES).map(([k, t]) => [k, t.label])].map(([k, l]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div class="card" id="list"></div>`;
+    let rows = [], n = 0;
+    const load = async (add) => {
+      const mine = ++n;
+      const r = await api('/moves' + qs({ ...e, offset: add ? rows.length : '' }));
+      if (mine !== n || !ok()) return;
+      rows = add ? rows.concat(r.rows) : r.rows;
+      const left = r.total.count - rows.length;
+      $('list').innerHTML = rows.length ? `<div class="mut">${num(r.total.count)} entries, ${num(r.total.qty_in)} in, ${num(r.total.qty_out)} out</div><div class="tw"><table class="sg st"><thead><tr><th>Date</th><th>Entry</th><th>Item</th><th class="n">Quantity</th><th>Details</th><th>By</th><th></th></tr></thead><tbody>${rows.map((m) => `<tr class="${m.voided_at ? 'void' : ''}"><td>${day(m.move_date)}<small>${esc(m.slip_no)}</small></td><td><span class="ss-st ${m.move_type}">${TYPES[m.move_type].label}</span></td><td class="nm"><button class="lnk" data-open="${m.item_id}">${esc(m.item_code)}</button><small>${esc(m.name)}</small></td><td class="n"><b>${MOVE(m)}</b> ${esc(m.uom)}</td><td class="w nl">${esc(about(m))}${S.meta.factories.length > 1 && !S.factory ? `<small>${esc(facName(m.factory_id))}</small>` : ''}${voided(m)}</td><td>${esc(m.created_by)}<small>${when(m.created_at)}</small></td><td class="nl">${m.can_void ? `<button class="lnk" data-void="${m.id}">Cancel</button>` : ''}</td></tr>`).join('')}</tbody></table></div>${left > 0 ? `<div class="more"><button class="btn" id="bMore">Show more (${num(left)} left)</button></div>` : ''}` : '<div class="empty"><i class="bi bi-journal"></i><b>No entries</b>Nothing matches these dates and words.</div>';
+      if ($('bMore')) $('bMore').onclick = (ev) => busy(ev.target, () => load(true));
+    };
+    const again = () => busy(null, () => load());
+    typing($('eq'), () => { e.q = $('eq').value.trim(); again(); });
+    $('eType').onchange = (ev) => { e.type = ev.target.value; again(); };
+    $('dFrom').onchange = (ev) => { if (ev.target.value) { e.from = ev.target.value; again(); } };
+    $('dTo').onchange = (ev) => { if (ev.target.value) { e.to = ev.target.value; again(); } };
+    $('bXls').onclick = () => { location.href = '/api/store/export/moves' + qs(e); };
+    $('list').onclick = (ev) => { const v = ev.target.closest('[data-void]'); if (v) voidForm(rows.find((m) => String(m.id) === v.dataset.void)); };
+    await load();
+  }
+
+  // ---------------- statement ----------------
+  async function drawStatement(ok) {
+    const e = S.st;
+    if (!e.from) { e.to = today(); e.from = `${e.to.slice(0, 7)}-01`; }
+    const r = await api('/statement' + qs({ from: e.from, to: e.to }));
+    if (!ok()) return;
+    $('view').innerHTML = `<div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="tq" value="${esc(e.q)}" placeholder="Search item" aria-label="Search"></div>${dates(e)}<button class="btn" id="bXls"><i class="bi bi-file-earmark-excel"></i> Excel</button></div><div class="card" id="list"></div>`;
+    let shown = 100;
+    const list = () => {
+      const w = e.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const rows = r.rows.filter((x) => w.every((k) => `${x.item_code} ${x.name}`.toLowerCase().includes(k)));
+      const sum = (k) => num(r3(rows.reduce((t, x) => t + x[k], 0)));
+      const cells = (g) => ['opening', 'qty_in', 'qty_out', 'adj', 'closing'].map((k, i) => `<td class="n" data-l="${['Opening', 'In', 'Out', 'Correction', 'Closing'][i]}">${g(k)}</td>`).join('');
+      $('list').innerHTML = rows.length ? `<div class="tw"><table class="sg st"><thead><tr><th>Item</th><th class="n">Opening</th><th class="n">Inward</th><th class="n">Outward</th><th class="n">Correction</th><th class="n">Closing</th></tr></thead><tbody><tr><td class="nm"><b>Total of ${num(rows.length)} items</b></td>${cells((k) => `<b>${sum(k)}</b>`)}</tr>${rows.slice(0, shown).map((x) => `<tr data-item="${x.id}"><td class="nm"><b>${esc(x.item_code)}</b><small>${esc(x.name)}</small></td>${cells((k) => num(x[k]))}</tr>`).join('')}</tbody></table></div>${more(rows.length - shown)}` : '<div class="empty"><i class="bi bi-journal"></i><b>No stock movement</b>Items show here after their first entry.</div>';
+      if ($('bMore')) $('bMore').onclick = () => { shown += 100; list(); };
+    };
+    typing($('tq'), () => { e.q = $('tq').value.trim(); list(); });
+    $('dFrom').onchange = (ev) => { if (ev.target.value) { e.from = ev.target.value; draw(); } };
+    $('dTo').onchange = (ev) => { if (ev.target.value) { e.to = ev.target.value; draw(); } };
+    $('bXls').onclick = () => { location.href = '/api/store/export/statement' + qs({ from: e.from, to: e.to }); };
+    list();
+  }
+
+  // ---------------- QR bin cards ----------------
+  const ONLY = { all: 'All items', in: 'In stock', new: 'No entry yet', bin: 'With a bin' };
+  function drawCards() {
+    const c = S.card, fac = entryFactory();
+    let shown = 100, rows = [];
+    $('view').innerHTML = `<div class="cards"><section class="card"><div class="bar"><div class="find"><i class="bi bi-search"></i><input class="inp" id="cq" value="${esc(c.q)}" placeholder="Search item code, name, size or product" aria-label="Search"></div>
+        <select class="inp" id="cOnly" aria-label="Which items">${Object.entries(ONLY).map(([k, l]) => `<option value="${k}" ${k === c.only ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="bar"><button class="btn sm" id="cAll"></button><button class="btn sm" id="cNone">Clear ticks</button></div><div id="list"></div></section>
+      <section class="card side"><h2>Print</h2><div class="fld"><label for="cSize">Card size</label><select class="inp" id="cSize">${Object.entries(StoreCards.SIZES).map(([k, s]) => `<option value="${k}" ${k === c.size ? 'selected' : ''}>${s.label}</option>`).join('')}</select></div>
+        <div class="fld"><label for="cCopies">Copies of each card</label><input class="inp" id="cCopies" type="number" min="1" max="20" value="${c.copies}"></div>
+        <button class="btn pri" id="cPrint" style="width:100%"></button><p class="mut" id="cInfo"></p>${fac ? '' : '<div class="note warn">Choose one factory above to print its name and bins on the cards.</div>'}<div class="pv" id="cPv"></div></section></div>`;
+    const side = () => {
+      const n = c.picked.size, pages = Math.ceil((n * c.copies) / StoreCards.SIZES[c.size].per);
+      $('cPrint').disabled = !n;
+      $('cPrint').innerHTML = `<i class="bi bi-printer"></i> Print ${num(n * c.copies)} card${n * c.copies === 1 ? '' : 's'}`;
+      $('cInfo').textContent = n ? `${num(pages)} ${c.size === 'lb' ? 'sticker' : 'A4 page'}${pages > 1 ? 's' : ''}. In the print window keep the scale at 100%.` : 'Tick the items to print.';
+      const x = S.byId.get([...c.picked][0]) || rows[0];
+      $('cPv').innerHTML = x ? `<div style="zoom:.78">${StoreCards.card(x, c.size, facName(fac))}</div>` : '';
+    };
+    const list = () => {
+      rows = search(c.q).filter((x) => x.active && (c.only === 'all' || (c.only === 'bin' ? x.bin : inState(x, c.only))));
+      $('cAll').textContent = `Tick all ${num(rows.length)}`;
+      $('list').innerHTML = rows.length ? `<div class="tw"><table class="sg"><tbody>${rows.slice(0, shown).map((x) => `<tr><td style="width:40px"><input type="checkbox" class="chk" id="p${x.id}" data-p="${x.id}" ${c.picked.has(x.id) ? 'checked' : ''}></td><td class="nm"><label for="p${x.id}"><b>${esc(x.item_code)}</b><small>${esc(x.name)}</small></label></td><td>${esc(x.bin || '')}</td></tr>`).join('')}</tbody></table></div>${more(rows.length - shown)}` : '<div class="empty"><b>No item found</b></div>';
+      if ($('bMore')) $('bMore').onclick = () => { shown += 100; list(); };
+      side();
+    };
+    typing($('cq'), () => { c.q = $('cq').value.trim(); shown = 100; list(); });
+    $('cOnly').onchange = (e) => { c.only = e.target.value; shown = 100; list(); };
+    $('cAll').onclick = () => { rows.forEach((x) => c.picked.add(x.id)); list(); };
+    $('cNone').onclick = () => { c.picked.clear(); list(); };
+    $('list').onchange = (e) => { const p = e.target.dataset.p; if (p) { if (e.target.checked) c.picked.add(Number(p)); else c.picked.delete(Number(p)); side(); } };
+    $('cSize').onchange = (e) => { c.size = Object.keys(StoreCards.SIZES).find((k) => k === e.target.value) || 'a6'; side(); };
+    $('cCopies').oninput = (e) => { c.copies = Math.min(20, Math.max(1, parseInt(e.target.value, 10) || 1)); side(); };
+    // let the button show it is working: drawing 1,300 codes takes a moment
+    $('cPrint').onclick = (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing'; setTimeout(() => { try { StoreCards.print(S.rows.filter((x) => c.picked.has(x.id)), c.size, { factory: facName(fac), copies: c.copies }); } finally { side(); } }, 30); };
+    list();
+  }
+
+  // ---------------- item master ----------------
+  function drawMaster() {
+    const main = R().master && !S.meta.local, fac = entryFactory();
+    $('view').innerHTML = `${R().master && S.meta.local ? '<div class="note warn">Items are added and changed on the main JMS server. They come to this factory server with the next sync.</div>' : ''}
+      ${main ? `<section class="card"><h2>Master Excel</h2><p class="mut">Choose the Corrugated Master file. JMS makes one item per RMItemCode and shows you the result before it saves. Stock, bins and entries are never touched.</p><div class="ss-acts"><label class="btn pri"><i class="bi bi-file-earmark-excel"></i> Choose Excel file<input type="file" id="xF" accept=".xlsx,.xls" hidden></label><button class="btn" id="bAdd"><i class="bi bi-plus-lg"></i> Add one item</button></div><div id="xR"></div></section>` : ''}
+      ${R().adjust || R().master ? `<section class="card"><h2>Minimum stock</h2><p class="mut">Set a minimum for every item of ${esc(fac ? facName(fac) : 'one factory')} that has none, from the monthly need in the Excel. The Excel need is for all factories together, so correct it per item where a factory uses less.</p>${fac ? '<form id="mF" class="ss-acts"><label for="mD">Days of stock to keep</label><input class="inp" id="mD" type="number" min="1" max="90" value="15" style="width:100px"><button class="btn">Set the minimums</button></form>' : '<div class="note warn">Choose one factory above.</div>'}</section>` : ''}`;
+    if ($('bAdd')) $('bAdd').onclick = () => editItem(null);
+    if ($('mF')) $('mF').onsubmit = (e) => { e.preventDefault(); busy(e.submitter, async () => { const r = await post('/minimums', { factory_id: fac, days: Number($('mD').value) }); toast(`Minimum set for ${num(r.changed)} items`, 'success'); await loadStock(); }); };
+    if (!$('xF')) return;
+    let file = null;
+    const send = (save) => { const fd = new FormData(); fd.append('save', save ? '1' : '0'); fd.append('file', file); return api('/import', { method: 'POST', body: fd }); };
+    $('xF').onchange = async () => {
+      file = $('xF').files[0]; $('xF').value = '';
+      if (!file) return;
+      $('xR').innerHTML = '<p class="mut">Reading the file</p>';
+      const r = await busy(null, () => send(false));
+      if (!r) { $('xR').innerHTML = ''; return; }
+      const nothing = !r.add && !r.update;
+      $('xR').innerHTML = `<div class="note"><b>${esc(file.name)}</b>: ${num(r.rows)} rows, ${num(r.items)} different items. <b>${num(r.add)}</b> new, <b>${num(r.update)}</b> changed, ${num(r.same)} already the same.${r.coded ? ` ${num(r.coded)} temporary codes get their real code.` : ''}</div>
+        ${r.temp.length ? `<details><summary>${num(r.temp.length)} items have no RMItemCode: they get a temporary code</summary><table class="sg"><tbody>${r.temp.map((x) => `<tr><td class="cd">${esc(x.item_code)}</td><td>${esc(x.name)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+        ${r.changes.length ? `<details><summary>Changed items</summary><table class="sg"><tbody>${r.changes.map((x) => `<tr><td class="cd">${esc(x.item_code)}</td><td>${esc(x.name)}<small>${esc(x.fields.join(', ').replace(/_/g, ' '))}</small></td></tr>`).join('')}</tbody></table>${r.update > r.changes.length ? `<p class="mut">The first ${r.changes.length} are shown.</p>` : ''}</details>` : ''}
+        ${r.notes.length ? `<details><summary>${num(r.notes.length)} remarks about the file</summary><ul>${r.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
+        <div class="ss-acts" style="margin-top:12px"><button class="btn pri" id="xOk" ${nothing ? 'disabled' : ''}>${nothing ? 'Nothing to save' : 'Save to the item master'}</button></div>`;
+      $('xOk').onclick = (e) => busy(e.target, async () => { const s = await send(true); toast(`${num(s.add)} items added, ${num(s.update)} changed`, 'success'); await loadStock(); $('xR').innerHTML = `<div class="note" role="status">Saved: ${num(s.add)} added, ${num(s.update)} changed. <button class="lnk" data-tab="cards">Print the QR bin cards</button></div>`; });
+    };
+  }
+  function editItem(x) {
+    const v = x || { uom: 'pcs', size_unit: 'inch', box_type: 'Outer', active: true, item_code: '', name: '' };
+    const kinds = uniq(['Outer', 'Inner', 'Liner', 'Partition', 'Tray', 'Box', 'Other', v.box_type, ...S.rows.map((k) => k.box_type)]).map((k) => [k, k]);
+    const n = (k, l) => fld(k, l, v[k] == null ? '' : v[k], 'inputmode="decimal"');
+    ask(x ? `Change ${x.item_code}` : 'New item', `<div class="ss-grid">${fld('item_code', 'Item code', v.item_code, 'maxlength="60"')}${sel('box_type', 'Type', kinds, v.box_type)}${fld('name', 'Item name', v.name, 'maxlength="300"', 'wide')}
+      ${n('size_l', 'Length')}${n('size_w', 'Width')}${n('size_h', 'Height')}${sel('size_unit', 'Size in', [['inch', 'inch'], ['mm', 'mm'], ['cm', 'cm']], v.size_unit)}${n('ply', 'Ply')}${n('weight_kg', 'Weight (kg)')}${fld('uom', 'Unit', v.uom, 'maxlength="15"')}${n('monthly_qty', 'Monthly need')}
+      ${fld('vendor1', 'Vendor 1', v.vendor1 || '', 'maxlength="80"')}${fld('vendor2', 'Vendor 2', v.vendor2 || '', 'maxlength="80"')}${fld('category', 'Group', v.category || '', 'maxlength="80"')}${sel('active', 'Item is', [['1', 'In use'], ['0', 'Switched off']], v.active ? '1' : '0')}${fld('spec', 'Specification', v.spec || '', 'maxlength="300"', 'wide')}</div>
+      ${x ? '<p class="mut">If you change the code, cards printed with the old code still scan.</p>' : ''}`, 'Save', async (f) => {
+      const r = await post('/items', { ...f, active: f.active === '1', id: x ? x.id : undefined });
+      toast('Saved', 'success'); await refresh(); openItem(r.id); return true;
+    });
+  }
+
+  // ---------------- one tooltip for the charts ----------------
+  function tip(el, e) {
+    const t = $('tip');
+    if (!el || !el.dataset.tip) { t.hidden = true; return; }
+    const [a, b] = el.dataset.tip.split('|');
+    t.innerHTML = `<b>${esc(a)}</b>${esc(b || '')}`;
+    t.hidden = false;
+    const r = el.getBoundingClientRect(), x = e && e.clientX ? e.clientX : r.left + r.width / 2, y = e && e.clientY ? e.clientY : r.top;
+    t.style.left = `${Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, x - t.offsetWidth / 2))}px`;
+    t.style.top = `${Math.max(8, y - t.offsetHeight - 14)}px`;
+  }
+
+  // ---------------- start ----------------
+  $('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+  $('view').addEventListener('click', (e) => {
+    const hit = (s) => e.target.closest(s);
+    const tab = hit('[data-tab]'), st = hit('[data-state]'), g = hit('[data-go]'), fac = hit('[data-fac]'), open = hit('[data-open]'), row = hit('tr[data-item]'), slip = hit('[data-slip]');
+    if (tab) go(tab.dataset.tab);
+    else if (st) { S.f = { q: '', state: st.dataset.state, type: '', vendor: '', shown: 100 }; go('stock'); }
+    else if (g) { const v = g.dataset.go; if (v.startsWith('item:')) openItem(v.slice(5)); else { S.e = { q: '', type: v, from: today(), to: today() }; go('entries'); } }
+    else if (fac) { $('fac').value = fac.dataset.fac; $('fac').onchange(); }
+    else if (slip) { S.e = { q: slip.dataset.slip, type: '', from: plus(today(), -S.meta.back_days), to: today() }; go('entries'); }
+    else if (open) openItem(open.dataset.open);
+    else if (row) openItem(row.dataset.item);
+  });
+  ['mousemove', 'focusin'].forEach((k) => $('view').addEventListener(k, (e) => tip(e.target.closest && e.target.closest('[data-tip]'), e)));
+  $('view').addEventListener('mouseleave', () => tip(null));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('cam').classList.contains('on')) S.camStop(); else if ($('ask').classList.contains('on')) $('askX').click(); else if ($('ovl').classList.contains('on')) closeItem();
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
+  window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (S.meta && h && h !== S.tab) { closeItem(); go(h); } });
+
+  async function boot() {
+    JPSMS.renderShell();
+    document.body.append($('ovl'), $('ask'), $('cam'), $('tip'), $('ss-print'));
+    try { S.meta = await api('/me'); } catch (e) { $('view').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; $('bScan').hidden = true; return; }
+    if (!S.meta.factories.length) { $('view').innerHTML = '<div class="card empty">No factory is assigned to you. Ask the administrator.</div>'; return; }
+    if (S.meta.factories.length > 1) {
+      const cur = localStorage.getItem('jpsms_factory_id');
+      S.factory = S.meta.factories.some((f) => String(f.id) === cur) ? cur : '';
+      $('fac').innerHTML = `<option value="">All factories</option>${S.meta.factories.map((f) => `<option value="${f.id}" ${String(f.id) === S.factory ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}`;
+      $('fac').hidden = false;
+      $('fac').onchange = () => {
+        if (dirty() && S.factory && !confirm('The list you are entering is not saved. Change the factory and clear it?')) { $('fac').value = S.factory; return; }
+        if (S.factory) S.draft = { IN: null, OUT: null, COUNT: null };
+        S.factory = $('fac').value;
+        busy(null, refresh);
+      };
+    }
+    $('bRefresh').onclick = (e) => busy(e.currentTarget, refresh);
+    $('bScan').onclick = () => camera((x) => { const t = Object.entries(TYPES).find(([, v]) => v.tab === S.tab); if (t && $('lines')) addLine(t[0], x, true); else openItem(x.id); });
+    try { await loadStock(); } catch (e) { $('view').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+    go(location.hash.slice(1) || 'dashboard');
+  }
+  boot();
+})();

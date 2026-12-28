@@ -46,6 +46,8 @@ const GUARDED_ROUTES = [
   { method: '*', path: /^\/api\/visitors(\/|$)/, need: 'session' },
   // Invoice Monitoring: the invoice.* rights decide what each person sees and does.
   { method: '*', path: /^\/api\/invoices(\/|$)/, need: 'session' },
+  // Store Stock: the store.* rights decide what each person sees and does.
+  { method: '*', path: /^\/api\/store(\/|$)/, need: 'session' },
   // KRA online: who you are decides whose KRA you fill, review and approve.
   { method: '*', path: /^\/api\/kra(\/|$)/, need: 'session' },
   // QC label print queue (rights inside). The label PC uses /api/label-station with its own key.
