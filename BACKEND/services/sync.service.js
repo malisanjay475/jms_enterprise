@@ -198,6 +198,7 @@ const SYNC_ALL = [
     'store_items',
     'store_places',
     'store_moves',
+    'store_labels',
     // Visitor management (factory LOCAL copy for internet outages). Visits before their
     // events and photos, so the events find their visit on the receiving server.
     'vm_settings',
@@ -534,10 +535,11 @@ const CONFLICT_KEYS = {
     it_ticket_events: 'sync_id',
     // Store Stock (src/modules/store): items MAIN-only (id key, the id is used by the other two);
     // bin and minimum per item and factory; entries made on MAIN or any LOCAL (sync_id, factory_id),
-    // never changed after saving except once, when cancelled.
+    // changed after saving only to cancel it or to add the OR; labels are never changed.
     store_items: 'id',
     store_places: 'item_id, factory_id',
     store_moves: 'sync_id',
+    store_labels: 'sync_id',
     // Visitors: masters keyed as MAIN writes them; visits / events made on MAIN or any
     // LOCAL (sync_id; events link to the visit by visit_sync_id); one photo per visit.
     vm_settings: 'factory_id',
@@ -716,7 +718,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes', 'store_moves'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes', 'store_moves', 'store_labels'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -804,7 +806,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-15: billing_barcode_parties (party_name), both ways; party columns on billing_barcode_master/_prints.
 // 2026-12-26: sfg_std_changes (sync_id, factory_id), both ways; std_actual.sfg_std_*.
 // 2026-12-27: store_items (MAIN-only, id), store_places (item_id, factory_id), store_moves (sync_id), both ways.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-27-store-stock-v32';
+// 2026-12-28: store_labels (sync_id, factory_id), both ways; store_moves.or_jr_no and the other OR columns.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-28-store-labels-v33';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed
@@ -814,7 +817,9 @@ const FIRST_FULL_PULL_GROUPS = {
     FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events'],
     // v1.293.0: moulds.sfg_label_print set on MAIN before this LOCAL had the column
     FIRST_FULL_PULL_SFG_PRINT_V1: ['moulds'],
-    FIRST_FULL_PULL_STORE_V1: ['store_items', 'store_places', 'store_moves']
+    FIRST_FULL_PULL_STORE_V1: ['store_items', 'store_places', 'store_moves'],
+    // the OR columns of store_moves came later: entries pulled before have none
+    FIRST_FULL_PULL_STORE_V2: ['store_moves', 'store_labels']
 };
 
 // Rows per pull page / push batch. A visitor photo can be ~330 KB, so its table moves in
