@@ -1,7 +1,7 @@
 /*
  * Charts of the Invoice Monitoring dashboard: plain SVG / HTML, no library.
  *   donut(items, { total, unit })          items: { k, label, n, color, tip }
- *   columns(items, series)                 items: { label, title, v: [..] }, series: [{ name, color }]
+ *   columns(items, series)                 items: { label, title, v: [..] }, series: [{ name, color }]; axis(v), left: axis text and its room
  *   bars(items, { fmt })                   items: { k, label, parts: [{ v, color, name }], text, tip }
  *   legend(series)
  * Every mark carries data-tip (read by the page's one tooltip, on hover and on keyboard focus).
@@ -39,7 +39,7 @@
 
   function columns(items, series, o = {}) {
     // drawn at the width it is shown at, so the text keeps its size on a phone
-    const W = Math.max(280, o.width || 640), H = o.height || 270, L = 34, B = 26, T = 10, n = Math.max(1, items.length);
+    const W = Math.max(280, o.width || 640), H = o.height || 270, L = o.left || 34, B = 26, T = 10, n = Math.max(1, items.length);
     const slot = (W - L - 4) / n;
     const max = niceMax(Math.max(1, ...items.flatMap((x) => x.v)));
     const y = (v) => T + (H - T - B) * (1 - v / max);
@@ -47,7 +47,7 @@
     const every = Math.max(1, Math.ceil(n / Math.floor((W - L) / 54)));
     const grid = [0, 1, 2, 3, 4].map((t) => {
       const v = (max * t) / 4;
-      return `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${t ? 'gl' : 'bl'}"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ax">${v}</text>`;
+      return `<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${t ? 'gl' : 'bl'}"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="ax">${o.axis ? o.axis(v) : v}</text>`;
     }).join('');
     const cols = items.map((x, i) => {
       const x0 = L + i * slot;

@@ -332,6 +332,9 @@ function registerRoutes(app, deps) {
   // Invoice Monitoring (inward invoices from the gate to H.O.; MAIN only)
   const { registerInvoiceRoutes } = require('../modules/invoices/registerInvoiceRoutes');
   registerInvoiceRoutes(app, pool);
+  // Store Stock (item master, QR bin cards, inward / outward / count; MAIN and LOCAL)
+  const { registerStoreRoutes } = require('../modules/store/registerStoreRoutes');
+  registerStoreRoutes(app, pool);
   // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
   const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
   const hrms = registerHrmsRoutes(app, pool);

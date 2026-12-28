@@ -11,8 +11,40 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.306.0",
+  "latest": "1.307.0",
   "versions": [
+    {
+      "version": "1.307.0",
+      "date": "2026-12-27",
+      "title": "Store Stock with QR bin cards",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New menu Store Stock: every corrugated box and liner with its stock, bin and full record of inward and outward."
+            },
+            {
+              "type": "feat",
+              "text": "Print a QR bin card for every item, as a big card, a half-size card or a 100 x 50 mm sticker."
+            },
+            {
+              "type": "feat",
+              "text": "Scan the bin card with a scanner or the phone camera, or search the item, and enter Inward, Outward or a Stock count."
+            },
+            {
+              "type": "feat",
+              "text": "Outward is stopped when the stock is not enough, and a wrong entry is cancelled with a reason instead of being deleted."
+            },
+            {
+              "type": "feat",
+              "text": "Dashboard, items to buy, stock statement and Excel downloads for one factory or all factories together."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.306.0",
       "date": "2026-12-26",
