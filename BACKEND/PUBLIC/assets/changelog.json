@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.309.0",
+  "latest": "1.310.0",
   "versions": [
+    {
+      "version": "1.310.0",
+      "date": "2026-12-28",
+      "title": "Mould Wise Item QTY: runner weight",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "The Mould Wise Item QTY report can now show STD Runner Weight and Actual Runner Weight. Tick one or both in Include Columns; they work in Summary, Detail and the Excel download."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.309.0",
       "date": "2026-12-28",
