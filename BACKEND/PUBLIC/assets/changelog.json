@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.310.0",
+  "latest": "1.310.1",
   "versions": [
+    {
+      "version": "1.310.1",
+      "date": "2026-12-29",
+      "title": "Mould Wise Item QTY: correct totals in All Factories",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Mould Wise Item QTY no longer counts a mould twice in All Factories when the same mould number exists in more than one factory. STD values now come from the mould master of the factory that made the parts."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.310.0",
       "date": "2026-12-28",
