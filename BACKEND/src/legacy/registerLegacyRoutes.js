@@ -37518,6 +37518,18 @@ app.get('/api/analyze/supervisor', async (req, res) => {
   }
 });
 
+// One mould master row per DPR row (alias dh) for the STD rate. The same mould number
+// can exist in several factories, and a plain join repeated each DPR row once per copy,
+// doubling output, rejects and downtime. Prefer the entry's own factory's mould.
+const ANALYZE_MOULD_STD_JOIN = `LEFT JOIN LATERAL (
+          SELECT mm.pcs_per_hour, mm.cycle_time, mm.no_of_cav
+            FROM moulds mm
+           WHERE TRIM(mm.mould_number) = TRIM(dh.mould_no)
+           ORDER BY (mm.factory_id IS NOT DISTINCT FROM dh.factory_id) DESC,
+                    (mm.factory_id IS NULL) DESC, mm.id
+           LIMIT 1
+        ) m ON true`;
+
 // GET /api/analyze/plant
 // Plant-level OEE — line-wise + date-wise, with A/P/Q components and plan attainment.
 app.get('/api/analyze/plant', async (req, res) => {
@@ -37554,7 +37566,7 @@ app.get('/api/analyze/plant', async (req, res) => {
                CASE WHEN m.cycle_time > 0 THEN (3600.0 / m.cycle_time) * COALESCE(NULLIF(m.no_of_cav,0),1) ELSE NULL END
              ) AS pph_std
         FROM dpr_hourly dh
-        LEFT JOIN moulds m ON TRIM(m.mould_number) = TRIM(dh.mould_no)
+        ${ANALYZE_MOULD_STD_JOIN}
        WHERE ${where.join(' AND ')}
     `, params);
 
@@ -37649,7 +37661,7 @@ app.get('/api/analyze/machine', async (req, res) => {
                CASE WHEN m.cycle_time > 0 THEN (3600.0 / m.cycle_time) * COALESCE(NULLIF(m.no_of_cav,0),1) ELSE NULL END
              ) AS pph_std
         FROM dpr_hourly dh
-        LEFT JOIN moulds m ON TRIM(m.mould_number) = TRIM(dh.mould_no)
+        ${ANALYZE_MOULD_STD_JOIN}
        WHERE ${where.join(' AND ')}
     `, params);
 
@@ -37754,7 +37766,7 @@ app.get('/api/analyze/compare', async (req, res) => {
                CASE WHEN m.cycle_time > 0 THEN (3600.0 / m.cycle_time) * COALESCE(NULLIF(m.no_of_cav,0),1) ELSE NULL END
              ) AS pph_std
         FROM dpr_hourly dh
-        LEFT JOIN moulds m ON TRIM(m.mould_number) = TRIM(dh.mould_no)
+        ${ANALYZE_MOULD_STD_JOIN}
        WHERE ${where.join(' AND ')}
     `, params);
 
