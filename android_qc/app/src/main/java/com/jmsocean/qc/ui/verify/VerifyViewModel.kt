@@ -10,6 +10,7 @@ import com.jmsocean.qc.data.remote.VerifySlot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -24,12 +25,30 @@ data class VerifyUiState(
     val shift: String = Ist.productionShift(),
     val slots: List<VerifySlot> = emptyList(),
     val loading: Boolean = false,
+    val loadingJobs: Boolean = false,
     val error: String? = null,
     val busySlot: String? = null,   // entry key (see entryKey) currently submitting
-    val message: String? = null
+    val message: String? = null,
+    /** "Print labels?" after a Verify / Hold / Reject (or the card's Labels button). */
+    val labelOffer: LabelOffer? = null
 ) {
     val pendingCount: Int get() = slots.count { !it.qc_verified }
 }
+
+/**
+ * Labels for one checked entry: status OK / HOLD / REJECT, qty = pieces checked.
+ * info comes from the server (dry run): how many labels the qty makes and how many the
+ * plan still allows.
+ */
+data class LabelOffer(
+    val slot: VerifySlot,
+    val status: String,
+    val qty: Int,
+    val info: com.jmsocean.qc.data.remote.LabelPrintInfo? = null,
+    val loading: Boolean = true,
+    val sending: Boolean = false,
+    val error: String? = null
+)
 
 class VerifyViewModel : ViewModel() {
     private val repo = QcApp.instance.repository
@@ -37,6 +56,11 @@ class VerifyViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(VerifyUiState(machine = session.machine))
     val state: StateFlow<VerifyUiState> = _state.asStateFlow()
+
+    private var contextCall: kotlinx.coroutines.Job? = null
+    private var slotsCall: kotlinx.coroutines.Job? = null
+    /** The plan the user picked by hand; it stays selected when the list is refreshed. */
+    private var pickedPlan: String? = null
 
     init {
         loadMachines()
@@ -52,6 +76,7 @@ class VerifyViewModel : ViewModel() {
     }
 
     private fun loadMachines() {
+        _state.update { it.copy(machines = repo.lastMachines()) }
         viewModelScope.launch {
             repo.machines().onSuccess { list -> _state.update { it.copy(machines = list) } }
         }
@@ -60,36 +85,57 @@ class VerifyViewModel : ViewModel() {
     private fun loadContext() {
         val m = _state.value.machine
         if (m.isBlank()) return
-        viewModelScope.launch {
-            repo.queue(m).onSuccess { jobs ->
-                val running = jobs.firstOrNull { it.Status.equals("RUNNING", ignoreCase = true) }
-                    ?: jobs.firstOrNull()
-                _state.update { it.copy(jobs = jobs, jobContext = running, selectedJob = running, runningBalances = emptyList()) }
-                running?.PlanID?.let { pid ->
-                    repo.colourBalance(pid).onSuccess { b -> _state.update { it.copy(runningBalances = b) } }
-                }
+        contextCall?.cancel()
+        repo.lastQueue(m)?.let { showJobs(it) }
+        _state.update { it.copy(loadingJobs = true) }
+        contextCall = viewModelScope.launch {
+            val result = repo.queue(m)
+            ensureActive()
+            _state.update { it.copy(loadingJobs = false) }
+            result.onSuccess { jobs ->
+                showJobs(jobs)
+                val pid = _state.value.selectedJob?.PlanID ?: return@onSuccess
+                loadBalances(pid)
             }
+        }
+    }
+
+    private fun showJobs(jobs: List<QueueJob>) {
+        val running = jobs.firstOrNull { it.Status.equals("RUNNING", ignoreCase = true) } ?: jobs.firstOrNull()
+        val chosen = jobs.firstOrNull { it.PlanID != null && it.PlanID == pickedPlan } ?: running
+        _state.update {
+            it.copy(
+                jobs = jobs, jobContext = running, selectedJob = chosen,
+                runningBalances = if (it.selectedJob?.PlanID == chosen?.PlanID) it.runningBalances else emptyList()
+            )
+        }
+    }
+
+    private suspend fun loadBalances(planId: String) {
+        repo.colourBalance(planId).onSuccess { b ->
+            _state.update { if (it.selectedJob?.PlanID == planId) it.copy(runningBalances = b) else it }
         }
     }
 
     fun selectMachine(m: String) {
         session.machine = m
-        _state.update { it.copy(machine = m) }
+        pickedPlan = null
+        _state.update {
+            it.copy(machine = m, jobs = emptyList(), jobContext = null, selectedJob = null,
+                runningBalances = emptyList(), slots = emptyList())
+        }
         loadContext()
         load()
     }
 
     fun selectJob(job: QueueJob) {
+        pickedPlan = job.PlanID
         _state.update { it.copy(selectedJob = job, runningBalances = emptyList()) }
-        job.PlanID?.let { pid ->
-            viewModelScope.launch {
-                repo.colourBalance(pid).onSuccess { b -> _state.update { it.copy(runningBalances = b) } }
-            }
-        }
+        job.PlanID?.let { pid -> viewModelScope.launch { loadBalances(pid) } }
     }
 
     fun setShift(shift: String) {
-        _state.update { it.copy(shift = shift) }
+        _state.update { it.copy(shift = shift, slots = emptyList()) }
         load()
     }
 
@@ -100,12 +146,40 @@ class VerifyViewModel : ViewModel() {
             return
         }
         _state.update { it.copy(loading = true, error = null, message = null) }
-        viewModelScope.launch {
-            repo.verifyPending(s.machine, s.date, s.shift)
+        fetchSlots()
+    }
+
+    /** [quiet]: after a save. The save itself worked, so a failed refresh is not shown as an error. */
+    private fun fetchSlots(quiet: Boolean = false) {
+        val s = _state.value
+        slotsCall?.cancel()
+        slotsCall = viewModelScope.launch {
+            val result = repo.verifyPending(s.machine, s.date, s.shift)
+            ensureActive()
+            result
                 .onSuccess { list -> _state.update { it.copy(loading = false, slots = list) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message) } }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = if (quiet) it.error else e.message) } }
         }
     }
+
+    /**
+     * After a save: change the entry on screen at once, then fetch the server's copy behind
+     * it. The list stays where it is instead of being cleared and loaded again.
+     * [s] is the machine / shift the save was for; nothing to do if the user moved on.
+     */
+    private fun saved(s: VerifyUiState, entries: List<VerifySlot>, change: (VerifySlot) -> VerifySlot) {
+        val now = _state.value
+        if (now.machine != s.machine || now.date != s.date || now.shift != s.shift) return
+        val keys = entries.map { entryKey(it) }.toSet()
+        _state.update { st -> st.copy(slots = st.slots.map { if (entryKey(it) in keys) change(it) else it }) }
+        fetchSlots(quiet = true)
+    }
+
+    private fun VerifySlot.checked(good: Int, reject: Int, status: String? = null) = copy(
+        qc_verified = true, qc_good_qty = good, qc_reject_qty = reject, verified_by = session.username,
+        verify_status = status
+            ?: if (good == (sup_good_qty ?: 0) && reject == (sup_reject_qty ?: 0)) "Verified" else "Discrepancy"
+    )
 
     fun submit(slot: VerifySlot, good: Int, reject: Int, remarks: String) {
         val s = _state.value
@@ -115,7 +189,8 @@ class VerifyViewModel : ViewModel() {
                 dprEntryId = slot.dpr_entry_id)
                 .onSuccess {
                     _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} verified.") }
-                    load()
+                    saved(s, listOf(slot)) { it.checked(good, reject) }
+                    labelsAfterCheck(slot, "OK", good)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -138,8 +213,9 @@ class VerifyViewModel : ViewModel() {
         viewModelScope.launch {
             repo.verifySubmitBatch(items)
                 .onSuccess {
-                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified.") }
-                    load()
+                    _state.update { it.copy(busySlot = null, message = "All ${items.size} entries of $hour verified. Labels go to the print queue.") }
+                    saved(s, todo) { it.checked(it.sup_good_qty ?: 0, it.sup_reject_qty ?: 0) }
+                    if (todo.size == 1) labelsAfterCheck(todo[0], "OK", todo[0].sup_good_qty ?: 0)
                 }
                 .onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
@@ -155,7 +231,7 @@ class VerifyViewModel : ViewModel() {
                 statusOverride = "Deviation", dprEntryId = slot.dpr_entry_id
             ).onSuccess {
                 _state.update { it.copy(busySlot = null, message = "Deviation recorded for ${slot.hour_slot}.") }
-                load()
+                saved(s, listOf(slot)) { it.checked(good, reject, "Deviation") }
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
@@ -171,12 +247,91 @@ class VerifyViewModel : ViewModel() {
                 statusOverride = "Rejected", dprEntryId = slot.dpr_entry_id
             ).onSuccess {
                 _state.update { it.copy(busySlot = null, message = "${entryLabel(slot)} ${slot.hour_slot} rejected.") }
-                load()
+                saved(s, listOf(slot)) { it.checked(it.sup_good_qty ?: 0, it.sup_reject_qty ?: 0, "Rejected") }
+                labelsAfterCheck(slot, "REJECT", slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
 
-    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList()) {
+    internal fun labelSession() = repo.labelSession()
+
+    /**
+     * After Verify / Hold / Rework / Reject: the server puts the labels in the print queue
+     * by itself, so only say how many. When it did not (switched off for this factory, an
+     * older server, SFG std missing), open the label sheet so QC can add them.
+     */
+    private fun labelsAfterCheck(slot: VerifySlot, status: String, qty: Int) {
+        if (qty <= 0) return
+        viewModelScope.launch {
+            val info = repo.labelPrint(labelRequest(LabelOffer(slot = slot, status = status, qty = qty), null, dryRun = true))
+                .getOrNull()?.let { data ->
+                    runCatching {
+                        com.jmsocean.qc.data.remote.Network.json.decodeFromJsonElement(
+                            com.jmsocean.qc.data.remote.LabelPrintInfo.serializer(), data
+                        )
+                    }.getOrNull()
+                }
+            val n = info?.already_labels
+            if (info == null || n == null) { offerLabels(slot, status, qty); return@launch }
+            val left = if (info.carry_in > 0) " ${info.carry_in} pcs wait for the next box." else ""
+            val what = if (n == 0) "No full box yet." else "$n label${if (n == 1) "" else "s"} (QC $status) in the print queue."
+            _state.update { it.copy(message = "${slot.hour_slot}: $what$left") }
+        }
+    }
+
+    /** Open the label sheet and ask the server how many labels this makes. */
+    fun offerLabels(slot: VerifySlot, status: String, qty: Int) {
+        if (qty <= 0) return
+        val offer = LabelOffer(slot = slot, status = status, qty = qty)
+        _state.update { it.copy(labelOffer = offer) }
+        viewModelScope.launch {
+            repo.labelPrint(labelRequest(offer, null, dryRun = true))
+                .onSuccess { data ->
+                    val info = runCatching {
+                        com.jmsocean.qc.data.remote.Network.json.decodeFromJsonElement(
+                            com.jmsocean.qc.data.remote.LabelPrintInfo.serializer(), data!!
+                        )
+                    }.getOrNull()
+                    _state.update { st ->
+                        if (st.labelOffer?.slot != slot) st
+                        else st.copy(labelOffer = st.labelOffer.copy(loading = false, info = info,
+                            error = if (info == null) "Could not read the label count." else null))
+                    }
+                }
+                .onFailure { e ->
+                    _state.update { st ->
+                        if (st.labelOffer?.slot != slot) st
+                        else st.copy(labelOffer = st.labelOffer.copy(loading = false, error = e.message))
+                    }
+                }
+        }
+    }
+
+    /** short = also print the pieces short of a box as a part-box label (nothing carried). */
+    fun printLabels(count: Int, short: Boolean = false) {
+        val offer = _state.value.labelOffer ?: return
+        _state.update { it.copy(labelOffer = offer.copy(sending = true, error = null)) }
+        viewModelScope.launch {
+            repo.labelPrint(labelRequest(offer, count, dryRun = false, short = short))
+                .onSuccess { data ->
+                    val obj = data as? kotlinx.serialization.json.JsonObject
+                    fun num(k: String) = (obj?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
+                    val printed = num("printed")
+                    val left = num("carry_left")
+                    val qc = "QC " + offer.status
+                    val what = when (printed) { 0 -> "No full box yet"; 1 -> "1 label ($qc) added to the print queue"; else -> "$printed labels ($qc) added to the print queue" }
+                    val carry = if (left > 0) " · $left pcs carried to the next label" else ""
+                    _state.update {
+                        it.copy(labelOffer = null, message = "$what$carry.")
+                    }
+                }
+                .onFailure { e -> _state.update { st -> st.copy(labelOffer = st.labelOffer?.copy(sending = false, error = e.message)) } }
+        }
+    }
+
+    fun dismissLabels() = _state.update { it.copy(labelOffer = null) }
+
+    fun placeHold(slot: VerifySlot, reason: String, qty: Int?, remarks: String, photos: List<java.io.File> = emptyList(), type: String = "HOLD") {
         val s = _state.value
         _state.update { it.copy(busySlot = entryKey(slot), error = null, message = null) }
         viewModelScope.launch {
@@ -184,13 +339,26 @@ class VerifyViewModel : ViewModel() {
                 machine = s.machine, date = s.date, shift = s.shift,
                 slot = slot.hour_slot, jobCardNo = slot.job_card_no ?: "",
                 qtyOnHold = qty, reason = reason, remarks = remarks,
-                dprEntryId = slot.dpr_entry_id, photos = photos
+                dprEntryId = slot.dpr_entry_id, photos = photos, holdType = type
             ).onSuccess {
-                _state.update { it.copy(busySlot = null, message = "HOLD placed on ${slot.hour_slot}. Scanning blocked.") }
-                load()
+                _state.update { it.copy(busySlot = null, message = "$type placed on ${slot.hour_slot}. Scanning blocked.") }
+                saved(s, listOf(slot)) {
+                    it.copy(qc_hold = true, qc_hold_reason = reason, qc_hold_type = type, qc_hold_qty = qty)
+                }
+                labelsAfterCheck(slot, type, qty ?: slot.sup_good_qty ?: 0)
             }.onFailure { e -> _state.update { it.copy(busySlot = null, error = e.message) } }
         }
     }
+}
+
+// ── Labels (printed on the QC label PC) ──────────────────────────────────────
+private fun VerifyViewModel.labelRequest(o: LabelOffer, count: Int?, dryRun: Boolean, short: Boolean = false): com.jmsocean.qc.data.remote.LabelPrintRequest {
+    val s = state.value
+    return com.jmsocean.qc.data.remote.LabelPrintRequest(
+        session = labelSession(), dpr_entry_id = o.slot.dpr_entry_id,
+        machine = s.machine, dpr_date = s.date, shift = s.shift, hour_slot = o.slot.hour_slot,
+        qc_status = o.status, qty = o.qty, count = count, dry_run = dryRun, short_label = short
+    )
 }
 
 /** Busy-state key for one DPR entry (an hour can have two: main + colour change). */

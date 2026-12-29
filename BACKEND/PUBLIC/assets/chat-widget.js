@@ -31,7 +31,7 @@
   var soundOn = readPref('jmsChatSound', '1') === '1';
   var swReg = null; // service worker registration, when the page may use one
   // JMS Chat app (chat_app.html, Android app, iPhone home screen): the chat is the whole
-  // page — always open, full screen, no floating buttons; ✕ becomes Sign out.
+  // page — always open, full screen, no floating buttons; ✕ becomes Sign out (plus ⌂ Back to JMS).
   var appMode = window.__jmsChatAppMode === true;
 
   function readPref(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (_e) { return d; } }
@@ -630,12 +630,17 @@
     if (appMode) {
       root.classList.add('jc-app');
       var inJms = !!(window.JMSChatApp && window.JMSChatApp.backToJms);
-      closeBtn.textContent = inJms ? '⌂' : '⎋';
-      closeBtn.title = inJms ? 'Back to JMS' : 'Sign out';
+      closeBtn.textContent = '⎋';
+      closeBtn.title = 'Sign out';
+      if (inJms) {
+        var homeBtn = el('button', 'jc-ibtn', '⌂');
+        homeBtn.title = 'Back to JMS';
+        homeBtn.addEventListener('click', function () { window.JMSChatApp.backToJms(); });
+        closeBtn.parentNode.insertBefore(homeBtn, closeBtn);
+      }
       mClose.style.display = 'none'; // Esc closes the open chat (see keydown below)
       closeBtn.addEventListener('click', function () {
-        if (inJms) { window.JMSChatApp.backToJms(); return; }
-        if (!confirm('Sign out of JMS Chat?')) return;
+        if (!confirm(inJms ? 'Sign out of JMS and JMS Chat on this device?' : 'Sign out of JMS Chat?')) return;
         if (window.JMSChatApp && window.JMSChatApp.signOut) window.JMSChatApp.signOut();
       });
     } else {

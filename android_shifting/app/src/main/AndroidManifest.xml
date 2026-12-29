@@ -3,13 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Camera label scanning -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- Success / error buzz after a scan -->
+    <!-- Success / error buzz after a save -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- MAIN-server login geofence (the LOCAL factory server does not need it) -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Self-updater: install the downloaded APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -48,10 +43,5 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
-        <!-- Bundled ML Kit barcode model: no on-demand Play-services download -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="barcode" />
     </application>
 </manifest>

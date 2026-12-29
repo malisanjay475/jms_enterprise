@@ -6,7 +6,10 @@
  *   - API / sync / non-GET / cross-origin  → network only (never cached).
  *   - Page navigations (HTML)              → network-first, fall back to cache
  *                                            (so a blip still shows the last page).
- *   - Static assets (/assets, fonts, imgs) → stale-while-revalidate
+ *   - Our own JS / CSS / JSON              → network-first, fall back to cache
+ *                                            (so ONE refresh after an update shows the
+ *                                            new version; unchanged files cost a 304).
+ *   - Libraries, fonts, images             → stale-while-revalidate
  *                                            (instant from cache, refresh in bg).
  *
  * Bump CACHE_VERSION to invalidate everything on the next activate.
@@ -16,7 +19,9 @@
 // Chat notifications (push + notification click) live in their own file.
 try { importScripts('/sw-chat.js'); } catch (e) { /* chat notifications off; caching still works */ }
 
-const CACHE_VERSION = 'jms-v4-2026-10-22a';
+const CACHE_VERSION = 'jms-v5-2026-12-26a';
+// On a dead-slow network, use the saved copy of a script after this long.
+const CODE_TIMEOUT_MS = 5000;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 
@@ -63,6 +68,36 @@ function isStaticAsset(url) {
   );
 }
 
+// Our own scripts, styles and JSON change with every release under the same URL.
+// Third-party libraries (/assets/vendor/) carry their version in the path.
+function isOwnCode(url) {
+  return /\.(?:js|css|json)$/i.test(url.pathname) && !url.pathname.startsWith('/assets/vendor/');
+}
+
+// Network-first: the saved copy is used only when the server can't answer (offline, or
+// a 5xx / gateway 404 while it restarts) or takes longer than CODE_TIMEOUT_MS.
+async function ownCodeResponse(event, req) {
+  const cache = await caches.open(STATIC_CACHE);
+  const network = fetch(req).then((resp) => {
+    // A failed save (storage full) must not cost the user the fresh file.
+    if (resp && resp.ok) event.waitUntil(cache.put(req, resp.clone()).catch(() => null));
+    return resp;
+  });
+  event.waitUntil(network.catch(() => null)); // finish saving even after a timeout
+  const cached = await cache.match(req);
+  if (!cached) return network;
+  let timer;
+  const slow = new Promise((resolve) => { timer = setTimeout(() => resolve(null), CODE_TIMEOUT_MS); });
+  try {
+    const resp = await Promise.race([network, slow]);
+    return resp && resp.ok ? resp : cached;
+  } catch (e) {
+    return cached;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
 
@@ -97,7 +132,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets → stale-while-revalidate: serve cache instantly, refresh in bg.
+  if (isStaticAsset(url) && isOwnCode(url)) {
+    event.respondWith(ownCodeResponse(event, req));
+    return;
+  }
+
+  // Libraries, fonts, images → stale-while-revalidate: serve cache instantly, refresh in bg.
   if (isStaticAsset(url)) {
     event.respondWith((async () => {
       const cache = await caches.open(STATIC_CACHE);

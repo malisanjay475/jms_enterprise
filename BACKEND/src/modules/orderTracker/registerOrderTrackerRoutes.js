@@ -28,9 +28,11 @@
 
 const { getFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
+const accessEngine = require('../access/accessEngine');
 const { buildTonnageWorkbook } = require('./tonnageWorkbook');
 const packingProgress = require('./packingProgress');
 const { allocateParts, buildParts } = require('./orderParts');
+const { PLAN_COVER_SQL } = require('../planning/planWip');
 
 const RATE_DAYS = 3;
 
@@ -126,11 +128,14 @@ const BOM_SQL = `
      AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
    GROUP BY 1, 2`;
 
+/* plan_qty here is the FULL qty the plan covers for the order: what the machine makes plus
+   plan_wip_qty, the pieces taken from WIP stock at Create Plan (counted as made below). */
 const PLAN_SQL = `
   SELECT pb.id, ${xferLabel('pb.plan_id', 'pb.factory_id')} AS plan_id, TRIM(pb.order_no) AS order_no,
          ${xferLabel('pb.machine', 'pb.factory_id')} AS machine, pb.line,
          TRIM(COALESCE(pb.mould_code, '')) AS mould_code, pb.mould_name, pb.item_name,
-         COALESCE(pb.plan_qty, 0) AS plan_qty, UPPER(COALESCE(pb.status, '')) AS status,
+         ${PLAN_COVER_SQL('pb')} AS plan_qty, COALESCE(pb.plan_wip_qty, 0) AS plan_wip_qty,
+         UPPER(COALESCE(pb.status, '')) AS status,
          NULLIF(TRIM(pb.job_card_no), '') AS job_card_no, pb.consumption_ratio_qty,
          pb.start_date, pb.end_date, pb.completed_at, pb.completed_by, NULLIF(TRIM(pb.remarks), '') AS remarks, pb.seq,
          pb.created_at, pb.colour_details, pb.job_card_date,
@@ -345,12 +350,17 @@ async function loadOrders(pool, orderNos, factoryId, sched, board, { itemFallbac
 
 function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sched, board, shiftByPlan, partInfo }) {
   /* Pieces issued from WIP stock count as made for that plan's part, like a DPR
-     entry with no running hours (flag wip keeps them out of speed and today). */
-  dprRows = dprRows.concat(planRows.filter(r => num(r.wip_qty) > 0).map(r => ({
+     entry with no running hours (flag wip keeps them out of speed and today).
+     Both kinds: entered at Create Plan (plan_wip_qty) and recorded later (wip_qty). */
+  const wipRow = (r, qty, at) => ({
     order_no: r.order_no, plan_id: r.raw_plan_id || r.plan_id, mould_no: r.mould_code || null, jobcard_no: r.job_card_no || null,
-    machine: 'WIP stock', dpr_date: new Date(r.wip_at || r.completed_at || Date.now()).toISOString().slice(0, 10),
-    good: num(r.wip_qty), reject: 0, run_hours: 0, wip: true
-  })));
+    machine: 'WIP stock', dpr_date: new Date(at || r.completed_at || Date.now()).toISOString().slice(0, 10),
+    good: qty, reject: 0, run_hours: 0, wip: true
+  });
+  dprRows = dprRows.concat(
+    planRows.filter(r => num(r.plan_wip_qty) > 0).map(r => ({ ...wipRow(r, num(r.plan_wip_qty), r.created_at), atCreate: true })),
+    planRows.filter(r => num(r.wip_qty) > 0).map(r => wipRow(r, num(r.wip_qty), r.wip_at))
+  );
   if (!jcRows.length && !planRows.length) return null;
   const head = jcRows[0] || {};
   const orderQty = num(head.jr_qty) || num(head.or_qty) || Math.max(0, ...bomRows.map(b => num(b.jr_qty)));
@@ -553,7 +563,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
         completed_by: p.completed_by || null, remarks: p.remarks || null,
         plan_date: p.created_at || null, job_card_date: p.job_card_date || null, colour_details: Array.isArray(p.colour_details) ? p.colour_details : [],
         raw_plan_id: p.raw_plan_id, run_factory_id: p.run_factory_id,
-        wip_qty: num(p.wip_qty), wip_by: p.wip_by || null, wip_at: p.wip_at || null,
+        plan_wip_qty: num(p.plan_wip_qty), wip_qty: num(p.wip_qty), wip_by: p.wip_by || null, wip_at: p.wip_at || null,
         produced: dprRows.filter(d => d.plan_id != null && (String(d.plan_id) === String(p.plan_id) || String(d.plan_id) === String(p.id)))
           .reduce((s, d) => s + num(d.good), 0),
         exp_end: (sched && sched.get(String(p.plan_id)) && sched.get(String(p.plan_id)).eta) || null
@@ -636,7 +646,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
       erp_status: r.mld_status, moulds: perMould
     };
   });
-  const unlinked = dprRows.filter(d => !d.jobcard_no).reduce((s, d) => s + num(d.good), 0);
+  const unlinked = dprRows.filter(d => !d.jobcard_no && !d.wip).reduce((s, d) => s + num(d.good), 0);
 
   /* ---- order dates ---- */
   const open = mouldList.filter(m => m.status !== 'COMPLETE');
@@ -648,6 +658,8 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
   /* if every waiting mould were put on a machine right now */
   const earliestEnd = complete || !open.length || !open.every(m => m.eta) ? null : open.map(m => m.eta).sort().pop();
   const runningMachines = [...new Set(mouldList.flatMap(m => m.machines))];
+  /* WIP entered at Create Plan is no reason to call an order that never ran 'Paused' */
+  const started = mouldList.some(m => m.produced > 0) && dprRows.some(d => !d.atCreate && num(d.good) > 0);
   const delayed = !complete && target && expectedEnd && expectedEnd.slice(0, 10) > target.slice(0, 10);
 
   /* ERP has closed every JR row of the order, or marked its moulding done / cancelled */
@@ -667,7 +679,7 @@ function buildOrder(orderNo, { jcRows, bomRows, planRows, dprRows, mouldStd, sch
     mould_count: mouldList.length, moulds_complete: mouldList.filter(m => m.status === 'COMPLETE').length,
     bottleneck: bottleneck && !complete ? { mould_no: bottleneck.mould_no, mould_name: bottleneck.mould_name } : null,
     running_machines: runningMachines,
-    status: complete ? 'COMPLETE' : runningMachines.length ? 'RUNNING' : (mouldList.some(m => m.produced > 0) ? 'PAUSED' : 'NOT_STARTED'),
+    status: complete ? 'COMPLETE' : runningMachines.length ? 'RUNNING' : (started ? 'PAUSED' : 'NOT_STARTED'),
     start_date: allDates[0] || null, last_date: allDates[allDates.length - 1] || null,
     target_date: target, expected_end: expectedEnd,
     plan_start: jcRows.map(r => r.mld_start_date).filter(Boolean).sort()[0] || null,
@@ -937,10 +949,12 @@ function buildTonnageLoad(orders, board, { untilMs, eff, basis, colourByPlan }) 
       };
       if (cols.length < 2) {
         const colour = (cols[0] && cols[0].colourName) || (made ? [...made.keys()].filter(Boolean).join(', ') : '') || null;
-        return [{ ...common, colour, plan_qty: p.plan_qty, produced: p.produced, balance: Math.max(0, p.plan_qty - p.produced) }];
+        /* machine load: only what the machine has to make, without the WIP stock pieces */
+        const make = p.plan_qty - num(p.plan_wip_qty), got = p.produced - num(p.plan_wip_qty);
+        return [{ ...common, colour, plan_qty: make, produced: got, balance: Math.max(0, make - got) }];
       }
       return cols.map(c => {
-        const q = num(c.planQty || c.batchQty);
+        const q = num(c.wipQty) > 0 ? num(c.planQty) : num(c.planQty || c.batchQty);
         const got = made ? num(made.get(key(c.colourName))) : 0;
         return { ...common, colour: c.colourName || null, plan_qty: q, produced: got, balance: Math.max(0, q - got) };
       });
@@ -1322,7 +1336,6 @@ function registerOrderTrackerRoutes(app, pool) {
      Records pieces of a plan's part taken from WIP stock (qty 0 clears it). Order
      Tracker and the Machine Timeline popup count them as made. Signed-in planners,
      PPC managers, Admin and Superadmin only. */
-  const WIP_ROLE = r => /^(superadmin|admin)$/.test(r) || /ppc|plan/.test(r);
   app.post('/api/order-tracker/plan-wip', async (req, res) => {
     try {
       const username = req.auth && req.auth.username;
@@ -1330,9 +1343,9 @@ function registerOrderTrackerRoutes(app, pool) {
       const u = (await pool.query(
         `SELECT u.username, u.role_code, r.label AS role_label
            FROM users u LEFT JOIN roles r ON r.code = u.role_code WHERE u.username = $1 LIMIT 1`, [username])).rows[0];
-      const roles = u ? [u.role_code, u.role_label].map(v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '')) : [];
-      if (!roles.some(WIP_ROLE)) {
-        return res.status(403).json({ ok: false, error: 'Only planners, PPC, Admin and Superadmin can record WIP stock' });
+      // Special right "planning.order_wip" in User Management (default: planner / PPC roles, admin).
+      if (!u || !accessEngine.hasRight(u, 'planning.order_wip')) {
+        return res.status(403).json({ ok: false, error: 'You do not have the right to record WIP stock.' });
       }
       const b = req.body || {};
       const planId = String(b.plan_id || '').trim();

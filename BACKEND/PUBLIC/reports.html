@@ -577,6 +577,8 @@
           <label class="mw-chk"><input type="checkbox" value="avg_cycle"  onchange="onMouldFieldChange()"> Average Cycle Time</label>
           <label class="mw-chk"><input type="checkbox" value="std_weight" onchange="onMouldFieldChange()"> STD Weight</label>
           <label class="mw-chk"><input type="checkbox" value="avg_weight" onchange="onMouldFieldChange()"> Average Weight</label>
+          <label class="mw-chk"><input type="checkbox" value="std_runner" onchange="onMouldFieldChange()"> STD Runner Weight</label>
+          <label class="mw-chk"><input type="checkbox" value="act_runner" onchange="onMouldFieldChange()"> Actual Runner Weight</label>
           <label class="mw-chk"><input type="checkbox" value="downtime"   onchange="onMouldFieldChange()"> Downtime (reason + min)</label>
           <label class="mw-chk"><input type="checkbox" value="reject_qty" onchange="onMouldFieldChange()"> Reject Qty</label>
           <label class="mw-chk"><input type="checkbox" value="reject_pct" onchange="onMouldFieldChange()"> Reject %</label>
@@ -1162,6 +1164,8 @@
       if (on.has('avg_cycle'))  metricCols.push({ label: 'Avg Cycle (s)', get: r => r.avgCycle || '', num: true, avg: true, rawKey: 'avgCycle' });
       if (on.has('std_weight')) metricCols.push({ label: 'STD Wt (kg)',  get: r => r.stdWeight || '', num: true });
       if (on.has('avg_weight')) metricCols.push({ label: 'Avg Wt',       get: r => r.avgWeight || '', num: true, avg: true, rawKey: 'avgWeight' });
+      if (on.has('std_runner')) metricCols.push({ label: 'STD Runner Wt (kg)',    get: r => r.stdRunner ? r.stdRunner.toFixed(4) : '', num: true });
+      if (on.has('act_runner')) metricCols.push({ label: 'Actual Runner Wt (kg)', get: r => r.actRunner ? r.actRunner.toFixed(4) : '', num: true, avg: true, rawKey: 'actRunner' });
       if (on.has('efficiency')) metricCols.push({ label: 'Eff %',       get: r => r.efficiency + '%', num: true });
       if (on.has('downtime'))   metricCols.push({ label: 'Downtime',    get: r => (r.downtimeMin ? r.downtimeMin + 'm' : '') + (r.downtimeReason ? ' — ' + r.downtimeReason : ''), num: false });
       if (on.has('reject_qty')) metricCols.push({ label: 'Reject Qty',  get: r => r.rejectQty, num: true, sum: true });
@@ -1206,7 +1210,8 @@
               : Number(r[c.rawKey]) > 0);
             if (!src.length) return '<td></td>';
             const avg = src.reduce((a, r) => a + Number(r[c.rawKey] || 0), 0) / src.length;
-            const val = c.rawKey === 'avgWeight' ? Math.round(avg * 1000) / 1000 : Math.round(avg * 100) / 100;
+            const val = c.rawKey === 'actRunner' ? avg.toFixed(4)
+              : c.rawKey === 'avgWeight' ? Math.round(avg * 1000) / 1000 : Math.round(avg * 100) / 100;
             return `<td>${c.pct ? val + '%' : val}</td>`;
           }
           return '<td></td>';
@@ -1267,6 +1272,8 @@
         ['avg_cycle', { key: 'avgCycle', label: 'Avg Cycle (s)', fmt: v => v ? Number(v).toFixed(2) : '' }],
         ['std_weight', { key: 'stdWeight', label: 'STD Wt (kg)', fmt: v => v ? Number(v).toFixed(3) : '' }],
         ['avg_weight', { key: 'avgWeight', label: 'Avg Wt', fmt: v => v ? Number(v).toFixed(3) : '' }],
+        ['std_runner', { key: 'stdRunner', label: 'STD Runner Wt (kg)', fmt: v => v ? Number(v).toFixed(4) : '' }],
+        ['act_runner', { key: 'actRunner', label: 'Actual Runner Wt (kg)', fmt: v => v ? Number(v).toFixed(4) : '' }],
         ['efficiency', { key: 'efficiency', label: 'Eff %', fmt: v => (v || v === 0) ? v + '%' : '' }],
         ['reject_qty', { key: 'rejectQty', label: 'Reject Qty', fmt: v => num(v) }],
         ['reject_pct', { key: 'rejectPct', label: 'Reject %', fmt: v => (v || v === 0) ? v + '%' : '' }]
@@ -1678,6 +1685,7 @@
           { title: "UOM", data: "uom" },
           { title: "Plan Date", data: "planDate", render: v => v ? String(v).split('T')[0] : '' },
           { title: "Plan Qty", data: "planQty" },
+          { title: "From WIP", data: "planWipQty", render: v => Number(v) > 0 ? Number(v).toLocaleString('en-IN') : '' },
           { title: "Mould No", data: "mouldNo" },
           { title: "Mould", data: "mould" },
           { title: "Mould Item Qty", data: "mouldItemQty" },
@@ -1780,6 +1788,7 @@
           { title: "Mould No", data: "mouldNo" },
           { title: "Mould Name", data: "mouldName" },
           { title: "Qty", data: "qty", render: num },
+          { title: "From WIP", data: "wipQty", render: v => Number(v) > 0 ? num(v) : '' },
           { title: "Bal Qty", data: "balQty", render: num },
           ...(isDetail ? [{ title: "Colour", data: "colour" }] : []),
           { title: "Start Date", data: "startDate", render: d },
@@ -1831,12 +1840,12 @@
       const SUM_COLS = {
         summary: ['previous_stock_qty', 'current_stock_available_qty', 'total_qty', 'entries_count'],
         detail: ['total_qty'],
-        'jms-plan': ['jrQty', 'planQty', 'batchQty'],
+        'jms-plan': ['jrQty', 'planQty', 'planWipQty', 'batchQty'],
         'extra-qty-allowed': ['extra_qty'],
         'machine-maintenance': ['maint_min', 'entry_count'],
         tonnage: ['good_tonnage', 'reject_tonnage', 'overall_tonnage'],
         manpower: ['day.std', 'day.act', 'day.diff', 'night.std', 'night.act', 'night.diff', 'total_act'],
-        'machine-wise': ['qty', 'balQty', 'totalPlanTime', 'remBalQty'],
+        'machine-wise': ['qty', 'wipQty', 'balQty', 'totalPlanTime', 'remBalQty'],
         'machine-date-history': ['goodQty', 'rejectQty']
       };
       const NUM_COLS = { 'jms-plan': ['mouldItemQty', 'tonnage', 'cycleTime', 'cavity'], 'machine-wise': ['planQueued'] };

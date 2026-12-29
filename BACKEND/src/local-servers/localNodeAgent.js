@@ -463,49 +463,117 @@ async function runAutoUpdate(agentConfig) {
   if (!data.ok || !data.manifest) return;
 
   const manifest = data.manifest;
-  // Belt-and-suspenders: never treat derived build artifacts (.gz/.br/.min.js/.min.css next
-  // to their source, .map, .precompress-manifest.json) as update triggers. They are
-  // regenerated locally on every boot by minifyAssets/precompressAssets, so their bytes
-  // never match MAIN's copies, which once caused an infinite download -> process.exit(0) ->
-  // restart loop. MAIN leaves them out of the manifest too (collectManifest); this guard
-  // covers an un-patched MAIN. Shipped vendor files such as pdf-lib.min.js have no source
-  // next to them and ARE downloaded (see derivedAssets.js).
+  return applyManifest(manifest, {
+    download: (relPath, dest) => downloadToFile(`${base}/api/local-servers/${nodeId}/file?p=${encodeURIComponent(relPath)}`, nodeKey, dest),
+  });
+}
+
+// ── App update feeds (PUBLIC/qc-app/**): phone APKs and the Label Printer exe ──
+// They are 30-80 MB and the factory internet can be ~30 KB/s, so a feed file can take
+// most of an hour. Before 1.284.4 the 30 s fetch, the next 5-minute round starting on
+// top, and any round's restart cut it off every time, while the tiny version.json got
+// through: the LOCAL then offered a new version with the old installer behind it.
+// Now: one round at a time, installers stream to a .part file with an idle timeout and
+// are renamed when complete, a feed's version.json is written only once its installer
+// matches, and app feed files alone never restart the backend (they are static files).
+const FEED_PREFIX = 'PUBLIC/qc-app/';
+const FEED_BINARY_RE = /\.(apk|exe)$/i;
+const FEED_IDLE_TIMEOUT_MS = 2 * 60 * 1000;    // no bytes for 2 minutes = give up
+const FEED_MAX_MS = 3 * 60 * 60 * 1000;        // hard stop after 3 hours
+let autoUpdateRunning = false;
+
+const isFeedFile = rel => rel.startsWith(FEED_PREFIX);
+const feedDir = rel => rel.slice(0, rel.lastIndexOf('/') + 1);
+
+/** Stream one file from MAIN to `dest` (via dest.part); resolves when it is complete. */
+async function downloadToFile(url, nodeKey, dest) {
+  const controller = new AbortController();
+  const hard = setTimeout(() => controller.abort(new Error('took longer than 3 hours')), FEED_MAX_MS);
+  let idle = null;
+  const poke = () => { clearTimeout(idle); idle = setTimeout(() => controller.abort(new Error('no data for 2 minutes')), FEED_IDLE_TIMEOUT_MS); };
+  const part = dest + '.part';
+  try {
+    poke();
+    const res = await fetch(url, { headers: { 'x-node-key': nodeKey }, signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const out = fs.createWriteStream(part);
+    try {
+      for await (const chunk of res.body) {
+        poke();
+        if (!out.write(chunk)) await new Promise(r => out.once('drain', r));
+      }
+    } finally {
+      await new Promise(r => out.end(r));
+    }
+    fs.renameSync(part, dest);
+  } catch (err) {
+    try { fs.unlinkSync(part); } catch (_) { /* nothing to clean */ }
+    throw err;
+  } finally {
+    clearTimeout(hard);
+    clearTimeout(idle);
+  }
+}
+
+/**
+ * Download every file whose hash differs from MAIN's manifest. App feed installers go
+ * first; a feed's version.json waits until its installer matches. Exits (restart) only
+ * when something other than an app feed file changed. Returns what it did (tests).
+ */
+async function applyManifest(manifest, { download, root = BACKEND_ROOT, exit = () => process.exit(0) }) {
   const inManifest = (rel) => Object.prototype.hasOwnProperty.call(manifest, rel);
+  const matches = rel => sha256File(path.join(root, rel)) === manifest[rel];
   const toUpdate = Object.keys(manifest).filter(relPath => {
     if (isDerivedAsset(relPath, inManifest)) return false;
-    const localPath = path.join(BACKEND_ROOT, relPath);
-    return sha256File(localPath) !== manifest[relPath];
+    return !matches(relPath);
   });
-
-  if (toUpdate.length === 0) return;
+  if (toUpdate.length === 0) return { updated: [], skipped: [], restart: false };
 
   console.log(`[AutoUpdate] ${toUpdate.length} file(s) changed — downloading...`);
+  // installers first, then everything else
+  toUpdate.sort((a, b) => (isFeedFile(b) && FEED_BINARY_RE.test(b)) - (isFeedFile(a) && FEED_BINARY_RE.test(a)));
 
-  let anyUpdated = false;
+  const updated = [];
+  const skipped = [];
   for (const relPath of toUpdate) {
-    try {
-      const fileUrl = `${base}/api/local-servers/${nodeId}/file?p=${encodeURIComponent(relPath)}`;
-      const fileRes = await fetchWithNodeKey(fileUrl, nodeKey);
-      if (!fileRes.ok) {
-        console.warn(`[AutoUpdate] Skip ${relPath} (HTTP ${fileRes.status})`);
+    if (isFeedFile(relPath) && !FEED_BINARY_RE.test(relPath)) {
+      // version.json & co. only once every installer in the same feed folder is in place
+      const dir = feedDir(relPath);
+      const waiting = Object.keys(manifest).filter(r => feedDir(r) === dir && FEED_BINARY_RE.test(r) && !matches(r));
+      if (waiting.length) {
+        console.warn(`[AutoUpdate] Wait with ${relPath}: ${waiting.join(', ')} not complete yet`);
+        skipped.push(relPath);
         continue;
       }
-      const buf = Buffer.from(await fileRes.arrayBuffer());
-      const localPath = path.join(BACKEND_ROOT, relPath);
-      fs.mkdirSync(path.dirname(localPath), { recursive: true });
-      fs.writeFileSync(localPath, buf);
+    }
+    try {
+      await download(relPath, path.join(root, relPath));
+      if (isFeedFile(relPath) && FEED_BINARY_RE.test(relPath) && !matches(relPath)) {
+        throw new Error('downloaded file does not match MAIN (changed again?)');
+      }
       console.log(`[AutoUpdate] Updated: ${relPath}`);
-      anyUpdated = true;
+      updated.push(relPath);
     } catch (err) {
       console.warn(`[AutoUpdate] Failed to update ${relPath}:`, err.message);
+      skipped.push(relPath);
     }
   }
 
-  if (anyUpdated) {
+  const restart = updated.some(rel => !isFeedFile(rel));
+  if (restart) {
     console.log('[AutoUpdate] Restarting backend to apply updates...');
     // Supervisor will restart us automatically
-    process.exit(0);
+    exit();
   }
+  return { updated, skipped, restart };
+}
+
+async function runAutoUpdateOnce(agentConfig) {
+  // A slow installer download can outlast the 5-minute timer: never run two rounds.
+  if (autoUpdateRunning) return;
+  autoUpdateRunning = true;
+  try { await runAutoUpdate(agentConfig); } finally { autoUpdateRunning = false; }
 }
 
 async function runCycle(pool, config, agentConfig) {
@@ -560,13 +628,13 @@ async function init({ pool, config }) {
   // Works with both old and new supervisors — exits so supervisor restarts with new code.
   console.log(`[AutoUpdate] Scheduled — checking every ${AUTO_UPDATE_INTERVAL_MS / 60000} min`);
   const updateTimer = setInterval(() => {
-    runAutoUpdate(agentConfig).catch(err => {
+    runAutoUpdateOnce(agentConfig).catch(err => {
       console.error('[AutoUpdate] Unexpected error:', err.message);
     });
   }, AUTO_UPDATE_INTERVAL_MS);
   // Also run once after 60 seconds (give backend time to fully start first)
   setTimeout(() => {
-    runAutoUpdate(agentConfig).catch(err => {
+    runAutoUpdateOnce(agentConfig).catch(err => {
       console.error('[AutoUpdate] Initial check error:', err.message);
     });
   }, 60 * 1000);
@@ -578,5 +646,5 @@ async function init({ pool, config }) {
 
 module.exports = {
   init,
-  __test: { fetchWithTimeout, networkErrorDetail, localOnlyAccessEntry, getServerConfigMap, collectSyncFailures }
+  __test: { fetchWithTimeout, networkErrorDetail, localOnlyAccessEntry, getServerConfigMap, collectSyncFailures, applyManifest, downloadToFile }
 };

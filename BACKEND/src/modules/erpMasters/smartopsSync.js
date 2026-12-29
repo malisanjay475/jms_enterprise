@@ -89,12 +89,12 @@ function toValue(v, type) {
 let token = null;
 let tokenAt = 0;
 
-async function login() {
+async function login(timeoutMs = HTTP_TIMEOUT_MS) {
   const res = await fetch(`${baseUrl()}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: process.env.SMARTOPS_USER, password: process.env.SMARTOPS_PASS }),
-    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.token) throw new Error(`Smart Ops login failed (HTTP ${res.status}${body.error ? `: ${body.error}` : ''})`);
@@ -102,23 +102,34 @@ async function login() {
   tokenAt = Date.now();
 }
 
-async function smartopsGet(path) {
-  if (!token || Date.now() - tokenAt > TOKEN_TTL_MS) await login();
+/* GET, or POST when `body` is given. Logs in again once, only when Smart Ops says the token
+   itself is bad: its login is rate limited, and a plain "not allowed" must not use that up. */
+async function smartopsRequest(path, { body: payload, timeoutMs = HTTP_TIMEOUT_MS } = {}) {
+  if (!token || Date.now() - tokenAt > TOKEN_TTL_MS) await login(timeoutMs);
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${baseUrl()}${path}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS)
+      method: payload ? 'POST' : 'GET',
+      headers: { Authorization: `Bearer ${token}`, ...(payload ? { 'Content-Type': 'application/json' } : {}) },
+      body: payload ? JSON.stringify(payload) : undefined,
+      signal: AbortSignal.timeout(timeoutMs)
     });
-    if ((res.status === 401 || res.status === 403) && attempt === 0) {
+    const body = await res.json().catch(() => null);
+    const badToken = res.status === 401 || (res.status === 403 && /token/i.test((body && body.error) || ''));
+    if (badToken && attempt === 0) {
       token = null;
-      await login();
+      await login(timeoutMs);
       continue;
     }
-    const body = await res.json().catch(() => null);
-    if (!res.ok || !body) throw new Error(`Smart Ops ${path.split('?')[0]} failed (HTTP ${res.status}${body && body.error ? `: ${body.error}` : ''})`);
+    if (!res.ok || !body) {
+      const err = new Error(`Smart Ops ${path.split('?')[0]} failed (HTTP ${res.status}${body && body.error ? `: ${body.error}` : ''})`);
+      err.code = body && body.code;
+      throw err;
+    }
     return body;
   }
 }
+
+const smartopsGet = (path) => smartopsRequest(path);
 
 /* ---- DB ---- */
 async function upsertRows(client, def, rows) {
@@ -274,4 +285,4 @@ function startSmartopsSync(pool) {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { MASTERS, runSync, startSmartopsSync, isConfigured, isMain, __test: { toValue } };
+module.exports = { MASTERS, runSync, startSmartopsSync, isConfigured, isMain, baseUrl, smartopsRequest, __test: { toValue } };

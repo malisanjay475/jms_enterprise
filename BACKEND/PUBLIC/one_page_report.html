@@ -9,77 +9,133 @@
     <link rel="stylesheet" href="/assets/app.css?v=12">
     <!--
       One Page Report. The factory's daily one-page summary (the "ONE PAGE REPORT UNIT x" sheet).
-      Blocks marked AUTO are worked out live from DPR hourly entries with the same maths as
-      Daily Report (Detailed) (the calc / loader code below is copied from that page unchanged):
-      Estimated = achievable target kg, Net = good kg, Efficiency = Net / Estimated (as in the Excel sheet).
+      Kg figures: same maths as Daily Report (Detailed) at its DEFAULT options (calc / loader code
+      below is copied from that page). Estimated = achievable target kg, Net = good kg,
+      Efficiency = Net / Estimated.
+      Breakdowns, reasons and machines not running: assets/one-page-report-calc.js (has tests).
+      Planned but not started: worked out by the server for the chosen date.
       Everything else is typed by Planner / Admin / Superadmin and saved per factory per day
       (/api/one-page-report, table one_page_report_manual, syncs LOCAL <-> MAIN).
+      Classes start with "o-" because app.css styles .card, .grid and table headings itself.
     -->
     <style>
-.opr{--ink:#17384c;--muted:#5d778a;--line:#cfdde7;--soft:#f4f8fb;--primary:#024c81;--auto:#e3f5ee;--autoink:#0f7a54;--bad:#d6453d;
-  max-width:1280px;margin:0 auto;padding:14px 16px 40px;color:var(--ink);font-size:13px}
-.opr .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
-.opr .top h1{font-size:19px;font-weight:700;margin:0;flex:1 1 320px}
-.opr .top .sub{font-size:12px;color:var(--muted);font-weight:500;display:block}
-.opr .top input[type=date]{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
-.opr .btn2{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-weight:600;color:var(--ink);cursor:pointer}
-.opr .btn2.pri{background:var(--primary);border-color:var(--primary);color:#fff}
-.opr .btn2:disabled{opacity:.5;cursor:not-allowed}
-.opr .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.opr .card{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.opr .card h2{font-size:12.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin:0;padding:8px 10px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
-.opr .tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:99px;letter-spacing:.04em}
-.opr .tag.a{background:var(--auto);color:var(--autoink)}
-.opr .tag.m{background:#fdf1dc;color:#9a6200}
-.opr table{width:100%;border-collapse:collapse}
-.opr th,.opr td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:middle}
-.opr th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fff}
-.opr td.n,.opr th.n{text-align:right;font-variant-numeric:tabular-nums}
-.opr tr.tot td{font-weight:700;background:var(--soft)}
-.opr input.f,.opr textarea.f{width:100%;border:1px solid transparent;border-radius:6px;padding:4px 6px;font:inherit;color:inherit;background:#fbfdfe}
-.opr input.f:hover,.opr textarea.f:hover{border-color:var(--line)}
-.opr input.f:focus,.opr textarea.f:focus{outline:none;border-color:var(--primary);background:#fff}
+.opr{--ink:#17384c;--muted:#4f6a7c;--line:#d5e2ea;--soft:#f3f8fb;--primary:#024c81;--good:#0f7a54;--warn:#9a6200;--bad:#c0322a;
+  max-width:1320px;margin:0 auto;padding:16px 18px 72px;color:var(--ink);font-size:13.5px;line-height:1.4}
+.opr *{box-sizing:border-box}
+.o-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+.o-top h1{font-size:22px;line-height:1.2;font-weight:700;margin:0;color:var(--ink)}
+.o-sub{font-size:13px;color:var(--muted);margin-top:3px}
+.o-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.o-date{display:flex;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+.o-date button{border:0;background:none;width:34px;color:var(--ink);cursor:pointer}
+.o-date button:hover{background:var(--soft)}
+.o-date input{border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);padding:7px 8px;font:inherit;color:inherit;background:none}
+.o-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 13px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}
+.o-btn:hover{background:var(--soft)}
+.o-btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.o-btn:disabled{opacity:.45;cursor:not-allowed}
+.opr button:focus-visible,.opr input:focus-visible,.opr textarea:focus-visible{outline:2px solid #01a8dd;outline-offset:1px}
+.o-sheet{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(8,38,58,.05)}
+.o-msg{padding:36px 20px;text-align:center;color:var(--muted)}
+.o-note{display:flex;gap:9px;padding:9px 18px;background:#fff8e8;border-bottom:1px solid #f1dfb6;color:#6d4700;font-size:13px}
+.o-note:first-child{border-radius:12px 12px 0 0}
+.o-kpis{display:grid;grid-template-columns:1.25fr repeat(4,1fr);border-bottom:1px solid var(--line)}
+.o-kpi{padding:14px 18px;border-left:1px solid var(--line);min-width:0}
+.o-kpi:first-child{border-left:0}
+.o-kpi .l{font-size:12.5px;color:var(--muted);font-weight:600}
+.o-kpi .v{font-size:25px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.o-kpi .v small{font-size:14px;font-weight:600;color:var(--muted)}
+.o-kpi .d{font-size:12px;color:var(--muted)}
+.o-meter{height:6px;border-radius:3px;background:#e4edf3;margin:5px 0 4px;overflow:hidden}
+.o-meter i{display:block;height:100%;background:currentColor}
+.c-g{color:var(--good)}.c-a{color:var(--warn)}.c-r{color:var(--bad)}.c-z{color:var(--muted)}
+.o-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);border-bottom:1px solid var(--line)}
+.o-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.o-row>*+*,.o-cols>*+*{border-left:1px solid var(--line)}
+.o-sec{padding:14px 18px 16px;min-width:0}
+.o-cols>div>.o-sec+.o-sec{border-top:1px solid var(--line)}
+.o-sec h2{font-size:14px;font-weight:700;margin:0 0 7px;color:var(--ink);display:flex;justify-content:space-between;align-items:baseline;gap:10px;letter-spacing:0;text-transform:none}
+.o-sec h2 span{font-size:12px;font-weight:500;color:var(--muted)}
+.o-sec table{width:100%;border-collapse:collapse;margin:0;background:none}
+.opr .o-sec th,.opr .o-sec td{padding:5px 8px!important;border:0;border-bottom:1px solid #e6eef3;text-align:left;vertical-align:middle;background:none;color:inherit;font-size:13.5px}
+.opr .o-sec th:first-child,.opr .o-sec td:first-child{padding-left:0!important}
+.opr .o-sec th:last-child,.opr .o-sec td:last-child{padding-right:0!important}
+.opr .o-sec thead th{font-size:12px;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;vertical-align:bottom}
+.opr .o-sec .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.opr .o-sec tr:last-child td{border-bottom:0}
+.opr .o-sec tr.tot td{font-weight:700;border-top:1px solid #b9ccd8}
+.o-sec tr.dim td{color:var(--muted)}
+.o-mc{white-space:nowrap;font-weight:600}
+.o-small{display:block;font-size:12px;color:var(--muted)}
+.o-none{color:var(--muted);margin:0}
+.o-bar{display:grid;grid-template-columns:minmax(120px,1.1fr) 1.4fr 62px;gap:10px;align-items:center;padding:3px 0}
+.o-bar b{font-weight:500}.o-bar .t{height:9px;background:#e9f1f5;border-radius:2px}.o-bar .t i{display:block;height:100%;border-radius:2px;background:#2f7fae}
+.o-bar.hi .t i{background:#c9821a}.o-bar .n{text-align:right;font-variant-numeric:tabular-nums}
+.o-hand{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:11px 18px;background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.o-hand b{font-size:14px}.o-hand span{font-size:12.5px;color:var(--muted)}
+.opr .f{width:100%;border:1px solid #c9d8e2;border-radius:6px;padding:4px 7px;font:inherit;color:inherit;background:#fff;margin:0;min-height:0;height:auto;box-shadow:none}
+.opr .f::placeholder{color:#7b919f}
 .opr input.f.n{text-align:right}
-.opr textarea.f{min-height:44px;resize:vertical}
-.opr .ro input.f,.opr .ro textarea.f{background:transparent;border-color:transparent;pointer-events:none}
-.opr .empty{color:var(--muted);padding:8px 10px;font-style:italic}
-.opr .pad{padding:8px 10px}
-.opr .full{grid-column:1/-1}
-.opr td.nw{white-space:nowrap}
-.opr td:last-child input.f{min-width:170px}
-.opr .card.full table td.n{font-size:14px;font-weight:600}
-.opr .note{font-size:11.5px;color:var(--muted);margin-top:10px}
-.opr .bad{color:var(--bad);font-weight:600}
-@media (max-width:900px){.opr .grid{grid-template-columns:1fr}}
+.opr .o-sec .f.auto.n{text-align:left}
+.opr textarea.f{min-height:34px;resize:vertical;display:block;field-sizing:content}
+.opr textarea.f.auto{min-height:0;resize:none;overflow:hidden}
+.o-sec .f.auto{border-color:transparent;background:none;padding-left:0}
+.o-sec .f.auto:hover{border-color:#c9d8e2}
+.o-sec .f.auto:focus{border-color:var(--primary);background:#fff;padding-left:7px}
+.ro .f{border-color:transparent;background:none;pointer-events:none;padding-left:0}
+.ro .f::placeholder{color:transparent}
+.o-lab{display:block;margin-bottom:8px}.o-lab>span{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:3px}
+.o-three{display:grid;grid-template-columns:2fr 1fr 2fr;gap:14px}
+.o-foot{font-size:12.5px;color:var(--muted);margin-top:12px;max-width:95ch}
+@media (max-width:1100px){.o-kpis{grid-template-columns:repeat(2,1fr)}.o-kpi:nth-child(n+2){border-top:1px solid var(--line)}.o-kpi:nth-child(odd){border-left:0}.o-kpi:first-child{grid-column:1/-1}.o-kpi:nth-child(2n){border-left:0}.o-kpi:nth-child(2n+3){border-left:1px solid var(--line)}
+  .o-row,.o-cols{grid-template-columns:minmax(0,1fr)}.o-row>*+*,.o-cols>*+*{border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:640px){.opr{padding:12px 10px 72px}.o-sec{padding:12px;overflow-x:auto}.o-three{grid-template-columns:1fr}.o-kpi{padding:11px 12px}.o-kpi .v{font-size:21px}
+  .opr .o-sec h2{font-size:14px!important}.opr table{min-width:0}.opr .o-sec .f.auto.n{min-height:0!important}}
 @media print{
-  @page{size:A4 portrait;margin:8mm}
-  .no-print,.sidebar,.topbar,nav{display:none!important}
-  .main-content{margin:0!important;padding:0!important}
-  .opr{max-width:none;padding:0;font-size:10px}
-  .opr .grid{gap:6px}
-  .opr th,.opr td{padding:2px 5px}
-  .opr .card{break-inside:avoid;border-radius:0}
-  .opr input.f,.opr textarea.f{border:0;background:none;padding:0}
-  .opr textarea.f{min-height:0}
+  /* A4 is narrower than 768px, so app.css phone rules (large headings, tall inputs, wide
+     scrolling tables) also reach the paper; the !important lines here undo them. */
+  @page{size:A4 portrait;margin:7mm}
+  html,body{background:#fff!important;height:auto!important;overflow:visible!important;display:block!important}
+  body::before,body::after{display:none!important}
+  .no-print,.sidebar,.topbar,nav,body>*:not(.main-content){display:none!important}
+  .main-content{margin:0!important;padding:0!important;width:auto!important;background:none!important;height:auto!important;overflow:visible!important;display:block!important}
+  .opr{max-width:none;padding:0;font-size:9.5px;line-height:1.25;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .o-top{margin-bottom:5px}.opr .o-top h1{font-size:15px!important}.o-sub{font-size:9.5px}
+  .o-sheet{border-radius:0;box-shadow:none}.o-note{padding:3px 8px;font-size:9px;border-radius:0!important}
+  .o-kpis{grid-template-columns:1.25fr repeat(4,1fr)}.o-kpi,.o-kpi:nth-child(n){padding:4px 8px;border-top:0;border-left:1px solid var(--line);grid-column:auto}.o-kpi:first-child{border-left:0}
+  .o-kpi .v{font-size:15px}.o-kpi .v small{font-size:9.5px}.o-kpi .l,.o-kpi .d{font-size:8.5px}.o-meter{height:4px;margin:2px 0}
+  .o-row{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.o-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .o-row>*+*,.o-cols>*+*{border-top:0;border-left:1px solid var(--line)}
+  .o-sec{padding:4px 8px 5px;break-inside:avoid;overflow:visible}.opr .o-sec h2{font-size:10.5px!important;margin:0 0 2px!important}.o-sec h2 span{font-size:8.5px}
+  .opr .o-sec th,.opr .o-sec td{padding:1.5px 4px!important;font-size:9.5px!important}.opr .o-sec thead th{font-size:8.5px!important}
+  .opr .o-sec th:first-child,.opr .o-sec td:first-child{padding-left:0!important}.opr table{min-width:0!important;width:100%!important;display:table!important}
+  .opr .table-responsive-mobile{overflow:visible!important;box-shadow:none!important;margin:0!important}
+  .o-small{font-size:8.5px}
+  .o-bar{padding:1px 0;grid-template-columns:minmax(80px,1.1fr) 1.4fr 40px;gap:6px}.o-bar .t{height:6px}
+  .o-hand{padding:3px 8px}.o-hand b{font-size:10.5px}.o-hand span{display:none}
+  .opr .f,.opr .o-sec .f.auto{border:0!important;background:none!important;padding:0!important;min-height:0!important;height:auto!important;font-size:9.5px!important;line-height:1.25!important;border-radius:0!important;resize:none!important}.opr .f::placeholder{color:transparent}
+  .o-lab{margin-bottom:2px}.o-lab>span{font-size:8.5px;margin:0}
 }
     </style>
 </head>
 <body>
 <div class="main-content">
 <div class="opr" id="opr">
-  <div class="top">
-    <h1><i class="bi bi-file-earmark-text-fill"></i> <span id="ttl">One Page Report</span><span class="sub" id="sub">Loading…</span></h1>
-    <input type="date" id="repDate" class="no-print" aria-label="Report date">
-    <button class="btn2 no-print" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
-    <button class="btn2 no-print" id="btnPrint"><i class="bi bi-printer"></i> Print / PDF</button>
-    <button class="btn2 pri no-print" id="btnSave" disabled><i class="bi bi-save"></i> Save</button>
+  <div class="o-top">
+    <div><h1 id="ttl">One Page Report</h1><div class="o-sub" id="sub">Loading…</div></div>
+    <div class="o-act no-print">
+      <div class="o-date"><button id="btnPrev" aria-label="Previous day"><i class="bi bi-chevron-left"></i></button><input type="date" id="repDate" aria-label="Report date"><button id="btnNext" aria-label="Next day"><i class="bi bi-chevron-right"></i></button></div>
+      <button class="o-btn" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+      <button class="o-btn" id="btnPrint"><i class="bi bi-printer"></i> Print / PDF</button>
+      <button class="o-btn pri" id="btnSave" disabled><i class="bi bi-save"></i> Save</button>
+    </div>
   </div>
-  <div id="view"><div class="card empty">Loading…</div></div>
-  <div class="note no-print"><span class="tag a">AUTO</span> filled from DPR hourly entries (same maths as Daily Report (Detailed)), refreshes every 5 minutes on today's date.
-    <span class="tag m">MANUAL</span> typed by Planner / Admin / Superadmin, then Save. Remarks on AUTO rows can be typed over.</div>
+  <div id="view"><div class="o-sheet o-msg">Loading the report…</div></div>
+  <p class="o-foot no-print">Production figures come from DPR hourly entries and update every 5 minutes on today's date. Estimated is the achievable target: standard output for the hours each machine had a plan, less standard mould-change time. Efficiency is net ÷ estimated.</p>
 </div>
 </div>
 <script src="/assets/app.min.js?v=1583"></script>
+<script src="/assets/one-page-report-calc.js?v=1"></script>
 <script>
 /* ---- copied from dpr_daily_report_detail.html (keep in step with that page) ---- */
 const DT_NAMES={'1':'Manpower shortage','2':'Mould change-over','3':'Accessories shortage','4':'Material shortage','5':'Machine maintenance (water/oil/air leak)','6':'Nozzle block / change','7':'Mould problem','8':'Power failure / pre-heating','9':'Colour change','10':'Process setting','11':'Mould trial','12':'Crane / HRTC','13':'No plan','O':'Other (typed by supervisor)'};
@@ -87,9 +143,7 @@ const REJ_NAMES={A:'Short moulding',B:'Shrinkage mark',C:'Silver streak / colour
 const SLOTS=['07','08','09','10','11','12','01','02','03','04','05','06'];
 const HL=(s,i)=>String(s?(19+i)%24:7+i).padStart(2,'0');   // 24-hour clock: Day 07–18, Night 19–06
 const state={design:'D',shift:'all',np:'exclude',wt:'std',buf:'off',eff:'ach',dview:'line',tab:'overview',mline:'',mfilt:'all',q:''};
-try{const s=JSON.parse(localStorage.getItem('jms-daily-detail')||'{}');['shift','np','wt','buf','eff','tab'].forEach(k=>{if(s[k]!=null)state[k]=s[k];});}catch(e){}
-state.design='D';
-const save=()=>{try{const o={};['shift','np','wt','buf','eff','tab'].forEach(k=>o[k]=state[k]);localStorage.setItem('jms-daily-detail',JSON.stringify(o));}catch(e){}};
+// Fixed options: the detailed page's saved choices must not change this report from one PC to the next.
 
 const fmt=(v,d=0)=>(v==null||!isFinite(v))?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:d,minimumFractionDigits:d});
 const pct=(v,d=1)=>(v==null||!isFinite(v))?'—':fmt(v*100,d)+'%';
@@ -177,7 +231,6 @@ function recompute(){
   R.running=new Set(sel.filter(x=>x.gross>0).map(x=>x.m)).size;
 }
 const DPR_SLOTS=['07-08','08-09','09-10','10-11','11-12','12-01','01-02','02-03','03-04','04-05','05-06','06-07'];
-state.process=(()=>{try{return localStorage.getItem('jpsms_dpr_process')||'Moulding';}catch(e){return 'Moulding';}})();
 let REP_DATE='',LOADED_AT='',MOULDS=null,LOAD_SEQ=0;
 const dateLabel=()=>REP_DATE?new Date(REP_DATE+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
 const isLive=()=>DONE[0]<12||DONE[1]<12;
@@ -246,26 +299,31 @@ function buildPack(D,day,night,mm,cc,td,tn){
 
 /* ================= One Page Report ================= */
 const BREAK_MIN_H=2;   // a mould / machine counts as a "major" breakdown from 2 hours in the day
-const DT_MOULD='7',DT_MACHINE='5',DT_MATERIAL='4',DT_NOPLAN='13';
-let MAN={},CAN_EDIT=false,PLANS=[],DIRTY=false,SNAP=null,PREV=null,UPD=null;
-function render(){}   // the copied loader calls render(); this page draws in drawReport()
+let MAN={},CAN_EDIT=false,PLANS=[],NOT_STARTED=[],DIRTY=false,SNAP=null,PREV=null,UPD=null;
 
 const g=u=>JPSMS.api.get(u);
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const prevDay=d=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()-1);return ymd(t);};
+const addDays=(d,n)=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()+n);return ymd(t);};
+/* The working day runs 07:00 to 07:00; until 08:00 the last night hour is still being typed. */
+const workDay=()=>{const t=new Date();if(t.getHours()<8)t.setDate(t.getDate()-1);return ymd(t);};
 const dmy=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'';
-const lineName=l=>{const x=lineOf(l);return x[1]?`${x[0]} LINE ${x[1]}`:String(l);};
+const lineName=l=>{const x=lineOf(l);return x[1]?`${x[0]} Line ${x[1]}`:String(l);};
+const mLabel=m=>{const x=lineOf(m.line);return x[1]&&m.no?`${x[0]}-L${x[1]} MC ${m.no}`:m.name;};
 const getK=(o,p)=>p.split('.').reduce((a,k)=>a&&a[k],o);
 const setK=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{if(!a[k]||typeof a[k]!=='object')a[k]={};a=a[k];});a[ks[ks.length-1]]=v;};
-const inp=(k,num,ph,auto)=>{const v=getK(MAN,k);return `<input class="f${num?' n':''}" data-k="${k}" ${num?'inputmode="decimal"':''} value="${esc(v!=null&&v!==''?v:(auto||''))}" placeholder="${ph||''}">`;};
-const txt=(k,ph)=>`<textarea class="f" data-k="${k}" placeholder="${ph||''}">${esc(getK(MAN,k)??'')}</textarea>`;
-const hrs=v=>v>0?fmt(v,v<10?1:0):'0';
+const escA=s=>esc(s).replace(/'/g,'&#39;');
+/* auto: text worked out from DPR, shown until somebody types over it */
+const inp=(k,num,label,auto)=>{const v=getK(MAN,k);const own=v!=null&&v!=='';
+  if(auto!=null&&!num)return `<textarea class="f auto" rows="1" data-k="${k}" aria-label="${escA(label||'')}" placeholder="Add remark">${esc(own?v:auto)}</textarea>`;
+  return `<input class="f${num?' n':''}${auto!=null?' auto':''}" data-k="${k}" ${num?'inputmode="decimal"':''} aria-label="${escA(label||'')}" value="${escA(own?v:(auto||''))}">`;};
+const txt=(k,label)=>`<label class="o-lab"><span>${label}</span><textarea class="f" rows="1" data-k="${k}">${esc(getK(MAN,k)??'')}</textarea></label>`;
+const hrs=v=>fmt(v,1);
+const keyOf=s=>String(s).replace(/[^A-Za-z0-9]/g,'_');
 
-/* ---------- loading (fast path) ----------
-   Everything is fetched in parallel. Masters (machines, slim mould std list) are kept in
-   localStorage for 6 hours, so the 2.4 MB mould master is not downloaded on every visit.
-   A finished past day never changes, so its production summary is kept too: "yesterday"
-   costs no request after the first load. Only today's DPR is fetched on refresh. */
+/* ---------- loading ----------
+   Everything is fetched side by side. Machines and mould standards are kept in localStorage for
+   6 hours (the mould master is 2.4 MB). DPR is always read fresh, yesterday too: late entries
+   and corrections arrive for two or three days after a shift. */
 const LS_TTL=6*3600*1000;
 const facKey=()=>{try{return localStorage.getItem('jpsms_factory_id')||'all';}catch(_){return 'all';}};
 function lsGet(k,ttl){try{const o=JSON.parse(localStorage.getItem(k)||'null');if(o&&(!ttl||Date.now()-o.t<ttl))return o.v;}catch(_){}return null;}
@@ -283,152 +341,194 @@ async function loadMasters(force){
 const fetchDay=date=>Promise.all([
   g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Day&process=Moulding`),
   g(`/dpr/summary-matrix?fromDate=${date}&toDate=${date}&shift=Night&process=Moulding`),
-  g(`/dpr/change-counts?date=${date}`).catch(()=>null)]);
+  g(`/dpr/change-counts?date=${date}`)]);
 /* Runs the copied Daily Report (Detailed) maths on one day's responses. */
 function computeDay(date,[day,night,cc]){
   REP_DATE=date;DONE=[hoursDone(date,0),hoursDone(date,1)];
   const b=buildPack(date,day,night,MM.mm,cc,null,null);
   P=b.pack;HRS=b.hours.hours;HUS=b.hours.users;
   buildIndex();state.shift='all';recompute();
-  return {date,done:DONE.slice(),fac:R.fac,MS:MS.slice(),MACH:MACH.slice(),LINES:LINES.slice(),RUNS:RUNS.slice()};
+  const bld={};MM.mm.data.forEach(m=>bld[m.machine]=m.building);
+  const machines=MACH.map(m=>({...m,building:bld[m.name]}));
+  const pcs={};MS.forEach(x=>pcs[MACH[x.m].name+'|'+x.s]={pcs:x.goodPcs+x.rejPcs});
+  const closures=((day&&day.data&&day.data.closedPlants)||[]).filter(c=>c.dpr_date_str===date);
+  const rows=OPRCalc.downtimeRows(date,day,night);
+  const planOn=date===workDay()?(()=>{const on=new Set(PLANS.map(p=>String(p.machine||'').trim().toUpperCase()));return n=>on.has(n.trim().toUpperCase());})():null;
+  const states=OPRCalc.machineStates({machines,closures,done:DONE,made:(n,s)=>pcs[n+'|'+s]||null,rows,planOn});
+  return {date,done:DONE.slice(),fac:R.fac,shifts:[R.day,R.night],machines,LINES:LINES.slice(),rows,states,holds:holdsOf(date,[day,night]),
+    noWt:RUNS.reduce((a,r)=>a+(wtOf(r)>0?0:r.g+r.rj),0),noRate:RUNS.reduce((a,r)=>a+(rateOf(r).v>0||!(r.g+r.rj)?0:r.g+r.rj),0)};
 }
-const slimFac=f=>({ach:f.ach,gross:f.gross,good:f.good,rej:f.rej});
+/* QC holds on this day's production (rework tags are not a stop). */
+function holdsOf(date,res){
+  const o={};res.forEach(r=>{const dd=(((r&&r.data)||{}).dates||{})[date]||{};
+    Object.entries(dd.entries||{}).forEach(([m,slots])=>Object.values(slots).forEach(a=>(Array.isArray(a)?a:[a]).forEach(e=>{
+      if(!e||!e.qc_hold||String(e.qc_hold_type).toUpperCase()!=='HOLD')return;
+      const k=m+'|'+e.mould_name+'|'+e.qc_hold_reason;(o[k]=o[k]||{machine:m,mould:e.mould_name,reason:e.qc_hold_reason||'',h:{}}).h[e.hour_slot+e.shift]=1;})));});
+  return Object.values(o);
+}
 async function loadAll(opts){
-  const date=document.getElementById('repDate').value;if(!date)return;
-  if(DIRTY&&!confirm('You have unsaved changes. Load anyway and lose them?'))return;
+  const el=document.getElementById('repDate');const date=el.value;if(!date)return;
+  if(DIRTY&&!confirm('You have changes that are not saved. Leave this date and lose them?')){if(SNAP)el.value=SNAP.date;return;}
   const seq=++LOAD_SEQ;const quiet=opts&&opts.quiet;
+  document.getElementById('btnNext').disabled=date>=workDay();
   if(!quiet&&JPSMS.toggleLoader)JPSMS.toggleLoader(true);
   try{
-    const pd=prevDay(date),pk='opr-day|'+facKey()+'|'+pd;
-    const prevCached=lsGet(pk);
-    const [man,,curRaw,prevRaw]=await Promise.all([
-      g(`/one-page-report?date=${date}`),
-      loadMasters(opts&&opts.force),
-      fetchDay(date),
-      prevCached?Promise.resolve(null):fetchDay(pd)]);
-    if(seq!==LOAD_SEQ)return;
-    let prev;
-    if(prevCached)prev=prevCached;
-    else{const p=computeDay(pd,prevRaw);prev={date:pd,fac:slimFac(p.fac)};if(p.done[0]===12&&p.done[1]===12)lsSet(pk,prev);}
-    const cur=computeDay(date,curRaw);
-    MAN=(man&&man.data)||{};CAN_EDIT=!!(man&&man.can_edit);PLANS=(man&&man.plans)||[];UPD=man;
-    SNAP=cur;PREV=prev;DIRTY=false;
+    const pd=addDays(date,-1);
+    const [man,,curRaw,prevRaw]=await Promise.all([g(`/one-page-report?date=${date}`),loadMasters(opts&&opts.force),fetchDay(date),fetchDay(pd)]);
+    if(seq!==LOAD_SEQ||(quiet&&DIRTY))return;
+    [man,...curRaw,...prevRaw].forEach(r=>{if(!r||r.ok===false)throw new Error((r&&r.error)||'The server did not answer');});
+    PLANS=man.plans||[];NOT_STARTED=man.not_started||[];
+    PREV=computeDay(pd,prevRaw);SNAP=computeDay(date,curRaw);
+    MAN=man.data||{};CAN_EDIT=!!man.can_edit&&facKey()!=='all';UPD=man;DIRTY=false;
     drawReport();
   }catch(e){
     console.error('one page report:',e);
-    if(!quiet)document.getElementById('view').innerHTML='<div class="card empty">Could not load the report. '+esc(e&&e.message||e)+'</div>';
+    if(!quiet&&seq===LOAD_SEQ){SNAP=null;document.getElementById('btnSave').disabled=true;document.getElementById('sub').textContent=dmy(date);
+      document.getElementById('view').innerHTML='<div class="o-sheet o-msg">The report could not be loaded. Press Refresh to try again.<span class="o-small">'+esc(e&&e.message||e)+'</span></div>';}
   }finally{if(!quiet&&JPSMS.toggleLoader)JPSMS.toggleLoader(false);}
 }
 
 /* ---------- automatic blocks ---------- */
-function breakdowns(code){
-  const out={};
-  SNAP.MS.forEach(x=>x.runs.forEach(r=>{const h=(+r.dt[code]||0)/60;if(!h)return;const m=SNAP.MACH[x.m];
-    const k=m.name+'|'+r.mould;const o=out[k]||(out[k]={m,mould:r.mould,h:0});o.h+=h;}));
-  return Object.values(out).filter(o=>o.h>=BREAK_MIN_H).sort((a,b)=>machCmp(a.m,b.m));
+const DT_LABEL={'1':'Manpower shortage','2':'Mould change','3':'Accessories shortage','4':'Material shortage','5':'Machine maintenance','6':'Nozzle / runner','7':'Mould maintenance','8':'Power failure / pre-heating','9':'Colour change','10':'Process setting','11':'Mould trial','12':'Crane / HRTC','13':'No plan',O:'Other (typed)',NOENTRY:'No DPR entry',NOPROD:'No production'};
+const mOf=name=>SNAP.machines.find(m=>m.name===name)||{name,line:name,no:0};
+const byMach=(a,b)=>machCmp(mOf(a.machine),mOf(b.machine));
+function lineRows(){
+  return SNAP.LINES.map(l=>{
+    const st=SNAP.states.filter(x=>x.m.line===l);const c=s=>{const a=st.filter(x=>x.s===s);return {closed:a.length>0&&a.every(x=>x.st==='closed'),future:!SNAP.done[s],stop:a.filter(x=>x.st==='stopped').length,open:a.filter(x=>x.st!=='closed').length};};
+    const why={};st.filter(x=>x.st==='stopped').forEach(x=>{(why[x.why]=why[x.why]||new Set()).add(x.m.i);});
+    return {l,n:new Set(st.map(x=>x.m.i)).size,d:c(0),nt:c(1),why:Object.entries(why).sort((a,b)=>b[1].size-a[1].size).map(([k,v])=>`${DT_LABEL[k]||'Down'} ${v.size}`).join(', ')};
+  });
 }
-const DT_REMARK={'1':'MP SHORTAGE','2':'MOULD CHANGE','3':'ACCESSORIES SHORTAGE','4':'MATERIAL SHORTAGE','5':'MC UNDER MAINT','6':'NOZZLE PROBLEM','7':'MOULD UNDER MAINT','8':'POWER FAILURE','9':'COLOUR CHANGE','10':'PROCESS SETTING','11':'MOULD TRIAL','12':'CRANE / HRTC','13':'NO PLAN','O':'OTHER'};
-/* Machine not running in a shift = no DPR entry, or entries with no production (whole shift down / no plan).
-   Today's shifts that have not started yet are not judged. */
-function notRunning(){
-  const planOn=new Set(PLANS.map(p=>String(p.machine||'').trim().toUpperCase()));
-  const rows={};SNAP.LINES.forEach(l=>rows[l]={c:[0,0],why:{}});
-  SNAP.MACH.forEach(m=>{[0,1].forEach(s=>{
-    if(SNAP.done[s]===0)return;
-    const x=SNAP.MS.find(y=>y.m===m.i&&y.s===s);
-    if(x&&(x.goodPcs+x.rejPcs)>0)return;
-    const r=rows[m.line];r.c[s]++;
-    let why;
-    if(x){const top=Object.entries(x.runs.reduce((a,u)=>{Object.entries(u.dt).forEach(([c,v])=>a[c]=(a[c]||0)+(+v||0));return a;},{})).sort((a,b)=>b[1]-a[1])[0];why=top?DT_REMARK[top[0]]||'DOWN':'NO PRODUCTION';}
-    else why=planOn.has(m.name.trim().toUpperCase())?'NO DPR ENTRY':'NO PLAN';
-    r.why[why]=(r.why[why]||0)+1;
-  });});
-  return SNAP.LINES.map(l=>({l,d:rows[l].c[0],n:rows[l].c[1],why:Object.entries(rows[l].why).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).join(' & ')}));
+function secNotRunning(){
+  const rows=lineRows();const shut=rows.filter(r=>r.d.closed&&r.nt.closed),open=rows.filter(r=>!(r.d.closed&&r.nt.closed));
+  const cell=c=>c.closed?'Closed':c.future?'–':c.stop;const tot=k=>open.reduce((a,r)=>a+r[k].stop,0);
+  const shutN=shut.reduce((a,r)=>a+r.n,0);
+  return sec('Machines not running',open.length?`${open.reduce((a,r)=>a+r.n,0)} machines open`:'',`<table><thead><tr><th>Line</th><th class="n">Machines</th><th class="n">Day</th><th class="n">Night</th><th style="width:46%">Main reason (machines)</th></tr></thead><tbody>${
+    open.map(r=>`<tr><td class="o-mc">${esc(lineName(r.l))}</td><td class="n">${r.n}</td><td class="n">${cell(r.d)}</td><td class="n">${cell(r.nt)}</td><td>${inp('lineRem.'+keyOf(r.l),0,'Remark for '+lineName(r.l),r.why||'')}</td></tr>`).join('')}
+    ${open.length?`<tr class="tot"><td>Total</td><td class="n">${open.reduce((a,r)=>a+r.n,0)}</td><td class="n">${SNAP.done[0]?tot('d'):'–'}</td><td class="n">${SNAP.done[1]?tot('nt'):'–'}</td><td></td></tr>`:''}
+    ${shut.length?`<tr class="dim"><td colspan="5">Closed: ${esc(shut.map(r=>lineName(r.l)).join(', '))} (${shutN} machines${open.length?', not counted above':''})</td></tr>`:''}</tbody></table>`);
 }
-function plannedNotStarted(){
-  const ran=new Set(SNAP.MS.filter(x=>(x.goodPcs+x.rejPcs)>0).map(x=>SNAP.MACH[x.m].name.trim().toUpperCase()));
-  const lineOfM={};SNAP.MACH.forEach(m=>lineOfM[m.name.trim().toUpperCase()]=m);
-  return PLANS.filter(p=>!ran.has(String(p.machine||'').trim().toUpperCase())).map(p=>({p,m:lineOfM[String(p.machine||'').trim().toUpperCase()]}))
-    .filter(x=>x.m).sort((a,b)=>machCmp(a.m,b.m));
+function secBreak(title,code,kind){
+  const list=OPRCalc.breakdowns(SNAP.rows,code,BREAK_MIN_H).sort(byMach);
+  return sec(title,`${BREAK_MIN_H} hours or more`,list.length?`<table><thead><tr><th>Machine</th><th>Mould</th><th class="n">Hours</th><th style="width:34%">Remarks</th></tr></thead><tbody>${
+    list.map(o=>{const m=mOf(o.machine);const k=kind+'Rem.'+keyOf(kind==='mould'?o.machine+'_'+o.moulds[0]:o.machine);
+      return `<tr><td class="o-mc" title="${escA(o.machine)}">${esc(mLabel(m))}</td><td>${esc(o.moulds.join(' / ')||'–')}</td><td class="n">${hrs(o.h)}</td><td>${inp(k,0,'Remark for '+mLabel(m),o.texts.slice(0,2).join(', ')||(kind==='mould'?'Mould under maintenance':'Machine under maintenance'))}</td></tr>`;}).join('')}</tbody></table>`:`<p class="o-none">None</p>`);
 }
-const mLabel=m=>`${lineOf(m.line)[0]} -L${lineOf(m.line)[1]}-MC-${m.no||m.name}`;
+/* the biggest reasons typed by supervisors that match no code */
+function typedTop(){const o={};SNAP.rows.filter(r=>r.code==='O'&&r.text).forEach(r=>{const k=r.text.toLowerCase();(o[k]=o[k]||{t:r.text,m:0}).m+=r.min;});return Object.values(o).sort((a,b)=>b.m-a.m).slice(0,2).map(x=>x.t).join(', ');}
+function secLost(){
+  const all=OPRCalc.byReason(SNAP.rows);const tot=all.reduce((a,x)=>a+x.h,0);const mat=all.find(x=>x.code==='4')||{code:'4',h:0};
+  let list=all.slice(0,6);if(!list.some(x=>x.code==='4'))list=[...all.slice(0,5),mat];
+  if(!all.length)return sec('Lost time by reason','','<p class="o-none">No lost time entered</p>');
+  const rest=tot-list.reduce((a,x)=>a+x.h,0),max=Math.max(1,...list.map(x=>x.h));
+  return sec('Lost time by reason',`${hrs(tot)} machine-hours`,list.map(x=>`<div class="o-bar${x.code==='4'?' hi':''}"><b>${DT_LABEL[x.code]||esc(x.code)}${x.code==='O'?`<span class="o-small">${esc(typedTop())}</span>`:''}</b><span class="t"><i style="width:${(x.h/max*100).toFixed(1)}%"></i></span><span class="n">${hrs(x.h)} h</span></div>`).join('')+
+    (rest>.05?`<div class="o-bar"><b class="c-z">All other reasons</b><span></span><span class="n c-z">${hrs(rest)} h</span></div>`:''));
+}
+function secNotStarted(){
+  const pns=NOT_STARTED.slice().sort(byMach);
+  return sec('Mould planned but not started','No piece made yet',pns.length?`<table><thead><tr><th>Machine</th><th>Mould</th><th>Order</th></tr></thead><tbody>${
+    pns.map(p=>`<tr><td class="o-mc" title="${escA(p.machine)}">${esc(mLabel(mOf(p.machine)))}</td><td>${esc(p.mould_name||p.item_name||'')}</td><td>${esc(p.order_no||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="o-none">None</p>');
+}
+function secTrialQc(){
+  const t={};SNAP.rows.filter(r=>r.code==='11').forEach(r=>{const k=r.machine+'|'+r.mould;(t[k]=t[k]||{...r,h:0}).h+=r.min/60;});const tr=Object.values(t);
+  const names=tr.map(x=>`${x.mould||'Mould not named'} (${mLabel(mOf(x.machine))}, ${hrs(x.h)} h)`).join(', ');
+  return sec('Mould trial','',`<table><thead><tr><th style="width:22%">No. of trials</th><th>Mould</th></tr></thead><tbody><tr><td>${inp('trial.count',1,'Number of trials',String(tr.length))}</td><td>${inp('trial.names',0,'Trial moulds',names||'No mould trial')}</td></tr></tbody></table>`)+
+   sec('QC hold','',SNAP.holds.length?`<table><thead><tr><th>Machine</th><th>Mould</th><th>Reason</th></tr></thead><tbody>${SNAP.holds.sort(byMach).map(h=>`<tr><td class="o-mc">${esc(mLabel(mOf(h.machine)))}</td><td>${esc(h.mould||'')}</td><td>${esc(h.reason)}</td></tr>`).join('')}</tbody></table>`:'<p class="o-none">No product on hold</p>');
+}
 
 /* ---------- drawing ---------- */
-function card(title,auto,body,cls){return `<section class="card ${cls||''}"><h2>${title} <span class="tag ${auto?'a':'m'}">${auto?'AUTO':'MANUAL'}</span></h2>${body}</section>`;}
-function breakTable(list,kind){
-  if(!list.length)return '<div class="empty">No '+kind+' breakdown of '+BREAK_MIN_H+' hours or more</div>';
-  return `<table><thead><tr><th>Unit / MC no.</th><th>Mould / item</th><th class="n">Hours</th><th>Remarks</th></tr></thead><tbody>${
-    list.map(o=>{const k=kind+'Rem.'+(o.m.name+'_'+o.mould).replace(/[^A-Za-z0-9]/g,'_');
-      return `<tr><td class="nw">${esc(mLabel(o.m))}</td><td>${esc(o.mould)}</td><td class="n">${hrs(o.h)}</td><td>${inp(k,0,'',kind==='mould'?'MOULD UNDER MAINT':'MC UNDER MAINT')}</td></tr>`;}).join('')}</tbody></table>`;
+const sec=(title,side,body)=>`<section class="o-sec"><h2>${title}${side?`<span>${side}</span>`:''}</h2>${body}</section>`;
+function prodRow(f,label,cls){
+  const has=f.fullH>0;const v=(x,d)=>has?fmt(x,d):'–';
+  return `<tr class="${cls||''}"><td>${label}</td><td class="n">${v(f.ach)}</td><td class="n">${v(f.gross)}</td><td class="n">${v(f.good)}</td><td class="n">${v(f.rej)}</td><td class="n">${f.ach>0?pct(f.good/f.ach):'–'}</td><td class="n">${f.gross>0?pct(f.rej/f.gross,2):'–'}</td></tr>`;
 }
-function prodRow(sn,label){
-  if(!sn)return '';const f=sn.fac;
-  return `<tr><td>${esc(label)}</td><td class="n">${fmt(f.ach)}</td><td class="n">${fmt(f.gross)}</td><td class="n">${fmt(f.good)}</td><td class="n">${fmt(f.rej)}</td><td class="n">${pct(f.ach>0?f.good/f.ach:0)}</td><td class="n">${pct(f.gross>0?f.rej/f.gross:0,2)}</td></tr>`;
+/* machines that made at least one piece, of the machines not closed; s = one shift, or leave out for the whole day */
+const ranOf=(sn,s)=>{const a=sn.states.filter(x=>s==null||x.s===s);const n=f=>new Set(a.filter(f).map(x=>x.m.i)).size;return {ran:n(x=>x.st==='ran'),open:n(x=>x.st==='ran'||x.st==='stopped')};};
+function kpis(live){
+  const f=SNAP.fac,p=PREV.fac;const e=f.ach>0?f.good/f.ach:null,pe=p.ach>0?p.good/p.ach:null,rj=f.gross>0?f.rej/f.gross:null,pr=p.gross>0?p.rej/p.gross:null;
+  const pts=(a,b)=>a==null||b==null?'':`${a>=b?'+':'−'}${fmt(Math.abs(a-b)*100,1)} points vs previous day`;
+  const kg=(a,b)=>live?'so far today':a>0&&b>0?`${a>=b?'+':'−'}${fmt(Math.abs(a/b-1)*100,1)}% vs previous day`:'';
+  const [d,n,cur]=[ranOf(SNAP,0),ranOf(SNAP,1),ranOf(SNAP)];const none=!d.open&&!n.open;
+  const k=(l,v,dd)=>`<div class="o-kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${dd}</div></div>`;
+  return `<div class="o-kpis"><div class="o-kpi"><div class="l">Efficiency</div><div class="v c-${e==null?'z':band(e)}">${e==null?'–':pct(e)}</div><div class="o-meter c-${e==null?'z':band(e)}"><i style="width:${Math.min(100,(e||0)*100).toFixed(1)}%"></i></div><div class="d">${pts(e,pe)}</div></div>
+   ${k('Net production',`${fmt(f.good)} <small>kg</small>`,kg(f.good,p.good))}
+   ${k('Estimated',`${fmt(f.ach)} <small>kg</small>`,kg(f.ach,p.ach))}
+   ${k('Rejection',`<span class="c-${rj==null?'z':rejBand(rj)}">${rj==null?'–':pct(rj,2)}</span>`,pts(rj,pr))}
+   ${k('Machines that ran',none?'–':`${cur.ran} <small>of ${cur.open}</small>`,none?'Closed':`Day ${d.ran} of ${d.open}`+(SNAP.done[1]?`, night ${n.ran} of ${n.open}`:''))}</div>`;
 }
+function notes(live){
+  const f=SNAP.fac,o=[];
+  if(facKey()==='all')o.push('All factories are shown together. Pick one factory to type and save the lower part.');
+  if(f.missH>=1)o.push(`${fmt(f.missH)} of ${fmt(f.fullH)} machine-hours have no DPR entry yet (${fmt(f.missing)} kg of the estimate). Efficiency will ${live?'change':'rise'} when they are entered.`);
+  if(SNAP.noWt>0)o.push(`${fmt(SNAP.noWt)} pieces have no standard weight in Mould Master, so their kg is not counted.`);
+  if(SNAP.noRate>0)o.push(`${fmt(SNAP.noRate)} pieces have no standard cycle time in Mould Master, so the estimate leaves them out.`);
+  return o.map(t=>`<div class="o-note"><i class="bi bi-info-circle"></i><span>${t}</span></div>`).join('');
+}
+const num=k=>parseFloat(String(getK(MAN,k)??'').replace(/,/g,''))||0;
+const packSum=row=>num(`pack.${row}.gt`)+num(`pack.${row}.mt`)+num(`pack.${row}.cmx`);
+const mpShort=(dep,sh)=>{const r=getK(MAN,`mp.${dep}.${sh}.req`),a=getK(MAN,`mp.${dep}.${sh}.act`);return r==null||r===''||a==null||a===''?'–':fmt(num(`mp.${dep}.${sh}.req`)-num(`mp.${dep}.${sh}.act`));};
 function drawReport(){
   const live=SNAP.done[0]<12||SNAP.done[1]<12;
-  let fac='';try{fac=localStorage.getItem('jpsms_factory_name')||'';}catch(_){}
+  let fac='';try{fac=facKey()==='all'?'All factories':(localStorage.getItem('jpsms_factory_name')||'');}catch(_){}
   document.getElementById('ttl').textContent='One Page Report'+(fac?' · '+fac:'');
-  document.getElementById('sub').textContent=`As on ${dmy(SNAP.date)}`+(live?` · live, updated ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false})}`:'')+
-    (UPD&&UPD.updated_by?` · manual fields saved by ${UPD.updated_by}`:'');
-  const nr=notRunning();const tD=nr.reduce((a,x)=>a+x.d,0),tN=nr.reduce((a,x)=>a+x.n,0);
-  const mat=(SNAP.fac.downBy[DT_MATERIAL]||0);
-  const pns=plannedNotStarted();
-  const mp=(dep,sh)=>`<tr><td>${sh===0?dep:''}</td><td>${sh?'NIGHT':'DAY'}</td><td>${inp(`mp.${dep}.${sh}.req`,1)}</td><td>${inp(`mp.${dep}.${sh}.act`,1)}</td><td>${inp(`mp.${dep}.${sh}.rem`)}</td></tr>`;
-  const pk=(row,label)=>{const v=k=>+(getK(MAN,`pack.${row}.${k}`)||0);
-    return `<tr><td>${label}</td><td>${inp(`pack.${row}.gt`,1)}</td><td>${inp(`pack.${row}.mt`,1)}</td><td>${inp(`pack.${row}.cmx`,1)}</td><td class="n" data-sum="${row}">${fmt(v('gt')+v('mt')+v('cmx'))}</td><td>${inp(`pack.${row}.ton`,1)}</td></tr>`;};
-  const ord=(k,l)=>`<tr><td>${l}</td><td style="width:40%">${inp('order.'+k,1)}</td></tr>`;
-  const html=`<div class="grid ${CAN_EDIT?'':'ro'}">
-  ${card('Production summary (moulding)',1,`<table><thead><tr><th>Date</th><th class="n">Estimated prod. (kg)</th><th class="n">Act. gross wt (kg)</th><th class="n">Act. net wt (kg)</th><th class="n">Rejn. wt (kg)</th><th class="n" title="Net weight ÷ Estimated production">Efficiency %<br><small>(net ÷ est.)</small></th><th class="n">Rejn. %</th></tr></thead><tbody>
-     ${prodRow(PREV,dmy(PREV&&PREV.date))}${prodRow(SNAP,dmy(SNAP.date)+(live?' (so far)':''))}</tbody></table>`,'full')}
-  ${card('Manpower',0,`<table><thead><tr><th>Department</th><th>Shift</th><th>Required</th><th>Actual</th><th>Remarks</th></tr></thead><tbody>${mp('MOULDING',0)}${mp('MOULDING',1)}${mp('PACKING',0)}${mp('PACKING',1)}</tbody></table>
-     <div class="pad"><b>Admin issues</b>${txt('adminIssues','-')}</div>`)}
-  ${card('Major mould breakdown',1,breakTable(breakdowns(DT_MOULD),'mould'))}
-  ${card('M/C not running',1,`<table><thead><tr><th>Unit</th><th class="n">Day</th><th class="n">Night</th><th>Remarks</th></tr></thead><tbody>${
-     nr.map(x=>`<tr><td>${esc(lineName(x.l))}</td><td class="n">${SNAP.done[0]?x.d:'–'}</td><td class="n">${SNAP.done[1]?x.n:'–'}</td><td>${inp('lineRem.'+x.l.replace(/[^A-Za-z0-9]/g,'_'),0,'',x.why||'')}</td></tr>`).join('')}
-     <tr class="tot"><td>TOTAL</td><td class="n">${SNAP.done[0]?tD:'–'}</td><td class="n">${SNAP.done[1]?tN:'–'}</td><td></td></tr></tbody></table>`)}
-  ${card('Major machine breakdown',1,breakTable(breakdowns(DT_MACHINE),'machine'))}
-  ${card('Job drop / QC / production',0,`<div class="pad"><b>Job drop today (reason)</b>${txt('jobDrop','0 / NO')}
-     <b>Product stop due to major QC issues today</b>${txt('qcStop','-')}<b>Production error</b>${txt('prodError','-')}</div>`)}
-  ${card('Mould planned but not started',1,pns.length?`<table><thead><tr><th>Unit / MC no.</th><th>Mould / item</th><th>Order</th></tr></thead><tbody>${
-     pns.map(x=>`<tr><td class="nw">${esc(mLabel(x.m))}</td><td>${esc(x.p.mould_name||x.p.item_name||'')}</td><td>${esc(x.p.order_no||'')}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No data found</div>')}
-  ${card('Material shortage &amp; problem',1,`<div class="pad">Total downtime for material shortage today: <b>${hrs(mat)} hrs</b></div>`)}
-  ${card('Mould trial conducted',0,`<table><thead><tr><th>No. of trials</th><th>Mould name</th></tr></thead><tbody><tr><td style="width:25%">${inp('trial.count',1)}</td><td>${inp('trial.names',0,'NO MOULD TRIAL')}</td></tr></tbody></table>`)}
-  ${card('Pending order status - GT',0,`<table><tbody>${ord('total','Total order (ctns)')}${ord('noOr','No OR')}${ord('jcPending','JC pending')}${ord('jcRunning','JC done - moulding / packing running')}${ord('jcNotRunning','JC done - moulding not running')}${ord('available','Available')}</tbody></table>`)}
-  ${card('Packing &amp; dispatch',0,`<table><thead><tr><th></th><th>GT</th><th>MT</th><th>CMX</th><th class="n">Total</th><th>Tonnage</th></tr></thead><tbody>${pk('packed','Total bundle packed')}${pk('repacked','Total bundle repacked')}${pk('dispatched','Total bundle dispatched')}</tbody></table>
-     <table><tbody><tr><td>No. of S.O. pending</td><td>${inp('so.pending',0,'Report not received')}</td></tr><tr><td>No. of bundle pending</td><td>${inp('so.bundles',1)}</td></tr><tr><td>Stamping / screen printing issue today</td><td>${inp('stamping',0,'-')}</td></tr></tbody></table>`)}
-  ${card('Warehouse / dispatch / billing',0,`<table><thead><tr><th>Warehouse / dispatch / billing issue today</th><th>No. of billing</th><th>Customer complaints received today</th></tr></thead><tbody><tr><td>${inp('wh.issue',0,'-')}</td><td>${inp('wh.billing',1)}</td><td>${inp('wh.complaints',0,'-')}</td></tr></tbody></table>`,'full')}
+  document.title=`One Page Report ${fac} ${SNAP.date}`;
+  const at=UPD&&UPD.updated_at?new Date(UPD.updated_at):null;
+  document.getElementById('sub').textContent=new Date(SNAP.date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+
+    (live?`, live at ${new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false})}`:'')+
+    (UPD&&UPD.updated_by?`. Typed part saved by ${UPD.updated_by}${at&&!isNaN(at)?' on '+at.toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}):''}`:'');
+  const mp=(dep,label,sh)=>`<tr><td>${sh===0?label:''}</td><td>${sh?'Night':'Day'}</td><td>${inp(`mp.${dep}.${sh}.req`,1,`${label} ${sh?'night':'day'} required`)}</td><td>${inp(`mp.${dep}.${sh}.act`,1,`${label} ${sh?'night':'day'} actual`)}</td><td class="n" data-short="${dep}.${sh}">${mpShort(dep,sh)}</td><td style="width:32%">${inp(`mp.${dep}.${sh}.rem`,0,`${label} ${sh?'night':'day'} remarks`)}</td></tr>`;
+  const pk=(row,label)=>`<tr><td>${label}</td><td>${inp(`pack.${row}.gt`,1,label+' GT')}</td><td>${inp(`pack.${row}.mt`,1,label+' MT')}</td><td>${inp(`pack.${row}.cmx`,1,label+' CMX')}</td><td class="n" data-sum="${row}">${fmt(packSum(row))}</td><td>${inp(`pack.${row}.ton`,1,label+' tonnage')}</td></tr>`;
+  const line=(k,l,n)=>`<tr><td>${l}</td><td style="width:38%">${inp(k,n,l)}</td></tr>`;
+  document.getElementById('view').innerHTML=`<div class="o-sheet ${CAN_EDIT?'':'ro'}">${notes(live)}${kpis(live)}
+  <div class="o-row">${sec('Moulding production','kg',`<table><thead><tr><th></th><th class="n">Estimated</th><th class="n">Gross</th><th class="n">Net</th><th class="n">Rejected</th><th class="n">Efficiency</th><th class="n">Rejection</th></tr></thead><tbody>
+     ${prodRow(PREV.fac,dmy(PREV.date),'dim')}${prodRow(SNAP.shifts[0],'Day shift')}${prodRow(SNAP.shifts[1],'Night shift')}${prodRow(SNAP.fac,dmy(SNAP.date)+(live?' so far':''),'tot')}</tbody></table>`)}${secLost()}</div>
+  <div class="o-cols"><div>${secNotRunning()}${secNotStarted()}${secTrialQc()}</div><div>${secBreak('Major mould breakdown','7','mould')}${secBreak('Major machine breakdown','5','machine')}</div></div>
+  <div class="o-hand"><b>Typed by the planner</b><span>${CAN_EDIT?'Fill in what applies, then press Save. Remarks and trials above can be typed over too.':'Only Planner, Admin and Superadmin can change these.'}</span></div>
+  <div class="o-cols"><div>
+   ${sec('Manpower','',`<table><thead><tr><th>Department</th><th>Shift</th><th class="n">Required</th><th class="n">Actual</th><th class="n">Short</th><th>Remarks</th></tr></thead><tbody>${mp('MOULDING','Moulding',0)}${mp('MOULDING','Moulding',1)}${mp('PACKING','Packing',0)}${mp('PACKING','Packing',1)}</tbody></table>`)}
+   ${sec('Issues today','',txt('jobDrop','Job drop and reason')+txt('qcStop','Product stopped for a major QC issue')+txt('prodError','Production error')+txt('adminIssues','Admin issues'))}
+  </div><div>
+   ${sec('Pending orders, GT','cartons',`<table><tbody>${line('order.total','Total order',1)}${line('order.noOr','No OR',1)}${line('order.jcPending','JC pending',1)}${line('order.jcRunning','JC done, moulding / packing running',1)}${line('order.jcNotRunning','JC done, moulding not running',1)}${line('order.available','Available',1)}</tbody></table>`)}
+   ${sec('Packing and dispatch','bundles',`<table><thead><tr><th></th><th class="n">GT</th><th class="n">MT</th><th class="n">CMX</th><th class="n">Total</th><th class="n">Tonnage</th></tr></thead><tbody>${pk('packed','Packed')}${pk('repacked','Repacked')}${pk('dispatched','Dispatched')}</tbody></table>
+     <table><tbody>${line('so.pending','S.O. pending')}${line('so.bundles','Bundles pending',1)}${line('stamping','Stamping / screen printing issue')}</tbody></table>`)}
+  </div></div>
+  <div style="border-top:1px solid var(--line)">${sec('Warehouse, dispatch and billing','',`<div class="o-three">${txt('wh.issue','Issue today')}<label class="o-lab"><span>No. of bills</span>${inp('wh.billing',1,'No. of bills')}</label>${txt('wh.complaints','Customer complaints received today')}</div>`)}</div>
   </div>`;
-  document.getElementById('view').innerHTML=html;
   document.getElementById('btnSave').disabled=!CAN_EDIT;
-  document.querySelectorAll('#view [data-k]').forEach(el=>{if(!CAN_EDIT)el.readOnly=true;el.addEventListener('input',()=>{
+  document.querySelectorAll('#view [data-k]').forEach(el=>{if(!CAN_EDIT){el.readOnly=true;el.tabIndex=-1;}el.addEventListener('input',()=>{
     setK(MAN,el.dataset.k,el.value);DIRTY=true;
-    const m=el.dataset.k.match(/^pack\.(\w+)\./);if(m){const v=k=>+(getK(MAN,`pack.${m[1]}.${k}`)||0);const c=document.querySelector(`[data-sum="${m[1]}"]`);if(c)c.textContent=fmt(v('gt')+v('mt')+v('cmx'));}
+    const m=el.dataset.k.match(/^pack\.(\w+)\./);if(m){const c=document.querySelector(`[data-sum="${m[1]}"]`);if(c)c.textContent=fmt(packSum(m[1]));}
+    const w=el.dataset.k.match(/^mp\.(\w+)\.(\d)\./);if(w){const c=document.querySelector(`[data-short="${w[1]}.${w[2]}"]`);if(c)c.textContent=mpShort(w[1],w[2]);}
   });});
 }
 
 async function saveManual(){
   if(!CAN_EDIT||!SNAP)return;
+  const b=document.getElementById('btnSave');b.disabled=true;
   try{
     const r=await JPSMS.api.post('/one-page-report',{date:SNAP.date,data:MAN});
-    if(r&&r.ok===false)throw new Error(r.error||'Save failed');
-    DIRTY=false;UPD={updated_by:r&&r.updated_by};drawReport();
+    if(!r||r.ok===false)throw new Error((r&&r.error)||'Save failed');
+    DIRTY=false;UPD={updated_by:r.updated_by,updated_at:r.updated_at};drawReport();
     if(JPSMS.toast)JPSMS.toast('One Page Report saved','success');
-  }catch(e){if(JPSMS.toast)JPSMS.toast('Save failed: '+(e&&e.message||e),'error');}
+  }catch(e){if(JPSMS.toast)JPSMS.toast('Not saved: '+(e&&e.message||e),'error');}
+  finally{b.disabled=!CAN_EDIT;}
 }
 
 function initPage(){
   try{if(JPSMS.auth)JPSMS.auth.requireAuth();}catch(e){console.error('requireAuth:',e);}
   try{if(JPSMS.renderShell)JPSMS.renderShell('dpr');}catch(e){console.error('renderShell:',e);}
-  const t=new Date();if(t.getHours()<8)t.setDate(t.getDate()-1);   // before 08:00 the night shift is still yesterday's
-  document.getElementById('repDate').value=ymd(t);
-  document.getElementById('repDate').addEventListener('change',loadAll);
+  try{Object.keys(localStorage).filter(k=>k.startsWith('opr-day|')).forEach(k=>localStorage.removeItem(k));}catch(_){}   // old saved days, could be out of date
+  const el=document.getElementById('repDate');el.value=workDay();
+  const step=n=>{if(!el.value)return;const d=addDays(el.value,n);if(d>workDay())return;el.value=d;loadAll();};
+  el.addEventListener('change',()=>loadAll());
+  document.getElementById('btnPrev').addEventListener('click',()=>step(-1));
+  document.getElementById('btnNext').addEventListener('click',()=>step(1));
   document.getElementById('btnRefresh').addEventListener('click',()=>loadAll({force:true}));
   document.getElementById('btnPrint').addEventListener('click',()=>window.print());
   document.getElementById('btnSave').addEventListener('click',saveManual);
   window.addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue='';}});
-  // Live day: refresh the automatic blocks every 5 minutes while nobody is typing.
-  setInterval(()=>{if(!DIRTY&&SNAP&&(SNAP.done[0]<12||SNAP.done[1]<12)&&document.visibilityState==='visible')loadAll({quiet:true});},300000);
+  // Live day: refresh every 5 minutes while nobody is typing.
+  setInterval(()=>{const a=document.activeElement;if(!DIRTY&&!(a&&a.dataset&&a.dataset.k)&&SNAP&&(SNAP.done[0]<12||SNAP.done[1]<12)&&document.visibilityState==='visible')loadAll({quiet:true});},300000);
   loadAll();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initPage);else initPage();

@@ -191,8 +191,8 @@ fun FpaScreen(
                     Spacer(Modifier.height(14.dp))
                     if (s.savedFormUrl != null) {
                         SectionLabel("📋 Saved FPA form")
-                        AsyncImage(
-                            model = s.savedFormUrl,
+                        SavedPhoto(
+                            url = s.savedFormUrl, width = 800,
                             contentDescription = "Saved FPA form",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -216,8 +216,8 @@ fun FpaScreen(
                                 .height((((s.savedProductUrls.size + 2) / 3) * 116).dp)
                         ) {
                             items(s.savedProductUrls) { url ->
-                                AsyncImage(
-                                    model = url,
+                                SavedPhoto(
+                                    url = url, width = 360,
                                     contentDescription = "Product",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -257,8 +257,8 @@ fun FpaScreen(
                     Spacer(Modifier.height(16.dp))
                     if (s.savedFormUrl != null) {
                         SectionLabel("📋 Submitted FPA form")
-                        AsyncImage(
-                            model = s.savedFormUrl,
+                        SavedPhoto(
+                            url = s.savedFormUrl, width = 800,
                             contentDescription = "Submitted FPA form",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().height(200.dp)
@@ -378,6 +378,22 @@ fun FpaScreen(
             }
         }
     }
+}
+
+/**
+ * A photo already on the server, loaded as a small copy ([width] px); tap to zoom opens the
+ * full photo. Falls back to the full photo when the server has no small copy of it.
+ */
+@Composable
+private fun SavedPhoto(url: String?, width: Int, contentDescription: String, contentScale: ContentScale, modifier: Modifier) {
+    var useFull by remember(url) { mutableStateOf(false) }
+    val at = url?.indexOf("/uploads/qc-images/") ?: -1
+    val model = if (url == null || at < 0 || useFull) url
+        else url.substring(0, at) + "/api/qc/thumb?src=" + Uri.encode(url.substring(at), "/") + "&w=" + width
+    AsyncImage(
+        model = model, contentDescription = contentDescription, contentScale = contentScale,
+        onError = { useFull = true }, modifier = modifier
+    )
 }
 
 @Composable

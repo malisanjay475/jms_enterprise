@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Store Stock - JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-e34670640e.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/store-stock.css?v=3">
+</head>
+
+<body>
+    <div class="ss" id="ss">
+        <div class="hd">
+            <h1>Store Stock</h1>
+            <div class="tools">
+                <select class="inp" id="fac" aria-label="Factory" hidden></select>
+                <button class="btn" id="bRefresh" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                <button class="btn pri" id="bScan"><i class="bi bi-qr-code-scan"></i> Scan label</button>
+            </div>
+        </div>
+        <div class="tabs" id="tabs"></div>
+        <div id="view"></div>
+    </div>
+    <div class="ss-ovl" id="ovl" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="md" id="md"></div></div>
+    <div class="ss-ovl top" id="ask" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="md small" id="askMd"></div></div>
+    <div class="ss-ovl top" id="cam" role="dialog" aria-modal="true" aria-label="Scan"><div class="md small" id="camMd"></div></div>
+    <div class="ss-tip" id="tip" role="tooltip" hidden></div>
+    <div id="ss-print" aria-hidden="true"></div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="/assets/invoice-charts.js?v=2"></script>
+    <script src="/assets/store-label.js?v=2"></script>
+    <script src="/assets/store-stock.js?v=3"></script>
+</body>
+
+</html>

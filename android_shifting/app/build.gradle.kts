@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,11 +18,11 @@ android {
         // versionCode is set by CI (APP_VERSION_CODE = 1000 + run number) so it always
         // increases and phones auto-update. Local builds fall back to 1.
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.8.1"
+        versionName = "2.0.0"
 
         // Placeholder API address: the real server is the factory picked on the login screen
         // (data/FactoryServer.kt), which replaces this host. Shop-floor build: phones talk to the on-site LOCAL
-        // server over the factory Wi-Fi (no GPS geofence there), same as the QC app.
+        // server over the factory Wi-Fi. LOCAL servers have no GPS geofence, so the app asks for no location.
         //  - LOCAL factory server:            http://192.168.1.173:3001/  ← active
         //  - Production (https, anywhere):    https://jmsocean.cloud/
         //  - Staging (http, VPN/office):      http://72.62.228.195:9093/
@@ -71,6 +73,10 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 3; it.timeout.set(Duration.ofMinutes(3)) }
+    }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -100,18 +106,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.jakewharton.retrofit:retrofit2-kotlinx-serialization-converter:1.0.0")
 
-    // Camera label scanning: CameraX preview + ML Kit barcode scanner (bundled model,
-    // works offline and without Google Play services updates).
-    val cameraX = "1.3.4"
-    implementation("androidx.camera:camera-core:$cameraX")
-    implementation("androidx.camera:camera-camera2:$cameraX")
-    implementation("androidx.camera:camera-lifecycle:$cameraX")
-    implementation("androidx.camera:camera-view:$cameraX")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
-
-    // Location — the MAIN server's login geofence needs a GPS fix (LOCAL does not)
-    implementation("com.google.android.gms:play-services-location:21.3.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
-
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // JVM tests: the whole app against a fake JMS server (gradle testDebugUnitTest)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }

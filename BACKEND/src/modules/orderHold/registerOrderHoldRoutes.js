@@ -26,14 +26,13 @@
 const { getRequestUsername } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
 
-/* Role codes / labels with everything but letters and digits removed, so
-   'sr__ppc_manager', 'sr_ppc_manager' and 'Sr. PPC Manager' all match. */
-const HOLD_ROLES = new Set(['superadmin', 'admin', 'ppcassmanager', 'ppcasstmanager', 'ppcmanager', 'srppcmanager']);
+const accessEngine = require('../access/accessEngine');
+
 const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// Special right "planning.order_hold" in User Management (default: PPC roles, admin).
 function canManageHolds(u) {
-  if (!u) return false;
-  return HOLD_ROLES.has(norm(u.role_code)) || HOLD_ROLES.has(norm(u.role_label));
+  return !!u && accessEngine.hasRight(u, 'planning.order_hold');
 }
 function canSeeHoldHistory(u) {
   return !!u && norm(u.role_code) === 'superadmin';

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Print STD Label · JMS OCEAN</title>
+    <link href="/assets/vendor/fonts/g-5710dd5f5b.css" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <!--
+      Print STD Label (DPR menu). QC checks put their labels in a queue; nothing prints until
+      the JMS Supervisor picks the lines here and presses Print. The label PC then prints them
+      line by line, machine 1, 2, 3 ... and hour by hour, with a separator label per machine.
+      API: src/modules/jobLabels/labelQueue.js
+    -->
+    <style>
+.slp{--card:#fff;--ink:#17384c;--muted:#526d7f;--line:#d9e6ee;--soft:#f4f8fb;--primary:#024c81;
+  --good:#0b7a53;--good-bg:#e3f5ee;--warn:#8a4d00;--warn-bg:#fdf1dc;--bad:#b9322a;--bad-bg:#fbe7e5;--blue-bg:#e2eefb;
+  color:var(--ink);font-family:'Inter',system-ui,sans-serif;font-size:14px;line-height:1.45}
+.slp *{box-sizing:border-box}
+.slp [hidden]{display:none !important}
+.slp .wrap{width:100%;padding:4px 0 96px;display:flex;flex-direction:column;gap:14px}
+.slp h1{font-size:1.4rem;margin:0}
+.slp h2{font-size:1.02rem;margin:0}
+.slp .muted{color:var(--muted)}
+.slp .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0;padding:0;box-shadow:none}
+.slp .bar{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;padding:12px 16px}
+.slp .sp{flex:1}
+.slp button,.slp input{font:inherit}
+.slp button{cursor:pointer}
+.slp button:focus-visible,.slp input:focus-visible{outline:3px solid #7db4dc;outline-offset:2px}
+.slp .btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:600;min-height:40px;display:inline-flex;align-items:center;gap:7px}
+.slp .btn[aria-pressed="true"]{background:#eaf3fa;border-color:var(--primary);color:var(--primary)}
+.slp .btn:hover{background:var(--soft)}
+.slp .btn:disabled{opacity:.5;cursor:not-allowed}
+.slp .btn.go{background:var(--primary);border-color:var(--primary);color:#fff}
+.slp .btn.no{color:var(--bad);border-color:#e6b7b3}
+.slp .btn.sm{min-height:34px;padding:5px 11px;font-size:.85rem}
+.slp .state{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.85rem}
+.slp .state.on{background:var(--good-bg);color:var(--good)} .slp .state.off{background:var(--bad-bg);color:var(--bad)}
+.slp .tabs{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.slp .tabs button{border:0;background:transparent;padding:8px 14px;border-radius:8px;font-weight:600;color:var(--muted)}
+.slp .tabs button[aria-pressed="true"]{background:#fff;color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.slp .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:4px 16px 16px}
+.slp .ln{text-align:left;border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;color:var(--ink);display:grid;gap:2px}
+.slp .ln[aria-pressed="true"]{border-color:var(--primary);background:#eaf3fa}
+.slp .ln .t{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:1.1rem}
+.slp .ln .n{font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums}
+.slp .ln .n small{font-size:.82rem;font-weight:600;color:var(--muted)}
+.slp .mc{border-top:1px solid var(--line)}
+.slp .mc>summary{display:flex;align-items:center;gap:10px;padding:11px 16px;cursor:pointer;flex-wrap:wrap;list-style:none}
+.slp .mc>summary::-webkit-details-marker{display:none}
+.slp .mc>summary:hover{background:var(--soft)}
+.slp .mc .name{font-weight:700}
+.slp .mc .bi-chevron-right{transition:transform .15s;color:var(--muted)}
+.slp .mc[open] .bi-chevron-right{transform:rotate(90deg)}
+.slp .lh{padding:10px 16px;background:var(--soft);border-top:1px solid var(--line);font-weight:700;display:flex;gap:10px;align-items:center}
+.slp input[type=checkbox]{width:20px;height:20px;accent-color:var(--primary);flex:none;margin:0}
+.slp .tw{overflow-x:auto}
+.slp table{width:100%;border-collapse:collapse;font-size:.88rem;margin:0}
+.slp th{position:static;text-align:left;font-size:.76rem;color:var(--muted);font-weight:700;padding:7px 10px;background:#fff;border-bottom:1px solid var(--line);white-space:nowrap}
+.slp td{padding:8px 10px;border-bottom:1px solid #edf3f7;vertical-align:top}
+.slp td.num,.slp th.num{text-align:right;font-variant-numeric:tabular-nums}
+.slp .nw{white-space:nowrap}
+.slp .q{display:inline-block;padding:2px 9px;border-radius:6px;font-weight:800;font-size:.76rem;white-space:nowrap}
+.slp .q.o{background:var(--good-bg);color:var(--good)} .slp .q.h{background:var(--warn-bg);color:var(--warn)} .slp .q.r{background:var(--bad-bg);color:var(--bad)}
+.slp .s-PENDING{background:var(--warn-bg);color:var(--warn)} .slp .s-PRINTING{background:var(--blue-bg);color:#17508a}
+.slp .s-PRINTED{background:var(--good-bg);color:var(--good)} .slp .s-FAILED{background:var(--bad-bg);color:var(--bad)} .slp .s-CANCELLED{background:#eef2f5;color:#52646f}
+.slp .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:4px 16px 8px}
+.slp .fields label{display:grid;gap:4px;font-size:.85rem;font-weight:600;color:var(--muted);margin:0}
+.slp .fields input,.slp .fields select{font:inherit;color:var(--ink);background:#fff;border:1px solid #b9ccd8;border-radius:8px;padding:8px 10px;min-height:40px;width:100%;margin:0}
+.slp .qty{width:104px;text-align:right;font-weight:700;border:1px solid #b9ccd8;border-radius:8px;padding:6px 10px;min-height:38px;color:var(--ink);background:#fff;margin:0}
+.slp .empty{padding:36px 16px;text-align:center;color:var(--muted)}
+.slp .warnbox{padding:10px 16px;background:var(--warn-bg);color:var(--warn);border-radius:10px;font-weight:600}
+/* Daily report */
+.slp .state.today{background:var(--blue-bg);color:#17508a;font-variant-numeric:tabular-nums}
+.slp .fields.pick{grid-template-columns:repeat(2,minmax(150px,190px));padding:0}
+.slp .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:4px 16px 16px}
+.slp .cards>div{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.slp .cards b{display:block;font-size:1.45rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}
+.slp tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0;background:var(--soft)}
+.slp .rep{display:flex;flex-direction:column;gap:14px}
+@media (max-width:900px){.slp .cards{grid-template-columns:repeat(2,1fr)}}
+/* Missed labels */
+.slp .fields.mspick{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.slp .fields .wide{grid-column:span 2}
+.slp tr.blk td{color:var(--muted)}
+.slp tr.pick{cursor:pointer}
+.slp tr.pick:hover td{background:var(--soft)}
+.slp .why{max-width:340px}
+/* room on the right: the chat button floats there */
+.slp #btnPrint,.slp #msGo{margin-right:120px}
+.slp .foot{position:sticky;bottom:10px;z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+.slp .foot .sum{font-weight:700;font-size:1.02rem}
+.slp label.ck{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.slp dialog{border:1px solid var(--line);border-radius:14px;padding:20px;width:min(460px,92vw);color:var(--ink)}
+.slp dialog::backdrop{background:rgba(10,30,45,.45)}
+.slp dialog input[type=text]{width:100%;padding:10px 12px;border:1px solid #b9ccd8;border-radius:8px;margin:12px 0}
+.slp dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+@media (max-width:640px){.slp .lines{grid-template-columns:repeat(2,1fr)}.slp .foot .sp{display:none}.slp .fields .wide{grid-column:auto}.slp #btnPrint,.slp #msGo{margin-right:96px;flex:1;justify-content:center}}
+@media (prefers-reduced-motion:reduce){.slp *{transition:none !important}}
+    </style>
+</head>
+<body>
+<div class="main-content">
+<div class="slp"><div class="wrap">
+  <div class="card bar">
+    <div>
+      <h1><i class="bi bi-printer"></i> Print STD Label</h1>
+      <div class="muted">Labels checked by QC wait here. Choose the lines and press Print.</div>
+    </div>
+    <span class="sp"></span>
+    <span class="state today" id="today" hidden></span>
+    <span class="state" id="station" role="status"></span>
+    <button class="btn" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+  </div>
+  <div class="warnbox" id="warn" role="alert" hidden></div>
+
+  <div><div class="tabs" id="tabs">
+    <button data-tab="wait" aria-pressed="true">Waiting <b id="nWait"></b></button>
+    <button data-tab="miss" aria-pressed="false">Missed labels</button>
+    <button data-tab="part" aria-pressed="false">Part boxes <b id="nPart"></b></button>
+    <button data-tab="done" aria-pressed="false">Sent to printer <b id="nDone"></b></button>
+    <button data-tab="std" aria-pressed="false">SFG STD <b id="nStd"></b></button>
+    <button data-tab="rep" aria-pressed="false">Daily report</button>
+    <button data-tab="set" aria-pressed="false" id="tabSet" hidden>Settings</button>
+  </div></div>
+
+  <section data-view="wait">
+    <div class="card" id="waitCard">
+      <div class="bar"><h2>1. Choose lines</h2><span class="sp"></span>
+        <button class="btn sm" id="selAll">Select all lines</button><button class="btn sm" id="selNone">Clear</button></div>
+      <div class="lines" id="lines"></div>
+      <div class="bar" style="border-top:1px solid var(--line)"><h2>2. Check machines</h2><span class="muted">Labels print in this order.</span></div>
+      <div id="machines"></div>
+    </div>
+    <div class="card" id="waitEmpty" hidden><div class="empty">No labels waiting. When QC verifies an entry, its labels show here.</div></div>
+    <div class="card bar foot" id="foot" style="margin-top:14px">
+      <span class="sum" id="sum" role="status"></span>
+      <label class="ck"><input type="checkbox" id="sep"> Separator label before each machine</label>
+      <span class="sp"></span>
+      <button class="btn no" id="btnRemove">Remove</button>
+      <button class="btn go" id="btnPrint"><i class="bi bi-printer"></i> <span id="printText">Print</span></button>
+    </div>
+  </section>
+
+  <!-- Hours whose labels were never made, and printed ones to print again: missedLabels.js -->
+  <section data-view="miss" hidden>
+    <div class="card">
+      <div class="bar"><div><h2>Missed labels</h2><div class="muted">Hours QC checked, but whose labels were not made. Add them to the queue, then print them from Waiting.</div></div><span class="sp"></span>
+        <div class="tabs" id="msView" role="group" aria-label="Show">
+          <button data-ms="missed" aria-pressed="true">Not made</button><button data-ms="printed" aria-pressed="false">Print again</button></div></div>
+      <div class="fields mspick">
+        <label>From date<input type="date" id="msFrom"></label>
+        <label>From shift<select id="msShift"><option>Day</option><option>Night</option></select></label>
+        <label>To date<input type="date" id="msTo"></label>
+        <label>Line<select id="msLine"><option value="">All lines</option></select></label>
+        <label class="wide">Machine, order, job card or mould<input type="search" id="msFind" placeholder="Example: 5112 or HYD-300-6" autocomplete="off"></label>
+      </div>
+      <div class="bar" id="msChips"></div>
+      <div class="warnbox" id="msErr" role="alert" hidden style="margin:0 16px 12px"></div>
+      <div class="tw"><table><thead><tr><th><input type="checkbox" id="msAll" aria-label="Select all"></th><th>Hour</th><th>Machine</th><th>Job</th><th>Mould / colour</th><th>QC</th><th class="num">Pieces</th><th class="num">Labels</th><th id="msWhyH">Reason</th></tr></thead><tbody id="msRows"></tbody></table></div>
+    </div>
+    <div class="card bar foot" id="msFoot" style="margin-top:14px" hidden>
+      <span class="sum" id="msSum" role="status"></span><span class="sp"></span>
+      <button class="btn go" id="msGo" disabled></button>
+    </div>
+  </section>
+
+  <section data-view="part" hidden>
+    <div class="card">
+      <div class="bar"><div><h2>Pieces short of a full box</h2><div class="muted">They go into the next label of the same job by themselves. At job end, press Add to queue to make a part-box label.</div></div></div>
+      <div class="tw"><table><thead><tr><th>Line</th><th>Machine</th><th>Job card</th><th>Colour</th><th>QC</th><th class="num">Pieces</th><th>Last check</th><th></th></tr></thead><tbody id="parts"></tbody></table></div>
+    </div>
+  </section>
+
+  <section data-view="done" hidden>
+    <div class="card">
+      <div class="bar"><h2>Sent to the printer, last 2 days</h2><span class="sp"></span>
+        <button class="btn sm" id="retryAll" hidden><i class="bi bi-arrow-repeat"></i> Print all failed again</button></div>
+      <div class="tw"><table><thead><tr><th>Time</th><th>Line</th><th>Machine</th><th>Hour</th><th>Job card</th><th>Item / colour</th><th>QC</th><th class="num">Labels</th><th>State</th><th></th></tr></thead><tbody id="recent"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- STD SFG Qty changes entered by supervisors: src/modules/sfgStd -->
+  <section data-view="std" hidden>
+    <div class="rep">
+      <div class="warnbox" id="stdWarn" role="alert" hidden></div>
+      <div class="card">
+        <div class="bar"><div><h2>Waiting for your confirmation</h2><div class="muted">Mould Master changes only after you press Confirm. Labels of these moulds wait until then.</div></div><span class="sp"></span>
+          <button class="btn go" id="stdBulk" disabled>Confirm selected</button></div>
+        <div class="tw"><table><thead><tr><th><input type="checkbox" id="stdAll" aria-label="Select all"></th><th>Time</th><th>Machine</th><th>Mould</th><th class="num">STD now</th><th>Correct qty</th><th>Entered by</th><th></th></tr></thead><tbody id="stdWait"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="bar"><h2>Done, last 30 days</h2></div>
+        <div class="tw"><table><thead><tr><th>Mould</th><th class="num">Old STD</th><th class="num">Entered</th><th class="num">Final STD</th><th>Entered by</th><th>Result</th></tr></thead><tbody id="stdDone"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="rep" hidden>
+    <div class="rep">
+      <div class="card">
+        <div class="bar"><h2>Labels printed</h2><span class="sp"></span>
+          <button class="btn sm" data-range="0">Today</button><button class="btn sm" data-range="1">Yesterday</button>
+          <button class="btn sm" data-range="7">Last 7 days</button><button class="btn sm" data-range="m">This month</button></div>
+        <div class="bar"><div class="fields pick"><label>From<input type="date" id="repFrom"></label><label>To<input type="date" id="repTo"></label></div>
+          <span class="sp"></span><button class="btn" id="repXls" disabled><i class="bi bi-file-earmark-excel"></i> Download Excel</button></div>
+        <div class="cards" id="repCards" aria-live="polite"></div>
+        <div class="bar muted" style="padding-top:0">A day is from midnight to midnight. Planning Board labels and test labels are not counted. "Printed again" counts only from the day this report was added (v1.299.0).</div>
+      </div>
+      <div class="warnbox" id="repErr" role="alert" hidden></div>
+      <div class="card"><div class="bar"><h2>Day by day</h2></div><div class="tw"><table id="repDay"></table></div></div>
+      <div class="card"><div class="bar"><h2>By line</h2></div><div class="tw"><table id="repLine"></table></div></div>
+      <div class="card"><div class="bar"><h2>By person</h2></div><div class="tw"><table id="repUser"></table></div></div>
+      <div class="card"><div class="bar"><h2>By QC status</h2></div><div class="tw"><table id="repQc"></table></div></div>
+      <div class="card"><div class="bar"><h2>By machine</h2></div><div class="tw"><table id="repMc"></table></div></div>
+    </div>
+  </section>
+
+  <section data-view="set" hidden>
+    <div class="card" id="prCard" style="margin-bottom:14px">
+      <div class="bar"><div><h2>Label printer</h2>
+        <label class="ck" style="margin-top:8px"><input type="checkbox" id="prOn"> Print from this server straight to the printer (no label PC needed)</label>
+        <div class="muted">For a TSC printer on the factory network. Keep its address fixed in the router.</div></div></div>
+      <div class="fields">
+        <label>Printer address<input type="text" id="prHost" placeholder="192.168.1.123" inputmode="decimal" autocomplete="off"></label>
+        <label>Resolution<select id="prDpi"><option value="300">300 dpi (MH341)</option><option value="203">203 dpi</option><option value="600">600 dpi</option></select></label>
+        <label>Labels across the roll<select id="prAcross"><option value="2">2 (50 + 50 mm)</option><option value="1">1 (50 mm)</option></select></label>
+        <label>Print size %<input type="number" id="prScale" min="80" max="100"></label>
+        <label>Gap between labels, mm<input type="number" id="prGap" min="0" max="10" step="0.5"></label>
+        <label>Darkness (0-15)<input type="number" id="prDark" min="0" max="15"></label>
+        <label>Speed (2-6)<input type="number" id="prSpeed" min="2" max="6"></label>
+        <label>Move right, mm<input type="number" id="prX" min="-5" max="5" step="0.25"></label>
+        <label>Move down, mm<input type="number" id="prY" min="-5" max="5" step="0.25"></label>
+      </div>
+      <div class="bar"><button class="btn go" id="prSave">Save printer</button><button class="btn" id="prTest"><i class="bi bi-printer"></i> Print test label</button>
+        <button class="btn" id="prCal">Measure labels</button><span class="muted">Measure labels feeds a few blank labels. Use it after changing the roll size.</span></div>
+    </div>
+    <div class="card">
+      <div class="bar"><div><h2>Queue</h2><label class="ck" style="margin-top:8px"><input type="checkbox" id="auto"> When QC verifies, holds or rejects an entry, put its labels in this queue</label>
+        <div class="muted">Turn this off in a factory that does not print QC labels: waiting labels count against the plan quantity.</div></div></div>
+      <div class="bar" style="border-top:1px solid var(--line)"><div><h2>Label PCs that print without login</h2>
+        <div class="muted" id="devOff" hidden><b>Not used now: this server prints straight to the printer.</b></div>
+        <div class="muted">To link a PC: open JMS Label Printer on it, go to App &gt; QC Label Print Station, log in once as Admin and press Link this PC. Then log out.</div></div></div>
+      <div class="tw"><table><thead><tr><th>PC</th><th>Linked by</th><th>Last seen</th><th></th></tr></thead><tbody id="devices"></tbody></table></div>
+    </div>
+  </section>
+
+  <dialog id="dlg" aria-labelledby="dlgT"><form method="dialog">
+    <h2 id="dlgT"></h2><p class="muted" id="dlgM" style="margin:8px 0 0"></p>
+    <input type="text" id="dlgI" maxlength="200" aria-label="Reason">
+    <div class="acts"><button class="btn" value="no" formnovalidate>Back</button><button class="btn go" value="yes" id="dlgY"></button></div>
+  </form></dialog>
+</div></div>
+</div>
+
+<script src="/assets/app.min.js?v=1585"></script>
+<script>
+JPSMS.auth.requireAuth();
+JPSMS.renderShell('std_label_print');
+(function () {
+  'use strict';
+  // Quiet requests: no loading cover on the 5-second refresh, and this page shows its own errors.
+  const call = (url, opt) => JPSMS.api.request(url, { skipLoader: true, silentError: true, ...opt });
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NOLINE = 'No line';
+  const lineOf = j => j.line || NOLINE;
+  const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : (w.endsWith('x') ? 'es' : 's'));
+  const count = list => list.reduce((s, j) => s + (Number(j.label_count) || 0), 0);
+  const when = v => { const d = v ? new Date(v) : null; return !d || isNaN(d) ? '' : d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const day = v => { const p = String(v || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; };
+  const hour = j => esc([day(j.dpr_date), j.shift, j.hour_slot].filter(Boolean).join(' '));
+  const qc = s => '<span class="q ' + (/REJECT/i.test(s) ? 'r' : /HOLD|REWORK/i.test(s) ? 'h' : 'o') + '">' + esc(s) + '</span>';
+
+  let D = null;
+  let busy = false;
+  let tab = 'wait';
+  const lines = new Set();     // chosen lines
+  const skip = new Set();      // machines unticked inside a chosen line
+  const open = new Set();      // machines opened to see their labels
+  const key = j => lineOf(j) + '|' + j.machine;
+  const picked = () => (D ? D.queued.filter(j => lines.has(lineOf(j)) && !skip.has(key(j))) : []);
+
+  $('sep').checked = localStorage.getItem('jms_std_label_sep') !== '0';
+  $('sep').addEventListener('change', () => localStorage.setItem('jms_std_label_sep', $('sep').checked ? '1' : '0'));
+
+  /** Group consecutive jobs (the server sends them in print order). */
+  function groups(list, by) {
+    const out = [];
+    list.forEach(j => { const k = by(j); const g = out[out.length - 1]; if (g && g.k === k) g.jobs.push(j); else out.push({ k, jobs: [j] }); });
+    return out;
+  }
+
+  function renderWait() {
+    const q = D.queued;
+    const all = [];
+    q.forEach(j => { const k = lineOf(j); let g = all.find(x => x.k === k); if (!g) all.push(g = { k, jobs: [] }); g.jobs.push(j); });
+    [...lines].forEach(l => { if (!all.some(g => g.k === l)) lines.delete(l); });
+    $('waitCard').hidden = $('foot').hidden = !q.length;
+    $('waitEmpty').hidden = !!q.length;
+    $('lines').innerHTML = all.map(g => '<button class="ln" data-line="' + esc(g.k) + '" aria-pressed="' + lines.has(g.k) + '"><span class="t">' + esc(g.k)
+      + (lines.has(g.k) ? '<i class="bi bi-check-circle-fill" style="color:var(--primary)"></i>' : '') + '</span><span class="n">' + count(g.jobs) + ' <small>label' + (count(g.jobs) === 1 ? '' : 's')
+      + '</small></span><span class="muted">' + pl(new Set(g.jobs.map(j => j.machine)).size, 'machine') + '</span></button>').join('');
+
+    const shown = q.filter(j => lines.has(lineOf(j)));
+    $('machines').innerHTML = shown.length ? groups(shown, lineOf).map(L => '<div class="lh">' + esc(L.k) + '<span class="muted" style="font-weight:600">' + pl(count(L.jobs), 'label') + '</span></div>'
+      + groups(L.jobs, key).map(m => {
+        const st = [...new Set(m.jobs.map(j => j.qc_status))].map(qc).join(' ');
+        return '<details class="mc" data-mc="' + esc(m.k) + '"' + (open.has(m.k) ? ' open' : '') + '><summary><input type="checkbox" data-pick="' + esc(m.k) + '"' + (skip.has(m.k) ? '' : ' checked')
+          + ' aria-label="Print ' + esc(m.jobs[0].machine) + '"><i class="bi bi-chevron-right"></i><span class="name">' + esc(m.jobs[0].machine) + '</span><b>' + pl(count(m.jobs), 'label') + '</b>' + st
+          + '</summary><div class="tw"><table><thead><tr><th>Hour</th><th>Job card</th><th>Item / colour</th><th>QC</th><th class="num">Pieces</th><th class="num">Labels</th><th>Checked by</th></tr></thead><tbody>'
+          + m.jobs.map(j => '<tr><td class="nw">' + hour(j) + '</td><td class="nw">' + esc(j.jc_no) + '</td><td>' + esc(j.item_name) + (j.colour ? '<br><span class="muted">' + esc(j.colour) + '</span>' : '') + '</td><td>' + qc(j.qc_status)
+            + '</td><td class="num">' + esc(Number(j.pcs)) + '</td><td class="num"><b>' + esc(j.label_count) + '</b></td><td>' + esc(j.requested_by) + '<br><span class="muted nw">' + esc(when(j.created_at)) + '</span></td></tr>').join('')
+          + '</tbody></table></div></details>';
+      }).join('')).join('') : '<div class="empty">Choose one or more lines above.</div>';
+    renderSum();
+  }
+
+  function renderSum() {
+    const p = picked();
+    const n = count(p);
+    const ls = [...new Set(p.map(lineOf))];
+    $('sum').textContent = p.length ? pl(n, 'label') + ' · ' + pl(new Set(p.map(key)).size, 'machine') + ' · ' + ls.join(', ') : 'Nothing chosen';
+    $('printText').textContent = p.length ? 'Print ' + pl(n, 'label') : 'Print';
+    $('btnPrint').disabled = busy || !p.length || !D.can_print;
+    $('btnRemove').disabled = busy || !p.length || !D.can_print;
+  }
+
+  function render() {
+    const st = D.station;
+    const pr = D.printer && D.printer.enabled ? D.printer : null;   // this server prints by itself
+    const good = pr ? pr.ok : st.online;
+    $('station').className = 'state ' + (good ? 'on' : 'off');
+    $('station').innerHTML = '<i class="bi bi-' + (good ? 'check-circle-fill' : 'exclamation-triangle-fill') + '"></i> '
+      + (pr ? 'Printer: ' + esc(pr.ok ? pr.text : 'not ready') : (st.online ? 'Label PC is on' : 'Label PC is off') + (st.name ? ' (' + esc(st.name) + ')' : ''));
+    const warn = !D.can_print ? 'You can see the queue, but you do not have the right to print. Ask Admin to tick "Print STD labels" in User Management.'
+      : pr ? (pr.ok ? '' : pr.text + '. Labels you print now wait, and come out by themselves when the printer is ready.')
+      : !D.factory_server && !st.online ? 'This is the main website (' + location.host + '). QC labels wait on your factory\'s own server: open JMS there, then DPR > Print STD Label.'
+      : !st.online && D.is_admin ? 'No printer is set. Open Settings and add the label printer, or link a label PC. Labels you print now wait until then.'
+      : !st.online ? 'The label PC is not connected to ' + location.host + '. Labels you print now wait, and come out when it is on again.' : '';
+    $('warn').textContent = warn; $('warn').hidden = !warn;
+    const T = D.today;
+    $('today').hidden = !T;
+    if (T) $('today').textContent = 'Printed today: ' + num(T.labels) + (T.reprints ? ' + ' + num(T.reprints) + ' again' : '');
+    $('nWait').textContent = count(D.queued) || '';
+    $('nPart').textContent = D.parts.length || '';
+    const going = D.recent.filter(j => j.status !== 'PRINTED' && j.status !== 'CANCELLED');
+    $('nDone').textContent = going.length || '';
+    $('tabSet').hidden = !D.is_admin;
+    renderWait();
+
+    $('parts').innerHTML = D.parts.length ? D.parts.map(c => '<tr><td>' + esc(c.line) + '</td><td class="nw"><b>' + esc(c.machine) + '</b></td><td class="nw">' + esc(c.jc_no) + '</td><td>' + esc(c.colour) + '</td><td>' + qc(c.qc_status)
+      + '</td><td class="num"><b>' + esc(c.qty) + '</b></td><td class="nw">' + esc(when(c.updated_at)) + '</td><td><button class="btn sm" data-part="' + esc(c.carry_key) + '"' + (D.can_print && !busy ? '' : ' disabled') + '>Add to queue</button></td></tr>').join('')
+      : '<tr><td colspan="8" class="empty">No part boxes.</td></tr>';
+
+    const failed = D.recent.filter(j => j.status === 'FAILED' || j.stale);
+    $('retryAll').hidden = !failed.length || !D.can_print;
+    const NAME = { PENDING: 'Waiting for printer', PRINTING: 'Printing', PRINTED: 'Printed', FAILED: 'Failed', CANCELLED: 'Removed' };
+    $('recent').innerHTML = D.recent.length ? D.recent.map(j => {
+      const again = D.can_print && (j.status === 'PRINTED' || j.status === 'FAILED' || j.stale);
+      return '<tr><td class="nw">' + esc(when(j.printed_at || j.released_at || j.created_at)) + '</td><td class="nw">' + esc(j.line) + '</td><td class="nw"><b>' + esc(j.machine) + '</b></td><td class="nw">' + hour(j) + '</td><td class="nw">' + esc(j.jc_no) + '</td><td>' + esc(j.item_name)
+        + (j.colour ? '<br><span class="muted">' + esc(j.colour) + '</span>' : '') + '</td><td>' + qc(j.qc_status) + '</td><td class="num">' + esc(j.label_count) + '</td><td><span class="q s-' + esc(j.status) + '">' + esc(NAME[j.status] || j.status) + '</span>'
+        + (j.error ? '<br><span class="muted">' + esc(j.error) + '</span>' : '') + (j.released_by ? '<br><span class="muted">by ' + esc(j.released_by) + '</span>' : '') + '</td><td>'
+        + (again ? '<button class="btn sm" data-again="' + j.id + '"' + (busy ? ' disabled' : '') + '>Print again</button>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="10" class="empty">Nothing sent to the printer yet.</td></tr>';
+
+    $('auto').checked = D.auto_queue;
+    $('prCard').hidden = !D.factory_server;
+    $('devOff').hidden = !pr;
+    if (!prEdited) fillPrinter();
+    $('prSave').disabled = busy;
+    $('prTest').disabled = $('prCal').disabled = busy || prEdited || !D.printer;
+    $('devices').innerHTML = D.devices.length ? D.devices.map(d => '<tr><td><b>' + esc(d.name) + '</b></td><td>' + esc(d.created_by) + ', ' + esc(when(d.created_at)) + '</td><td>' + esc(when(d.last_seen_at) || 'Never')
+      + '</td><td><button class="btn sm no" data-dev="' + d.id + '">Remove link</button></td></tr>').join('') : '<tr><td colspan="4" class="empty">No PC is linked.</td></tr>';
+  }
+
+  // ---- Daily report ----
+  const num = n => Number(n || 0).toLocaleString('en-IN');
+  const dmy = v => String(v).split('-').reverse().join('-');
+  const shiftDay = (v, n) => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  let R = null;        // the report on screen
+  let repSeq = 0;      // only the newest answer is shown
+  const total = r => r.labels + r.reprints + r.separators;
+
+  /** Add up the rows per key, in the order the server sent them (line, machine number). */
+  function sumBy(rows, keyOf) {
+    const m = new Map();
+    rows.forEach(r => {
+      const k = keyOf(r);
+      let g = m.get(k);
+      if (!g) m.set(k, g = { k, line: r.line, labels: 0, reprints: 0, separators: 0, pieces: 0, machines: new Set() });
+      ['labels', 'reprints', 'separators', 'pieces'].forEach(c => { g[c] += Number(r[c]) || 0; });
+      g.machines.add(r.machine);
+    });
+    return [...m.values()];
+  }
+  function reportParts() {
+    const byName = (a, b) => String(a.k).localeCompare(String(b.k), 'en', { numeric: true });
+    return {
+      all: sumBy(R.rows, () => 'Total')[0] || { labels: 0, reprints: 0, separators: 0, pieces: 0, machines: new Set() },
+      day: sumBy(R.rows, r => r.day),
+      line: sumBy(R.rows, lineOf).sort(byName),
+      user: sumBy(R.rows, r => r.by_user || 'Not known').sort((a, b) => total(b) - total(a)),
+      qc: sumBy(R.rows, r => r.qc_status || 'Not known').sort((a, b) => total(b) - total(a)),
+      // rows come day by day: put the machines back in line and number order over all days
+      mc: sumBy(R.rows, r => lineOf(r) + '|' + r.machine).sort(byName)
+    };
+  }
+  const REP_COLS = [['QC labels', 'labels'], ['Printed again', 'reprints'], ['Separators', 'separators'], ['Total printed', null], ['Pieces', 'pieces']];
+  const cell = (g, c) => (c ? g[c] : total(g));
+  function repTable(id, heads, list, first, mcCol, all) {
+    const cols = '<td class="num">';
+    const nums = g => (mcCol ? cols + num(g.machines.size) + '</td>' : '') + REP_COLS.map(([, c]) => cols + (c ? num(cell(g, c)) : '<b>' + num(total(g)) + '</b>') + '</td>').join('');
+    $(id).innerHTML = '<thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + (mcCol ? '<th class="num">Machines</th>' : '') + REP_COLS.map(([t]) => '<th class="num">' + t + '</th>').join('') + '</tr></thead><tbody>'
+      + (list.length ? list.map(g => '<tr>' + first(g).map(v => '<td class="nw">' + v + '</td>').join('') + nums(g) + '</tr>').join('')
+        : '<tr><td class="empty" colspan="8">No labels printed in these days.</td></tr>') + '</tbody>'
+      + (list.length > 1 ? '<tfoot><tr><td colspan="' + heads.length + '">Total</td>' + nums(all) + '</tr></tfoot>' : '');
+  }
+  function renderReport() {
+    const p = reportParts();
+    const days = Math.max(1, p.day.length);
+    $('repCards').innerHTML = [['QC labels', p.all.labels, p.day.length > 1 ? num(Math.round(p.all.labels / days)) + ' a day, on ' + days + ' days' : ''],
+      ['Printed again', p.all.reprints, 'lost or damaged labels'], ['Separators', p.all.separators, 'NEXT MACHINE labels'], ['Total printed', total(p.all), 'labels used from the roll']]
+      .map(([t, n, s]) => '<div><span class="muted">' + t + '</span><b>' + num(n) + '</b><span class="muted">' + s + '</span></div>').join('');
+    repTable('repDay', ['Date'], p.day.slice().reverse(), g => ['<b>' + esc(dmy(g.k)) + '</b>'], true, p.all);
+    repTable('repLine', ['Line'], p.line, g => ['<b>' + esc(g.k) + '</b>'], true, p.all);
+    repTable('repUser', ['Person'], p.user, g => [esc(g.k)], false, p.all);
+    repTable('repQc', ['QC'], p.qc, g => [qc(g.k)], false, p.all);
+    repTable('repMc', ['Line', 'Machine'], p.mc, g => [esc(g.line || NOLINE), '<b>' + esc(g.k.split('|').pop()) + '</b>'], false, p.all);
+    $('repXls').disabled = !R.rows.length;
+    const today = D && D.today && D.today.date;
+    const on = { 0: [today, today] };
+    if (today) { on[1] = [shiftDay(today, -1), shiftDay(today, -1)]; on[7] = [shiftDay(today, -6), today]; on.m = [today.slice(0, 8) + '01', today]; }
+    document.querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', !!on[b.dataset.range] && on[b.dataset.range][0] === R.from && on[b.dataset.range][1] === R.to));
+  }
+  async function loadReport() {
+    if (!$('repFrom').value && D && D.today) $('repFrom').value = $('repTo').value = D.today.date;
+    const from = $('repFrom').value, to = $('repTo').value;
+    if (!from || !to) return;
+    const seq = ++repSeq;
+    try {
+      const r = await call('/label-queue/report?from=' + from + '&to=' + to);
+      if (seq !== repSeq) return;
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      R = r.data;
+      $('repErr').hidden = true;
+      renderReport();
+    } catch (e) {
+      if (seq !== repSeq) return;
+      $('repErr').hidden = false;
+      $('repErr').textContent = (e.message || String(e)) + (R ? ' The numbers below are for ' + dmy(R.from) + ' to ' + dmy(R.to) + '.' : '');
+    }
+  }
+  async function reportExcel() {
+    if (!R) return;
+    if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/jsdelivr/xlsx@0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the Excel tool.')); document.head.appendChild(s); });
+    const p = reportParts();
+    const wb = XLSX.utils.book_new();
+    const add = (name, heads, list, first, mcCol) => {
+      const line = g => [...(mcCol ? [g.machines.size] : []), ...REP_COLS.map(([, c]) => cell(g, c))];
+      const rows = [[...heads, ...(mcCol ? ['Machines'] : []), ...REP_COLS.map(c => c[0])], ...list.map(g => [...first(g), ...line(g)]), ['Total', ...heads.slice(1).map(() => ''), ...line(p.all)]];
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols'] = rows[0].map((h, i) => ({ wch: i < heads.length ? 22 : 14 }));
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    };
+    add('Day by day', ['Date'], p.day, g => [dmy(g.k)], true);
+    add('By line', ['Line'], p.line, g => [g.k], true);
+    add('By machine', ['Line', 'Machine'], p.mc, g => [g.line || NOLINE, g.k.split('|').pop()], false);
+    add('By person', ['Person'], p.user, g => [g.k], false);
+    add('By QC status', ['QC'], p.qc, g => [g.k], false);
+    const all = [['Date', 'Line', 'Machine', 'QC', 'Person', ...REP_COLS.map(c => c[0])], ...R.rows.map(r => [dmy(r.day), lineOf(r), r.machine, r.qc_status, r.by_user, ...REP_COLS.map(([, c]) => cell(r, c))])];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(all), 'All rows');
+    XLSX.writeFile(wb, 'STD_Labels_' + R.from + (R.to === R.from ? '' : '_to_' + R.to) + '.xlsx');
+  }
+  document.querySelectorAll('[data-range]').forEach(b => { b.onclick = () => {
+    if (!D || !D.today) return;
+    const t = D.today.date, k = b.dataset.range;
+    $('repTo').value = k === '1' ? shiftDay(t, -1) : t;
+    $('repFrom').value = k === 'm' ? t.slice(0, 8) + '01' : shiftDay(t, k === '7' ? -6 : -Number(k));
+    loadReport();
+  }; });
+  $('repFrom').onchange = $('repTo').onchange = loadReport;
+  $('repXls').onclick = () => reportExcel().catch(e => JPSMS.toast(e.message || String(e), 'error'));
+
+  let prEdited = false;   // do not overwrite what the Admin is typing
+  const PR = { prDpi: 'dpi', prAcross: 'across', prScale: 'scalePct', prGap: 'gapMm', prDark: 'density', prSpeed: 'speed', prX: 'offsetXmm', prY: 'offsetYmm' };
+  const PR_NEW = { dpi: 300, across: 2, scalePct: 93, gapMm: 2, density: 10, speed: 3, offsetXmm: 0, offsetYmm: 0 };
+  function fillPrinter() {
+    const p = D.printer || { enabled: false, host: '', settings: PR_NEW };
+    $('prOn').checked = p.enabled; $('prHost').value = p.host;
+    Object.keys(PR).forEach(id => { $(id).value = p.settings[PR[id]]; });
+  }
+
+  // ---- SFG STD: qty entered by supervisors, confirmed here, then Mould Master changes ----
+  let S = null, stdSig = '';
+  const stdSel = new Set();
+  const stdQty = new Map();    // qty the JMS Supervisor typed; a newer entry of the supervisor drops it
+  const stdKey = r => r.id + '|' + r.entered_qty;
+  const std = v => (Number(v) > 0 ? num(v) : 'Blank');
+  function renderStd(force) {
+    if (!S) return;
+    const w = S.waiting;
+    const sig = JSON.stringify([S, busy]);
+    if (!force && sig === stdSig) return;
+    stdSig = sig;
+    const keys = new Set(w.map(stdKey));
+    [...stdSel].forEach(k => { if (!keys.has(k)) stdSel.delete(k); });
+    [...stdQty.keys()].forEach(k => { if (!keys.has(k)) stdQty.delete(k); });
+    const off = S.can_confirm && !busy ? '' : ' disabled';
+    const typing = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.qty : '';
+    $('nStd').textContent = w.length || '';
+    $('stdWait').innerHTML = w.length ? w.map(r => {
+      const k = esc(stdKey(r));
+      return '<tr><td><input type="checkbox" data-sel="' + k + '"' + (stdSel.has(stdKey(r)) ? ' checked' : '') + off + ' aria-label="Select ' + esc(r.mould_name) + '"></td><td class="nw">' + esc(when(r.entered_at)) + '</td><td class="nw"><b>' + esc(r.machine) + '</b></td><td><b>' + esc(r.mould_name)
+        + '</b><br><span class="muted">' + esc(r.mould_number) + '</span>' + (r.checks ? '<br><span class="muted">Labels of ' + pl(r.checks, 'QC check') + ' wait</span>' : '') + '</td><td class="num">' + std(r.std_now) + '</td><td><input class="qty" type="text" inputmode="numeric" maxlength="6" data-qty="' + k + '" value="'
+        + esc(stdQty.has(stdKey(r)) ? stdQty.get(stdKey(r)) : r.entered_qty) + '"' + off + ' aria-label="Correct qty ' + esc(r.mould_name) + '"></td><td>' + esc(r.entered_by) + '</td><td class="nw"><button class="btn sm go" data-ok="' + k + '"' + off + '>Confirm</button> <button class="btn sm no" data-rej="' + k + '"' + off + '>Reject</button></td></tr>';
+    }).join('') : '<tr><td colspan="8" class="empty">No SFG STD changes waiting.</td></tr>';
+    $('stdDone').innerHTML = S.done.length ? S.done.map(r => {
+      const ok = r.status === 'CONFIRMED';
+      return '<tr><td><b>' + esc(r.mould_name) + '</b><br><span class="muted">' + esc(r.mould_number) + '</span></td><td class="num">' + std(r.old_std) + '</td><td class="num">' + num(r.entered_qty) + '</td><td class="num"><b>' + (ok ? num(r.final_qty) : std(r.old_std)) + '</b></td><td>' + esc(r.entered_by)
+        + '<br><span class="muted">' + esc([r.machine, when(r.entered_at)].filter(Boolean).join(', ')) + '</span></td><td><span class="q ' + (ok ? 'o' : 'r') + '">' + (ok ? 'Confirmed' : 'Rejected') + '</span>' + (r.reason ? ' ' + esc(r.reason) : '') + (r.apply_note ? '<br>' + esc(r.apply_note) : '')
+        + '<br><span class="muted">' + esc(r.decided_by) + ', ' + esc(when(r.decided_at)) + '</span></td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">Confirmed and rejected entries show here.</td></tr>';
+    if (typing) { const i = [...$('stdWait').querySelectorAll('[data-qty]')].find(x => x.dataset.qty === typing); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    renderStdBar();
+    $('stdWarn').hidden = S.can_confirm;
+    if (!S.can_confirm) $('stdWarn').textContent = 'You can see the list, but you do not have the right to confirm. Ask Admin to tick "Confirm SFG STD changes" in User Management.';
+  }
+  function renderStdBar() {
+    const n = stdSel.size;
+    $('stdBulk').disabled = busy || !n || !S.can_confirm;
+    $('stdBulk').textContent = n ? 'Confirm ' + n + ' selected' : 'Confirm selected';
+    $('stdAll').checked = n > 0 && n === S.waiting.length;
+    $('stdAll').indeterminate = n > 0 && n < S.waiting.length;
+    $('stdAll').disabled = !S.waiting.length || !S.can_confirm;
+  }
+  async function loadStd() {
+    try {
+      const r = await call('/sfg-std');
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      S = r.data;
+      renderStd();
+    } catch (e) {
+      $('stdWarn').hidden = false;
+      $('stdWarn').textContent = 'Could not load the SFG STD list: ' + (e.message || e);
+      stdSig = '';
+    }
+  }
+  function confirmStd(rows) {
+    const items = rows.map(r => ({ id: r.id, entered: r.entered_qty, qty: String(stdQty.has(stdKey(r)) ? stdQty.get(stdKey(r)) : r.entered_qty).trim() }));
+    const bad = items.findIndex(i => !/^\d+$/.test(i.qty) || Number(i.qty) < 1);
+    if (bad >= 0) {
+      JPSMS.toast(rows[bad].mould_name + ': enter a whole number above 0.', 'error');
+      const i = [...$('stdWait').querySelectorAll('[data-qty]')].find(x => x.dataset.qty === stdKey(rows[bad])); if (i) i.focus();
+      return;
+    }
+    send('/sfg-std/confirm', { items }, d => 'Mould Master ' + (S.local ? 'will be ' : '') + 'updated for ' + pl(d.confirmed, 'mould') + '.' + (d.errors.length ? ' Not done: ' + d.errors.join(' ') : ''));
+  }
+  const stdRow = k => S.waiting.find(r => stdKey(r) === k);
+  $('stdWait').addEventListener('input', e => { if (e.target.dataset.qty) stdQty.set(e.target.dataset.qty, e.target.value); });
+  $('stdWait').addEventListener('change', e => {
+    const k = e.target.dataset.sel; if (!k) return;
+    if (e.target.checked) stdSel.add(k); else stdSel.delete(k);
+    renderStdBar();
+  });
+  $('stdAll').onchange = () => { stdSel.clear(); if ($('stdAll').checked) S.waiting.forEach(r => stdSel.add(stdKey(r))); renderStd(true); };
+  $('stdBulk').onclick = () => { if (D) confirmStd(S.waiting.filter(r => stdSel.has(stdKey(r)))); };
+  $('stdWait').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ok],[data-rej]'); if (!b || !D) return;
+    const r = stdRow(b.dataset.ok || b.dataset.rej); if (!r) return;
+    if (b.dataset.ok) return confirmStd([r]);
+    const reason = await ask('Reject this change?', r.mould_name + ': STD stays ' + std(r.std_now) + '.' + ' No labels of this job print until the supervisor confirms the qty again.', 'Reject', true);
+    if (reason) send('/sfg-std/reject', { id: r.id, entered: r.entered_qty, reason }, () => 'Rejected. Mould Master is not changed. Labels wait until the supervisor confirms again.');
+  });
+
+  let loading = null;
+  function load() {
+    if (loading) return loading;
+    loading = (async () => {
+      try {
+        const [r] = await Promise.all([call('/label-queue'), loadStd()]);
+        if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+        D = r.data;
+        render();
+      } catch (e) {
+        $('warn').hidden = false;
+        $('warn').textContent = 'Could not load the queue: ' + (e.message || e);
+      } finally { loading = null; }
+    })();
+    return loading;
+  }
+
+  // ---- Missed labels ----
+  let M = null;               // the hours on screen
+  let msSeq = 0;              // only the newest answer is shown
+  let msView = 'missed';      // or 'printed'
+  let msShow = 'can';         // can | blocked (missed), all (printed)
+  const msPick = new Set();
+  const msKey = r => (msView === 'printed' ? String(r.id) : r.id + '|' + r.status);
+  const isPrinted = () => msView === 'printed';
+  /** Rows of the chosen line and search text. */
+  function msFiltered() {
+    const line = $('msLine').value;
+    const words = $('msFind').value.toLowerCase().split(/\s+/).filter(Boolean);
+    return M.rows.filter(r => (!line || lineOf(r) === line) && (!words.length || (() => {
+      const t = [r.machine, r.order_no, r.jc_no, r.plan_id, r.mould_name, r.colour].join(' ').toLowerCase();
+      return words.every(w => t.includes(w));
+    })()));
+  }
+  const msShown = () => msFiltered().filter(r => isPrinted() || r.blocked === (msShow === 'blocked'));
+  const msChosen = () => (M ? msFiltered().filter(r => !r.blocked && msPick.has(msKey(r))) : []);
+
+  /**
+   * Labels each ticked hour will make, counted like the server does: pieces short of a box
+   * go into the next hour of the same job, colour and QC status, up to the plan qty.
+   */
+  function msCount(rows) {
+    const carry = { ...M.carry };
+    const left = {};
+    const n = new Map();
+    let labels = 0;
+    rows.forEach(r => {
+      const j = M.jobs[r.job];
+      if (left[r.job] === undefined) left[r.job] = j.remaining;
+      const total = (carry[r.carry_key] || 0) + r.qty;
+      const full = Math.floor(total / j.std);
+      if (full && !left[r.job]) { n.set(msKey(r), null); return; }   // plan qty is used up
+      const make = Math.min(full, left[r.job]);
+      left[r.job] -= make;
+      carry[r.carry_key] = total - make * j.std;
+      labels += make;
+      n.set(msKey(r), make);
+    });
+    const keys = new Set(rows.map(r => r.carry_key));
+    return { labels, n, part: [...keys].reduce((s, k) => s + (carry[k] || 0), 0) };
+  }
+
+  function renderMissed() {
+    if (!M) return;
+    const all = msFiltered();
+    const can = all.filter(r => !r.blocked).length;
+    const names = [...new Set(M.rows.map(lineOf))];
+    const cur = $('msLine').value;
+    $('msLine').innerHTML = '<option value="">All lines</option>' + names.map(l => '<option' + (l === cur ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+    $('msChips').hidden = isPrinted();
+    $('msChips').innerHTML = [['can', 'Can be added', can], ['blocked', 'Cannot be added yet', all.length - can]]
+      .map(([k, t, c]) => '<button class="btn sm" data-show="' + k + '" aria-pressed="' + (msShow === k) + '">' + t + ' <b>' + c + '</b></button>').join('');
+    const rows = msShown();
+    const may = D && D.can_print;
+    const picks = msChosen();
+    const c = isPrinted() ? null : msCount(picks);
+    $('msWhyH').textContent = isPrinted() ? 'Last print' : 'Reason';
+    const LIMIT = 500;   // a long list makes the page slow
+    $('msRows').innerHTML = rows.length ? groups(rows.slice(0, LIMIT), lineOf).map(L => '<tr><td colspan="9" class="lh" style="display:table-cell">' + esc(L.k) + '</td></tr>' + L.jobs.map(r => {
+      const on = msPick.has(msKey(r));
+      const n = isPrinted() ? r.label_count : on && !r.blocked ? c.n.get(msKey(r)) : undefined;
+      const std = !isPrinted() && r.job ? M.jobs[r.job].std : 0;
+      return '<tr class="' + (r.blocked ? 'blk' : 'pick') + '"><td>' + (r.blocked ? '' : '<input type="checkbox" data-ms-pick="' + esc(msKey(r)) + '"' + (on ? ' checked' : '') + (may && !busy ? '' : ' disabled') + ' aria-label="' + esc(r.machine + ' ' + r.hour_slot) + '">')
+        + '</td><td class="nw">' + hour(r) + '</td><td class="nw"><b>' + esc(r.machine) + '</b></td><td class="nw">' + esc(r.order_no) + '<br><span class="muted">' + esc(r.jc_no) + '</span></td><td>' + esc(r.mould_name)
+        + (r.colour ? '<br><span class="muted">' + esc(r.colour) + '</span>' : '') + '</td><td>' + qc(r.qc_status) + '</td><td class="num">' + num(isPrinted() ? r.pcs : r.qty) + (std ? '<br><span class="muted nw">' + num(std) + ' a box</span>' : '')
+        + '</td><td class="num"><b>' + (n === undefined ? '' : n === null ? 'Plan full' : num(n)) + '</b></td><td class="why">'
+        + (isPrinted() ? '<span class="q s-' + esc(r.status) + '">' + (r.status === 'FAILED' ? 'Failed' : 'Printed') + '</span> <span class="nw">' + esc(when(r.printed_at || r.released_at)) + '</span>' + (r.error ? '<br><span class="muted">' + esc(r.error) + '</span>' : '')
+          : esc(r.reason) + (r.verified_by ? '<br><span class="muted">QC: ' + esc(r.verified_by) + ', ' + esc(when(r.verified_at)) + '</span>' : '')) + '</td></tr>';
+    }).join('')).join('') + (rows.length > LIMIT ? '<tr><td colspan="9" class="empty">Showing the first ' + LIMIT + ' of ' + num(rows.length) + '. Choose a line or type a machine to see the rest.</td></tr>' : '') : '<tr><td colspan="9" class="empty">' + (isPrinted() ? 'No labels were printed for these hours.' : msShow === 'can' ? 'No missed labels here.' + (all.length - can ? ' See "Cannot be added yet" for ' + pl(all.length - can, 'hour') + '.' : '') : 'Nothing here.') + '</td></tr>';
+    const free = rows.filter(r => !r.blocked);
+    const ticked = free.filter(r => msPick.has(msKey(r))).length;
+    $('msAll').checked = !!free.length && ticked === free.length;
+    $('msAll').indeterminate = ticked > 0 && ticked < free.length;
+    $('msAll').disabled = !free.length || !may || busy;
+    $('msFoot').hidden = !isPrinted() && msShow === 'blocked';
+    const labels = isPrinted() ? count(picks) : c.labels;
+    $('msSum').textContent = !picks.length ? 'Nothing chosen' : pl(picks.length, 'hour') + ' · ' + pl(labels, 'label') + (!isPrinted() && c.part ? ' · ' + num(c.part) + ' pcs go to Part boxes' : '');
+    $('msGo').innerHTML = isPrinted() ? '<i class="bi bi-printer"></i> Print again' : '<i class="bi bi-plus-lg"></i> Add to queue';
+    $('msGo').disabled = busy || !picks.length || !may;
+  }
+
+  async function loadMissed() {
+    if (!$('msFrom').value && D && D.today) { $('msFrom').value = shiftDay(D.today.date, -1); $('msTo').value = D.today.date; }
+    const from = $('msFrom').value, to = $('msTo').value;
+    if (!from || !to) return;
+    const seq = ++msSeq;
+    const view = msView;
+    M = null; msPick.clear();
+    $('msErr').hidden = true; $('msFoot').hidden = true; $('msChips').hidden = true;
+    $('msRows').innerHTML = '<tr><td colspan="9" class="empty">Loading…</td></tr>';
+    try {
+      const r = await call('/label-queue/missed?from=' + from + '&shift=' + $('msShift').value + '&to=' + to + '&view=' + view);
+      if (seq !== msSeq) return;
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      M = r.data;
+      renderMissed();
+    } catch (e) {
+      if (seq !== msSeq) return;
+      $('msRows').innerHTML = '';
+      $('msErr').textContent = e.message || String(e); $('msErr').hidden = false;
+    }
+  }
+
+  /** Oldest first, in turns of 50: pieces short of a box go into the next hour's label. */
+  async function addMissed() {
+    const units = msChosen().map(r => ({ id: r.id, status: r.status }));
+    if (busy || !units.length) return;
+    busy = true; render(); renderMissed();
+    const t = { labels: 0, waiting: 0, already: 0, skipped: [] };
+    let error = '';
+    try {
+      for (let i = 0; i < units.length; i += 50) {
+        $('msSum').textContent = 'Adding ' + Math.min(i + 50, units.length) + ' of ' + units.length + '…';
+        const r = await call('/label-queue/missed', { method: 'POST', body: JSON.stringify({ units: units.slice(i, i + 50) }) });
+        if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+        t.labels += r.data.labels; t.waiting += r.data.waiting; t.already += r.data.already; t.skipped.push(...r.data.skipped);
+      }
+    } catch (e) { error = e.message || String(e); }
+    busy = false;
+    if (loading) await loading;
+    await load();
+    await loadMissed();
+    const info = [];
+    if (error) info.push(error);
+    if (t.waiting) info.push(pl(t.waiting, 'hour') + ' wait' + (t.waiting === 1 ? 's' : '') + ' for the SFG STD confirmation.');
+    if (t.already) info.push(pl(t.already, 'hour') + ' had labels already.');
+    if (t.skipped.length) info.push(pl(t.skipped.length, 'hour') + ' not added: ' + t.skipped[0].place + ': ' + t.skipped[0].error);
+    if (info.length) { $('msErr').textContent = info.join(' '); $('msErr').hidden = false; }
+    JPSMS.toast(pl(t.labels, 'label') + ' added to Waiting.', error || !t.labels ? 'error' : 'success');
+  }
+
+  function ask(title, text, yes, reason) {
+    return new Promise(resolve => {
+      const d = $('dlg');
+      $('dlgT').textContent = title; $('dlgM').textContent = text; $('dlgY').textContent = yes;
+      $('dlgI').hidden = !reason; $('dlgI').required = !!reason; $('dlgI').value = ''; $('dlgI').placeholder = 'Type the reason';
+      d.returnValue = 'no';
+      d.onclose = () => resolve(d.returnValue === 'yes' ? (reason ? $('dlgI').value.trim() : true) : null);
+      d.showModal();
+      (reason ? $('dlgI') : $('dlgY')).focus();
+    });
+  }
+
+  async function send(url, body, done) {
+    if (busy) return;
+    busy = true; render(); renderStd();
+    try {
+      const r = await call(url, { method: 'POST', body: JSON.stringify(body) });
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      JPSMS.toast(done(r.data || {}), 'success');
+      return true;
+    } catch (e) {
+      JPSMS.toast(e.message || String(e), 'error');
+    } finally {
+      busy = false;
+      if (loading) await loading;
+      await load();
+    }
+  }
+  const sent = d => pl(d.labels, 'label') + ' sent to the ' + (D.printer && D.printer.enabled ? 'printer' : 'label PC') + (d.skipped ? '. ' + d.skipped + ' already sent before.' : '.');
+
+  $('lines').addEventListener('click', e => {
+    const b = e.target.closest('[data-line]'); if (!b) return;
+    const l = b.dataset.line;
+    if (lines.has(l)) lines.delete(l); else { lines.add(l); [...skip].forEach(k => { if (k.startsWith(l + '|')) skip.delete(k); }); }
+    renderWait();
+    const again = [...$('lines').children].find(x => x.dataset.line === l); if (again) again.focus();
+  });
+  $('selAll').onclick = () => { D.queued.forEach(j => lines.add(lineOf(j))); skip.clear(); renderWait(); };
+  $('selNone').onclick = () => { lines.clear(); skip.clear(); renderWait(); };
+  $('machines').addEventListener('change', e => {
+    const k = e.target.dataset.pick; if (!k) return;
+    if (e.target.checked) skip.delete(k); else skip.add(k);
+    renderSum();
+  });
+  $('machines').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.mc; if (k) { if (e.target.open) open.add(k); else open.delete(k); } }, true);
+  $('btnPrint').onclick = () => { const p = picked(); if (p.length) send('/label-queue/print', { ids: p.map(j => j.id), separators: $('sep').checked }, sent); };
+  $('btnRemove').onclick = async () => {
+    const p = picked(); if (!p.length) return;
+    const reason = await ask('Remove ' + pl(count(p), 'label') + '?', 'They will not print, and the plan quantity gets them back. QC can add them again from the QC app.', 'Remove', true);
+    if (reason) send('/label-queue/cancel', { ids: p.map(j => j.id), reason }, () => 'Labels removed from the queue.');
+  };
+  $('parts').addEventListener('click', e => {
+    const b = e.target.closest('[data-part]'); if (!b) return;
+    send('/label-queue/part-box', { carry_key: b.dataset.part }, d => pl(d.labels, 'label') + ' added to Waiting.');
+  });
+  $('recent').addEventListener('click', async e => {
+    const b = e.target.closest('[data-again]'); if (!b) return;
+    const j = D.recent.find(x => x.id === Number(b.dataset.again)); if (!j) return;
+    if (j.status === 'PRINTED' && !(await ask('Print again?', pl(Number(j.label_count), 'label') + ' of ' + j.machine + '. Use this only if the labels are lost or damaged.', 'Print again'))) return;
+    send('/label-queue/print', { ids: [j.id], reprint: true, separators: false }, sent);
+  });
+  $('retryAll').onclick = () => send('/label-queue/print', { ids: D.recent.filter(j => j.status === 'FAILED' || j.stale).map(j => j.id), reprint: true, separators: $('sep').checked }, sent);
+  $('auto').onchange = () => send('/label-queue/settings', { auto_queue: $('auto').checked }, () => 'Saved.');
+  $('prCard').addEventListener('input', () => { prEdited = true; $('prTest').disabled = $('prCal').disabled = true; });
+  $('prSave').onclick = async () => {
+    const settings = { ...((D.printer || {}).settings || {}) };
+    Object.keys(PR).forEach(id => { settings[PR[id]] = Number($(id).value); });
+    const ok = await send('/label-queue/printer', { enabled: $('prOn').checked, host: $('prHost').value.trim(), settings }, () => 'Printer saved.');
+    if (ok) { prEdited = false; render(); }
+  };
+  $('prTest').onclick = () => send('/label-queue/printer/test', { what: 'test' }, () => 'Test label printed.');
+  $('prCal').onclick = () => send('/label-queue/printer/test', { what: 'calibrate' }, () => 'The printer measured the labels.');
+  $('devices').addEventListener('click', async e => {
+    const b = e.target.closest('[data-dev]'); if (!b) return;
+    if (await ask('Remove this link?', 'The PC stops printing until an Admin links it again.', 'Remove link')) send('/label-queue/devices/' + b.dataset.dev + '/remove', {}, () => 'Link removed.');
+  });
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    tab = b.dataset.tab;
+    document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== tab; });
+    if (tab === 'rep') loadReport();
+    if (tab === 'miss') loadMissed();
+  });
+  ['msFrom', 'msShift', 'msTo'].forEach(id => { $(id).onchange = loadMissed; });
+  // Another line or search: what is no longer on screen must not stay ticked.
+  const msNarrow = () => { if (!M) return; const on = new Set(msFiltered().map(msKey)); [...msPick].forEach(k => { if (!on.has(k)) msPick.delete(k); }); renderMissed(); };
+  $('msLine').onchange = msNarrow;
+  $('msFind').oninput = msNarrow;
+  $('msView').addEventListener('click', e => {
+    const b = e.target.closest('[data-ms]'); if (!b || busy) return;
+    msView = b.dataset.ms;
+    document.querySelectorAll('#msView button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    loadMissed();
+  });
+  $('msChips').addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (!b) return; msShow = b.dataset.show; renderMissed(); });
+  $('msAll').onchange = e => { msShown().filter(r => !r.blocked).forEach(r => { if (e.target.checked) msPick.add(msKey(r)); else msPick.delete(msKey(r)); }); renderMissed(); };
+  $('msRows').addEventListener('click', e => {
+    const box = e.target.closest('tr.pick') && e.target.closest('tr.pick').querySelector('[data-ms-pick]');
+    if (!box || box.disabled) return;
+    const k = box.dataset.msPick;
+    if (msPick.has(k)) msPick.delete(k); else msPick.add(k);
+    renderMissed();
+    const again = [...document.querySelectorAll('[data-ms-pick]')].find(x => x.dataset.msPick === k); if (again) again.focus({ preventScroll: true });
+  });
+  $('msGo').onclick = async () => {
+    if (!isPrinted()) return addMissed();
+    const p = msChosen(); if (!p.length) return;
+    if (!(await ask('Print ' + pl(count(p), 'label') + ' again?', 'Use this only if the labels are lost or damaged. They count as "Printed again" in the Daily report.', 'Print again'))) return;
+    if (await send('/label-queue/print', { ids: p.map(r => r.id), reprint: true, separators: $('sep').checked }, sent)) loadMissed(); else renderMissed();
+  };
+  $('btnRefresh').onclick = () => { load(); if (tab === 'rep') loadReport(); if (tab === 'miss' && !busy) loadMissed(); };
+
+  load();
+  // Do not redraw under someone's hand: skip while a dialog is open or the tab is hidden.
+  setInterval(() => { if (!document.hidden && !busy && !$('dlg').open) load(); }, 5000);
+  setInterval(() => { if (!document.hidden && tab === 'rep') loadReport(); }, 60000);
+})();
+</script>
+</body>
+</html>

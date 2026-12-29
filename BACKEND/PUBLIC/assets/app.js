@@ -70,6 +70,7 @@ function escHtml(value) {
         'dpr_daily_report.html': 'dpr',
         'dpr_daily_report_detail.html': 'dpr',
         'one_page_report.html': 'dpr',
+        'std_label_print.html': 'dpr',
         'job_summary.html': 'dpr',
         'job_active_requests.html': 'dpr',
         // Pulse sits under the Analyze menu, so Analyze access governs it. The
@@ -244,8 +245,73 @@ function escHtml(value) {
         if (!appId) return true;
         if (isAdminLikeUser(user)) return true;
         const appMap = getExplicitAppAccessMap(user);
-        if (!appMap) return true;
+        if (!appMap) {
+            // No app ticks of their own: use their role template's, if it has any.
+            const access = readAccess(user);
+            if (access && access.role_apps && typeof access.role_apps === 'object') return access.role_apps[appId] === true;
+            return true;
+        }
         return appMap[appId] === true;
+    }
+
+    // ---- Access Center (User Management) ----
+    // /api/access/me answers, per logged-in user: special rights, page ticks (own tick,
+    // else role template) and the role template's app ticks. Kept in localStorage and
+    // refreshed on every page load.
+    const ACCESS_STORE_KEY = 'jms_access';
+
+    function readAccess(user = readStoredJson('user', {})) {
+        const a = readStoredJson(ACCESS_STORE_KEY, null);
+        if (!a || !user || !user.username) return null;
+        if (String(a.username || '').toLowerCase() !== String(user.username).toLowerCase()) return null;
+        return a;
+    }
+
+    async function loadAccess() {
+        try {
+            const u = readStoredJson('user', {});
+            if (!u || !u.username) return null;
+            const r = await fetch('/api/access/me', { credentials: 'same-origin', headers: { 'X-User-Name': u.username } });
+            if (!r.ok) return null;
+            const j = await r.json();
+            if (!j || !j.ok) return null;
+            const a = {
+                username: j.username, role: j.role, superadmin: !!j.superadmin, main: j.main === true,
+                rights: j.rights || {}, pages: j.pages || {}, role_apps: j.role_apps || null, at: Date.now()
+            };
+            localStorage.setItem(ACCESS_STORE_KEY, JSON.stringify(a));
+            return a;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    /** true / false when this page has a tick for the user (own or role), else undefined. */
+    function pageTick(pathname, user = readStoredJson('user', {})) {
+        if (isSuperadminUser(user)) return true;
+        const a = readAccess(user);
+        if (!a || !a.pages) return undefined;
+        const v = a.pages[normalizeAppPath(pathname)];
+        return typeof v === 'boolean' ? v : undefined;
+    }
+
+    /** Smart Ops opens from the main server only, for people with the "Open Smart Ops" right. */
+    function canOpenSmartops() {
+        const a = readAccess();
+        return !!a && a.main === true && hasRightClient('smartops.open');
+    }
+
+    /** May the logged-in user do this special right? fallback (bool or fn(user)) is used
+     *  only until /api/access/me has answered once. */
+    function hasRightClient(key, fallback = false) {
+        const u = readStoredJson('user', {});
+        if (isSuperadminUser(u)) return true;
+        const a = readAccess(u);
+        if (a && a.rights && typeof a.rights[key] === 'boolean') return a.rights[key];
+        if (typeof fallback === 'function') {
+            try { return !!fallback(u); } catch (_err) { return false; }
+        }
+        return !!fallback;
     }
 
     function isChatOnlyUser(user = readStoredJson('user', {})) {
@@ -533,6 +599,8 @@ function escHtml(value) {
                 localStorage.setItem('jpsms_login_at', String(Date.now()));
                 localStorage.setItem('jpsms_allowed_factories', JSON.stringify(res.factories || []));
                 localStorage.setItem('jpsms_can_all_factories', res.can_select_all_factories ? 'true' : 'false');
+                localStorage.removeItem(ACCESS_STORE_KEY);
+                await loadAccess();
                 return { user: res.data, factories: res.factories || [] };
             } else {
                 throw new Error(res.error || 'Login failed');
@@ -547,6 +615,7 @@ function escHtml(value) {
             toggleLoader(false);
             localStorage.removeItem('token');
             localStorage.removeItem('user');
+            localStorage.removeItem(ACCESS_STORE_KEY);
             localStorage.removeItem('jpsms_login_at');
             localStorage.removeItem('jpsms_allowed_factories');
             localStorage.removeItem('jpsms_can_all_factories');
@@ -625,6 +694,11 @@ function escHtml(value) {
         getAppConfig: () => APP_ACCESS_CONFIG.slice(),
         resolveAppIdFromPath: (pathname) => resolveAppIdFromPath(pathname),
         canAccessApp: (appIdOrPath, user = readStoredJson('user', {})) => {
+            const isPath = String(appIdOrPath || '').includes('.html') || String(appIdOrPath || '').includes('/');
+            if (isPath) {
+                const tick = pageTick(appIdOrPath, user);
+                if (tick !== undefined) return tick;
+            }
             const resolvedAppId = String(appIdOrPath || '').includes('.html') || String(appIdOrPath || '').includes('/')
                 ? resolveAppIdFromPath(appIdOrPath)
                 : String(appIdOrPath || '').trim();
@@ -637,28 +711,39 @@ function escHtml(value) {
                 window.location.href = getLogoutRedirectForCurrentPath();
                 throw new Error('Unauthorized');
             }
-            // Strict lockout for Mobile-only roles if they try to access Desktop Shell pages
+            // Refresh this user's rights / page ticks in the background.
+            loadAccess();
             const path = window.location.pathname.toLowerCase();
-            if (u.role_code === 'qc_supervisor' && !path.includes('qcsupervisor.html')) {
+            // A page ticked for this person (or their role) in User Management opens even if
+            // their role or app ticks would block it; an unticked page never opens.
+            const thisPageTick = pageTick(path, u);
+            if (thisPageTick === false && !isAdminLikeUser(u)) {
+                toast('You do not have access to this page.', 'error');
+                window.location.href = '/' + getDefaultLandingHref(u);
+                throw new Error('Page access denied');
+            }
+            const pageGranted = thisPageTick === true;
+            // Strict lockout for Mobile-only roles if they try to access Desktop Shell pages
+            if (!pageGranted && u.role_code === 'qc_supervisor' && !path.includes('qcsupervisor.html')) {
                 window.location.href = '/QCSupervisor.html';
                 throw new Error('Redirecting to Mobile Portal');
             }
-            if (u.role_code === 'supervisor' && !path.includes('supervisor.html')) {
+            if (!pageGranted && u.role_code === 'supervisor' && !path.includes('supervisor.html')) {
                 window.location.href = '/supervisor.html';
                 throw new Error('Redirecting to Supervisor Portal');
             }
-            if (u.role_code === 'shifting_supervisor' && !path.includes('shifting_supervisor.html')) {
+            if (!pageGranted && u.role_code === 'shifting_supervisor' && !path.includes('shifting_supervisor.html')) {
                 window.location.href = '/shifting_supervisor.html';
                 throw new Error('Redirecting to Shifting Portal');
             }
             // Chat-only people (signed up from JMS Chat, or given no app at all) get the chat
             // app instead of an empty JMS home page.
-            if (isChatOnlyUser(u) && !path.includes('chat_app.html')) {
+            if (!pageGranted && isChatOnlyUser(u) && !path.includes('chat_app.html')) {
                 window.location.replace('/chat_app.html');
                 throw new Error('Redirecting to JMS Chat');
             }
             const currentAppId = resolveAppIdFromPath(path);
-            if (currentAppId && !canAccessAppId(currentAppId, u)) {
+            if (!pageGranted && currentAppId && !canAccessAppId(currentAppId, u)) {
                 toast('You do not have access to this app.', 'error');
                 window.location.href = '/' + getDefaultLandingHref(u);
                 throw new Error('App access denied');
@@ -704,6 +789,10 @@ function escHtml(value) {
             if (feature === 'planning' && action === 'view') return true; // Explicitly allow view for everyone authenticated
             return true;
         },
+        hasRight: (key, fallback) => hasRightClient(key, fallback),
+        canOpenSmartops: () => canOpenSmartops(),
+        loadAccess: () => loadAccess(),
+        getAccess: () => readAccess(),
         hasRole: (role) => {
             const u = JSON.parse(localStorage.getItem('user') || '{}');
             if (String(role || '').toLowerCase() === 'admin') return isAdminLikeUser(u);
@@ -1420,6 +1509,7 @@ function escHtml(value) {
                 { id: 'dpr_daily_rep', label: 'Daily Report (NEW)', icon: 'bi-bar-chart-fill', href: 'dpr_daily_report.html' },
                 { id: 'dpr_daily_detail', label: 'Daily Report (Detailed)', icon: 'bi-clipboard2-data-fill', href: 'dpr_daily_report_detail.html' },
                 { id: 'one_page_report', label: 'One Page Report', icon: 'bi-file-earmark-text-fill', href: 'one_page_report.html' },
+                { id: 'std_label_print', label: 'Print STD Label', icon: 'bi-printer', href: 'std_label_print.html' },
                 { id: 'dpr_job_sum', label: 'Job Summary', icon: 'bi-file-earmark-medical', href: 'job_summary.html' },
                 { id: 'dpr_job_active_req', label: 'Job Active Request', icon: 'bi-lightning-charge-fill', href: 'job_active_requests.html' },
                 { id: 'dpr_setup', label: 'DPR Setup', icon: 'bi-folder-check', href: 'dpr.html?view=setup' },
@@ -1512,6 +1602,7 @@ function escHtml(value) {
                 { id: 'qc_fpa', label: 'FPA', icon: 'bi-clipboard-check', href: 'fpa.html' },
                 { id: 'qc_setup_rep', label: 'Setup STD vs Actual', icon: 'bi-rulers', href: 'qc_setup_report.html' },
                 { id: 'qc_memo', label: 'MEMO', icon: 'bi-journal-text', href: 'qc_memo.html' },
+                { id: 'qc_labels', label: 'Label Print Station', icon: 'bi-printer', href: 'qc_label_station.html' },
                 { id: 'qc_app', label: 'Supervisor App', icon: 'bi-phone', href: 'QCSupervisor.html' }
             ]
         },
@@ -1587,10 +1678,25 @@ function escHtml(value) {
             items: [
                 { id: 'it_mine', label: 'My Tickets', icon: 'bi-ticket-detailed', href: 'it_helpdesk.html#mine' },
                 { id: 'it_raise', label: 'Raise a Ticket', icon: 'bi-plus-circle', href: 'it_helpdesk.html#raise' },
+                { id: 'it_raise_sw', label: 'Raise a Software Query', icon: 'bi-code-square', href: 'it_helpdesk.html#raise-software' },
                 { id: 'it_queue', label: 'IT Queue', icon: 'bi-inboxes', href: 'it_helpdesk.html#queue', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
                 { id: 'it_tasks', label: 'IT Tasks', icon: 'bi-list-check', href: 'it_helpdesk.html#tasks', visibleIf: (user) => isSuperadminUser(user) || !!localStorage.getItem('jms_it_role') },
                 { id: 'it_dash', label: 'IT Head Dashboard', icon: 'bi-speedometer2', href: 'it_helpdesk.html#dashboard', visibleIf: (user) => isSuperadminUser(user) || localStorage.getItem('jms_it_role') === 'head' },
                 { id: 'it_team', label: 'IT Team', icon: 'bi-people', href: 'it_helpdesk.html#team', visibleIf: (user) => isSuperadminUser(user) || localStorage.getItem('jms_it_role') === 'head' }
+            ]
+        },
+        {
+            // KRA online: everyone fills their own KRA; reviewers, approvers and KRA managers
+            // see their tabs inside kra.html (decided by the server). Not in PATH_APP_MAP.
+            id: 'kra_online',
+            label: 'KRA',
+            icon: 'bi-bullseye',
+            href: 'kra.html',
+            items: [
+                { id: 'kra_my', label: 'My KRA', icon: 'bi-pencil-square', href: 'kra.html#my' },
+                { id: 'kra_month', label: 'Month Sheet', icon: 'bi-table', href: 'kra.html#month' },
+                { id: 'kra_review', label: 'Review', icon: 'bi-check2-square', href: 'kra.html#review' },
+                { id: 'kra_team', label: 'Team', icon: 'bi-people', href: 'kra.html#team' }
             ]
         },
         {
@@ -1609,6 +1715,52 @@ function escHtml(value) {
                 { id: 'vm_register', label: 'Visitor Register', icon: 'bi-journal-text', href: 'visitors.html#register', visibleIf: (user) => isAdminLikeUser(user) || /security|approver|admin/.test(localStorage.getItem('jms_vm_role') || '') },
                 { id: 'vm_settings', label: 'Visitor Settings', icon: 'bi-gear', href: 'visitors.html#settings', visibleIf: (user) => isAdminLikeUser(user) || /admin/.test(localStorage.getItem('jms_vm_role') || '') }
             ]
+        },
+        {
+            // Invoice Monitoring (MAIN only): inward vendor invoices from the gate to H.O.
+            // Shown to people with any invoice.* right (User Management), not in PATH_APP_MAP.
+            id: 'invoice_monitoring',
+            label: 'Invoice Monitoring',
+            icon: 'bi-receipt',
+            href: 'invoice_monitoring.html',
+            visibleIf: () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'view_all', 'admin'].some((k) => hasRightClient('invoice.' + k)),
+            items: [
+                { id: 'im_queue', label: 'My Queue', icon: 'bi-inbox', href: 'invoice_monitoring.html#queue', visibleIf: () => ['gate', 'dock', 'store', 'purchase', 'commercial', 'ho', 'admin'].some((k) => hasRightClient('invoice.' + k)) },
+                { id: 'im_new', label: 'New Inward', icon: 'bi-camera', href: 'invoice_monitoring.html#new', visibleIf: () => hasRightClient('invoice.gate') || hasRightClient('invoice.admin') },
+                { id: 'im_docks', label: 'Dock Board', icon: 'bi-truck', href: 'invoice_monitoring.html#docks', visibleIf: () => ['gate', 'dock', 'view_all', 'admin'].some((k) => hasRightClient('invoice.' + k)) },
+                { id: 'im_dash', label: 'Dashboard', icon: 'bi-speedometer2', href: 'invoice_monitoring.html#dashboard' },
+                { id: 'im_register', label: 'All Invoices', icon: 'bi-journal-text', href: 'invoice_monitoring.html#register' },
+                { id: 'im_reports', label: 'Reports', icon: 'bi-bar-chart-line', href: 'invoice_monitoring.html#reports', visibleIf: () => hasRightClient('invoice.view_all') || hasRightClient('invoice.admin') }
+            ]
+        },
+        {
+            // Store Stock: items, QR labels, inward / outward / count (MAIN and LOCAL).
+            // Shown to people with any store.* right (User Management), not in PATH_APP_MAP.
+            id: 'store_stock',
+            label: 'Store Stock',
+            icon: 'bi-boxes',
+            href: 'store_stock.html',
+            visibleIf: () => ['view', 'inward', 'outward', 'adjust', 'master'].some((k) => hasRightClient('store.' + k)),
+            items: [
+                { id: 'st_dash', label: 'Dashboard', icon: 'bi-speedometer2', href: 'store_stock.html#dashboard' },
+                { id: 'st_in', label: 'Inward', icon: 'bi-box-arrow-in-down', href: 'store_stock.html#in', visibleIf: () => hasRightClient('store.inward') },
+                { id: 'st_out', label: 'Outward', icon: 'bi-box-arrow-up', href: 'store_stock.html#out', visibleIf: () => hasRightClient('store.outward') },
+                { id: 'st_count', label: 'Stock Count', icon: 'bi-clipboard-check', href: 'store_stock.html#count', visibleIf: () => hasRightClient('store.adjust') },
+                { id: 'st_stock', label: 'All Items & Stock', icon: 'bi-table', href: 'store_stock.html#stock' },
+                { id: 'st_moves', label: 'All Entries', icon: 'bi-journal-text', href: 'store_stock.html#entries' },
+                { id: 'st_report', label: 'Stock Statement', icon: 'bi-bar-chart-line', href: 'store_stock.html#statement' },
+                { id: 'st_master', label: 'Item Master & Excel', icon: 'bi-file-earmark-excel', href: 'store_stock.html#master', visibleIf: () => hasRightClient('store.master') }
+            ]
+        },
+        {
+            // Smart Ops (PO to Sales Order), a separate app: opens in a new tab, signed in.
+            id: 'smartops',
+            label: 'Smart Ops',
+            icon: 'bi-box-arrow-up-right',
+            href: '/api/smartops/open',
+            newTab: true,
+            visibleIf: () => canOpenSmartops(),
+            items: []
         },
         {
             // Our own iLovePDF-style tools. Not in PATH_APP_MAP, so every logged-in user
@@ -1871,6 +2023,10 @@ function escHtml(value) {
             let canViewParent = false;
             try {
                 canViewParent = exports.auth.canAccessApp(menu.href || menu.id, user) && exports.auth.can(menu.id, 'view');
+                // A page ticked "Allow" in User Management shows in the menu even when its
+                // app or View tick is off, so the parent must show too.
+                if (!canViewParent && (pageTick(menu.href || '', user) === true
+                    || (menu.items || []).some(sub => sub.href && pageTick(sub.href, user) === true))) canViewParent = true;
             } catch (e) { console.warn('Auth Error:', e); }
 
             if (canViewParent) {
@@ -1881,7 +2037,9 @@ function escHtml(value) {
                     menu.items.forEach(sub => {
                         if (!canShowEntry(sub)) return;
 
-                        const canViewSub = exports.auth.canAccessApp(sub.href || menu.href || menu.id, user) && exports.auth.can(sub.id, 'view');
+                        const subTick = sub.href ? pageTick(sub.href, user) : undefined;
+                        const canViewSub = subTick !== undefined ? subTick
+                            : (exports.auth.canAccessApp(sub.href || menu.href || menu.id, user) && exports.auth.can(sub.id, 'view'));
 
                         if (canViewSub) {
                             visibleSubItems.push(sub);
@@ -1910,7 +2068,7 @@ function escHtml(value) {
                 navHtml += `
                 <li class="nav-item ${isParentActive ? 'active open' : ''} ${hasSub ? 'has-sub' : ''}" data-menu-id="${menu.id}">
                     <div class="nav-link-row">
-                        <a href="${menu.href}" target="_self" class="nav-link-main">
+                        <a href="${menu.href}" ${menu.newTab ? 'target="_blank" rel="noopener"' : 'target="_self"'} class="nav-link-main">
                             <i class="bi ${menu.icon || 'bi-circle'}"></i> 
                             <span class="nav-text">${menu.label}</span>
                         </a>
@@ -2568,6 +2726,75 @@ function escHtml(value) {
 }());
 
 /* ============================================================
+   JMS OCEAN — "New version available" message
+   For pages that stay open across an update. It only tells the user: the page is never
+   refreshed by itself, so a half-filled form is safe.
+============================================================ */
+(function initUpdateNotice() {
+  if (typeof document === 'undefined' || typeof fetch === 'undefined') return;
+  try { if (window.top !== window) return; } catch (_e) { return; } // not inside an embedded page
+
+  var CHECK_EVERY_MS = 5 * 60 * 1000;
+  var MIN_GAP_MS = 30 * 1000;
+  var loaded = null;    // the release this page was opened on
+  var dismissed = null; // the release the user chose "Later" for
+  var lastCheck = 0;
+
+  // gitSha changes with every release; factory servers may only have the version number.
+  function releaseOf(v) {
+    return v && v.version ? v.version + '|' + (v.gitSha || '') : null;
+  }
+
+  function show(release, version) {
+    var old = document.getElementById('jms-update-notice');
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.id = 'jms-update-notice';
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99998;display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:12px 14px;border-radius:12px;background:#0f172a;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 12px 32px rgba(2,6,23,.35);';
+    var noPrint = document.createElement('style'); // never on a printed label or report
+    noPrint.textContent = '@media print{#jms-update-notice{display:none!important}}';
+    var text = document.createElement('span');
+    text.textContent = 'New version available (v' + version + '). Save your work, then refresh.';
+    var refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.textContent = 'Refresh';
+    refresh.style.cssText = 'min-height:36px;padding:6px 16px;border:0;border-radius:8px;background:#2563eb;color:#fff;font:inherit;cursor:pointer;';
+    refresh.onclick = function () { window.location.reload(); };
+    var later = document.createElement('button');
+    later.type = 'button';
+    later.textContent = 'Later';
+    later.style.cssText = 'min-height:36px;padding:6px 12px;border:1px solid #64748b;border-radius:8px;background:transparent;color:#fff;font:inherit;cursor:pointer;';
+    later.onclick = function () { dismissed = release; box.remove(); };
+    box.append(noPrint, text, refresh, later);
+    document.body.appendChild(box);
+  }
+
+  function check() {
+    // The first check always runs, so a tab opened in the background knows its release.
+    if (loaded && (document.hidden || Date.now() - lastCheck < MIN_GAP_MS)) return;
+    lastCheck = Date.now();
+    fetch('/api/version', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        var release = releaseOf(v);
+        if (!release) return;
+        if (!loaded) { loaded = release; return; }
+        var box = document.getElementById('jms-update-notice');
+        if (release === loaded) { if (box) box.remove(); return; } // rolled back
+        if (release === dismissed || (box && box.dataset.release === release)) return;
+        show(release, v.version);
+        document.getElementById('jms-update-notice').dataset.release = release;
+      })
+      .catch(function () {}); // offline or restarting: try again next time
+  }
+
+  check();
+  setInterval(check, CHECK_EVERY_MS);
+  document.addEventListener('visibilitychange', check);
+}());
+
+/* ============================================================
    JMS OCEAN — Activity Heartbeat
    Tracks which user is on which page, every 60 seconds.
    Also fires once immediately on page load (page_open).
@@ -2585,7 +2812,7 @@ function escHtml(value) {
     '': 'dashboard', '/': 'dashboard', 'index.html': 'dashboard',
     'planning.html': 'planning', 'order_tracker.html': 'planning', 'plan_transfers.html': 'planning', 'npd.html': 'npd', 'analyze.html': 'analyze',
     'raw_material_jobwise.html': 'raw_material', 'dpr.html': 'dpr',
-    'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'one_page_report.html': 'dpr', 'job_summary.html': 'dpr', 'job_active_requests.html': 'dpr',
+    'dpr_daily_report.html': 'dpr', 'dpr_daily_report_detail.html': 'dpr', 'one_page_report.html': 'dpr', 'std_label_print.html': 'dpr', 'job_summary.html': 'dpr', 'job_active_requests.html': 'dpr',
     'purchase_orders.html': 'purchase', 'purchase_vendors.html': 'purchase',
     'purchase_grn.html': 'purchase', 'billing_barcode.html': 'billing_barcode', 'billing_barcode_master.html': 'billing_barcode', 'masters.html': 'masters',
     'quality.html': 'quality', 'qc_memo.html': 'quality', 'fpa.html': 'quality', 'qc_setup_report.html': 'quality', 'hr.html': 'hr', 'hr_performance.html': 'hr',

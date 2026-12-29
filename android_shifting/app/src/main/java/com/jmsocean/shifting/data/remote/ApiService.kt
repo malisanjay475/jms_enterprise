@@ -4,7 +4,6 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
-import retrofit2.http.Path
 import retrofit2.http.Query
 
 /**
@@ -20,24 +19,9 @@ interface ApiService {
     @GET("api/shifting/locations")
     suspend fun locations(): Response<ApiEnvelope>
 
-    @GET("api/shifting/scan-label")
-    suspend fun scanLabel(@Query("scan") scan: String): Response<ApiEnvelope>
-
-    @POST("api/shifting/scan-entry")
-    suspend fun scanEntry(@Body body: ScanEntryRequest): Response<ApiEnvelope>
-
-    @GET("api/shifting/jobs")
-    suspend fun jobs(
-        @Query("days") days: Int,
-        @Query("line") line: String? = null
-    ): Response<ApiEnvelope>
-
-    /** Manual Entry board: every machine (standard order) with its QC-approved qty to shift. */
+    /** Floor board: every machine (standard order) with its QC-approved qty to shift. */
     @GET("api/shifting/machine-board")
     suspend fun machineBoard(@Query("days") days: Int = 3): Response<ApiEnvelope>
-
-    @GET("api/shifting/jobs/{id}/details")
-    suspend fun jobDetails(@Path("id") planId: String): Response<ApiEnvelope>
 
     @POST("api/shifting/entry")
     suspend fun manualEntry(@Body body: ManualEntryRequest): Response<ApiEnvelope>

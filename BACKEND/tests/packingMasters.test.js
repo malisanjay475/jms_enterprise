@@ -23,6 +23,19 @@ describe('packing masters import analysis', () => {
     expect(a.stations).toEqual(['Assembly Station - A']);
   });
 
+  test('reads the Excel exported from Packing Masters (Cycle Time (sec/pc))', () => {
+    const a = analyseImportRows([
+      ['Item Code', 'Item Name', 'Party Group', 'Station', 'Cycle Time (sec/pc)', 'Persons', 'Pcs / Hour', 'EAN', 'Pcs / Box', 'Boxes / Carton', 'Carton Type', 'Check'],
+      [519, 'Sitwell (Small)', 'ABRL Hyper+Super', 'PACKING-A', 11.180124223602485, 7, 322, '', '', '', '', '']
+    ]);
+    expect(a.missingHeaders).toEqual([]);
+    expect(a.records).toHaveLength(1);
+    expect(a.records[0]).toMatchObject({
+      item_code: '519', item_name: 'Sitwell (Small)', party_group: 'ABRL Hyper+Super',
+      station_name: 'PACKING-A', cycle_time_sec: 11.18, persons: 7
+    });
+  });
+
   test('reports missing columns', () => {
     const a = analyseImportRows([['ItemCode', 'ItemName']]);
     expect(a.missingHeaders).toEqual(expect.arrayContaining(['station', 'cycle', 'persons', 'party']));

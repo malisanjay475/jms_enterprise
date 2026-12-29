@@ -11,8 +11,15 @@
 // deployed source, which made the old mtime check skip regeneration and serve
 // stale brotli to browsers indefinitely.
 //
+// Manifest keys always use '/' (even on Windows), and a manifest written with
+// '\' keys is still read. Before this, a Windows LOCAL server looked up
+// 'assets\x.js' in a manifest holding 'assets/x.js', missed every file and
+// re-compressed ~20 MB (~40 s) on every boot.
+//
 // Run manually:   node scripts/precompress-assets.js
-// Runs on boot:   invoked (fire-and-forget) from startServer after listen.
+// Runs on boot:   precompressAssets.async() from startServer after listen. The
+//                 async form compresses on the libuv thread pool, so the server
+//                 keeps answering requests while it runs.
 
 const fs = require('fs');
 const path = require('path');
@@ -34,10 +41,28 @@ function walk(dir, out) {
   return out;
 }
 
+const toKey = (rel) => rel.split(path.sep).join('/').replace(/\\/g, '/');
+
+function normaliseManifest(raw) {
+  const out = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) out[String(k).replace(/\\/g, '/')] = v;
+  }
+  return out;
+}
+
 function loadManifest(manifestPath) {
-  try { return JSON.parse(fs.readFileSync(manifestPath, 'utf8')); }
+  try { return normaliseManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))); }
   catch { return {}; }
 }
+
+const gzipOptions = { level: 9 };
+const brotliOptions = (size) => ({
+  params: {
+    [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
+    [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size
+  }
+});
 
 function precompressAssets(publicDir) {
   const root = path.resolve(publicDir);
@@ -56,7 +81,7 @@ function precompressAssets(publicDir) {
       continue;
     }
     const data = fs.readFileSync(file);
-    const rel = path.relative(root, file);
+    const rel = toKey(path.relative(root, file));
     const hash = crypto.createHash('sha256').update(data).digest('hex');
     nextManifest[rel] = hash;
 
@@ -66,13 +91,8 @@ function precompressAssets(publicDir) {
     const fresh = manifest[rel] === hash && fs.existsSync(gzPath) && fs.existsSync(brPath);
     if (fresh) { skipped++; continue; }
 
-    fs.writeFileSync(gzPath, zlib.gzipSync(data, { level: 9 }));
-    fs.writeFileSync(brPath, zlib.brotliCompressSync(data, {
-      params: {
-        [zlib.constants.BROTLI_PARAM_QUALITY]: 11,
-        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length
-      }
-    }));
+    fs.writeFileSync(gzPath, zlib.gzipSync(data, gzipOptions));
+    fs.writeFileSync(brPath, zlib.brotliCompressSync(data, brotliOptions(data.length)));
     written++;
   }
 
@@ -82,7 +102,48 @@ function precompressAssets(publicDir) {
   return { files: files.length, written, skipped };
 }
 
+/* Same work without blocking the event loop: file I/O via fs.promises and
+   compression on the libuv thread pool, one file at a time. */
+async function precompressAssetsAsync(publicDir) {
+  const fsp = fs.promises;
+  const gzip = (d) => new Promise((resolve, reject) => zlib.gzip(d, gzipOptions, (e, r) => (e ? reject(e) : resolve(r))));
+  const brotli = (d) => new Promise((resolve, reject) => zlib.brotliCompress(d, brotliOptions(d.length), (e, r) => (e ? reject(e) : resolve(r))));
+  const exists = (p) => fsp.access(p).then(() => true, () => false);
+  const root = path.resolve(publicDir);
+  const manifestPath = path.join(root, MANIFEST_NAME);
+  let manifest = {};
+  try { manifest = normaliseManifest(JSON.parse(await fsp.readFile(manifestPath, 'utf8'))); } catch { manifest = {}; }
+  const nextManifest = {};
+  const files = walk(root, []);
+  let written = 0, skipped = 0;
+
+  for (const file of files) {
+    const srcStat = await fsp.stat(file);
+    if (srcStat.size < MIN_BYTES) {
+      await fsp.rm(file + '.gz', { force: true });
+      await fsp.rm(file + '.br', { force: true });
+      continue;
+    }
+    const data = await fsp.readFile(file);
+    const rel = toKey(path.relative(root, file));
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    nextManifest[rel] = hash;
+    const gzPath = file + '.gz';
+    const brPath = file + '.br';
+    if (manifest[rel] === hash && await exists(gzPath) && await exists(brPath)) { skipped++; continue; }
+    await fsp.writeFile(gzPath, await gzip(data));
+    await fsp.writeFile(brPath, await brotli(data));
+    written++;
+  }
+
+  try { await fsp.writeFile(manifestPath, JSON.stringify(nextManifest)); }
+  catch { /* manifest is an optimization; serving still works without it */ }
+
+  return { files: files.length, written, skipped };
+}
+
 module.exports = precompressAssets;
+module.exports.async = precompressAssetsAsync;
 
 if (require.main === module) {
   const publicDir = process.argv[2]

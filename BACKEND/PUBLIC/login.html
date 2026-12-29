@@ -8,7 +8,7 @@
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#051d38">
+    <meta name="theme-color" content="#0a2351">
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" type="image/png">
     <link rel="stylesheet" href="/assets/app.css?v=12">
@@ -44,33 +44,69 @@
             padding: 32px 20px 56px;
             font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
             color: var(--text-main);
-            background:
-                radial-gradient(1100px 600px at 12% 8%, rgba(1, 168, 221, 0.22), transparent 60%),
-                radial-gradient(900px 520px at 92% 96%, rgba(0, 146, 158, 0.22), transparent 60%),
-                linear-gradient(150deg, #04172d 0%, #03396a 52%, #075a78 100%);
+            background: linear-gradient(#dff0f4, #eef7f4) fixed;
             position: relative;
         }
 
-        /* Soft wave lines at the bottom — echoes the logo without competing with the form */
+        /* iPhone home-screen app: keeps the white clock readable above the white page */
         body.login-page::before {
             content: '';
             position: fixed;
-            left: 0; right: 0; bottom: 0;
-            height: 38vh;
-            pointer-events: none;
-            background:
-                url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 320' preserveAspectRatio='none'><path fill='%2301a8dd' fill-opacity='0.07' d='M0,192L80,176C160,160,320,128,480,138.7C640,149,800,203,960,208C1120,213,1280,171,1360,149.3L1440,128L1440,320L0,320Z'/><path fill='%23ffffff' fill-opacity='0.04' d='M0,256L96,240C192,224,384,192,576,197.3C768,203,960,245,1152,250.7C1344,256,1392,240,1440,234.7L1440,320L0,320Z'/></svg>") bottom / 100% 100% no-repeat;
+            top: 0; left: 0; right: 0;
+            height: env(safe-area-inset-top, 0px);
+            background: #0a2351;
+            z-index: 5;
         }
 
-        .login-layout {
+        /* ---------- Waves along the bottom edge of the card ---------- */
+        .jl-sea { position: relative; height: 40px; overflow: hidden; pointer-events: none; }
+
+        .jl-sea svg {
+            position: absolute;
+            left: 0; bottom: 0;
+            width: 200%;
+            height: 100%;
+            animation: jl-drift 14s linear infinite;
+        }
+
+        .jl-sea svg + svg { animation-duration: 10s; animation-direction: reverse; }
+
+        @keyframes jl-drift { to { transform: translateX(-50%); } }
+
+        .login-shell {
             position: relative;
             z-index: 1;
             width: min(100%, 440px);
+        }
+
+        .jl-logo {
+            display: block;
+            width: 224px;
+            height: auto;
+            margin: 0 auto 10px;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* Drawing layer for the login animation (only there while it plays) */
+        .jl-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* The logo and the button show progress here, so the app-wide loading screen stays off */
+        #global-loader { display: none !important; }
+
+        .login-layout {
+            width: 100%;
             border-radius: 26px;
             overflow: hidden;
             background: #ffffff;
-            box-shadow: 0 40px 90px rgba(2, 14, 30, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
-            animation: rise 0.45s ease-out both;
+            box-shadow: 0 24px 60px rgba(3, 30, 58, 0.28);
         }
 
         @keyframes rise {
@@ -80,67 +116,26 @@
 
         /* ---------- Form side ---------- */
         .auth-card {
-            padding: 36px 36px 26px;
+            padding: 26px 36px 12px;
             display: flex;
             flex-direction: column;
             justify-content: center;
             min-width: 0;
         }
 
-        .mobile-brand {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            margin-bottom: 28px;
-        }
-
-        .brand-mark {
-            width: 56px;
-            height: 56px;
-            flex: none;
-            display: grid;
-            place-items: center;
-            border-radius: 16px;
-            background: #ffffff;
-            box-shadow: 0 6px 16px rgba(2, 76, 129, 0.16), 0 0 0 1px #e3eef4;
-        }
-
-        .brand-mark img { width: 46px; height: 46px; object-fit: contain; }
-
-        .brand-name {
-            display: block;
-            font-size: 1.25rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            color: var(--text-main);
-        }
-
-        .brand-tag {
-            display: block;
-            margin-top: 2px;
-            font-size: 0.8rem;
-            color: var(--text-soft);
-        }
-
-        /* Brand-coloured strip across the top of the card */
-        .login-layout::before {
-            content: '';
-            display: block;
-            height: 5px;
-            background: linear-gradient(90deg, var(--logo-blue), var(--logo-cyan), var(--logo-gold));
-        }
-
+        /* The logo already shows the name, so the heading is for screen readers only */
         .auth-heading {
-            margin: 0;
-            font-size: 1.75rem;
-            line-height: 1.2;
-            letter-spacing: -0.03em;
-            font-weight: 800;
-            color: var(--text-main);
+            position: absolute;
+            width: 1px; height: 1px;
+            margin: -1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
         }
 
         .auth-subtitle {
-            margin: 6px 0 28px;
+            margin: 6px 0 22px;
+            text-align: center;
             color: var(--text-soft);
             font-size: 0.93rem;
             line-height: 1.55;
@@ -364,7 +359,7 @@
             right: 0;
             text-align: center;
             font-size: 12px;
-            color: rgba(214, 233, 244, 0.6);
+            color: #55707f;
             pointer-events: none;
         }
 
@@ -453,9 +448,7 @@
 
             .login-layout { border-radius: 22px; }
 
-            .auth-card { padding: 26px 20px 20px; }
-
-            .auth-heading { font-size: 1.5rem; }
+            .auth-card { padding: 22px 20px 12px; }
 
             .auth-subtitle { margin-bottom: 22px; }
 
@@ -466,6 +459,16 @@
             .factory-card { padding: 20px; border-radius: 18px; }
         }
 
+        /* Short screens (small laptops): smaller logo so the Sign In button stays in view */
+        @media (max-height: 760px) {
+            html body.login-page { padding-top: 14px !important; padding-bottom: 40px !important; }
+            .jl-logo { width: 150px; margin-bottom: 6px; }
+            .jl-sea { height: 26px; }
+            .auth-card { padding-top: 14px; padding-bottom: 4px; }
+            .auth-subtitle { margin-bottom: 16px; }
+            .auth-foot { margin-top: 18px; padding-top: 12px; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation: none !important; transition: none !important; }
         }
@@ -473,18 +476,12 @@
 </head>
 
 <body class="login-page">
-    <main class="login-layout">
+    <div class="login-shell">
+    <main class="login-layout" id="loginCard">
 
         <section class="auth-card">
-            <div class="mobile-brand">
-                <div class="brand-mark"><img src="/assets/jms-logo.png" alt="JMS OCEAN logo"></div>
-                <div>
-                    <strong class="brand-name">JMS OCEAN</strong>
-                    <span class="brand-tag">Joyo Management System</span>
-                </div>
-            </div>
-
-            <h2 class="auth-heading">Welcome back</h2>
+            <img class="jl-logo" id="jmsLogo" src="/assets/jms-login-logo.webp" width="820" height="615" alt="JMS OCEAN" fetchpriority="high">
+            <h1 class="auth-heading">Sign in to JMS OCEAN</h1>
             <p class="auth-subtitle">Sign in with your JMS username and password.</p>
 
             <form id="loginForm" novalidate onsubmit="event.preventDefault(); login();">
@@ -535,7 +532,235 @@
                 <span>Secure connection · Authorised staff only</span>
             </div>
         </section>
+        <div class="jl-sea" aria-hidden="true">
+            <svg viewBox="0 0 2400 60" preserveAspectRatio="none"><path fill="#a9dce8" d="M0 30C200 4 400 4 600 30S1000 56 1200 30S1600 4 1800 30S2200 56 2400 30V60H0Z"/></svg>
+            <svg viewBox="0 0 2400 60" preserveAspectRatio="none"><path fill="#4aa7ba" d="M0 40C200 58 400 58 600 40S1000 22 1200 40S1600 58 1800 40S2200 22 2400 40V60H0Z"/></svg>
+        </div>
     </main>
+    </div>
+
+    <script>
+        // "Splash" animation: a drop falls, splashes, and the JMS OCEAN logo springs out of it.
+        // The page above is already the finished picture, so if this script cannot run
+        // (old browser, reduced motion, pictures not loaded) it simply shows it still.
+        const loginSplash = (() => {
+            const off = { start() {}, stop() {} };
+            const logo = document.getElementById('jmsLogo'), card = document.getElementById('loginCard');
+            if (!logo.animate || !logo.decode || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return off;
+
+            const LW = 820, LH = 615, ART = 485;           // logo size; the name starts below ART
+            const LETTERS = [[10, 58], [86, 105], [204, 76], [288, 43], [339, 100], [445, 83], [537, 73], [612, 105], [722, 91]];
+            const SQUARES = [[298, 38, 20, 20], [226, 41, 22, 21], [368, 41, 19, 18], [344, 49, 21, 20], [268, 57, 30, 30], [244, 61, 19, 16],
+                [316, 67, 22, 21], [178, 78, 17, 17], [225, 81, 41, 40], [202, 90, 18, 18], [178, 117, 32, 31], [155, 152, 31, 29]];
+            const COLOURS = ['#0183ca', '#026cae', '#0195cd', '#001242', '#004e7d', '#0085b2', '#00133f', '#014a78', '#006891',
+                '#032454', '#02608c', '#018db3', '#02bde3', '#053863', '#078ebb', '#04bcd3', '#fa9700', '#fdaf01']; // from the logo
+            const HIT = 520, DOCK = 2500, DOCKED = 3250;   // ms: drop lands, logo moves to the card, logo is there
+            const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+            const mix = (a, b, k) => a + (b - a) * k;
+            const easeOut = x => 1 - (1 - x) ** 3;
+            const easeInOut = x => x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
+            const at = (t, start, length) => clamp((t - start) / length);
+            const spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.exp(-6 * k) * Math.cos(11 * k);
+            const drops = Array.from({ length: 190 }, () => ({
+                colour: COLOURS[Math.floor(Math.random() * COLOURS.length)], angle: -Math.PI / 2 + (Math.random() - 0.5) * 2.3,
+                speed: 0.45 + Math.random() * 0.85, size: 2.5 + Math.random() * 6.5, late: Math.random() * 90
+            }));
+
+            // The sun, the wave and the small squares as separate pictures, one below the other.
+            const parts = new Image();
+
+            let canvas = null, g = null, W = 0, H = 0, D = 1;
+            let frame = 0, forms = [], introOn = false, waiting = false;
+
+            function openCanvas() {
+                closeCanvas();
+                canvas = document.createElement('canvas');
+                canvas.className = 'jl-canvas';
+                canvas.setAttribute('aria-hidden', 'true');
+                g = canvas.getContext('2d');
+                W = 0;
+                document.body.appendChild(canvas);
+                logo.style.opacity = 0;
+            }
+
+            function closeCanvas() {
+                cancelAnimationFrame(frame);
+                if (canvas) canvas.remove();
+                canvas = g = null;
+                logo.style.opacity = '';
+            }
+
+            function clear() {
+                if (W !== innerWidth || H !== innerHeight) {
+                    W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1);
+                    canvas.width = Math.round(W * D); canvas.height = Math.round(H * D);
+                }
+                g.setTransform(D, 0, 0, D, 0, 0);
+                g.clearRect(0, 0, W, H);
+                g.globalAlpha = 1;
+                g.imageSmoothingQuality = 'high';
+            }
+
+            // Where the logo is: large in the middle of the screen, then at its place on the card.
+            function place(t) {
+                const box = logo.getBoundingClientRect(), k = easeInOut(at(t, DOCK, DOCKED - DOCK));
+                const big = Math.min(W * 0.86, 600, H * 0.78 * LW / LH);
+                return {
+                    x: mix((W - big) / 2, box.left, k),
+                    y: mix((H - big * LH / LW) / 2, box.top, k),
+                    s: mix(big, box.width, k) / LW
+                };
+            }
+
+            // One part of the logo, stretched by kx / ky about the logo point cx, cy.
+            function drawPart(n, p, cx, cy, kx, ky = kx) {
+                if (kx <= 0 || ky <= 0) return;
+                g.drawImage(parts, 0, n * ART, LW, ART, p.x + cx * (1 - kx) * p.s, p.y + cy * (1 - ky) * p.s, LW * kx * p.s, ART * ky * p.s);
+            }
+
+            function drawIntro(t) {
+                clear();
+                const p = place(t), x = W / 2, y = p.y + 275 * p.s; // where the drop lands
+                if (t < HIT) {
+                    const k = (t / HIT) ** 2, top = mix(-60, y, k), r = 15;
+                    g.fillStyle = '#0b9fc4';
+                    g.beginPath();
+                    g.arc(x, top, r, 0, Math.PI);
+                    g.quadraticCurveTo(x - r, top - r * 0.9, x, top - r * (2.2 + k));
+                    g.quadraticCurveTo(x + r, top - r * 0.9, x + r, top);
+                    g.fill();
+                    return;
+                }
+                for (let i = 0; i < 5; i++) { // rings on the water
+                    const k = at(t, HIT + i * 150, 1500), r = easeOut(k) * Math.max(W, H) * 0.62;
+                    if (k <= 0 || k >= 1) continue;
+                    g.strokeStyle = i % 2 ? '#0b74b8' : '#19b6d6';
+                    g.globalAlpha = (1 - k) * 0.55;
+                    g.lineWidth = mix(9, 1, k);
+                    g.beginPath(); g.ellipse(x, y, r, r * 0.34, 0, 0, Math.PI * 2); g.stroke();
+                }
+                for (const d of drops) {
+                    const q = (t - HIT - d.late) / 1000, v = d.speed * H * 1.25;
+                    if (q <= 0 || q >= 1.7) continue;
+                    g.globalAlpha = clamp((1.7 - q) * 2);
+                    g.fillStyle = d.colour;
+                    g.beginPath();
+                    g.arc(x + Math.cos(d.angle) * v * q * 0.9, y + Math.sin(d.angle) * v * q + H * 1.15 * q * q, d.size * (1 - q * 0.3), 0, 7);
+                    g.fill();
+                }
+                g.globalAlpha = 1;
+                const wave = spring(at(t, HIT + 60, 1250)), wobble = at(t, HIT, 900);
+                drawPart(0, p, 528, 143, spring(at(t, HIT + 430, 1100)));
+                drawPart(1, p, 412, 275, wave, wave * (1 + 0.12 * Math.sin(wobble * Math.PI * 3) * (1 - wobble)));
+                SQUARES.forEach(([sx, sy, w, h], i) => {
+                    const k = spring(at(t, HIT + 300 + i * 35, 950)), size = clamp(k, 0.2, 1.3);
+                    if (k <= 0) return;
+                    g.globalAlpha = clamp(k * 3);
+                    g.drawImage(parts, sx, 2 * ART + sy, w, h, p.x + (sx + (1 - k) * (320 - sx) + w * (1 - size) / 2) * p.s,
+                        p.y + (sy + (1 - k) * (265 - sy) + h * (1 - size) / 2) * p.s, w * size * p.s, h * size * p.s);
+                });
+                LETTERS.forEach(([lx, w], i) => { // the name drops in and bounces once
+                    const k = at(t, 1350 + i * 55, 700);
+                    if (k <= 0) return;
+                    const q = k < 0.55 ? (k / 0.55) ** 2 : 1 - Math.abs(Math.sin((k - 0.55) / 0.45 * Math.PI)) * 0.264 * (1 - k);
+                    g.globalAlpha = clamp(k * 4);
+                    g.drawImage(logo, lx, ART, w, LH - ART, p.x + lx * p.s, p.y + (ART + (1 - q) * 210) * p.s, w * p.s, (LH - ART) * p.s);
+                });
+                g.globalAlpha = 1;
+            }
+
+            function playIntro() {
+                introOn = true;
+                openCanvas();
+                const fields = [...card.querySelectorAll('.auth-subtitle, .form-group, .login-actions, .sign-in-btn, .auth-foot')];
+                forms = [
+                    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 550, delay: 2750, fill: 'both', easing: 'ease-out' }),
+                    ...fields.map((el, i) => el.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+                        { duration: 600, delay: 2900 + i * 90, fill: 'both', easing: 'cubic-bezier(.16,1,.3,1)' }))
+                ];
+                addEventListener('pointerdown', endIntro, true);
+                addEventListener('keydown', endIntro, true);
+                Promise.all(forms.map(a => a.finished)).then(endIntro, () => {});
+                const from = performance.now();
+                const step = now => {
+                    const t = Math.max(0, now - from);
+                    if (t > DOCKED) return closeCanvas(); // the logo is on the card: the real picture takes over
+                    drawIntro(t);
+                    frame = requestAnimationFrame(step);
+                };
+                frame = requestAnimationFrame(step);
+            }
+
+            // Leaves the finished page. Also used to skip.
+            function endIntro() {
+                waiting = false;
+                card.style.opacity = '';
+                if (!introOn) return;
+                introOn = false;
+                removeEventListener('pointerdown', endIntro, true);
+                removeEventListener('keydown', endIntro, true);
+                forms.forEach(a => a.cancel());
+                forms = [];
+                closeCanvas();
+            }
+
+            // The logo bounces on the water for as long as the password check takes.
+            function start() {
+                endIntro();
+                if (!logo.naturalWidth) return;
+                openCanvas();
+                const from = performance.now();
+                const step = now => {
+                    clear();
+                    const p = place(DOCKED), u = Math.max(0, now - from) % 750 / 750;
+                    const up = Math.sin(u * Math.PI) * 42, squash = u < 0.12 || u > 0.88 ? 0.06 : 0, floor = 457;
+                    g.strokeStyle = '#19b6d6';
+                    g.lineWidth = 2.5 * Math.min(1, p.s * 2);
+                    for (const k of [u, (u + 0.5) % 1]) {
+                        g.globalAlpha = (1 - k) * 0.5;
+                        g.beginPath(); g.ellipse(p.x + 412 * p.s, p.y + floor * p.s, (200 + k * 210) * p.s, (16 + k * 24) * p.s, 0, 0, 7); g.stroke();
+                    }
+                    g.globalAlpha = 1;
+                    g.drawImage(logo, 0, 0, LW, ART, p.x - 412 * squash * p.s, p.y + (floor * squash - up) * p.s, LW * (1 + squash) * p.s, ART * (1 - squash) * p.s);
+                    g.drawImage(logo, 0, ART, LW, LH - ART, p.x, p.y + ART * p.s, LW * p.s, (LH - ART) * p.s);
+                    frame = requestAnimationFrame(step);
+                };
+                frame = requestAnimationFrame(step);
+            }
+
+            // Fade from wherever the bounce is now back to the still logo.
+            function stop() {
+                if (!canvas || introOn) return;
+                cancelAnimationFrame(frame);
+                const old = canvas;
+                canvas = null;
+                logo.style.opacity = '';
+                logo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+                old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
+            }
+
+            // Full opening every time the page opens. Not when this visit is about to be sent on
+            // (already signed in) or has a message to show (session ended).
+            try {
+                const leaving = localStorage.getItem('user') || localStorage.getItem('jpsms_user');
+                const message = sessionStorage.getItem('jms_login_reason');
+                if (!leaving && !message) {
+                    waiting = true;
+                    card.style.opacity = 0;
+                    setTimeout(() => { if (waiting) endIntro(); }, 1500); // slow network: show the form instead
+                    parts.src = '/assets/jms-login-parts.webp';
+                    Promise.all([logo.decode(), parts.decode()]).then(() => {
+                        if (!waiting) return;
+                        waiting = false;
+                        card.style.opacity = '';
+                        playIntro();
+                    }).catch(endIntro);
+                }
+            } catch (_e) { endIntro(); /* storage blocked: no opening animation */ }
+
+            return { start, stop };
+        })();
+    </script>
 
     <footer class="page-footer">&copy; 2026 Joyo Plastics. All rights reserved.</footer>
 
@@ -574,6 +799,7 @@
         function setLoading(loading) {
             const btn = document.getElementById('signInBtn');
             btn.disabled = loading;
+            if (loading) loginSplash.start(); else loginSplash.stop();
             btn.innerHTML = loading
                 ? '<i class="bi bi-arrow-repeat spin"></i><span>Signing in…</span>'
                 : '<span>Sign In</span><i class="bi bi-arrow-right"></i>';

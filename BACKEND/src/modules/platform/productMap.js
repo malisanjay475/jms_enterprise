@@ -92,6 +92,7 @@ const MODULES = [
     pages: [
       { href: 'dpr.html', name: 'Daily production report', disposition: 'keep' },
       { href: 'dpr_daily_report.html', name: 'Daily report', disposition: 'keep' },
+      { href: 'std_label_print.html', name: 'Print STD label', disposition: 'keep' },
       { href: 'supervisor.html', name: 'Moulding supervisor portal', disposition: 'keep' },
       { href: 'production_dashboard.html', name: 'Production dashboard', disposition: 'keep' },
       { href: 'job_summary.html', name: 'Job summary', disposition: 'keep' },
@@ -130,6 +131,7 @@ const MODULES = [
       { href: 'QCSupervisor.html', name: 'QC supervisor portal', disposition: 'keep' },
       { href: 'fpa.html', name: 'First piece approval', disposition: 'keep' },
       { href: 'qc_memo.html', name: 'QC memo', disposition: 'keep' },
+      { href: 'qc_label_station.html', name: 'Label print station', disposition: 'keep' },
       { href: 'qc_setup_report.html', name: 'Setup report', disposition: 'keep' },
       { href: 'qc-app-publish.html', name: 'QC app publish', disposition: 'keep' }
     ]

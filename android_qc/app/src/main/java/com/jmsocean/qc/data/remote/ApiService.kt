@@ -34,7 +34,9 @@ interface ApiService {
     @GET("api/queue")
     suspend fun queue(
         @Query("line") line: String,
-        @Query("machine") machine: String
+        @Query("machine") machine: String,
+        // 1 = leave out the second copy of every row that only the web page reads
+        @Query("slim") slim: Int = 1
     ): ApiEnvelope
 
     // Self-update feed (static file on the LOCAL server). Response<> so a

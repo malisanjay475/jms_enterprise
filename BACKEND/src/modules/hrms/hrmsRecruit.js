@@ -14,11 +14,11 @@
  * Who: HR only (admin / superadmin / hr_manager). Website routes on /api/hrms/recruit.
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const x = require('./exitCore');
 const ac = require('./attendanceCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const isLocal = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const clean = (v, max = 200) => {
@@ -119,7 +119,7 @@ function registerHrmsRecruitRoutes(app, pool) {
     await ready();
     const { rows: [u] } = await pool.query('SELECT id, username, role_code FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1', [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
-    if (!HR_ROLES.has(lower(u.role_code))) throw new HttpError(403, 'Only HR can open recruitment');
+    if (!accessEngine.hasRight(u, 'hr.manage')) throw new HttpError(403, 'Only HR can open recruitment');
     return { id: Number(u.id), username: u.username };
   }
 

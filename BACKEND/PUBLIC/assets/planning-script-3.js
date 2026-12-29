@@ -2083,7 +2083,7 @@
               const produced = Number(totals.good || 0);
               const rej = Number(totals.rej || 0);
               const bal = Math.max(0, planQty - produced);
-              _s('pjdPlanQty', planQty.toLocaleString('en-IN'));
+              _s('pjdPlanQty', planQty.toLocaleString('en-IN') + (Number(info.plan_wip_qty) > 0 ? ` (+${Number(info.plan_wip_qty).toLocaleString('en-IN')} WIP)` : ''));
               _s('pjdProduced', produced.toLocaleString('en-IN'));
               _s('pjdRej', rej.toLocaleString('en-IN'));
               _s('pjdBalance', bal.toLocaleString('en-IN'));
@@ -2464,7 +2464,7 @@
                             <div><div class="mini">Item Code</div><div style="font-weight:600">${safeHtml(plan.itemName)}</div></div>
                             <div><div class="mini">Mould</div><div style="font-weight:600">${safeHtml(plan.mouldName)}</div></div>
                             <div><div class="mini">Machine</div><div style="font-weight:600">${safeHtml(plan.machine)}</div></div>
-                            <div><div class="mini">Plan Qty</div><div style="font-weight:600">${Number(plan.planQty).toLocaleString()}</div></div>
+                            <div><div class="mini">Plan Qty</div><div style="font-weight:600">${Number(plan.planQty).toLocaleString()}${window.jmsWipTag(plan.planWipQty)}</div></div>
                         </div>
 
                         <div style="margin-top:20px; padding-top:16px; border-top:1px solid #f1f5f9; display:flex; flex-direction:column; gap:8px">
@@ -4048,6 +4048,7 @@
             colourName: c.colourName || c.itemColour || c.colour || c.name || '-',
             planQty: Number(c.planQty ?? c.qty ?? 0) || 0,
             batchQty: Number(c.batchQty ?? c.useQty ?? 0) || 0,
+            wipQty: Number(c.wipQty) || 0,
             consumptionRatioQty: c.consumptionRatioQty
           })) : [];
 
@@ -4064,7 +4065,9 @@
           const orQty = Number(p.__orQty) || 0;
           const mouldItemQty = Number(p.mouldItemQty) || 0;
           const thisJobQty = Number(p.jobQty) || 0;
-          const thisPlanQty = Number(p.planQty) || 0;
+          // Pieces from WIP stock fill the mould's qty too, next to what the machine makes.
+          const thisWipQty = Number(p.wipQty) || 0;
+          const thisPlanQty = (Number(p.planQty) || 0) + thisWipQty;
           const planCeiling = mouldItemQty > 0 ? mouldItemQty : orQty;
           const jobCeiling = orQty > 0 ? orQty : mouldItemQty;
           // Whether planCeiling is a PIECE figure (this mould's own qty) or we fell
@@ -4094,7 +4097,8 @@
             ? Math.max(jobCeiling - jobbedOthers, thisJobQty)
             : Infinity;
           // Plan Qty defaults to Job Qty when the stored value is 0/blank.
-          const planQtyDefault = Number(p.planQty) || Number(p.jobQty) || 0;
+          // (a plan fully from WIP stock really has 0 to make)
+          const planQtyDefault = Number(p.planQty) || (thisWipQty > 0 ? 0 : Number(p.jobQty)) || 0;
 
           // Context so the superadmin sees WHAT/WHO before editing: the OR this
           // plan belongs to, product/client, who created it and when, the moulding
@@ -4127,9 +4131,10 @@
               </td>
               <td style="padding:5px 6px; text-align:right; font-size:0.76rem; font-weight:700; color:#475569">${esc(ratio)}</td>
               <td style="padding:5px 6px"><input type="number" min="0" step="1" class="form-control spe-col-plan" data-idx="${i}" value="${c.planQty}" style="width:100%; padding:4px 6px; font-size:0.82rem"></td>
+              <td style="padding:5px 6px"><input type="number" min="0" step="1" class="form-control spe-col-wip" data-idx="${i}" value="${c.wipQty}" aria-label="From WIP, ${esc(c.colourName)}" style="width:100%; padding:4px 6px; font-size:0.82rem"></td>
               <td style="padding:5px 6px"><input type="number" min="0" step="1" class="form-control spe-col-batch" data-idx="${i}" value="${c.batchQty}" style="width:100%; padding:4px 6px; font-size:0.82rem"></td>
             </tr>`;
-          }).join('') : `<tr><td colspan="5" style="padding:10px; text-align:center; color:#94a3b8; font-size:0.82rem">No colour breakup on this plan.</td></tr>`;
+          }).join('') : `<tr><td colspan="6" style="padding:10px; text-align:center; color:#94a3b8; font-size:0.82rem">No colour breakup on this plan.</td></tr>`;
 
           const host = document.createElement('div');
           host.id = 'spe-modal';
@@ -4165,6 +4170,7 @@
                     <th style="padding:5px 6px; text-align:left; font-size:0.66rem; color:#64748b; text-transform:uppercase">Colour / Item</th>
                     <th style="padding:5px 6px; text-align:right; font-size:0.66rem; color:#64748b; text-transform:uppercase">Cons. Ratio</th>
                     <th style="padding:5px 6px; text-align:left; font-size:0.66rem; color:#64748b; text-transform:uppercase">Plan Qty</th>
+                    <th style="padding:5px 6px; text-align:left; font-size:0.66rem; color:#64748b; text-transform:uppercase" title="Pieces taken from WIP stock, not in Plan Qty">From WIP</th>
                     <th style="padding:5px 6px; text-align:left; font-size:0.66rem; color:#64748b; text-transform:uppercase">Job Qty</th>
                   </tr></thead>
                   <tbody>${colourRows}</tbody>
@@ -4238,10 +4244,10 @@
                 jobOver = Array.from(host.querySelectorAll('.spe-col-batch'))
                   .some((el) => (Number(el.value) || 0) > maxJobForThisPlan);
                 planOver = Array.from(host.querySelectorAll('.spe-col-plan'))
-                  .some((el) => (Number(el.value) || 0) > maxPlanForThisPlan);
+                  .some((el) => (Number(el.value) || 0) + (Number(host.querySelector(`.spe-col-wip[data-idx="${el.dataset.idx}"]`)?.value) || 0) > maxPlanForThisPlan);
               } else {
                 jobOver = jv > maxJobForThisPlan;
-                planOver = pv > maxPlanForThisPlan;
+                planOver = pv + thisWipQty > maxPlanForThisPlan;
               }
             }
             const over = jobOver || planOver;
@@ -4266,7 +4272,7 @@
             }
             validate();
           };
-          host.querySelectorAll('.spe-col-plan, .spe-col-batch').forEach((el) => el.addEventListener('input', recompute));
+          host.querySelectorAll('.spe-col-plan, .spe-col-wip, .spe-col-batch').forEach((el) => el.addEventListener('input', recompute));
           // Fill every colour's Job Qty up to the OR Qty ceiling. Fixes the
           // common case where a user planned only one colour and needs the other
           // colour(s) produced at the full qty too (2-piece set). Plan Qty is left
@@ -4295,6 +4301,7 @@
             const colourDetails = colours.map((c, i) => ({
               ...c,
               planQty: Number(host.querySelector(`.spe-col-plan[data-idx="${i}"]`)?.value) || 0,
+              wipQty: Number(host.querySelector(`.spe-col-wip[data-idx="${i}"]`)?.value) || 0,
               batchQty: Number(host.querySelector(`.spe-col-batch[data-idx="${i}"]`)?.value) || 0
             }));
             const payload = {
@@ -4870,6 +4877,7 @@
                   <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px">
                     <div><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Plan ID</div><div style="font-size:0.74rem; color:#0f172a; font-weight:700; font-family:monospace; overflow-wrap:anywhere">${esc(p.planId || '-')}</div></div>
                     <div><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Job Qty</div><div style="font-size:0.74rem; color:#0f172a; font-weight:800">${esc(formatCpQty(p.jobQty))}</div></div>
+                    ${p.wipQty > 0 ? `<div style="grid-column:1/-1"><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Plan Qty</div><div style="font-size:0.74rem; color:#0f172a; font-weight:800">${esc(formatCpQty(p.planQty))}${window.jmsWipTag(p.wipQty)}</div></div>` : ''}
                     <div><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Mould</div><div style="font-size:0.74rem; color:#334155; font-weight:700; overflow-wrap:anywhere">${esc(p.mouldName || '-')}</div></div>
                     <div><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Machine</div><div style="font-size:0.74rem; color:#334155; font-weight:700; overflow-wrap:anywhere">${esc(p.machine || '-')}</div></div>
                     <div><div style="font-size:0.6rem; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; font-weight:700">Status</div><div style="font-size:0.74rem; color:#334155; font-weight:700">${esc(p.status || '-')}</div></div>
@@ -5189,7 +5197,7 @@
                   <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; border:1px solid #bfdbfe; background:#fff; border-radius:14px; padding:9px 10px">
                     <div style="min-width:180px; flex:1 1 260px">
                       <div style="font-weight:900; color:#0f172a">Job Plan ${esc(batch.batchNo || idx + 1)} <span style="color:#64748b; font-weight:700">${esc(batch.ourCode || '')}</span></div>
-                      <div class="mini muted">Job Qty: ${esc(formatCpQty(batch.batchQty || 0))} | Plan Qty: ${esc(formatCpQty(batch.planQty || 0))} | By ${esc(batch.createdBy || 'System')}</div>
+                      <div class="mini muted">Job Qty: ${esc(formatCpQty(batch.batchQty || 0))} | Plan Qty: ${esc(formatCpQty(batch.planQty || 0))}${window.jmsWipTag(batch.wipQty)} | By ${esc(batch.createdBy || 'System')}</div>
                     </div>
                     <div class="mini muted" style="flex:0 1 auto">${esc(formatCpDateTime(batch.createdAt))}</div>
                     <button class="btn mini" type="button" data-cp-view-batch="${idx}" style="flex:0 0 auto">View Details</button>
@@ -5252,7 +5260,7 @@
                         <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9; font-weight:800">${esc(row.mouldName || '-')}</td>
                         <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9; color:#4338ca; font-weight:800">${esc(row.colourName || '-')}</td>
                         <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9; text-align:right; font-weight:900">${esc(formatCpQty(row.qty || 0))}</td>
-                        <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9; text-align:right">${esc(formatCpQty(row.planQty || 0))}</td>
+                        <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9; text-align:right">${esc(formatCpQty(row.planQty || 0))}${window.jmsWipTag(row.wipQty)}</td>
                         <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9">${esc(row.machine || '-')}</td>
                         <td style="padding:9px 8px; border-bottom:1px solid #f1f5f9">${esc(row.createdBy || batch.createdBy || 'System')}</td>
                       </tr>
@@ -5857,7 +5865,7 @@
             const requestedPlanQty = importedPlanQty == null ? autoPlanQty : importedPlanQty;
             const planQty = Math.min(Math.max(requestedPlanQty, 0), reqQty || requestedPlanQty);
             remainingDefaultQty = Math.max(remainingDefaultQty - useQty, 0);
-            const consumeFromWip = parseCpNumber(row.consumeFromWip ?? row.consume_from_wip) ?? Math.min(planQty, wipQty);
+            const consumeFromWip = 0; // entered with the WIP button
             return {
               index: index + 1,
               itemCode: row.itemCode || row.item_code || '-',
@@ -5871,8 +5879,9 @@
               reqBalQty: Math.max(reqQty - planQty, 0),
               wipQty,
               consumeFromWip,
-              wipBalQty: parseCpNumber(row.wipBalQty ?? row.wip_bal_qty) ?? Math.max(wipQty - consumeFromWip, 0),
+              wipBalQty: wipQty,
               planQty,
+              makeQty: planQty,
               mouldSelection: row.selectedMould || row.mould_no || mould?.mould_no || '-',
               availableMoulds,
               selectedMouldCode: selectedMould ? selectedMould.code : selectedMouldCode,
@@ -5931,6 +5940,37 @@
             if (planInputs[i]) planInputs[i].value = shares[i] > 0 ? String(shares[i]) : '';
           });
           recalcCpColourPlanModal();
+        }
+
+        // WIP button: spreads the entered WIP total over the colour rows (stock first).
+        function cpAutoSplitWipQty(totalValue) {
+          const modal = document.getElementById('cpColourPlanModal');
+          const rows = Array.isArray(window.cpColourPlanRows) ? window.cpColourPlanRows : [];
+          if (!modal || !rows.length) return;
+          const shares = window.jmsSplitWip(parseCpNumber(totalValue) ?? 0, rows.map((r) => ({ plan: r.planQty, stock: r.wipQty })));
+          modal.querySelectorAll('.cp-colour-wip-input').forEach((el) => {
+            const v = shares[Number(el.dataset.rowIndex)] || 0;
+            el.dataset.want = v > 0 ? String(v) : '';
+          });
+          recalcCpColourPlanModal();
+        }
+
+        // Open / close the WIP strip. Closing it takes the WIP off this plan.
+        function toggleCpWip(on) {
+          const modal = document.getElementById('cpColourPlanModal');
+          if (!modal) return;
+          modal.dataset.wipOn = on ? '1' : '';
+          modal.querySelector('#cpWipStrip').style.display = on ? 'flex' : 'none';
+          modal.querySelector('#cpWipBtn').setAttribute('aria-expanded', on ? 'true' : 'false');
+          modal.querySelectorAll('.cp-colour-wip-input').forEach((el) => {
+            el.disabled = !on;
+            el.value = '';
+            el.dataset.want = '';
+          });
+          const total = modal.querySelector('#cpWipTotalInput');
+          total.value = '';
+          recalcCpColourPlanModal();
+          if (on) total.focus();
         }
 
         // Distributes a total Job Qty (sets) across the colour rows proportional to each
@@ -6014,11 +6054,13 @@
             wipQty: 0,
             consumeFromWip: 0,
             wipBalQty: 0,
-            planQty: 0
+            planQty: 0,
+            makeQty: 0
           };
           let cappedByReqQty = false;
           let cappedByBatchQty = false;
           let cappedByPlanQty = false;
+          let cappedByWip = false;
 
           rows.forEach((row, index) => {
             const input = modal.querySelector(`.cp-colour-use-input[data-row-index="${index}"]`);
@@ -6050,10 +6092,20 @@
             row.useQty = useQty;
             row.planQty = planQty;
             row.reqBalQty = Math.max((row.reqQty || 0) - row.planQty, 0);
-            row.consumeFromWip = Math.min(row.planQty, Math.max(0, parseCpNumber(row.wipQty) ?? 0));
+            // WIP pieces are part of the Plan Qty; the machine makes the rest.
+            const wipInput = modal.querySelector(`.cp-colour-wip-input[data-row-index="${index}"]`);
+            // data-want keeps what was entered: a plan qty typed digit by digit cuts the WIP
+            // only while it is smaller, it does not lose it.
+            const requestedWip = Math.max(0, Math.floor(parseCpNumber(wipInput?.dataset.want) ?? 0));
+            row.consumeFromWip = modal.dataset.wipOn === '1' ? Math.min(row.planQty, requestedWip) : 0;
+            if (requestedWip > row.consumeFromWip) cappedByWip = true;
+            if (wipInput && (document.activeElement !== wipInput || requestedWip !== row.consumeFromWip)) {
+              wipInput.value = row.consumeFromWip > 0 ? String(row.consumeFromWip) : '';
+            }
+            row.makeQty = row.planQty - row.consumeFromWip;
             row.wipBalQty = Math.max((row.wipQty || 0) - row.consumeFromWip, 0);
 
-            ['consumptionRatioQty', 'reqBalQty', 'consumeFromWip', 'wipBalQty'].forEach((key) => {
+            ['consumptionRatioQty', 'reqBalQty', 'wipBalQty', 'makeQty'].forEach((key) => {
               const cell = modal.querySelector(`[data-colour-cell="${key}-${index}"]`);
               if (cell) cell.textContent = row[key] == null ? 'Fill in Mould Master' : formatCpQty(row[key]);
             });
@@ -6073,6 +6125,23 @@
           const totalPlanInput = modal.querySelector('#cpColourTotalPlanInput');
           if (totalPlanInput && document.activeElement !== totalPlanInput) {
             totalPlanInput.value = totals.planQty > 0 ? String(totals.planQty) : '';
+          }
+
+          const wipStrip = modal.querySelector('#cpWipStrip');
+          if (wipStrip && modal.dataset.wipOn === '1') {
+            const wipTotalInput = wipStrip.querySelector('#cpWipTotalInput');
+            if (document.activeElement !== wipTotalInput) wipTotalInput.value = totals.consumeFromWip > 0 ? String(totals.consumeFromWip) : '';
+            else if ((parseCpNumber(wipTotalInput.value) ?? 0) > totals.consumeFromWip) cappedByWip = true;
+            wipStrip.querySelector('[data-cp-wip="plan"]').textContent = formatCpQty(totals.planQty);
+            wipStrip.querySelector('[data-cp-wip="wip"]').textContent = formatCpQty(totals.consumeFromWip);
+            wipStrip.querySelector('[data-cp-wip="make"]').textContent = formatCpQty(totals.makeQty);
+            const overStock = rows.some((row) => row.consumeFromWip > (row.wipQty || 0));
+            const note = wipStrip.querySelector('[data-cp-wip="note"]');
+            note.textContent = cappedByWip ? `WIP cannot be more than the Plan Qty: ${formatCpQty(totals.consumeFromWip)} used.`
+              : totals.consumeFromWip > 0 && totals.makeQty <= 0 ? 'All from WIP: the plan is saved as completed, nothing goes on the machine.'
+              : totals.consumeFromWip > 0 && overStock ? `More than the WIP stock shown (${formatCpQty(totals.wipQty)}). Please check the count.`
+              : `WIP stock: ${formatCpQty(totals.wipQty)}`;
+            note.style.color = cappedByWip || (totals.consumeFromWip > 0 && overStock) ? '#b45309' : '#115e59';
           }
 
           const exceedsOrderQty = planQtyLimit != null && totals.planQty > planQtyLimit;
@@ -6106,7 +6175,7 @@
             } else if (!batchStatus.complete) {
               footer.textContent = `${getCpBatchBlockMessage(currentPayloads)} Use Save Plan, then plan another variant only when balance remains.`;
             } else {
-              footer.textContent = `Job Plan is complete. Create Plan will save the selected mould variant(s) with one unique job code. Per mould Job Qty limit: ${formatCpQty(targetBatchQty)} | Plan Qty: ${formatCpQty(totals.planQty)}`;
+              footer.textContent = `Job Plan is complete. Create Plan will save the selected mould variant(s) with one unique job code. Per mould Job Qty limit: ${formatCpQty(targetBatchQty)} | Plan Qty: ${formatCpQty(totals.planQty)}${totals.consumeFromWip > 0 ? ` - WIP ${formatCpQty(totals.consumeFromWip)} = ${formatCpQty(totals.makeQty)} on machine` : ''}`;
             }
           }
 
@@ -6673,6 +6742,10 @@
             const activeBatchQty = getCpActiveBatchQty();
             const modalMouldKey = normalizeCpMouldKey(mould.mould_no || mould.item_code || mould.mould_name || mould.mouldName);
             const savedBatchQty = getCpQueuedBatchQtyByMould().get(modalMouldKey) || 0;
+            // The server checks the same right; until the rights have loaded the button shows.
+            const auth = window.JPSMS && window.JPSMS.auth;
+            const canUseWip = colourRows.length > 0 && (!auth || typeof auth.hasRight !== 'function' || auth.hasRight('planning.order_wip', true));
+            modal.dataset.wipOn = '';
 
             body.innerHTML = `
               <!-- KPI strip — compact single row -->
@@ -6740,12 +6813,21 @@
                     <span style="font-size:0.78rem; color:#0f172a; font-weight:800">Total Plan Qty</span>
                     <input id="cpColourTotalPlanInput" type="number" min="0" step="1" max="${esc(mouldBalanceQty || '')}" placeholder="Enter qty" style="width:150px; border:2px solid #0ea5e9; border-radius:8px; padding:6px 10px; text-align:right; font-weight:900; color:#0f172a; font-size:0.92rem">
                     <span style="font-size:0.72rem; color:#0369a1; font-weight:700; background:#e0f2fe; border:1px solid #bae6fd; border-radius:999px; padding:2px 8px">Max ${esc(formatCpQty(mouldBalanceQty || 0))}</span>
+                    ${canUseWip ? `<button type="button" id="cpWipBtn" class="btn mini" aria-expanded="false" aria-controls="cpWipStrip" title="Use pieces already lying in WIP stock. They are taken off the machine plan." style="background:#0f766e; color:#fff; border-color:#0f766e; font-weight:900"><i class="bi bi-box-seam"></i> WIP</button>` : ''}
                     <span style="font-size:0.7rem; color:#94a3b8">auto-splits across colours by Mould Item Qty</span>
                     <span class="tag">${esc(colourRows.length)} Rows</span>
                   </div>
                 </div>
+                ${canUseWip ? `
+                <div id="cpWipStrip" style="display:none; align-items:center; gap:8px 14px; flex-wrap:wrap; padding:9px 14px; background:#f0fdfa; border-top:1px solid #99f6e4; flex-shrink:0; font-size:0.82rem; color:#134e4a">
+                  <label for="cpWipTotalInput" style="font-weight:900">WIP Qty</label>
+                  <input id="cpWipTotalInput" type="number" min="0" step="1" placeholder="Pieces in WIP" style="width:140px; border:2px solid #0f766e; border-radius:8px; padding:6px 10px; text-align:right; font-weight:900; color:#0f172a; font-size:0.92rem">
+                  <span>Plan <b data-cp-wip="plan">0</b> − WIP <b data-cp-wip="wip">0</b> = <b data-cp-wip="make" style="font-size:1.02rem; color:#0f172a">0</b> to make on the machine</span>
+                  <span data-cp-wip="note" style="font-weight:700"></span>
+                  <button type="button" id="cpWipClear" class="btn mini" style="margin-left:auto">Remove WIP</button>
+                </div>` : ''}
                 <div style="overflow:auto; flex:1 1 auto; min-height:0; border-top:1px solid #e2e8f0">
-                  <table style="width:100%; min-width:980px; border-collapse:collapse">
+                  <table style="width:100%; min-width:1080px; border-collapse:collapse">
                     <thead>
                       <tr style="background:#f8fafc">
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:left; font-size:0.75rem">Item Code</th>
@@ -6754,10 +6836,11 @@
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">Mould Item Qty</th>
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">Job Qty</th>
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">Req. Bal</th>
-                        <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">WIP Qty</th>
-                        <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">Consume WIP</th>
+                        <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">WIP Stock</th>
+                        <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">WIP Used</th>
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">WIP Bal</th>
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">Plan Qty</th>
+                        <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-size:0.75rem">To Make</th>
                         <th style="position:sticky; top:0; z-index:2; background:#f8fafc; padding:7px 8px; border-bottom:1px solid #e2e8f0; text-align:left; font-size:0.75rem">Mould</th>
                       </tr>
                     </thead>
@@ -6776,18 +6859,21 @@
                           </td>
                           <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right; font-size:0.82rem" data-colour-cell="reqBalQty-${index}">${esc(formatCpQty(row.reqBalQty))}</td>
                           <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right; font-weight:800; font-size:0.82rem">${esc(formatCpQty(row.wipQty))}</td>
-                          <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right; font-size:0.82rem" data-colour-cell="consumeFromWip-${index}">${esc(formatCpQty(row.consumeFromWip))}</td>
+                          <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right">
+                            <input class="cp-colour-wip-input" data-row-index="${index}" type="number" min="0" step="1" disabled placeholder="0" aria-label="WIP used for ${esc(row.itemColour || row.itemName)}" style="width:90px; border:1px solid #99f6e4; border-radius:8px; padding:5px 8px; text-align:right; font-weight:900; color:#0f766e; font-size:0.85rem">
+                          </td>
                           <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right; color:#0f766e; font-weight:800; font-size:0.82rem" data-colour-cell="wipBalQty-${index}">${esc(formatCpQty(row.wipBalQty))}</td>
                           <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right">
                             <input class="cp-colour-plan-input" data-row-index="${index}" type="number" min="0" step="1" max="${esc(row.reqQty || '')}" value="${esc(row.planQty || '')}" style="width:110px; border:1px solid #93c5fd; border-radius:8px; padding:5px 8px; text-align:right; font-weight:900; color:#0f172a; font-size:0.85rem">
                           </td>
+                          <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9; text-align:right; font-weight:900; font-size:0.86rem; color:#0f172a" data-colour-cell="makeQty-${index}">${esc(formatCpQty(row.makeQty))}</td>
                           <td style="padding:6px 8px; border-bottom:1px solid #f1f5f9">
                             <select class="cp-colour-mould-select" data-row-index="${index}" onchange="window.onCpColourMouldChange(${index}, this.value)" style="width:200px; border:1px solid #bfdbfe; border-radius:8px; padding:5px 8px; font-weight:800; font-size:0.82rem">
                               ${(row.availableMoulds || []).map((m) => `<option value="${esc(m.code)}" ${m.code === row.selectedMouldCode ? 'selected' : ''}>${esc(`${m.code}${m.mouldingSqn ? ` (Sqn ${m.mouldingSqn})` : ''}`)}</option>`).join('')}
                             </select>
                           </td>
                         </tr>
-                      `).join('') : `<tr><td colspan="11" style="padding:18px; text-align:center; color:#64748b">No OR/JR Wise Detail rows found for this mould.</td></tr>`}
+                      `).join('') : `<tr><td colspan="12" style="padding:18px; text-align:center; color:#64748b">No OR/JR Wise Detail rows found for this mould.</td></tr>`}
                     </tbody>
                     <tfoot>
                       <tr style="background:#f8fafc">
@@ -6800,6 +6886,7 @@
                         <td style="padding:7px 8px; border-top:1px solid #e2e8f0; text-align:right; font-weight:900; font-size:0.82rem" data-colour-total="consumeFromWip">-</td>
                         <td style="padding:7px 8px; border-top:1px solid #e2e8f0; text-align:right; font-weight:900; font-size:0.82rem" data-colour-total="wipBalQty">-</td>
                         <td style="padding:7px 8px; border-top:1px solid #e2e8f0; text-align:right; font-weight:900; font-size:0.82rem" data-colour-total="planQty">-</td>
+                        <td style="padding:7px 8px; border-top:1px solid #e2e8f0; text-align:right; font-weight:900; font-size:0.82rem" data-colour-total="makeQty">-</td>
                         <td style="padding:7px 8px; border-top:1px solid #e2e8f0"></td>
                       </tr>
                     </tfoot>
@@ -6818,6 +6905,15 @@
             if (totalPlanInput) {
               totalPlanInput.addEventListener('input', function() {
                 cpAutoSplitPlanQty(this.value);
+              });
+            }
+            if (canUseWip) {
+              modal.querySelector('#cpWipBtn').onclick = () => toggleCpWip(modal.dataset.wipOn !== '1');
+              modal.querySelector('#cpWipClear').onclick = () => toggleCpWip(false);
+              modal.querySelector('#cpWipTotalInput').addEventListener('input', function () { cpAutoSplitWipQty(this.value); });
+              modal.querySelector('#cpWipTotalInput').addEventListener('blur', recalcCpColourPlanModal);
+              modal.querySelectorAll('.cp-colour-wip-input').forEach((input) => {
+                input.addEventListener('input', () => { input.dataset.want = input.value; recalcCpColourPlanModal(); });
               });
             }
             renderCpColourMachineCards(modal, colourRows);
@@ -7219,7 +7315,7 @@
               row.innerHTML = `
                     <div>
                        <div style="font-weight:700; color:#0c4a6e">${esc(item.mouldName)}</div>
-                       <div style="font-size:0.8rem; color:#0284c7">on ${esc(item.machine)}</div>
+                       <div style="font-size:0.8rem; color:#0284c7">on ${esc(item.machine)} · Plan ${esc(formatCpQty((parseCpNumber(item.planQty) ?? 0) - (parseCpNumber(item.wipQty) ?? 0)))}${window.jmsWipTag(item.wipQty)}</div>
                     </div>
                     <button type="button" data-cp-remove-queue="${idx}" style="border:0; background:none; color:#ef4444; cursor:pointer"><i class="bi bi-trash"></i></button>
                  `;
@@ -7282,7 +7378,8 @@
                 normalizedFamily,
                 mouldFamily: normalizedFamily,
                 mouldingSqn: mouldVariant?.mouldingSqn || cpSelectedMould?.mouldingSqn || cpSelectedMould?.moulding_sqn || null,
-                planQty: 0,
+                planQty: 0, // full qty, WIP included; the server saves planQty - wipQty as the machine plan
+                wipQty: 0,
                 balQty: 0,
                 batchQty: 0,
                 consumptionRatioQty,
@@ -7295,7 +7392,9 @@
             const entry = byKey.get(key);
             const rowBatchQty = Math.max(0, parseCpNumber(row.useQty) ?? 0);
             entry.planQty += qty;
-            entry.balQty = entry.planQty;
+            const rowWipQty = Math.min(qty, Math.max(0, parseCpNumber(row.consumeFromWip) ?? 0));
+            entry.wipQty += rowWipQty;
+            entry.balQty = entry.planQty - entry.wipQty;
             entry.batchQty += rowBatchQty;
             entry.mouldItemQty += Math.max(0, parseCpNumber(row.mouldItemQty ?? row.reqQty) ?? 0);
             entry.consumptionRatioQty = consumptionRatioQty;
@@ -7305,6 +7404,7 @@
               colourName: row.itemColour || row.rawItemName || row.itemName || '-',
               batchQty: rowBatchQty,
               planQty: qty,
+              ...(rowWipQty > 0 ? { wipQty: rowWipQty } : {}),
               consumptionRatioQty
             });
           });
@@ -8998,11 +9098,11 @@
 
             // PERMANENT DELETE - admin/superadmin + ppc_ass_manager / ppc_manager
             // (the server enforces the same set on /api/planning/delete).
-            if (window.JPSMS && window.JPSMS.auth && (function () {
+            if (window.JPSMS && window.JPSMS.auth && JPSMS.auth.hasRight('planning.delete_plan', function () {
               const u = JPSMS.auth.getUser() || {};
               const r = String(u.role_code || u.role || '').toLowerCase();
               return JPSMS.auth.hasRole('admin') || ['ppc_ass_manager', 'ppc_manager', 'sr_ppc_manager', 'sr__ppc_manager'].includes(r);
-            })()) {
+            })) {
               actionHtml += `
                 <button class="btn icon mini master-action-btn delete" 
                    title="Delete Plan Permanently"
@@ -9055,7 +9155,7 @@
                <div class="master-column-value" title="${esc(p.clientName)}">
                   <span class="master-cell-title is-wrap" style="font-size:0.92rem">${esc(p.clientName || '-')}</span>
                </div>
-               <div class="master-column-value"><span class="master-value">${qty.toLocaleString()}</span></div>
+               <div class="master-column-value"><span class="master-value">${qty.toLocaleString()}</span>${window.jmsWipTag(p.planWipQty)}</div>
                <div class="master-column-value"><span class="master-value warn">${bal.toLocaleString()}</span></div>
                <div class="master-column-value is-date">${startLabel}</div>
                <div class="master-column-value is-date">${endLabel}</div>
@@ -9112,7 +9212,7 @@
               const barColor = pct >= 100 ? '#16a34a' : pct >= 50 ? '#d97706' : '#dc2626';
               return `<tr>
                 <td style="padding:4px 10px; font-weight:600; font-size:0.82rem">${r.colour || '-'}</td>
-                <td style="padding:4px 10px; text-align:right">${(r.planQty||0).toLocaleString()}</td>
+                <td style="padding:4px 10px; text-align:right">${(r.planQty||0).toLocaleString()}${window.jmsWipTag(r.wipQty)}</td>
                 <td style="padding:4px 10px; text-align:right; color:#16a34a; font-weight:700">${(r.producedQty||0).toLocaleString()}</td>
                 <td style="padding:4px 10px; text-align:right; color:${r.balQty > 0 ? '#dc2626' : '#16a34a'}">${(r.balQty||0).toLocaleString()}</td>
                 <td style="padding:4px 10px">
@@ -10179,7 +10279,8 @@
 
         const sourceRows = rows.length ? rows : [{ plan_qty: h.plan_qty || h.fg_qty || 0 }];
         const colourBatches = sourceRows.map((item, idx) => {
-          const qty = num(item.plan_qty) || num(item.qty) || num(h.plan_qty) || num(h.fg_qty);
+          // A colour taken fully from WIP stock has nothing to label: no fallback to the job qty.
+          const qty = num(item.plan_qty) || num(item.qty) || (num(item.wip_qty) > 0 ? 0 : num(h.plan_qty) || num(h.fg_qty));
           const rawName = clean(item.raw_mould_item_name || item.rawMouldItemName || item.full_mould_item_name || item.mould_item_full_name || item.mould_item_name || item.item_name || h.product_name);
           const colour = clean(item.colour || item.color || item.colour_1 || item.item_colour || splitColourName(rawName) || 'Default');
           const itemName = clean(item.item_name || h.product_name || rawName);
@@ -10254,136 +10355,116 @@
         return labels;
       };
 
+      // Print Label (v1.281.0): the server issues the labels, so everyone together can
+      // print only the plan qty; PPC (right "planning.labels_over_plan") can print more
+      // with a reason. Labels say QC PENDING; the QC app prints QC OK / HOLD / REJECT.
       window.printJobLabels = async function (or, jc, opts) {
-        const win = window.open('', '_blank', 'width=980,height=900');
-        if (!win) return alert('Pop-up blocked. Please allow pop-ups for label printing.');
-        win.document.write(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>Preparing Labels</title>
-            <style>
-              body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Arial, sans-serif; color: #0f172a; background: #f8fafc; }
-              .box { border: 1px solid #cbd5e1; background: #fff; padding: 22px 28px; font-weight: 900; box-shadow: 0 18px 50px rgba(15,23,42,.12); }
-            </style>
-          </head>
-          <body><div class="box">Preparing labels...</div></body>
-          </html>
-        `);
-        win.document.close();
+        const o = opts && typeof opts === 'object' ? opts : {};
+        const api = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : window.api;
+        const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const job = { or_jr_no: or || '', jc_no: jc || '', plan_id: o.planId || '', our_code: o.ourCode || '' };
+        const qs = Object.keys(job).filter((k) => job[k]).map((k) => `${k}=${encodeURIComponent(job[k])}`).join('&');
+        let sum;
         try {
-          if (typeof toast === 'function') toast('Preparing QR Labels...', 'info');
-          const o = { ...(opts || {}), or, jc };
-          const { header, items } = await window.getJobCardPrintPayload(or, jc, opts);
-          const labels = window.buildJobCardLabels(header, items, o);
-          const api = (window.JPSMS && window.JPSMS.api) ? window.JPSMS.api : window.api;
-          try {
-            await api.post('/planning/job-card-label-log', { labels });
-          } catch (logErr) {
-            console.warn('Label log failed:', logErr);
-          }
-
-          const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-          const labelJson = JSON.stringify(labels).replace(/</g, '\\u003c');
-          const labelCardList = labels.map((l, idx) => `
-            <section class="label">
-              <div class="label-title">IDENTIFICATION LABEL</div>
-              <div class="label-row"><div class="k">M/C No:-</div><div class="v strong">${esc(l.machine_name)}</div></div>
-              <div class="label-row"><div class="k">Job NO:-</div><div class="v strong">${esc(l.jc_no || l.plan_id)}</div></div>
-              <div class="label-row item-row"><div class="k item-key">Item Name</div><div class="v item-name-cell">${esc(l.item_name)}</div></div>
-              <div class="label-row"><div class="k">Mould :-</div><div class="v strong">${esc(l.mould_no || l.mould_name)}</div></div>
-              <div class="label-row"><div class="k">Color :-</div><div class="v strong">${esc(l.colour)}</div></div>
-              <div class="lower-grid">
-                <div class="qr-cell"><div id="qr-${idx}" class="qr"></div></div>
-                <div class="side-grid">
-                  <div class="side-row"><div class="k side-key">SFG std :-</div><div class="sfg-std-value">${esc(l.sfg_std_packing)}</div></div>
-                  <div class="side-row"><div class="k side-key">Shift :-</div><div class="v strong">${esc(header.shift || header.shift_name || '')}</div></div>
-                  <div class="side-row"><div class="k side-key">Label</div><div class="v strong">${l.label_no}/${l.total_labels}</div></div>
-                </div>
-              </div>
-            </section>
-          `);
-          const labelSheets = [];
-          // One 50 x 50 mm label per page (single-label roll).
-          for (let i = 0; i < labelCardList.length; i += 1) {
-            labelSheets.push(`
-              <div class="label-sheet">
-                ${labelCardList[i]}
-              </div>
-            `);
-          }
-
-          const title = esc(header.jc_no || jc || '');
-          win.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <title>QR Labels - ${title}</title>
-              <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
-              <style>
-                @page { size: 50mm 50mm; margin: 0; }
-                * { box-sizing: border-box; }
-                html, body { width: 50mm; margin: 0; padding: 0; }
-                body { font-family: Arial, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                .label-sheet { width: 50mm; height: 50mm; position: relative; page-break-after: always; break-after: page; overflow: hidden; }
-                .label { width: 48mm; height: 48mm; padding: 0; overflow: hidden; position: absolute; top: 1mm; left: 1mm; background: #fff; border: 1.25px solid #000; display: grid; grid-template-rows: 3.15mm 3.45mm 3.45mm 8.05mm 3.45mm 3.45mm 1fr; }
-                .label-title { display: flex; align-items: center; justify-content: center; min-height: 0; border-bottom: 1.05px solid #000; font-size: 6.15px; line-height: 1; font-weight: 900; letter-spacing: 0; overflow: hidden; }
-                .label-row { display: grid; grid-template-columns: 11.7mm 1fr; min-height: 0; border-bottom: 1.05px solid #000; }
-                .label-row > div, .side-row > div { min-width: 0; min-height: 0; padding: .12mm .42mm; display: flex; align-items: center; overflow: hidden; color: #000; }
-                .k { border-right: 1.05px solid #000; font-size: 6.4px; line-height: .98; font-weight: 900; white-space: nowrap; }
-                .v { font-size: 6.75px; line-height: .98; overflow-wrap: anywhere; }
-                .strong { font-weight: 900; }
-                .item-key { font-size: 6.05px; }
-                .item-name-cell { white-space: normal; word-break: normal; overflow-wrap: anywhere; align-content: center; line-height: 1.02; font-size: 6.35px; font-weight: 900; }
-                .lower-grid { min-height: 0; display: grid; grid-template-columns: 23.5mm 1fr; overflow: hidden; }
-                .qr-cell { min-height: 0; display: flex; align-items: center; justify-content: center; padding: .55mm; border-right: 1.05px solid #000; overflow: hidden; }
-                .qr { width: 21.2mm; height: 21.2mm; display: flex; align-items: center; justify-content: center; background:#fff; overflow:hidden; }
-                .qr img, .qr canvas { width: 21.2mm !important; height: 21.2mm !important; image-rendering: pixelated; display:block; }
-                .side-grid { min-height: 0; display: grid; grid-template-rows: repeat(3, 1fr); overflow: hidden; }
-                .side-row { min-height: 0; display: grid; grid-template-columns: 11.3mm 1fr; border-bottom: 1.05px solid #000; overflow: hidden; }
-                .side-row:last-child { border-bottom: 0; }
-                .side-key { font-size: 6.15px; white-space: nowrap; }
-                .sfg-std-value { justify-content: center; font-size: 9.9px; line-height: 1; font-weight: 900; text-align: center; }
-              </style>
-            </head>
-            <body>
-              ${labelSheets.join('')}
-              <script>
-                const labels = ${labelJson};
-                function renderQrLabels() {
-                  if (!window.QRCode) return setTimeout(renderQrLabels, 150);
-                  labels.forEach((label, idx) => {
-                    const node = document.getElementById('qr-' + idx);
-                    if (!node) return;
-                    new QRCode(node, {
-                      text: label.scan_url || label.scan_code || label.label_uid,
-                      width: 170,
-                      height: 170,
-                      colorDark: '#000000',
-                      colorLight: '#ffffff',
-                      correctLevel: QRCode.CorrectLevel.Q
-                    });
-                  });
-                  setTimeout(() => {
-                    window.focus();
-                    window.print();
-                  }, 900);
-                }
-                renderQrLabels();
-              <\/script>
-            </body>
-            </html>
-          `);
-          win.document.close();
+          const r = await api.get(`/planning/job-card-labels/summary?${qs}`);
+          if (!r || r.ok === false) throw new Error((r && r.error) || 'Could not read the job');
+          sum = r.data || {};
         } catch (e) {
-          console.error(e);
-          if (win && !win.closed) {
-            win.document.open();
-            win.document.write('<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;padding:24px"><h3>Label print failed</h3><p>' + String(e.message || e).replace(/[&<>]/g, '') + '</p></body></html>');
-            win.document.close();
-          }
-          alert('Error printing labels: ' + e.message);
+          alert('Print Label: ' + (e.message || e));
+          return;
         }
+        if (typeof window.JmsJobLabel === 'undefined') {
+          alert('Label layout did not load. Reload the page (Ctrl+F5) and try again.');
+          return;
+        }
+
+        const left = Number(sum.remaining_labels) || 0;
+        const canOver = !!sum.can_over_print;
+        const colours = Array.isArray(sum.colours) ? sum.colours : [];
+        document.getElementById('pjcLabelDlg')?.remove();
+        const wrap = document.createElement('div');
+        wrap.id = 'pjcLabelDlg';
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+        wrap.innerHTML = `
+          <div role="dialog" aria-modal="true" aria-labelledby="pjcLblTitle" style="background:#fff;border-radius:14px;max-width:430px;width:100%;padding:20px 22px;box-shadow:0 24px 60px rgba(15,23,42,.25);font-family:inherit;color:#0f172a">
+            <h3 id="pjcLblTitle" style="margin:0 0 4px;font-size:1.1rem;font-weight:800">Print labels</h3>
+            <div style="color:#475569;font-size:.85rem;margin-bottom:14px">${esc(sum.jc_no || jc || '')} · ${esc(sum.order_no || or || '')}</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center">
+              <div style="background:#f1f5f9;border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">PLAN</div><div style="font-weight:800">${esc(sum.plan_qty)} pcs</div><div style="font-size:.72rem;color:#64748b">${esc(sum.total_labels)} labels</div></div>
+              <div style="background:#f1f5f9;border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">PRINTED</div><div style="font-weight:800">${esc(sum.printed_qty)} pcs</div><div style="font-size:.72rem;color:#64748b">${esc(sum.printed_labels)} labels</div></div>
+              <div style="background:${left > 0 ? '#ecfdf5' : '#fef2f2'};border-radius:10px;padding:8px 4px"><div style="font-size:.72rem;color:#64748b;font-weight:700">LEFT</div><div style="font-weight:800;color:${left > 0 ? '#047857' : '#b91c1c'}">${esc(left)} labels</div><div style="font-size:.72rem;color:#64748b">SFG std ${esc(sum.sfg_std)}</div></div>
+            </div>
+            ${colours.length > 1 ? `
+              <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblColour">Colour</label>
+              <select id="pjcLblColour" class="form-control" style="width:100%;margin-bottom:12px">
+                ${colours.map((c) => `<option value="${esc(c.colour)}">${esc(c.colour)} (${esc(c.plan_qty)} pcs)</option>`).join('')}
+              </select>` : ''}
+            <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblCount">Labels to print</label>
+            <input id="pjcLblCount" type="number" min="1" step="1" class="form-control" style="width:100%;margin-bottom:6px" value="${left > 0 ? left : (canOver ? 1 : 0)}">
+            <div id="pjcLblHint" style="font-size:.78rem;color:#64748b;min-height:1.1em;margin-bottom:8px"></div>
+            <div id="pjcLblReasonWrap" style="display:none">
+              <label style="display:block;font-size:.8rem;font-weight:700;margin-bottom:4px" for="pjcLblReason">Reason for extra labels</label>
+              <textarea id="pjcLblReason" class="form-control" rows="2" maxlength="300" style="width:100%;margin-bottom:8px" placeholder="Label torn, bag re-packed"></textarea>
+            </div>
+            <div id="pjcLblErr" role="alert" style="color:#b91c1c;font-size:.82rem;min-height:1.1em;margin-bottom:8px"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button type="button" class="btn" id="pjcLblCancel">Cancel</button>
+              <button type="button" class="btn btn-primary" id="pjcLblGo" style="font-weight:800">Print</button>
+            </div>
+          </div>`;
+        document.body.appendChild(wrap);
+        const $ = (id) => wrap.querySelector('#' + id);
+        const close = () => wrap.remove();
+        const refresh = () => {
+          const n = parseInt($('pjcLblCount').value, 10) || 0;
+          const over = n > left;
+          $('pjcLblReasonWrap').style.display = over && canOver ? 'block' : 'none';
+          $('pjcLblErr').textContent = '';
+          $('pjcLblHint').textContent = over
+            ? (canOver ? `${n - left} more than the plan qty. A reason is needed.` : `Only ${left} label${left === 1 ? '' : 's'} left. Ask PPC to print more.`)
+            : `Labels ${Number(sum.printed_labels || 0) + 1} to ${Number(sum.printed_labels || 0) + n} of ${sum.total_labels}, marked QC PENDING.`;
+          $('pjcLblGo').disabled = n < 1 || (over && !canOver);
+        };
+        $('pjcLblCount').addEventListener('input', refresh);
+        $('pjcLblCancel').addEventListener('click', close);
+        wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+        wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+        refresh();
+        $('pjcLblCount').focus();
+
+        $('pjcLblGo').addEventListener('click', async () => {
+          const n = parseInt($('pjcLblCount').value, 10) || 0;
+          const reason = ($('pjcLblReason').value || '').trim();
+          if (n < 1) { $('pjcLblErr').textContent = 'Enter how many labels to print.'; return; }
+          if (n > left && canOver && !reason) { $('pjcLblErr').textContent = 'Type the reason for the extra labels.'; $('pjcLblReason').focus(); return; }
+          // Open the print window inside the click, or the browser blocks it.
+          const win = window.open('', '_blank', 'width=520,height=640');
+          if (!win) { $('pjcLblErr').textContent = 'Pop-up blocked. Allow pop-ups for this site.'; return; }
+          win.document.write('<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;display:grid;place-items:center;min-height:90vh"><b>Preparing labels...</b></body></html>');
+          win.document.close();
+          $('pjcLblGo').disabled = true;
+          try {
+            const body = { ...job, count: n, reason };
+            const colourSel = $('pjcLblColour');
+            if (colourSel) body.colour = colourSel.value;
+            const r = await api.post('/planning/job-card-labels/issue', body);
+            if (!r || r.ok === false) throw new Error((r && r.error) || 'Print failed');
+            const labels = r.labels || r.data || [];
+            win.document.open();
+            win.document.write(window.JmsJobLabel.documentHtml(labels, { title: sum.jc_no || jc }));
+            win.document.close();
+            setTimeout(() => {
+              try { window.JmsJobLabel.fit(win.document); } catch (_) { }
+              try { win.focus(); win.print(); } catch (_) { }
+            }, 400);
+            close();
+            if (typeof window.toast === 'function') window.toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to print`, 'success');
+          } catch (e) {
+            try { win.close(); } catch (_) { }
+            $('pjcLblErr').textContent = e.message || String(e);
+            $('pjcLblGo').disabled = false;
+          }
+        });
       };
 
       window.showJobCardLabelLog = async function (or, jc, opts) {
@@ -10446,9 +10527,11 @@
               <td>${esc(r.colour)}</td>
               <td>${esc(r.label_no)}/${esc(r.total_labels)}</td>
               <td>${esc(r.label_qty)}</td>
+              <td>${esc(r.qc_status || '')}${r.source === 'qc' ? ' · QC app' : ''}</td>
               <td>${esc(r.printed_by)}</td>
+              <td>${r.over_plan ? '<b>Extra:</b> ' : ''}${esc(r.print_reason || '')}</td>
             </tr>
-          `).join('') : '<tr><td colspan="10" style="text-align:center; padding:28px; color:#64748b">No label print log found.</td></tr>';
+          `).join('') : '<tr><td colspan="12" style="text-align:center; padding:28px; color:#64748b">No label print log found.</td></tr>';
           const win = window.open('', '_blank', 'width=1200,height=800');
           if (!win) return alert('Pop-up blocked. Please allow pop-ups for label log.');
           win.document.write(`
@@ -10462,7 +10545,7 @@
               td:nth-child(2) { font-family: Consolas, monospace; font-size: 11px; }
             </style></head><body>
             <h2>Label Print Log</h2>
-            <table><thead><tr><th>Printed At</th><th>Label UID</th><th>OR No</th><th>JC No</th><th>Machine</th><th>Mould</th><th>Colour</th><th>No</th><th>Qty</th><th>Printed By</th></tr></thead><tbody>${htmlRows}</tbody></table>
+            <table><thead><tr><th>Printed At</th><th>Label UID</th><th>OR No</th><th>JC No</th><th>Machine</th><th>Mould</th><th>Colour</th><th>No</th><th>Qty</th><th>Status</th><th>Printed By</th><th>Reason</th></tr></thead><tbody>${htmlRows}</tbody></table>
             </body></html>
           `);
           win.document.close();
@@ -10639,7 +10722,7 @@
                 ['OR Qty', p.or_qty],
                 ['Job Qty', p.batch_qty],
                 ['Consumption Ratio Qty', p.consumption_ratio_qty],
-                ['Plan Qty', p.plan_qty],
+                ['Plan Qty', p.plan_wip_qty > 0 ? `${Number(p.plan_qty || 0).toLocaleString('en-IN')} + ${Number(p.plan_wip_qty).toLocaleString('en-IN')} from WIP` : p.plan_qty],
                 ['Job Plan / Plan', `${p.our_code || '-'} / ${p.plan_id || '-'}`],
                 ['Machine', p.machine],
                 ['Job Card Date', p.job_card_date ? new Date(p.job_card_date).toLocaleDateString('en-GB') : '-']
@@ -10658,7 +10741,7 @@
               ${colours.map((c, idx) => `<div style="display:grid; grid-template-columns:90px 1fr 180px; border-top:1px solid #e2e8f0">
                 <div style="padding:10px 12px; font-weight:850">${idx + 1}</div>
                 <div style="padding:10px 12px; font-weight:850">${esc(c.colour_name || '-')}</div>
-                <div style="padding:10px 12px; text-align:right; font-weight:950">${Number(c.colour_plan_qty || 0).toLocaleString('en-IN')}</div>
+                <div style="padding:10px 12px; text-align:right; font-weight:950">${Number(c.colour_plan_qty || 0).toLocaleString('en-IN')}${window.jmsWipTag(c.colour_wip_qty)}</div>
               </div>`).join('') || '<div style="padding:18px; color:#64748b">No colours found for this plan.</div>'}
               <div style="display:grid; grid-template-columns:1fr 180px; border-top:2px solid #bae6fd; background:#f8fafc">
                 <div style="padding:11px 12px; font-weight:950; text-align:right">Total Qty</div>
@@ -10813,7 +10896,7 @@
                 rows.push(`
                   <tr>
                     ${i === 0 ? `<td rowspan="6" class="colour-cell group-left">${esc(colourName)}</td>` : ''}
-                    ${i === 0 ? `<td rowspan="6" class="center strong">${fmt(qty, 0)}</td>` : ''}
+                    ${i === 0 ? `<td rowspan="6" class="center strong">${fmt(qty, 0)}${num(item.wip_qty) ? `<br><small>+${fmt(num(item.wip_qty), 0)} WIP</small>` : ''}</td>` : ''}
                     <td>&nbsp;</td>
                     <td></td>
                     <td></td>

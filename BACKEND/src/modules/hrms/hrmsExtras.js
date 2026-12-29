@@ -32,9 +32,9 @@
  *   POST potential                      manager / HR { user, period, potential, note }
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const DOC_TYPES = ['aadhaar', 'pan', 'photo', 'bank_proof', 'address_proof', 'education', 'experience', 'offer_letter',
   'appointment_letter', 'relieving_letter', 'medical', 'police_verification', 'nomination', 'other'];
 const DOC_LABEL = {
@@ -199,7 +199,7 @@ function registerHrmsExtrasRoutes(app, pool, { notify = () => {} } = {}) {
       `SELECT u.id, u.username, u.role_code, p.full_name FROM users u LEFT JOIN hr_employee_profiles p ON p.user_id = u.id
         WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
-    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, is_hr: HR_ROLES.has(lower(u.role_code)) };
+    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, is_hr: accessEngine.hasRight(u, 'hr.manage') };
   }
 
   async function target(a, raw) {

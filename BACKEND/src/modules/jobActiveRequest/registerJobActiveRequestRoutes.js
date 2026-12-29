@@ -22,15 +22,13 @@
 const { getFactoryId } = require('../../app/requestContext');
 const { sendServerError } = require('../../app/httpErrors');
 
-/* Role codes / labels with everything but letters and digits removed, so
-   'jms_supervisor' and 'JMS Supervisor' both match. */
-const REVIEW_ROLES = new Set(['superadmin', 'admin', 'jmssupervisor']);
-const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const accessEngine = require('../access/accessEngine');
+
 const STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
 
+// Special right "dpr.job_active_review" in User Management (default: JMS Supervisor, admin).
 function canReviewRequests(u) {
-  if (!u) return false;
-  return REVIEW_ROLES.has(norm(u.role_code)) || REVIEW_ROLES.has(norm(u.role_label));
+  return !!u && accessEngine.hasRight(u, 'dpr.job_active_review');
 }
 function cleanText(v, max = 500) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);

@@ -225,7 +225,7 @@
 
         // ── This plan's qty strip ─────────────────────────────────────────
         document.getElementById('cpmPlanQty').value              = qty;
-        document.getElementById('cpmPlanQtyDisplay').textContent  = qty.toLocaleString();
+        document.getElementById('cpmPlanQtyDisplay').innerHTML    = qty.toLocaleString() + window.jmsWipTag(p.planWipQty);
         document.getElementById('cpmProducedDisplay').textContent = produced.toLocaleString();
         document.getElementById('cpmBalDisplay').textContent      = bal.toLocaleString();
         document.getElementById('cpmBalDisplay').style.color      = bal > 0 ? '#ea580c' : '#16a34a';
@@ -419,6 +419,7 @@
           <td>${esc(p.mouldCode || '-')}</td>
           <td>${esc(p.clientName || '-')}</td>
           <td style="text-align:right">${qty}</td>
+          <td style="text-align:right">${Number(p.planWipQty) || ''}</td>
           <td style="text-align:right">${prod}</td>
           <td style="text-align:right">${bal}</td>
           <td>${esc(dt(p.actualStart))}</td>
@@ -432,8 +433,8 @@
       const th = (t, a) => `<th style="background:#0f172a;color:#fff;border:1px solid #334155;padding:6px 8px;text-align:${a || 'left'}">${t}</th>`;
       const table = `<table border="1" style="border-collapse:collapse;font-family:Arial;font-size:12px">
         <thead>
-          <tr><td colspan="16" style="font-size:15px;font-weight:bold;padding:8px">Complete Production Plan Report (${plans.length} plans)</td></tr>
-          <tr>${th('Machine')}${th('OR No')}${th('Job Card')}${th('Mould')}${th('Product')}${th('Mould No')}${th('Client')}${th('Plan', 'right')}${th('Produced', 'right')}${th('Balance (Prod-Plan)', 'right')}${th('Actual Start')}${th('Actual End')}${th('Status')}${th('By')}${th('Completed At')}${th('Remarks')}</tr>
+          <tr><td colspan="17" style="font-size:15px;font-weight:bold;padding:8px">Complete Production Plan Report (${plans.length} plans)</td></tr>
+          <tr>${th('Machine')}${th('OR No')}${th('Job Card')}${th('Mould')}${th('Product')}${th('Mould No')}${th('Client')}${th('Plan', 'right')}${th('From WIP', 'right')}${th('Produced', 'right')}${th('Balance (Prod-Plan)', 'right')}${th('Actual Start')}${th('Actual End')}${th('Status')}${th('By')}${th('Completed At')}${th('Remarks')}</tr>
         </thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -575,14 +576,13 @@
           </div>`;
 
         const u = (window.JPSMS && window.JPSMS.auth) ? window.JPSMS.auth.getUser() : {};
-        // Restore allowed for superadmin + Planner + PPC Manager / PPC Ass. Manager.
+        // Restore: special right "planning.restore_completed" in User Management
+        // (default: Planner, PPC managers, admin, superadmin).
         const _restoreRole = String(u.role_code || '').toLowerCase();
-        const isSuper = _restoreRole === 'superadmin'
-          || _restoreRole === 'planner'
-          || _restoreRole === 'sr_ppc_manager'
-          || _restoreRole === 'sr__ppc_manager'
-          || _restoreRole === 'ppc_manager'
-          || _restoreRole === 'ppc_ass_manager';
+        const _restoreFallback = ['superadmin', 'admin', 'planner', 'sr_ppc_manager', 'sr__ppc_manager', 'ppc_manager', 'ppc_ass_manager'].includes(_restoreRole);
+        const isSuper = (window.JPSMS && window.JPSMS.auth && typeof window.JPSMS.auth.hasRight === 'function')
+          ? window.JPSMS.auth.hasRight('planning.restore_completed', _restoreFallback)
+          : _restoreFallback;
 
         plans.forEach((p) => {
           if (!p) return;
@@ -821,7 +821,7 @@
                       const balTxt = r.balQty > 0 ? '↓ ' + r.balQty.toLocaleString() : (r.balQty < 0 ? '↑ ' + Math.abs(r.balQty).toLocaleString() : '0');
                       return `<tr>
                         <td><span class="pcrd-swatch" style="background:${swatch(r.colour)}"></span><span class="pcrd-cname">${esc2(r.colour)}</span></td>
-                        <td class="pcrd-num">${r.planQty.toLocaleString()}</td>
+                        <td class="pcrd-num">${r.planQty.toLocaleString()}${window.jmsWipTag(r.wipQty)}</td>
                         <td class="pcrd-num" style="color:#15803d;font-weight:800">${r.producedQty.toLocaleString()}</td>
                         <td class="pcrd-num" style="color:${balCol};font-weight:700">${balTxt}</td>
                         <td class="pcrd-num" style="color:#64748b">${share}%</td>

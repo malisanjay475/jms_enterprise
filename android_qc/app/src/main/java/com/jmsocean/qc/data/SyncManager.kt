@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -23,7 +25,10 @@ object SyncManager {
 
     fun refreshCount() { _pending.value = OfflineQueue.size() }
 
-    fun drain() { scope.launch { drainNow() } }
+    /** One drain at a time, so two triggers together never send the same entry twice. */
+    private val lock = Mutex()
+
+    fun drain() { scope.launch { lock.withLock { drainNow() } } }
 
     private suspend fun drainNow() {
         for (w in OfflineQueue.snapshot()) {

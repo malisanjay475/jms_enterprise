@@ -32,6 +32,12 @@
  * barcode_no = EAN_NO and pack_qty = CASE LOT. The party label always uses the
  * built-in layout (the PRN template is for the old format only).
  *   billing_barcode_parties   one row per party_name (synced by party_name)
+ *
+ * IN-DIY format (v1.279.0): a party with label_format 'indiy' (DUA Lima) prints the
+ * IN-DIY carton label instead (100 x 150 mm): the party's fixed heading (IN-DIY), the
+ * article name, the EAN No digit by digit, PO No, Quantity, "INNER <inner>",
+ * Total CTN, CTN No x/N and the EAN barcode with its number under it. Name, EAN and inner
+ * come from the master row; PO No, Quantity and the cartons are typed at print time.
  */
 
 const { getRequestUsername } = require('../../app/requestContext');
@@ -40,9 +46,12 @@ const { sendServerError } = require('../../app/httpErrors');
 const FIELDS = ['client_name', 'vendor_name', 'po_no', 'asn_no', 'item_name', 'barcode_no', 'mrp', 'pack_qty'];
 const ARTICLE_FIELDS = ['party_name', 'article_desc', 'inner_pack', 'colors'];
 const ROW_FIELDS = [...FIELDS, ...ARTICLE_FIELDS];
-const PARTY_FIELDS = ['party_name', 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address'];
+const PARTY_FIELDS = ['party_name', 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address', 'label_format', 'label_heading'];
+/* Party label formats: '' = consignor / consignee (Baazar), 'indiy' = IN-DIY (DUA Lima) */
+const LABEL_FORMATS = ['', 'indiy'];
 /* Everything a print keeps a copy of, so a reprint is the same label */
-const LABEL_FIELDS = [...ROW_FIELDS, 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address', 'invoice_no', 'invoice_date'];
+const LABEL_FIELDS = [...ROW_FIELDS, 'consignor_name', 'consignor_address', 'consignee_name', 'consignee_address', 'invoice_no', 'invoice_date',
+  'label_format', 'label_heading', 'quantity'];
 const MAX_CARTONS = 5000;
 
 const clean = (v, max = 300) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -128,6 +137,11 @@ async function ensureBillingBarcodeSchema(pool) {
     ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS consignee_address TEXT NOT NULL DEFAULT '';
     ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS invoice_no TEXT NOT NULL DEFAULT '';
     ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS invoice_date TEXT NOT NULL DEFAULT '';
+    ALTER TABLE billing_barcode_parties ADD COLUMN IF NOT EXISTS label_format TEXT NOT NULL DEFAULT '';
+    ALTER TABLE billing_barcode_parties ADD COLUMN IF NOT EXISTS label_heading TEXT NOT NULL DEFAULT '';
+    ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS label_format TEXT NOT NULL DEFAULT '';
+    ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS label_heading TEXT NOT NULL DEFAULT '';
+    ALTER TABLE billing_barcode_prints ADD COLUMN IF NOT EXISTS quantity TEXT NOT NULL DEFAULT '';
   `);
 }
 
@@ -197,7 +211,7 @@ function partyTsplLabel(d, cartonNo, total) {
     `BOX ${X0},${yTop},${X1},${yEnd},2`,
     `BAR ${XR},${yTop},2,${yEnd - yTop}`,
   ];
-  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `/${total}`, XR + 330],
+  [['CONSIGNOR', 'consignor_name', 'consignor_address', yTop, ['CARTOON NO', 'BOX NO:'], `${cartonNo}/${total}`, XR + 250],
     ['CONSIGNEE', 'consignee_name', 'consignee_address', yTop2, ['TOTAL NO OF', 'CARTOON'], String(total), XR + 232]]
     .forEach(([cap, nameKey, addrKey, y, right, big, bigX]) => {
       if (y > yTop) lines.push(`BAR ${X0},${y},${X1 - X0},2`);
@@ -221,7 +235,135 @@ function partyTsplLabel(d, cartonNo, total) {
     lines.push(`TEXT ${XV},${y + 11},"${String(d[key] || '').length > 26 ? '2' : '3'}",0,1,1,"${t(key)}"`);
   });
   lines.push('PRINT 1,1');
-  return lines.join('\r\n') + '\r\n';
+  return rotateTsplPortrait(lines).join('\r\n') + '\r\n';
+}
+
+/* Barcode for an EAN No: 13 digits = EAN-13, 8 digits = EAN-8, anything else Code 128.
+   Returns the TSPL type, the data to send and the width in modules (to centre it). */
+function eanBarcode(code) {
+  const c = String(code || '').trim();
+  if (/^\d{13}$/.test(c)) return { type: 'EAN13', data: c.slice(0, 12), modules: 95 };
+  if (/^\d{8}$/.test(c)) return { type: 'EAN8', data: c.slice(0, 7), modules: 67 };
+  // Code 128: digits go two per symbol (set C), an odd one costs a set switch
+  const digits = /^\d+$/.test(c) && c.length >= 4;
+  const data = digits ? (c.length % 2 ? 22 + 11 * ((c.length - 1) / 2) : 11 * (c.length / 2)) : 11 * c.length;
+  return { type: '128', data: c, modules: 35 + data };
+}
+
+/* IN-DIY label (DUA Lima), drawn 150 x 100 landscape like the customer's sample and then
+   turned for the 100 x 150 mm roll (rotateTsplPortrait). Rows: heading, article name,
+   EAN digits one per box, PO NO., QUANTITY | qty | INNER inner, Total CTN | CTN No. | barcode.
+   v1.280.1: big, heavy fonts ("5" = 32 x 48 dots for values, "3" for captions); a value
+   that does not fit drops to the next smaller font; the name takes one or two lines and
+   the biggest font that fits. */
+const TSPL_FONT = { 2: [12, 20], 3: [16, 24], 4: [24, 32], 5: [32, 48] }; // [width, height] in dots
+function indiyTsplLabel(d, cartonNo, total) {
+  const t = k => tsplText(d[k]);
+  const X0 = 32; const X1 = 1168; const W = X1 - X0;
+  const XA = 332; const XS = 172; const XM = 566;
+  const yH = 30; const yN = 143; const yD = 214; const yP = 345; const yQ = 428; const yB = 561; const yE = 768;
+  const block = (x, w, y, h, font, text, mul = 1, space = 0) => `BLOCK ${x},${y},${w},${h},"${font}",0,${mul},${mul},${space},2,"${text}"`;
+  /* one value centred in its cell (x..x+w, y..y+h): the biggest font from the list that fits */
+  const fit = (x, w, y, h, text, fonts = [5, 4, 3, 2]) => {
+    const s = String(text == null ? '' : text);
+    const f = fonts.find(n => s.length * TSPL_FONT[n][0] <= w - 16) || fonts[fonts.length - 1];
+    const fh = TSPL_FONT[f][1];
+    return block(x, w, y + Math.max(0, Math.round((h - fh) / 2)), fh + 4, f, tsplText(s));
+  };
+  const ean = String(d.barcode_no || '').trim();
+  const name = String(d.item_name || '').trim();
+  const inner = String(d.inner_pack || '').trim();
+  const qty = String(d.quantity || '').trim();
+  const lines = [
+    'SIZE 150 mm, 100 mm',
+    'GAP 3 mm, 0 mm',
+    'DIRECTION 1',
+    'REFERENCE 0,0',
+    'CLS',
+    `BOX ${X0},${yH},${X1},${yE},3`,
+    block(X0, W, yH + 8, 100, '5', tsplText(d.label_heading || 'IN-DIY'), 2),
+    `BAR ${X0},${yN},${W},3`,
+  ];
+  // Name: one line in the biggest font that fits, else two lines (word wrap)
+  const nh = yD - yN;
+  const one = [5, 4].find(n => name.length * TSPL_FONT[n][0] <= W - 24);
+  if (one) {
+    lines.push(block(X0, W, yN + Math.round((nh - TSPL_FONT[one][1]) / 2), TSPL_FONT[one][1] + 4, one, t('item_name')));
+  } else {
+    // two lines: allow ~10% for word wrap
+    const two = [4, 3].find(n => name.length * TSPL_FONT[n][0] <= (W - 24) * 1.8) || 2;
+    const lh = TSPL_FONT[two][1];
+    lines.push(block(X0 + 8, W - 16, yN + Math.max(1, Math.round((nh - lh * 2 - 3) / 2)), lh * 2 + 6, two, t('item_name'), 1, 3));
+  }
+  lines.push(`BAR ${X0},${yD},${W},3`);
+  // EAN No: one digit per box across the whole width, double-size digits when the boxes allow
+  const chars = ean.split('');
+  const cw = W / Math.max(1, chars.length);
+  const big = cw >= 70;
+  chars.forEach((ch, i) => {
+    const x = Math.round(X0 + cw * i);
+    if (i > 0) lines.push(`BAR ${x},${yD},3,${yP - yD}`);
+    lines.push(big
+      ? block(x, Math.round(cw), yD + Math.round((yP - yD - 64) / 2), 68, '4', tsplText(ch), 2)
+      : block(x, Math.round(cw), yD + Math.round((yP - yD - 48) / 2), 52, '5', tsplText(ch)));
+  });
+  lines.push(`BAR ${X0},${yP},${W},3`);
+  lines.push(fit(X0, XA - X0, yP, yQ - yP, 'PO NO.', [3, 2]));
+  lines.push(fit(XA, X1 - XA, yP, yQ - yP, d.po_no));
+  lines.push(`BAR ${X0},${yQ},${W},3`);
+  lines.push(fit(X0, XA - X0, yQ, yB - yQ, 'QUANTITY', [3, 2]));
+  lines.push(fit(XA, XM - XA, yQ, yB - yQ, qty));
+  lines.push(fit(XM, X1 - XM, yQ, yB - yQ, `INNER ${inner}`));
+  lines.push(`BAR ${X0},${yB},${W},3`);
+  lines.push(block(X0, XS - X0, yB + 75, 28, '3', 'Total'));
+  lines.push(block(X0, XS - X0, yB + 105, 28, '3', 'CTN'));
+  lines.push(fit(XS, XA - XS, yB, yE - yB, String(total)));
+  lines.push(block(XA, XM - XA, yB + 52, 28, '3', 'CTN No.'));
+  lines.push(fit(XA, XM - XA, yB + 40, yE - yB - 60, `${cartonNo}/${total}`));
+  // the barcode, centred in the right cell, with the EAN No under it
+  if (ean) {
+    const bc = eanBarcode(ean);
+    let narrow = 3;
+    while (narrow > 1 && bc.modules * narrow > X1 - XM - 40) narrow--;
+    const bx = Math.max(XM + 10, Math.round(XM + (X1 - XM - bc.modules * narrow) / 2));
+    lines.push(`BARCODE ${bx},${yB + 20},"${bc.type}",122,0,0,${narrow},${narrow},"${tsplText(bc.data)}"`);
+    lines.push(block(XM, X1 - XM, yB + 150, 36, '4', tsplText(ean)));
+  }
+  lines.push(`BAR ${XA},${yP},3,${yE - yP}`);
+  lines.push(`BAR ${XM},${yQ},3,${yE - yQ}`);
+  lines.push(`BAR ${XS},${yB},3,${yE - yB}`);
+  lines.push('PRINT 1,1');
+  return rotateTsplPortrait(lines).join('\r\n') + '\r\n';
+}
+
+/* Baazar labels go on a 100 x 150 mm roll (800 x 1200 dots): the 150 x 100 layout above is
+   turned 90 degrees clockwise. A landscape point (x, y) lands at (800 - y, x); text and
+   blocks get rotation 90, boxes and bars swap their width and height. */
+function rotateTsplPortrait(lines) {
+  const H = 800;
+  return lines.map(l => {
+    let m;
+    if (l.startsWith('SIZE ')) return 'SIZE 100 mm, 150 mm';
+    if ((m = l.match(/^BOX (\d+),(\d+),(\d+),(\d+),(\d+)$/))) {
+      const [x0, y0, x1, y1, t] = m.slice(1).map(Number);
+      return `BOX ${H - y1},${x0},${H - y0},${x1},${t}`;
+    }
+    if ((m = l.match(/^BAR (\d+),(\d+),(\d+),(\d+)$/))) {
+      const [x, y, w, h] = m.slice(1).map(Number);
+      return `BAR ${H - y - h},${x},${h},${w}`;
+    }
+    if ((m = l.match(/^(TEXT|BLOCK) (\d+),(\d+),(.*)$/))) {
+      const x = Number(m[2]); const y = Number(m[3]);
+      const rest = m[1] === 'TEXT'
+        ? m[4].replace(/^("[^"]*"),0,/, '$1,90,')
+        : m[4].replace(/^(\d+,\d+,"[^"]*"),0,/, '$1,90,');
+      return `${m[1]} ${H - y},${x},${rest}`;
+    }
+    if ((m = l.match(/^BARCODE (\d+),(\d+),("[^"]*",\d+,\d+),0,(.*)$/))) {
+      return `BARCODE ${H - Number(m[2])},${m[1]},${m[3]},90,${m[4]}`;
+    }
+    return l;
+  });
 }
 
 function fillTemplate(tpl, d, cartonNo, total) {
@@ -236,7 +378,9 @@ function fillTemplate(tpl, d, cartonNo, total) {
 function buildPrn(d, from, to, total, template) {
   const parts = [];
   for (let n = from; n <= to; n++) {
-    if (d.party_name) {
+    if (d.party_name && d.label_format === 'indiy') {
+      parts.push(indiyTsplLabel(d, n, total));
+    } else if (d.party_name) {
       parts.push(partyTsplLabel(d, n, total));
     } else if (template && template.trim()) {
       let s = fillTemplate(template, d, n, total).replace(/\r?\n/g, '\r\n');
@@ -316,7 +460,7 @@ function registerBillingBarcodeRoutes(app, pool) {
       if (!code) return res.status(400).json({ ok: false, error: 'Enter a Barcode No' });
       const r = await pool.query(
         `SELECT m.*, COALESCE(p.consignor_name, '') AS consignor_name, COALESCE(p.consignor_address, '') AS consignor_address,
-                COALESCE(p.consignee_name, '') AS consignee_name, COALESCE(p.consignee_address, '') AS consignee_address,
+                COALESCE(p.consignee_name, '') AS consignee_name, COALESCE(p.consignee_address, '') AS consignee_address, COALESCE(p.label_format, '') AS label_format, COALESCE(p.label_heading, '') AS label_heading,
                 lp.invoice_no AS last_invoice_no, lp.invoice_date AS last_invoice_date, lp.po_no AS last_po_no
            FROM billing_barcode_master m
            LEFT JOIN billing_barcode_parties p ON m.party_name <> '' AND p.party_name = m.party_name
@@ -434,16 +578,20 @@ function registerBillingBarcodeRoutes(app, pool) {
         party_name: clean(b.party_name, 150),
         consignor_name: clean(b.consignor_name), consignor_address: cleanLines(b.consignor_address),
         consignee_name: clean(b.consignee_name), consignee_address: cleanLines(b.consignee_address),
+        label_format: LABEL_FORMATS.includes(b.label_format) ? b.label_format : '',
+        label_heading: clean(b.label_heading, 60),
       };
+      if (p.label_format === 'indiy' && !p.label_heading) p.label_heading = 'IN-DIY';
       if (!p.party_name) return res.status(400).json({ ok: false, error: 'Party Name is required' });
-      if (!p.consignee_name) return res.status(400).json({ ok: false, error: 'Consignee name is required' });
+      if (!p.label_format && !p.consignee_name) return res.status(400).json({ ok: false, error: 'Consignee name is required' });
       const existing = await pool.query(`SELECT party_name FROM billing_barcode_parties WHERE LOWER(party_name) = LOWER($1) LIMIT 1`, [p.party_name]);
       if (existing.rows[0]) p.party_name = existing.rows[0].party_name;
       const out = await pool.query(
         `INSERT INTO billing_barcode_parties (${PARTY_FIELDS.join(', ')}, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$6)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)
          ON CONFLICT (party_name) DO UPDATE SET consignor_name=EXCLUDED.consignor_name, consignor_address=EXCLUDED.consignor_address,
            consignee_name=EXCLUDED.consignee_name, consignee_address=EXCLUDED.consignee_address,
+           label_format=EXCLUDED.label_format, label_heading=EXCLUDED.label_heading,
            active=TRUE, updated_by=EXCLUDED.updated_by, updated_at=NOW()
          RETURNING *`,
         [...PARTY_FIELDS.map(f => p[f]), user]);
@@ -486,7 +634,7 @@ function registerBillingBarcodeRoutes(app, pool) {
   });
 
   /* Print: saves history and returns the PRN text for cartons from..to of total.
-     body: { master_id, total_cartons, from_carton?, to_carton?, po_no?, invoice_no?, invoice_date?,
+     body: { master_id, total_cartons, from_carton?, to_carton?, po_no?, invoice_no?, invoice_date?, quantity?,
              method: 'print'|'prn'|'direct' }
      or { reprint_id, from_carton?, to_carton?, method } to print again from history. */
   app.post('/api/billing-barcode/print', async (req, res) => {
@@ -505,7 +653,7 @@ function registerBillingBarcodeRoutes(app, pool) {
       } else {
         const r = await pool.query(
           `SELECT m.*, COALESCE(p.consignor_name, '') AS consignor_name, COALESCE(p.consignor_address, '') AS consignor_address,
-                  COALESCE(p.consignee_name, '') AS consignee_name, COALESCE(p.consignee_address, '') AS consignee_address
+                  COALESCE(p.consignee_name, '') AS consignee_name, COALESCE(p.consignee_address, '') AS consignee_address, COALESCE(p.label_format, '') AS label_format, COALESCE(p.label_heading, '') AS label_heading
              FROM billing_barcode_master m
              LEFT JOIN billing_barcode_parties p ON m.party_name <> '' AND p.party_name = m.party_name
             WHERE m.id=$1 AND m.active`, [parseInt(b.master_id, 10) || 0]);
@@ -524,7 +672,9 @@ function registerBillingBarcodeRoutes(app, pool) {
         // PO No can be changed on the print page for this print (the master stays as it is);
         // a party label also takes its Invoice No and Invoice Date from the print page.
         if (typeof b.po_no === 'string') label.po_no = clean(b.po_no);
-        if (label.party_name) {
+        if (label.party_name && label.label_format === 'indiy') {
+          label.quantity = clean(b.quantity, 30);
+        } else if (label.party_name) {
           label.invoice_no = clean(b.invoice_no, 100);
           label.invoice_date = clean(b.invoice_date, 20);
         }
@@ -554,4 +704,4 @@ function registerBillingBarcodeRoutes(app, pool) {
   });
 }
 
-module.exports = { registerBillingBarcodeRoutes, ensureBillingBarcodeSchema, buildPrn, defaultTsplLabel, partyTsplLabel, fillTemplate };
+module.exports = { registerBillingBarcodeRoutes, ensureBillingBarcodeSchema, buildPrn, defaultTsplLabel, partyTsplLabel, indiyTsplLabel, eanBarcode, fillTemplate };

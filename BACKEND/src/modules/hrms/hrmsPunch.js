@@ -31,13 +31,13 @@
  * them to MAIN every 30 seconds. Devices that can reach the internet over HTTPS can push to MAIN.
  */
 
+const accessEngine = require('../access/accessEngine');
 const crypto = require('crypto');
 const express = require('express');
 const { sendServerError } = require('../../app/httpErrors');
 const pc = require('./punchCore');
 const ac = require('./attendanceCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const clean = (v, max = 200) => {
   const s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -179,7 +179,7 @@ function registerHrmsPunchRoutes(app, pool, { attendance } = {}) {
       `SELECT u.id, u.username, u.role_code, p.full_name, p.employee_code, p.factory_id, COALESCE(p.is_active, TRUE) AS active, (p.user_id IS NOT NULL) AS has_profile
          FROM users u LEFT JOIN hr_employee_profiles p ON p.user_id = u.id WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
-    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, role: lower(u.role_code), is_hr: HR_ROLES.has(lower(u.role_code)),
+    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, role: lower(u.role_code), is_hr: accessEngine.hasRight(u, 'hr.manage'),
       has_profile: u.has_profile, active: u.active, factory_id: u.factory_id };
   }
   const requireHr = (a) => { if (!a.is_hr) throw forbidden('Only HR can do this'); };

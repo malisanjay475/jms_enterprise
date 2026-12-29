@@ -1,0 +1,68 @@
+{
+  "name": "jms-cctv-viewer",
+  "productName": "JMS CCTV Viewer",
+  "version": "1.0.3",
+  "versionCode": 10003,
+  "description": "Live DVR/NVR cameras (Hikvision, Dahua, CP Plus) on a Windows PC - PC twin of the CCTV Viewer TV app",
+  "main": "main.js",
+  "scripts": {
+    "hik": "node scripts/build-hik.js",
+    "prebuild:win": "npm run hik",
+    "start": "electron .",
+    "icon": "electron scripts/make-icon.js",
+    "build:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.jmsenterprise.cctvviewer",
+    "productName": "JMS CCTV Viewer",
+    "copyright": "JMS Enterprise",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "renderer.js",
+      "style.css",
+      "assets/**/*",
+      "package.json",
+      "node_modules/ffmpeg-static/**/*"
+    ],
+    "extraResources": [{ "from": "dist/HikStream.exe", "to": "HikStream.exe" }],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "JMS-CCTV-Viewer-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "JMS CCTV Viewer",
+      "runAfterFinish": true,
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "publish": null
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.0.0"
+  }
+}

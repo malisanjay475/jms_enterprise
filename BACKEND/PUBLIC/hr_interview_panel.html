@@ -755,7 +755,8 @@
 
       function isHrLike() {
         const role = String(currentUser().role_code || '').toLowerCase();
-        return ['admin', 'superadmin', 'hr_manager'].includes(role);
+        // Special right "hr.manage" (User Management); the role list is the fallback.
+        return JPSMS.auth.hasRight('hr.manage', () => ['admin', 'superadmin', 'hr_manager'].includes(role));
       }
 
       function scoreBand(score) {

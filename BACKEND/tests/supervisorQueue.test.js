@@ -54,6 +54,51 @@ describe('Supervisor queue', () => {
     expect(params).toEqual([['Line 1'], ['Line 1%'], 1]);
   });
 
+  it('sends the FPA answer with the queue, and slim=1 leaves out the second copy of each row', async () => {
+    const { app, pool } = createApp();
+    pool.query.mockResolvedValue({ rows: [{ PlanID: 'PLN-1', status: 'RUNNING', qc_fpa_done: true }] });
+    const get = (query) => request(app).get('/api/queue').query(query).set('x-factory-id', '1');
+
+    const slim = await get({ machine: 'M-1', slim: 1 });
+    expect(slim.body.data).toEqual([
+      { PlanID: 'PLN-1', status: 'RUNNING', Status: 'RUNNING', qc_fpa_done: true }
+    ]);
+    expect(pool.query.mock.calls[0][0]).toContain('as qc_fpa_done');
+
+    // The supervisor web page still reads _all.
+    const full = await get({ machine: 'M-1' });
+    expect(full.body.data[0]._all).toMatchObject({ PlanID: 'PLN-1' });
+  });
+
+  it('takes the SFG Qty STD from SFG STD PACKING, never from the volume column', async () => {
+    const { app, pool } = createApp();
+    let packing = ' 20 ';
+    pool.query.mockImplementation((sql) => Promise.resolve({
+      rows: String(sql).includes('m.no_of_cav, m.cycle_time')
+        ? [{ no_of_cav: 1, cycle_time: 60, sfg_std_packing: packing, std_volume_cap: '15.38' }]
+        : []
+    }));
+    const status = () => request(app)
+      .get('/api/std-actual/status')
+      .query({ planId: 'PLN-1', shift: 'Day', date: '2026-12-26', machine: 'M-1' })
+      .set('x-factory-id', '1');
+
+    expect((await status()).body.data.std.sfgqty_std).toBe('20');
+    const stdSql = pool.query.mock.calls.map(([sql]) => String(sql)).find((sql) => sql.includes('m.no_of_cav, m.cycle_time'));
+    expect(stdSql).toContain('m.sfg_std_packing');
+    expect(stdSql).not.toContain('std_volume_cap');
+
+    // Not filled in Mould Master: no value, so the app shows blank and not 0.
+    packing = '';
+    expect((await status()).body.data.std.sfgqty_std).toBeNull();
+
+    pool.query.mockClear();
+    await request(app).get('/api/queue').query({ machine: 'M-1' }).set('x-factory-id', '1');
+    const queueSql = pool.query.mock.calls[0][0];
+    expect(queueSql).toContain(`NULLIF(TRIM(m.sfg_std_packing), '') as "STD SFG Qty"`);
+    expect(queueSql).not.toContain('std_volume_cap');
+  });
+
   it('saves DPR setup with factory id so compliance summary can find it', async () => {
     const { app, pool, services } = createApp();
 
@@ -92,9 +137,9 @@ describe('Supervisor queue', () => {
     const [sql, params] = upsertCall;
     expect(sql).toContain('WITH updated AS');
     expect(sql).toContain('factory_id');
-    expect(sql).toContain('factory_id          = COALESCE($20, factory_id)');
+    expect(sql).toContain('factory_id          = COALESCE($19, factory_id)');
     expect(sql).not.toContain('ON CONFLICT');
-    expect(params[19]).toBe(2);
+    expect(params[18]).toBe(2);
     expect(services.syncService.triggerSync).toHaveBeenCalled();
   });
 

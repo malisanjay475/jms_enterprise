@@ -37,6 +37,7 @@ class RecentViewModel : ViewModel() {
     }
 
     private fun loadMachines() {
+        _state.update { it.copy(machines = repo.lastMachines()) }
         viewModelScope.launch {
             repo.machines().onSuccess { list -> _state.update { it.copy(machines = list) } }
         }
@@ -57,8 +58,8 @@ class RecentViewModel : ViewModel() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             repo.recentSlots(m)
-                .onSuccess { list -> _state.update { it.copy(loading = false, entries = list) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.message) } }
+                .onSuccess { list -> _state.update { if (it.machine == m) it.copy(loading = false, entries = list) else it } }
+                .onFailure { e -> _state.update { if (it.machine == m) it.copy(loading = false, error = e.message) else it } }
         }
     }
 }

@@ -22,6 +22,14 @@ class SessionStore(context: Context) {
         get() = prefs.getString("machine", "") ?: ""
         set(v) = prefs.edit().putString("machine", v).apply()
 
+    /** Last machine list of this login, so the queue opens without waiting for it. */
+    fun savedMachines(key: String): List<String> =
+        if (prefs.getString("machines_key", null) != key) emptyList()
+        else prefs.getString("machines", "").orEmpty().split('\n').filter { it.isNotBlank() }
+
+    fun saveMachines(key: String, list: List<String>) =
+        prefs.edit().putString("machines_key", key).putString("machines", list.joinToString("\n")).apply()
+
     val isLoggedIn: Boolean get() = username.isNotBlank()
 
     fun clear() = prefs.edit().clear().apply()

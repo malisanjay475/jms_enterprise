@@ -728,6 +728,12 @@
             class="form-input" style="width:100%"></div>
         <div><label class="control-label">SFG Bag Size</label><input type="text" id="mould_sfg_bag_size"
             class="form-input" style="width:100%"></div>
+        <div><label class="control-label" for="mould_sfg_label_print">SFG Label Print</label><select id="mould_sfg_label_print"
+            class="form-input" style="width:100%">
+            <option value="">Not set (does not print)</option>
+            <option value="Yes">Yes, print labels</option>
+            <option value="No">No, do not print</option>
+          </select></div>
         <div><label class="control-label">STD VOLUME CAP.</label><input type="text" id="mould_std_volume_cap"
             class="form-input" style="width:100%"></div>
       </form>
@@ -1000,7 +1006,7 @@
   <datalist id="machineList"></datalist>
   <datalist id="labourJobMachineList"></datalist>
 
-  <script src="/assets/masters-script-1.js?v=release100"></script>
+  <script src="/assets/masters-script-1.js?v=release101"></script>
 
   <!-- Scripts -->
   <script src="/assets/app.min.js?v=1583"></script>
@@ -1053,7 +1059,7 @@
     }
   </style>
 
-  <script src="/assets/masters-script-2.js?v=release111"></script>
+  <script src="/assets/masters-script-2.js?v=release112"></script>
 
   <!-- Machine CRUD Modal -->
   <div id="machineModal" class="modal"

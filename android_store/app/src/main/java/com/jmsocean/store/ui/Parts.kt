@@ -1,0 +1,132 @@
+package com.jmsocean.store.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.jmsocean.store.data.*
+import com.jmsocean.store.ui.theme.status
+
+/** Screens the app can open. */
+interface Nav {
+    fun back()
+    /** Camera; with [type] the scanned item goes on that list, without it the item opens. */
+    fun scan(type: MoveType? = null)
+    fun item(id: Int, label: String = "")
+    fun entry(type: MoveType)
+    fun items(state: StockState?)
+    fun labels()
+    fun printer()
+    fun me()
+}
+
+@Composable
+fun StateTag(s: StockState) = when (s) {
+    StockState.OK -> Tag(s.label, status.readySoft, status.onReadySoft)
+    StockState.LOW -> Tag(s.label, status.waitingSoft, status.onWaitingSoft)
+    StockState.OUT -> Tag(s.label, status.stopSoft, status.onStopSoft)
+    StockState.NEW -> NeutralTag(s.label)
+}
+
+@Composable
+fun TypeTag(m: Move) = when {
+    m.cancelled -> Tag("Cancelled", status.stopSoft, status.onStopSoft)
+    m.move_type == MoveType.IN -> Tag("Inward", status.readySoft, status.onReadySoft)
+    m.move_type == MoveType.OUT -> Tag("Outward", status.outwardSoft, status.onOutwardSoft)
+    else -> NeutralTag("Count")
+}
+
+@Composable
+fun ItemRow(x: Item, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(x.item_code, style = MaterialTheme.typography.titleMedium)
+                Text(x.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val more = listOf(x.bin?.takeIf { it.isNotBlank() }?.let { "Bin $it" }, x.min_qty?.let { "Minimum ${num(it)}" }, if (x.active) null else "Switched off").filterNotNull().joinToString(", ")
+                if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(num(x.stock), style = MaterialTheme.typography.titleLarge)
+                StateTag(x.state)
+            }
+        }
+    }
+}
+
+@Composable
+fun MoveRow(m: Move, showItem: Boolean, onClick: () -> Unit) {
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TypeTag(m)
+                Text("  ${m.slip_no}, ${day(m.move_date)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.amount, style = MaterialTheme.typography.titleMedium, color = if (m.cancelled) soft else MaterialTheme.colorScheme.onSurface)
+            }
+            if (showItem) {
+                Text(m.item_code, style = MaterialTheme.typography.titleSmall)
+                Text(m.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (m.or_jr_no.isNotBlank()) Text(listOf(m.or_jr_no, m.product_name).filter { it.isNotBlank() }.joinToString(", "), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOf(m.about, "by ${m.created_by}", if (!showItem && m.balance != null) "stock after ${num(m.balance)}" else "").filter { it.isNotBlank() }.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, number: Boolean = false, max: Int = 120, prefix: String = "", error: Boolean = false, caps: Boolean = false, digits: Boolean = false) {
+    OutlinedTextField(
+        value, { if (it.length <= max) onChange(it) }, modifier, enabled = enabled, singleLine = true, isError = error, label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        prefix = if (prefix.isBlank()) null else ({ Text(prefix) }),
+        keyboardOptions = KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences, autoCorrectEnabled = !caps, keyboardType = if (number) KeyboardType.Decimal else if (digits) KeyboardType.Phone else KeyboardType.Text)
+    )
+}
+
+@Composable
+fun SearchBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    TextField(
+        value, onChange, modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = if (value.isEmpty()) null else ({ IconButton({ onChange("") }) { Icon(Icons.Default.Close, "Clear the search") } }), shape = MaterialTheme.shapes.medium,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        colors = status.let {
+            TextFieldDefaults.colors(
+                focusedContainerColor = it.bandField, unfocusedContainerColor = it.bandField, focusedTextColor = it.onBand, unfocusedTextColor = it.onBand, cursorColor = it.onBand,
+                focusedPlaceholderColor = it.onBandSoft, unfocusedPlaceholderColor = it.onBandSoft, focusedLeadingIconColor = it.onBandSoft, unfocusedLeadingIconColor = it.onBandSoft,
+                focusedTrailingIconColor = it.onBand, unfocusedTrailingIconColor = it.onBand, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
+            )
+        }
+    )
+}
+
+/** Icon above text: the actions of a screen. */
+@Composable
+fun BigButton(icon: ImageVector, text: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(28.dp), tint = color)
+            Spacer(Modifier.height(6.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun Quiet(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+    OutlinedButton(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 14.dp)) {
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

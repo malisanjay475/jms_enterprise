@@ -147,6 +147,7 @@ function registerJmsPlanReportRoute(app, pool) {
           COALESCE(mpr.uom, ojr.uom, '') AS "uom",
           COALESCE(pb.created_at::date::text, pb.start_date::date::text, CURRENT_DATE::text) AS "planDate",
           pb.plan_qty AS "planQty",
+          COALESCE(pb.plan_wip_qty, 0)::float8 AS "planWipQty",
           COALESCE(pb.mould_code, mpr.mould_no, '') AS "mouldNo",
           COALESCE(pb.mould_name, mpr.mould_name, '') AS "mould",
           COALESCE(pb.mould_item_qty::text, mpr.mould_item_qty, '') AS "mouldItemQty",
@@ -323,9 +324,18 @@ function registerRoutes(app, deps) {
   // IT Helpdesk (tickets + IT tasks behind PUBLIC/it_helpdesk.html and the JMS Chat app)
   const { registerItHelpdeskRoutes } = require('../modules/itHelpdesk/registerItHelpdeskRoutes');
   registerItHelpdeskRoutes(app, pool);
+  // KRA online (KRA check list: fill, review, approve, Joyo Excel; MAIN only)
+  const { registerKraRoutes } = require('../modules/kra/registerKraRoutes');
+  registerKraRoutes(app, pool);
   // Visitor management (gate QR form, approvals, security gate screen; MAIN only)
   const { registerVisitorRoutes } = require('../modules/visitors/registerVisitorRoutes');
   registerVisitorRoutes(app, pool);
+  // Invoice Monitoring (inward invoices from the gate to H.O.; MAIN only)
+  const { registerInvoiceRoutes } = require('../modules/invoices/registerInvoiceRoutes');
+  registerInvoiceRoutes(app, pool);
+  // Store Stock (item master, QR bin cards, inward / outward / count; MAIN and LOCAL)
+  const { registerStoreRoutes } = require('../modules/store/registerStoreRoutes');
+  registerStoreRoutes(app, pool);
   // HRMS phase 1: employee details, KRA goals + appraisal, "My HR" for the JMS Chat app
   const { registerHrmsRoutes } = require('../modules/hrms/registerHrmsRoutes');
   const hrms = registerHrmsRoutes(app, pool);
@@ -352,6 +362,9 @@ function registerRoutes(app, deps) {
 
   const { registerHrmsExpenseRoutes } = require('../modules/hrms/hrmsExpense');
   registerHrmsExpenseRoutes(app, pool, { notify: hrms.notify, payroll: hrmsPayroll, exit: hrmsExit });
+  // Access Center: special rights, role templates and page access for User Management.
+  const { registerAccessRoutes } = require('../modules/access/registerAccessRoutes');
+  registerAccessRoutes(app, pool, { isMainServer: () => String(process.env.SERVER_TYPE || '').toUpperCase() !== 'LOCAL' });
   const { registerOnePageReportRoutes } = require('../modules/onePageReport/registerOnePageReportRoutes');
   registerOnePageReportRoutes(app, pool);
 
@@ -392,6 +405,10 @@ function registerRoutes(app, deps) {
   // ERP Masters copied from Smart Ops (Masters page ERP types; sync runs on MAIN)
   const { registerErpMastersRoutes } = require('../modules/erpMasters/registerErpMastersRoutes');
   registerErpMastersRoutes(app, pool);
+
+  // Open Smart Ops from the menu, already signed in (MAIN only)
+  const { registerSmartopsRoutes } = require('../modules/smartops/registerSmartopsRoutes');
+  registerSmartopsRoutes(app, { isMainServer: () => String(process.env.SERVER_TYPE || '').toUpperCase() !== 'LOCAL' });
 
   // Product map: the job spine and role workspaces. Read-only, no database.
   const { registerPlatformRoutes } = require('../modules/platform/registerPlatformRoutes');

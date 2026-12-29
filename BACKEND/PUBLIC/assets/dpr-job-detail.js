@@ -206,7 +206,7 @@
 
         renderDates(m);
         renderSetup(m);
-        fill('progress', progressHtml(m), `${qty(m.good)} of ${qty(m.plan)} · ${m.balance > 0 ? qty(m.balance) + ' left' : 'plan made'}`, m.balance > 0 ? '' : 'good');
+        fill('progress', progressHtml(m), `${qty(m.good)} of ${qty(m.plan)} · ${m.balance > 0 ? qty(m.balance) + ' left' : 'plan made'}${num(m.info.plan_wip_qty) > 0 ? ` · ${qty(m.info.plan_wip_qty)} from WIP stock` : ''}`, m.balance > 0 ? '' : 'good');
         renderFindings(m);
         const u = m.use;
         fill('time', timeHtml(m), u.oee !== null ? `OEE ${pct(u.oee, 0)} · running ${pct(u.availability, 0)}` : `${qty(u.hours)} hours`, u.oee !== null && u.oee < 0.6 ? 'warn' : '');
@@ -313,7 +313,7 @@
 
         const orq = num(m.info.or_qty);
         const facts = [
-            ['Plan', qty(m.plan), orq && orq !== m.plan ? `of OR ${qty(orq)}` : 'pieces'],
+            ['Plan', qty(m.plan) + window.jmsWipTag(m.info.plan_wip_qty), orq && orq !== m.plan ? `of OR ${qty(orq)}` : 'pieces'],
             ['Produced', qty(m.good), pct(f) + ' of plan', 'good'],
             ['Balance', qty(m.balance), m.extra > 0 ? `+${qty(m.extra)} extra made` : m.balance === 0 ? 'done' : pct(m.plan > 0 ? m.balance / m.plan : 0) + ' left', m.balance > 0 ? 'warn' : 'good'],
             ['Reject', qty(m.rej), pct(m.good + m.rej > 0 ? m.rej / (m.good + m.rej) : 0) + ' of all made', m.rej > 0 ? 'bad' : ''],
@@ -430,6 +430,14 @@
         const s = state.ship, stats = m.data.colour_stats || {};
         const ship = new Map((s && s.colours || []).map((c) => [key(c.colour), c]));
         const rows = Object.keys(stats).map((c) => ({ name: c, ...stats[c], s: ship.get(key(c)) }));
+        /* pieces taken from WIP stock at Create Plan; a colour made of WIP only has no plan row */
+        const wip = window.jmsWipByColour(m.info.colour_details);
+        const has = new Set(rows.map((r) => key(r.name)));
+        (Array.isArray(m.info.colour_details) ? m.info.colour_details : []).forEach((c) => {
+            const name = c.colourName || '';
+            if (num(c.wipQty) > 0 && !has.has(key(name))) { has.add(key(name)); rows.push({ name, s: ship.get(key(name)) }); }
+        });
+        const wipTag = (name) => window.jmsWipTag(wip.get(String(name || '').trim().toUpperCase()));
         rows.sort((a, b) => num(b.plan_qty) - num(a.plan_qty) || num(b.good_qty) - num(a.good_qty));
         const bal = (n) => n > 0 ? `<b class="warn">${qty(n)}</b>` : n === 0 ? '<b class="good">Done</b>' : `<b class="over">${qty(-n)} extra</b>`;
         const cell = (c, f, cls) => c ? `<td class="r ${c[f] > 0 && cls ? cls : ''}">${qty(c[f])}</td>` : '<td class="r">–</td>';
@@ -440,13 +448,13 @@
                 <thead><tr><th>Colour</th><th class="r">Plan</th><th class="r">Produced</th><th class="r">Balance</th><th class="r">Reject</th><th class="r">QC verified</th><th class="r">Waiting QC</th><th class="r">Shifted</th><th class="r">Ready to shift</th></tr></thead>
                 <tbody>${rows.length ? rows.map((r) => {
                     const p = num(r.plan_qty), g = num(r.good_qty), j = num(r.rej_qty);
-                    return `<tr><td><b>${esc(r.name)}</b></td><td class="r">${p ? qty(p) : '–'}</td>
+                    return `<tr><td><b>${esc(r.name)}</b></td><td class="r">${p ? qty(p) : '–'}${wipTag(r.name)}</td>
                         <td class="r"><button type="button" class="jd-link" data-c="${esc(r.name)}" onclick="openColourHistory(this.dataset.c)">${qty(g)}</button>${p ? `<span class="jd-track sm"><i class="c-good" style="width:${Math.min(100, (g / p) * 100).toFixed(1)}%"></i></span>` : ''}</td>
                         <td class="r">${p ? bal(p - g) : '–'}</td><td class="r ${j > 0 ? 'bad' : ''}">${qty(j)}${j > 0 ? ` <em>${pct(j / (g + j))}</em>` : ''}</td>
                         ${cell(r.s, 'verified')}${cell(r.s, 'not_verified', 'warn')}${cell(r.s, 'shifted')}${cell(r.s, 'ready', 'warn')}</tr>`;
                 }).join('') : '<tr><td colspan="9" class="jd-note">No production entered yet.</td></tr>'}
                 ${un ? `<tr><td>No colour (manual shift)</td><td colspan="6"></td><td class="r">${qty(s.unassigned.shifted)}</td><td></td></tr>` : ''}</tbody>
-                ${rows.length > 1 || un ? `<tfoot><tr><td>Total</td><td class="r">${qty(m.plan)}</td><td class="r">${qty(m.good)}</td><td class="r">${bal(m.balance > 0 ? m.balance : -m.extra)}${m.balance > 0 && m.extra > 0 ? ` <em>+${qty(m.extra)} extra</em>` : ''}</td><td class="r">${qty(m.rej)}</td><td class="r">${t ? qty(t.verified) : '–'}</td><td class="r">${t ? qty(t.not_verified) : '–'}</td><td class="r">${t ? qty(t.shifted) : '–'}</td><td class="r">${t ? qty(t.ready) : '–'}</td></tr></tfoot>` : ''}
+                ${rows.length > 1 || un ? `<tfoot><tr><td>Total</td><td class="r">${qty(m.plan)}${window.jmsWipTag(m.info.plan_wip_qty)}</td><td class="r">${qty(m.good)}</td><td class="r">${bal(m.balance > 0 ? m.balance : -m.extra)}${m.balance > 0 && m.extra > 0 ? ` <em>+${qty(m.extra)} extra</em>` : ''}</td><td class="r">${qty(m.rej)}</td><td class="r">${t ? qty(t.verified) : '–'}</td><td class="r">${t ? qty(t.not_verified) : '–'}</td><td class="r">${t ? qty(t.shifted) : '–'}</td><td class="r">${t ? qty(t.ready) : '–'}</td></tr></tfoot>` : ''}
             </table></div>${historyHtml()}`;
     }
 

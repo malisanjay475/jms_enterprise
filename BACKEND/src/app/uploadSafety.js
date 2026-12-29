@@ -44,10 +44,14 @@ function extensionForUpload(originalname, mimetype, allowed = MEDIA_EXTS) {
 // Upload folders that must not be public. Resumes are candidates' personal data
 // (name, phone, address, work history); only HR and admins may open them.
 const PRIVATE_UPLOAD_DIRS = [
-  { prefix: '/uploads/interviews/', roles: new Set(['admin', 'superadmin', 'hr_manager']) },
+  // Interview files: the "HR Manager (full HRMS)" right in User Management (default
+  // hr_manager + admin; superadmin always). `roles` is the fallback list.
+  { prefix: '/uploads/interviews/', roles: new Set(['admin', 'superadmin', 'hr_manager']), right: 'hr.manage' },
   // Chat attachments are never served as static files: GET /api/chat/files/:id checks
   // that the viewer is in the chat. An empty role set means "nobody".
-  { prefix: '/uploads/chat/', roles: new Set() }
+  { prefix: '/uploads/chat/', roles: new Set() },
+  // Vendor invoices: GET /api/invoices/files/:id checks the person's factory and right.
+  { prefix: '/uploads/invoices/', roles: new Set() }
 ];
 
 // The static file handler decodes the URL and, on the Windows factory servers, reads
@@ -79,7 +83,10 @@ function createPrivateUploadGuard(authMiddleware) {
     if (!rule.roles.size) return res.status(404).json({ ok: false, error: 'File not found.' });
     return authMiddleware(req, res, () => {
       if (!req.auth) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Please log in again to open this file.' });
-      if (!rule.roles.has(req.auth.role)) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'This file is only available to HR and admins.' });
+      const allowed = rule.right
+        ? require('../modules/access/accessEngine').hasRight(req.auth, rule.right)
+        : rule.roles.has(req.auth.role);
+      if (!allowed) return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'This file is only available to HR and admins.' });
       return next();
     });
   };

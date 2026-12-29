@@ -177,6 +177,7 @@ const SYNC_ALL = [
     'mould_planning_summary',
     'mould_verify_notes',
     'moulds',
+    'sfg_std_changes',
     'notifications',
     'npd_files',
     'npd_products',
@@ -193,6 +194,11 @@ const SYNC_ALL = [
     'it_team',
     'it_tickets',
     'it_ticket_events',
+    // Store Stock: items before the places and entries that use them
+    'store_items',
+    'store_places',
+    'store_moves',
+    'store_labels',
     // Visitor management (factory LOCAL copy for internet outages). Visits before their
     // events and photos, so the events find their visit on the receiving server.
     'vm_settings',
@@ -312,6 +318,8 @@ const LOCAL_NO_PUSH_TABLES = ['users', 'roles', 'user_factories', 'erp_jr_status
     'packing_loss_reasons',
     // IT Helpdesk team list: changed on MAIN only (the API refuses it on a LOCAL).
     'it_team',
+    // Store Stock item master: changed on MAIN only (the API refuses it on a LOCAL).
+    'store_items',
     // Visitor settings, gates, people, approvers and blocklist: changed on MAIN only (the
     // Visitors API refuses them on a LOCAL), so MAIN mints every id.
     'vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist'];
@@ -517,12 +525,21 @@ const CONFLICT_KEYS = {
     // Job Active Request (src/modules/jobActiveRequest): made on MAIN or any LOCAL, carries
     // factory_id; status changes (approve / reject / cancel) travel back by updated_at.
     job_active_requests: 'sync_id',
+    // STD SFG Qty changes (src/modules/sfgStd): entered and decided on any server, applied on MAIN.
+    sfg_std_changes: 'sync_id',
     // IT Helpdesk (src/modules/itHelpdesk): team list MAIN-only (id key); tickets raised on MAIN
     // or any LOCAL (sync_id, factory_id; status changes travel back by updated_at); history is
     // an append-only log (sync_id, linked by ticket_sync_id).
     it_team: 'id',
     it_tickets: 'sync_id',
     it_ticket_events: 'sync_id',
+    // Store Stock (src/modules/store): items MAIN-only (id key, the id is used by the other two);
+    // bin and minimum per item and factory; entries made on MAIN or any LOCAL (sync_id, factory_id),
+    // changed after saving only to cancel it or to add the OR; labels are never changed.
+    store_items: 'id',
+    store_places: 'item_id, factory_id',
+    store_moves: 'sync_id',
+    store_labels: 'sync_id',
     // Visitors: masters keyed as MAIN writes them; visits / events made on MAIN or any
     // LOCAL (sync_id; events link to the visit by visit_sync_id); one photo per visit.
     vm_settings: 'factory_id',
@@ -701,7 +718,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes', 'store_moves', 'store_labels'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -787,14 +804,22 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-13: visitor management copy on LOCAL: vm_settings/gates/people/approvers/blocklist
 //             (MAIN-only), vm_visits / vm_visit_events (sync_id) / vm_visit_photos, both ways.
 // 2026-12-15: billing_barcode_parties (party_name), both ways; party columns on billing_barcode_master/_prints.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-15-billing-parties-v30';
+// 2026-12-26: sfg_std_changes (sync_id, factory_id), both ways; std_actual.sfg_std_*.
+// 2026-12-27: store_items (MAIN-only, id), store_places (item_id, factory_id), store_moves (sync_id), both ways.
+// 2026-12-28: store_labels (sync_id, factory_id), both ways; store_moves.or_jr_no and the other OR columns.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-28-store-labels-v33';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed
 // since LAST_PULL). Each group is pulled once from the beginning, then marked done.
 // Photos are left out on purpose (big; only new ones matter at the gate).
 const FIRST_FULL_PULL_GROUPS = {
-    FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events']
+    FIRST_FULL_PULL_VISITORS_V1: ['vm_settings', 'vm_gates', 'vm_people', 'vm_approvers', 'vm_blocklist', 'vm_visits', 'vm_visit_events'],
+    // v1.293.0: moulds.sfg_label_print set on MAIN before this LOCAL had the column
+    FIRST_FULL_PULL_SFG_PRINT_V1: ['moulds'],
+    FIRST_FULL_PULL_STORE_V1: ['store_items', 'store_places', 'store_moves'],
+    // the OR columns of store_moves came later: entries pulled before have none
+    FIRST_FULL_PULL_STORE_V2: ['store_moves', 'store_labels']
 };
 
 // Rows per pull page / push batch. A visitor photo can be ~330 KB, so its table moves in
@@ -823,6 +848,7 @@ const VM_VISIT_UPSERT_RULE = (t) => `(
 // of the failure (a unique violation on a token column not in the conflict target),
 // so new tables with the same pattern need no code change here.
 const DECONFLICT_TOKEN_COLUMNS = ['sync_id', 'global_id'];
+const { SFG_STD_UPSERT_RULE, applyConfirmed: applyConfirmedSfgStd } = require('../src/modules/sfgStd/sfgStd');
 const tableColumnCache = new Map();
 const tableExistsCache = new Map();
 const jsonColumnCache = new Map();
@@ -1128,6 +1154,10 @@ router.post('/push', async (req, res) => {
         });
 
         const stats = await upsertData(table, normalized);
+        // Confirmed in the factory: write it into Mould Master now (a timer retries it).
+        if (table === 'sfg_std_changes') {
+            await applyConfirmedSfgStd(pool).catch((e) => console.error('[Sync] SFG STD apply failed:', e.message));
+        }
         if (stats.failed > 0) {
             // Partial row failures: log clearly but return 200 so the factory's
             // LAST_PUSH watermark still advances and new data keeps flowing.
@@ -1555,6 +1585,25 @@ async function resyncIdKeyedSequences() {
 }
 
 async function ensureSyncRuntimeSchema(config = {}) {
+    // Label log v1.281.0 columns must exist before the column cache is read, or synced
+    // labels lose qc_status / source / print_reason.
+    try {
+        await require('../src/modules/jobLabels/labelLogSchema').ensureLabelLogSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] Label log schema ensure failed:', e.message);
+    }
+    // moulds.sfg_label_print, for the same reason.
+    try {
+        await require('../src/modules/jobLabels/sfgLabelFlag').ensureSfgLabelFlag(pool, { local: SERVER_TYPE === 'LOCAL' });
+    } catch (e) {
+        console.warn('[Sync] SFG label print column ensure failed:', e.message);
+    }
+    // STD SFG Qty check: sfg_std_changes and the std_actual.sfg_std_* columns.
+    try {
+        await require('../src/modules/sfgStd/sfgStd').ensureSfgStdSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] SFG STD schema ensure failed:', e.message);
+    }
     // NPD tables are otherwise created on first page use; make them exist before the sweep
     // below, which skips (and never revisits) a missing table.
     try {
@@ -1592,6 +1641,11 @@ async function ensureSyncRuntimeSchema(config = {}) {
         await require('../src/modules/visitors/visitorCore').ensureSchema(pool);
     } catch (e) {
         console.warn('[Sync] Visitors schema ensure failed:', e.message);
+    }
+    try {
+        await require('../src/modules/store/storeCore').ensureSchema(pool);
+    } catch (e) {
+        console.warn('[Sync] Store Stock schema ensure failed:', e.message);
     }
     await resyncIdKeyedSequences();
     await ensureSyncTouchFunctions();
@@ -2737,6 +2791,7 @@ async function upsertData(table, data) {
                     ? `WHERE (EXCLUDED.updated_at > ${table}.updated_at OR ${table}.updated_at IS NULL)`
                     : '';
                 if (table === 'vm_visits' && hasUpdatedAtColumn) whereClause = `WHERE ${VM_VISIT_UPSERT_RULE(table)}`;
+                if (table === 'sfg_std_changes' && hasUpdatedAtColumn) whereClause = `WHERE ${SFG_STD_UPSERT_RULE(table)}`;
 
                 if (table === 'plan_board') {
                     whereClause += whereClause ? ' AND ' : 'WHERE ';

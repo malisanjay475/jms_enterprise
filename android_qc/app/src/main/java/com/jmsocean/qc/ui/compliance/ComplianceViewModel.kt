@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -106,9 +108,12 @@ class ComplianceViewModel : ViewModel() {
         viewModelScope.launch {
             repo.qcSummary(s.date, s.shift)
                 .onSuccess { m ->
+                    // About 60 machines x 6 slots: worked out off the screen thread.
+                    val slotNames = labels(m)
+                    val cards = withContext(Dispatchers.Default) { build(m, s.date, s.shift) }
                     _state.update { st ->
                         if (st.date != s.date || st.shift != s.shift) st
-                        else st.copy(loading = false, slotLabels = labels(m), cards = build(m, s.date, s.shift))
+                        else st.copy(loading = false, slotLabels = slotNames, cards = cards)
                     }
                 }
                 .onFailure { e -> _state.update { it.copy(loading = false, error = e.message ?: "Could not load QC compliance") } }
@@ -126,6 +131,7 @@ class ComplianceViewModel : ViewModel() {
         val fpa = m.fpa.filter { it.date == date && it.shift == shift }.groupBy { it.machine }
         val holds = m.holds.filter { it.status == "ACTIVE" }.map { it.machine }.toSet()
         val plans = m.plans.associateBy { it.machine }
+        val starts = sl.indices.map { slotStart(date, shift, it) }
         val norm = { s: String -> s.lowercase().replace(Regex("[\\s\\-_]"), "") }
 
         return m.machines.groupBy { it.line }.map { (line, ms) ->
@@ -149,7 +155,7 @@ class ComplianceViewModel : ViewModel() {
                 val active = plan != null || entries.any { it != null } || halves > 0
                 var done = 0; var due = 0
                 val cells = sl.indices.map { i ->
-                    val start = slotStart(date, shift, i); val end = start + 7_200_000L
+                    val start = starts[i]; val end = start + 7_200_000L
                     val e = entries[i]
                     when {
                         e != null -> {

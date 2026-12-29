@@ -33,11 +33,11 @@
  *   GET  payroll/export?month=&kind=register|bank|ecr|esic|pt   (file download)
  */
 
+const accessEngine = require('../access/accessEngine');
 const { sendServerError } = require('../../app/httpErrors');
 const pc = require('./payrollCore');
 const ac = require('./attendanceCore');
 
-const HR_ROLES = new Set(['admin', 'superadmin', 'hr_manager']);
 const UNLOCK_ROLES = new Set(['admin', 'superadmin']);
 const isLocal = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
 const lower = (v) => String(v == null ? '' : v).trim().toLowerCase();
@@ -200,7 +200,7 @@ function registerHrmsPayrollRoutes(app, pool, { notify = () => {}, attendance } 
         WHERE LOWER(u.username) = LOWER($1) LIMIT 1`, [username]);
     if (!u) throw new HttpError(401, 'Please sign in again');
     const role = lower(u.role_code);
-    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, role, is_hr: HR_ROLES.has(role), can_unlock: UNLOCK_ROLES.has(role) };
+    return { id: Number(u.id), username: u.username, name: u.full_name || u.username, role, is_hr: accessEngine.hasRight(u, 'hr.manage'), can_unlock: UNLOCK_ROLES.has(role) };
   }
   const requireHr = (a) => { if (!a.is_hr) throw forbidden('Only HR can see or change payroll'); };
 

@@ -191,6 +191,8 @@ object CookieCrypto {
 
 object Network {
 
+    const val OFFLINE_MESSAGE = "Can't reach the factory server. Check that the phone is on the factory Wi-Fi."
+
     val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -219,9 +221,7 @@ object Network {
                 if (i < attempts) Thread.sleep(1000L * i)
             }
         }
-        throw java.io.IOException(
-            "Can't reach the factory server. Check the phone is on the factory Wi-Fi — it will retry by itself when Wi-Fi is back, or tap Retry.", last
-        )
+        throw java.io.IOException(OFFLINE_MESSAGE, last)
     }
 
     /**
@@ -254,9 +254,17 @@ object Network {
         })
         .build()
 
-    val api: ApiService = Retrofit.Builder()
+    val api: ApiService = service(client)
+
+    /**
+     * Saves go through a client that never re-sends by itself: a manual shift sent twice is
+     * booked twice. A lost reply is checked against the server instead (ShiftingRepository).
+     */
+    val writeApi: ApiService = service(client.newBuilder().retryOnConnectionFailure(false).build())
+
+    private fun service(c: OkHttpClient): ApiService = Retrofit.Builder()
         .baseUrl(BuildConfig.BASE_URL)
-        .client(client)
+        .client(c)
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(ApiService::class.java)

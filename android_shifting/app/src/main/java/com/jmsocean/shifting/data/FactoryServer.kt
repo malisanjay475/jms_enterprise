@@ -2,6 +2,7 @@ package com.jmsocean.shifting.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -29,6 +30,10 @@ object FactoryServer {
     private const val KEY = "factory"
     private var prefs: SharedPreferences? = null
 
+    /** Set only by the JVM tests, which run the app against a fake server. */
+    @VisibleForTesting
+    internal var testUrl: String? = null
+
     /** Null until the user picks one on the login screen. */
     @Volatile
     var selected: Factory? = null
@@ -40,7 +45,7 @@ object FactoryServer {
     val httpUrl: HttpUrl get() = url.toHttpUrl()
 
     /** Address of a factory, on the port found at its last login (else its usual port). */
-    fun urlOf(f: Factory): String = "http://${f.host}:${portOf(f)}/"
+    fun urlOf(f: Factory): String = testUrl ?: "http://${f.host}:${portOf(f)}/"
 
     private fun portOf(f: Factory): Int =
         prefs?.getInt("port_${f.name}", 0)?.takeIf { it in f.ports } ?: f.ports.first()
@@ -50,6 +55,7 @@ object FactoryServer {
      * False when none does (wrong Wi-Fi, or the server is down).
      */
     suspend fun findServer(): Boolean = withContext(Dispatchers.IO) {
+        if (testUrl != null) return@withContext true
         val f = current
         val saved = portOf(f)
         val port = (listOf(saved) + f.ports).distinct().firstOrNull { answers(f.host, it) }

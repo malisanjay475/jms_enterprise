@@ -23,6 +23,7 @@ const PUBLIC_API = [
   /^\/api\/update(\/|$)/,               // x-node-key (release download / check)
   /^\/api\/machine-data\/(ingest|cycle-ingest|config\/enabled)\/?$/, // x-ingest-key (collector)
   /^\/api\/assembly\/device-(scan|heartbeat|config)\/?$/,  // x-device-key (ESP32 scanner)
+  /^\/api\/label-station\/(jobs|claim|done)\/?$/,       // x-label-key (linked label PC) or a session
   /^\/api\/hrms\/device\/punches\/?$/,          // x-device-key (biometric attendance device / middleware)
   /^\/api\/vendor\/(auth|data|action)(\/|$)/, // vendor portal JWT
   /^\/api\/qc-app\/publish\/?$/,        // username + password in the form

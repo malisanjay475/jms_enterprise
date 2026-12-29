@@ -116,11 +116,14 @@ async function startServer() {
     } catch (e) {
       console.warn('[minify] skipped:', e.message);
     }
+    // Async: compression runs on the thread pool so requests are still answered
+    // while it works (a full run is ~20 MB of brotli q11, ~40 s on a factory PC).
     try {
       const precompressAssets = require('../../scripts/precompress-assets');
       const t0 = Date.now();
-      const r = precompressAssets(publicDir);
-      console.log(`[precompress] ${r.files} assets, ${r.written} written, ${r.skipped} up-to-date in ${Date.now() - t0}ms`);
+      precompressAssets.async(publicDir)
+        .then(r => console.log(`[precompress] ${r.files} assets, ${r.written} written, ${r.skipped} up-to-date in ${Date.now() - t0}ms`))
+        .catch(e => console.warn('[precompress] skipped:', e.message));
     } catch (e) {
       console.warn('[precompress] skipped:', e.message);
     }
