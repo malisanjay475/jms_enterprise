@@ -95,8 +95,8 @@ const RIGHTS = [
   { key: 'planning.labels_over_plan', group: 'planning', label: 'Print labels past the plan qty',
     desc: 'Print more identification labels than the plan qty allows (a reason is asked and kept in the Label Log).',
     roles: PPC },
-  { key: 'planning.order_wip', group: 'planning', label: 'Order Tracker – WIP actions',
-    desc: 'Record WIP stock used for a plan on the Order Tracker.', roles: [], rolePattern: 'ppc|plan', matchLabel: true },
+  { key: 'planning.order_wip', group: 'planning', label: 'Use WIP stock in plans',
+    desc: 'WIP button in Create Plan, and recording WIP stock used for a plan on the Order Tracker.', roles: [], rolePattern: 'ppc|plan', matchLabel: true },
 
   // Masters - mould verification steps
   { key: 'masters.verify_ppc', group: 'masters', label: 'Mould verify – PPC Check', roles: ['srppcmanager', 'ppcmanager', 'ppcassmanager'] },

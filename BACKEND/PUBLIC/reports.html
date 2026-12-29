@@ -1685,6 +1685,7 @@
           { title: "UOM", data: "uom" },
           { title: "Plan Date", data: "planDate", render: v => v ? String(v).split('T')[0] : '' },
           { title: "Plan Qty", data: "planQty" },
+          { title: "From WIP", data: "planWipQty", render: v => Number(v) > 0 ? Number(v).toLocaleString('en-IN') : '' },
           { title: "Mould No", data: "mouldNo" },
           { title: "Mould", data: "mould" },
           { title: "Mould Item Qty", data: "mouldItemQty" },
@@ -1787,6 +1788,7 @@
           { title: "Mould No", data: "mouldNo" },
           { title: "Mould Name", data: "mouldName" },
           { title: "Qty", data: "qty", render: num },
+          { title: "From WIP", data: "wipQty", render: v => Number(v) > 0 ? num(v) : '' },
           { title: "Bal Qty", data: "balQty", render: num },
           ...(isDetail ? [{ title: "Colour", data: "colour" }] : []),
           { title: "Start Date", data: "startDate", render: d },
@@ -1838,12 +1840,12 @@
       const SUM_COLS = {
         summary: ['previous_stock_qty', 'current_stock_available_qty', 'total_qty', 'entries_count'],
         detail: ['total_qty'],
-        'jms-plan': ['jrQty', 'planQty', 'batchQty'],
+        'jms-plan': ['jrQty', 'planQty', 'planWipQty', 'batchQty'],
         'extra-qty-allowed': ['extra_qty'],
         'machine-maintenance': ['maint_min', 'entry_count'],
         tonnage: ['good_tonnage', 'reject_tonnage', 'overall_tonnage'],
         manpower: ['day.std', 'day.act', 'day.diff', 'night.std', 'night.act', 'night.diff', 'total_act'],
-        'machine-wise': ['qty', 'balQty', 'totalPlanTime', 'remBalQty'],
+        'machine-wise': ['qty', 'wipQty', 'balQty', 'totalPlanTime', 'remBalQty'],
         'machine-date-history': ['goodQty', 'rejectQty']
       };
       const NUM_COLS = { 'jms-plan': ['mouldItemQty', 'tonnage', 'cycleTime', 'cavity'], 'machine-wise': ['planQueued'] };

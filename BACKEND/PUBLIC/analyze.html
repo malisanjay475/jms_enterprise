@@ -1896,6 +1896,7 @@
     </div>
 
     <script src="/assets/app.min.js?v=1583"></script>
+<script src="/assets/plan-wip.js?v=1"></script>
     <script>
         // ── Global Chart.js polish (applies to every chart on every analyze view) ──
         if (window.Chart) {
@@ -3296,7 +3297,7 @@
             // Plans table
             document.getElementById('plansBody').innerHTML = plans.length ? plans.map(p => {
                 const pq = Math.round(num(p.plan_qty)), pg = Math.round(num(p.produced_good)), pb = Math.max(0, pq - pg);
-                return `<tr><td>${esc(p.plan_id || '—')}</td><td>${esc(p.mould_name || p.mould_code || '—')}</td><td>${esc(p.machine || '—')}</td><td>${esc(p.status || '—')}</td><td class="r">${pq.toLocaleString()}</td><td class="r">${pg.toLocaleString()}</td><td class="r">${pb.toLocaleString()}</td><td class="r" style="color:${p.produced_rej > 0 ? '#ef4444' : '#94a3b8'}">${Math.round(num(p.produced_rej)).toLocaleString()}</td><td style="font-size:.78rem; color:#64748b">${fmtD(p.start_date)} → ${fmtD(p.end_date)}</td></tr>`;
+                return `<tr><td>${esc(p.plan_id || '—')}</td><td>${esc(p.mould_name || p.mould_code || '—')}</td><td>${esc(p.machine || '—')}</td><td>${esc(p.status || '—')}</td><td class="r">${pq.toLocaleString()}${window.jmsWipTag(p.plan_wip_qty)}</td><td class="r">${pg.toLocaleString()}</td><td class="r">${pb.toLocaleString()}</td><td class="r" style="color:${p.produced_rej > 0 ? '#ef4444' : '#94a3b8'}">${Math.round(num(p.produced_rej)).toLocaleString()}</td><td style="font-size:.78rem; color:#64748b">${fmtD(p.start_date)} → ${fmtD(p.end_date)}</td></tr>`;
             }).join('') : '<tr><td colspan="9" style="text-align:center; padding:16px; color:#94a3b8">No plans found</td></tr>';
 
             // Log
