@@ -89,7 +89,7 @@ fun LabelsScreen(nav: Nav) {
         ActionBar(Modifier.navigationBarsPadding()) {
             val rest = desk.made.size - desk.sent
             when {
-                desk.working -> Quiet("Stop", desk::stop, Modifier.fillMaxWidth())
+                desk.working -> Quiet(if (desk.stopping) "Stopping" else "Stop", desk::stop, Modifier.fillMaxWidth())
                 desk.finished -> MainButton("Done", nav::back)
                 !desk.ready -> MainButton("Set up the printer", nav::printer, enabled = desk.asked)
                 desk.made.isNotEmpty() -> MainButton("Print the other $rest", desk::print, enabled = rest > 0)

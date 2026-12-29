@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.316.1",
+  "latest": "1.316.2",
   "versions": [
+    {
+      "version": "1.316.2",
+      "date": "2026-12-29",
+      "title": "Store Stock: Stop counts the printed labels",
+      "modules": [
+        {
+          "app": "store_stock",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "After Stop, labels already in the printer are counted, so \"Print the other\" does not repeat them. On the page and in the JMS Store app."
+            },
+            {
+              "type": "fix",
+              "text": "With All factories selected, labels for an inward of another factory now print."
+            },
+            {
+              "type": "security",
+              "text": "JMS Store app 1.2.1: All stock of the previous user is no longer kept on a shared phone when the login runs out."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.316.1",
       "date": "2026-12-29",

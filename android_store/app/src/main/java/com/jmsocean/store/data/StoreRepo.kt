@@ -54,6 +54,8 @@ class StoreRepo(private val session: Session) {
     private val _all = MutableStateFlow(StockList())
     /** Every item in all factories of the person. */
     val all: StateFlow<StockList> = _all.asStateFlow()
+    /** Goes up when a login ends: what was asked before is not shown after. */
+    private var logins = 0
     private val _factory = MutableStateFlow<Factory?>(null)
     /** Entries, stock and labels are always of one factory. */
     val factory: StateFlow<Factory?> = _factory.asStateFlow()
@@ -83,8 +85,9 @@ class StoreRepo(private val session: Session) {
         session.lastUsername = name
     }
 
-    /** The login ran out: lists being entered stay for when the same person logs in again. */
+    /** The login ran out: lists being entered stay for when the same person logs in again. The next person may see other factories. */
     fun expire() {
+        logins++; _all.value = StockList()
         Network.cookieJar.clear()
         session.clearLogin()
         _me.value = null
@@ -92,7 +95,7 @@ class StoreRepo(private val session: Session) {
 
     fun logout() {
         expire()
-        _factory.value = null; _stock.value = StockList(); _all.value = StockList()
+        _factory.value = null; _stock.value = StockList()
         drafts.values.forEach { it.clear() }
     }
 
@@ -129,14 +132,14 @@ class StoreRepo(private val session: Session) {
 
     /** All factories together. [quiet]: only asks if something changed, and says nothing when there is no connection. */
     suspend fun refreshAll(quiet: Boolean = false) {
-        val old = _all.value
+        val old = _all.value; val mine = logins
         if (old.loading) return
         if (!quiet || !old.loaded) _all.update { it.copy(loading = true, error = null) }
         try {
             val new = read(null, old.takeIf { it.loaded })
-            _all.update { new ?: it.copy(loading = false, error = null) }
+            if (mine == logins) _all.update { new ?: it.copy(loading = false, error = null) }
         } catch (e: Exception) {
-            _all.update { it.copy(loading = false, error = if (quiet && it.loaded) it.error else e.message ?: "Could not load the stock.") }
+            if (mine == logins) _all.update { it.copy(loading = false, error = if (quiet && it.loaded) it.error else e.message ?: "Could not load the stock.") }
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
     }
@@ -205,7 +208,7 @@ class StoreRepo(private val session: Session) {
         put("factory_id", factory); putJsonArray("label_nos") { nos.forEach { add(it) } }
     }).job
     suspend fun printState(id: String): ServerPrint = get<ServerPrintAnswer>("print/$id").job
-    suspend fun stopPrint(id: String) { post<ServerPrintAnswer>("print/$id/stop", buildJsonObject {}) }
+    suspend fun stopPrint(id: String): ServerPrint = post<ServerPrintAnswer>("print/$id/stop", buildJsonObject {}).job
 
     /** Reads the order of a line in OR-JR Status. */
     suspend fun look(l: DraftLine) {
