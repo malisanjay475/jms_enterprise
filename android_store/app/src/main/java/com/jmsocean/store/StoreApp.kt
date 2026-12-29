@@ -2,7 +2,7 @@ package com.jmsocean.store
 
 import android.app.Application
 import com.jmsocean.store.data.Item
-import com.jmsocean.store.data.MoveType
+import com.jmsocean.store.data.Kind
 import com.jmsocean.store.data.Network
 import com.jmsocean.store.data.NetworkWatcher
 import com.jmsocean.store.data.Servers
@@ -37,9 +37,9 @@ class StoreApp : Application() {
         NetworkWatcher.start(this)
     }
 
-    /** Puts an item on the list of [type], or finds its line. An outward by label then asks what the label stands for. */
-    fun put(type: MoveType, x: Item, scanned: Boolean, label: String) {
-        val d = repo.drafts.getValue(type)
+    /** Puts an item on the list of [kind], or finds its line. An outward or reinward by label then asks what the label stands for. */
+    fun put(kind: Kind, x: Item, scanned: Boolean, label: String) {
+        val d = repo.drafts.getValue(kind)
         if (d.locked) return
         val l = d.add(x, scanned, label, repo.factory.value?.or_prefix.orEmpty(), repo.stock.value)
         if (!l.labelRead && l.lookup?.isActive != true) l.lookup = scope.launch { repo.orderOfLabel(d, l) }

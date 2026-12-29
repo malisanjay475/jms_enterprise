@@ -32,8 +32,9 @@ data class Spot(val id: String, val name: String, val qty: Double)
 
 data class Done(val slip: String, val items: Int)
 
-/** An inward, outward or count being entered. */
-class Draft(val type: MoveType) {
+/** An inward, outward, reinward, scrap or count being entered. */
+class Draft(val kind: Kind) {
+    val type = kind.type
     val lines = mutableStateListOf<DraftLine>()
     var party by mutableStateOf("")
     /** A person chose the party; blank is a transfer. */
@@ -59,11 +60,11 @@ class Draft(val type: MoveType) {
     fun add(x: Item, scanned: Boolean, label: String, prefix: String, s: StockList): DraftLine {
         done = null
         problem = null
-        // for an outward every label is its own line until its order is known
-        val own = if (type == MoveType.OUT) label else ""
+        // but for an inward every label is its own line until its order is known
+        val own = if (type == MoveType.OUT || kind == Kind.BACK) label else ""
         lines.firstOrNull { it.item == x.id && (own.isEmpty() || it.label == own) }?.let { return it }
         val l = DraftLine(x.id, scanned, own)
-        if (type == MoveType.IN) {
+        if (kind == Kind.IN) {
             // the outer and the inner box of one order come together: take the same order when the product uses this item
             val last = lines.firstOrNull()
             val o = last?.order

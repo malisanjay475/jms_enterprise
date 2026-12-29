@@ -18,7 +18,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `a scan shows where the item lies, and stock is moved to another rack`() {
         racks(); loginReady()
-        tap("Scan label"); scan("PM-02613")
+        scan("PM-02613")
         see("300 pcs"); see("180 pcs"); see("Rack B-2"); see("Move stock")
         shot("20-item-where")
         tap("Move stock", scroll = true)
@@ -33,7 +33,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `outward from a label starts at the rack of the label and never takes more than is there`() {
         racks(); fake.labelPlace = b2; loginReady()
-        tap("Outward"); tap("Scan"); scan("PM-02613 SL-000130")
+        tap("Outward"); see("Search"); scan("PM-02613 SL-000130")
         see("Sample Mug 1000 Plain"); see("Rack B-2"); see("There now")
         field("Quantity out").performTextInput("181"); see("Not enough"); shot("23-outward-location")
         field("Quantity out").performTextReplacement("30"); see("150")
@@ -43,7 +43,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `outward from a label of an inward without a location takes the stock without a location`() {
         racks(); fake.lies.remove(1 to b2); fake.labelPlace = null; loginReady()
-        tap("Outward"); tap("Scan"); scan("PM-02613 SL-000130")
+        tap("Outward"); see("Search"); scan("PM-02613 SL-000130")
         see("Sample Mug 1000 Plain"); see("There now"); see("180")
         field("Quantity out").performTextInput("30"); scrollTo("Issued to"); tap("Packing"); tap("Save outward"); see("OUT-000003")
         assertEquals("", line().getString("location_id")); assertEquals(300.0, fake.lies[1 to a1]!!, 0.0)
@@ -71,7 +71,7 @@ class LocationTest : AppHarness() {
         tap("Outward"); tap("Search"); tap("PM-02613"); tap("Taken from"); see("No location"); pick("No location")
         field("Quantity out").performTextInput("80"); see("100"); scrollTo("Issued to"); tap("Packing"); tap("Save outward"); see("OUT-000003")
         assertEquals("", line().getString("location_id"))
-        tap("Scan"); scan("PM-02613")
+        scan("PM-02613"); see("Save outward")
         rule.onNodeWithContentDescription("Back").performClick(); settle()
         tap("Inward"); tap("Search"); tap("PM-02613"); tap("Put in"); assertFalse(has("No location"))
     }
@@ -92,7 +92,7 @@ class LocationTest : AppHarness() {
         until("new numbers") { settle(3000); has("665") }
         assertTrue(has("Rack B-2 200"))
         tap("All locations"); pick("Rack B-2"); see("Rack B-2 200"); gone("INNER BOX"); assertFalse(has("Rack A-1 300"))
-        tap("PM-02613"); see("Record")
+        tap("PM-02613"); see("Details")
     }
 
     @Test fun `an item that lies only in another factory opens from all stock`() {
@@ -105,7 +105,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `the item on screen follows new entries by itself`() {
         racks(); loginReady()
-        tap("Scan label"); scan("PM-02613"); see("480")
+        scan("PM-02613"); see("480")
         fake.boxes[0].stock = 444.0; fake.lies[1 to a1] = 264.0
         until("444") { settle(3000); has("444") && has("264 pcs") }
         app.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
@@ -134,7 +134,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `an outward waits for the order of the label`() {
         fake.slowLabel = 1500; loginReady()
-        tap("Outward"); tap("Scan"); scan("PM-02613 SL-000130"); see("Reading the label")
+        tap("Outward"); see("Search"); scan("PM-02613 SL-000130"); see("Reading the label")
         field("Quantity out").performTextInput("30"); scrollTo("Issued to"); tap("Packing"); tap("Save outward"); see("OUT-000003")
         assertEquals("JR/JGUI/2627/9001", line().getString("or_no")); assertEquals("JC/JGUI/2627/8001", line().getString("job_card_no"))
     }

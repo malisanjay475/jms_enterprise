@@ -1,6 +1,7 @@
 package com.jmsocean.store
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,16 +9,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,12 +28,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jmsocean.store.data.*
+import com.jmsocean.store.scan.ScanKeys
+import com.jmsocean.store.scan.ScanMessages
+import com.jmsocean.store.scan.Scanner
 import com.jmsocean.store.ui.*
 import com.jmsocean.store.ui.theme.StoreTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val keys = ScanKeys(Scanner::got) { super.dispatchKeyEvent(it) }
+    // not under an open window of the app: what is being entered there must not disappear
+    private val messages = ScanMessages { if (hasWindowFocus()) Scanner.got(it) }
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = keys.key(event) || super.dispatchKeyEvent(event)
+    override fun onStart() { super.onStart(); messages.start(this) }
+    override fun onStop() { unregisterReceiver(messages); super.onStop() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -66,6 +80,7 @@ private fun Root() {
 private fun Main(onLogout: () -> Unit) {
     val app = StoreApp.instance
     val c = rememberNavController()
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val me by app.repo.me.collectAsStateWithLifecycle()
     val factory by app.repo.factory.collectAsStateWithLifecycle()
@@ -82,9 +97,8 @@ private fun Main(onLogout: () -> Unit) {
     val nav = remember(c) {
         object : Nav {
             override fun back() { if (!c.popBackStack()) top("home") }
-            override fun scan(type: MoveType?) = c.navigate("scan?type=${type?.name.orEmpty()}") { launchSingleTop = true }
             override fun item(id: Int, label: String) = c.navigate("item/$id?label=$label") { launchSingleTop = true }
-            override fun entry(type: MoveType) = c.navigate("entry/${type.name}") { launchSingleTop = true }
+            override fun entry(kind: Kind) = c.navigate("entry/${kind.name}") { launchSingleTop = true }
             override fun items(state: StockState?) { items.q = ""; items.state = state; top("items") }
             override fun allStock() { all.q = ""; all.loc = ""; c.navigate("all") { launchSingleTop = true } }
             override fun locations() = c.navigate("locations") { launchSingleTop = true }
@@ -99,43 +113,57 @@ private fun Main(onLogout: () -> Unit) {
         return
     }
 
+    var scanNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(scanNote) { if (scanNote != null) { delay(5000); scanNote = null } }
+    /** The built-in scanner works on every screen: on a list the item is added, everywhere else it opens. */
+    suspend fun scanned(text: String) {
+        val scan = Scan.read(text)
+        scanNote = null
+        var x = app.repo.stock.value.of(scan)
+        if (x == null) { app.repo.refresh(); x = app.repo.stock.value.of(scan) } // perhaps it was added a moment ago
+        if (x == null) { SaveFeedback.error(ctx); scanNote = app.repo.stock.value.error ?: "${scan.item.take(40)} is not in the item master."; return }
+        val at = c.currentBackStackEntry
+        val on = at?.destination?.route.orEmpty()
+        val kind = if (on == "entry/{type}" || on == "pick/{type}") Kind.valueOf(at?.arguments?.getString("type") ?: "IN") else null
+        if (kind != null && app.repo.drafts.getValue(kind).locked) { SaveFeedback.error(ctx); scanNote = "First finish saving this list."; return }
+        SaveFeedback.success(ctx)
+        if (on.startsWith("item/") || on.startsWith("pick/")) c.popBackStack()
+        if (kind != null) app.put(kind, x, true, scan.label) else nav.item(x.id, scan.label)
+    }
+    LaunchedEffect(Unit) { Scanner.codes.collect { scanned(it) } }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route in setOf("home", "items", "entries")) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 NavigationBarItem(route == "home", { top("home") }, { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                 NavigationBarItem(route == "items", { top("items") }, { Icon(Icons.Default.Inventory2, null) }, label = { Text("Items") })
-                NavigationBarItem(false, { nav.scan() }, { Icon(Icons.Default.QrCodeScanner, null) }, label = { Text("Scan") })
                 NavigationBarItem(route == "entries", { top("entries") }, { Icon(Icons.AutoMirrored.Filled.List, null) }, label = { Text("Entries") })
             }
         }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+        Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+            Box(Modifier.weight(1f)) {
             NavHost(c, "home") {
                 composable("home") { HomeScreen(nav) }
                 composable("items") { ItemsScreen(nav, items) }
                 composable("entries") { EntriesScreen(nav, entries) }
-                composable("scan?type={type}") { e ->
-                    val type = e.arguments?.getString("type").orEmpty().let { t -> MoveType.entries.firstOrNull { it.name == t } }
-                    ScanScreen(nav, type) { x, label ->
-                        c.popBackStack()
-                        if (type == null) nav.item(x.id, label) else app.put(type, x, true, label)
-                    }
-                }
                 composable("item/{id}?label={label}") { e -> ItemScreen(nav, e.arguments?.getString("id")?.toIntOrNull() ?: 0, e.arguments?.getString("label").orEmpty()) }
                 composable("entry/{type}") { e ->
-                    val type = MoveType.valueOf(e.arguments?.getString("type") ?: "IN")
-                    EntryScreen(nav, type) { c.navigate("pick/${type.name}") }
+                    val kind = Kind.valueOf(e.arguments?.getString("type") ?: "IN")
+                    EntryScreen(nav, kind) { c.navigate("pick/${kind.name}") }
                 }
                 composable("pick/{type}") { e ->
-                    val type = MoveType.valueOf(e.arguments?.getString("type") ?: "IN")
-                    ItemsScreen(nav, remember { ItemsFilter() }, "Choose an item") { x -> app.put(type, x, false, ""); c.popBackStack() }
+                    val kind = Kind.valueOf(e.arguments?.getString("type") ?: "IN")
+                    ItemsScreen(nav, remember { ItemsFilter() }, "Choose an item") { x -> app.put(kind, x, false, ""); c.popBackStack() }
                 }
                 composable("all") { AllStockScreen(nav, all) }
                 composable("locations") { LocationsScreen(nav) { loc -> nav.allStock(); all.loc = loc } }
                 composable("labels") { LabelsScreen(nav) }
                 composable("printer") { PrinterScreen(nav) }
             }
+            }
+            scanNote?.let { NoticePanel(Notice(false, it), Modifier.padding(12.dp).navigationBarsPadding()) }
         }
     }
     if (sheet) MeSheet(update, list.size > 1, { sheet = false; switching = true }, { sheet = false; nav.printer() }, { sheet = false; nav.locations() }, { scope.launch { UpdateManager.check(byHand = true) } }, { sheet = false; onLogout() }, { sheet = false })
