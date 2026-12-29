@@ -150,8 +150,8 @@ function totalsOf(tiles) {
   return t;
 }
 
-/* Good / wrong scans today and the last good scan, per station (lower-case name). */
-async function scanFigures(pool, dayStartMs) {
+/* Good / wrong scans today and the last good scan, per station (lower-case name) of the factory. */
+async function scanFigures(pool, dayStartMs, fid = null) {
   const r = await pool.query(`
     SELECT LOWER(p.table_id) AS t,
            COUNT(*) FILTER (WHERE s.is_match AND s."timestamp" >= $1::timestamptz)::int AS good_today,
@@ -159,8 +159,8 @@ async function scanFigures(pool, dayStartMs) {
            to_char(MAX(s."timestamp") FILTER (WHERE s.is_match) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_good_at
       FROM assembly_scans s
       JOIN assembly_plans p ON p.id = s.plan_id
-     WHERE s."timestamp" >= $1::timestamptz - INTERVAL '7 days'
-     GROUP BY 1`, [new Date(dayStartMs).toISOString()]);
+     WHERE s."timestamp" >= $1::timestamptz - INTERVAL '7 days' AND ($2::int IS NULL OR p.factory_id = $2)
+     GROUP BY 1`, [new Date(dayStartMs).toISOString(), fid]);
   return new Map(r.rows.map(x => [x.t, x]));
 }
 

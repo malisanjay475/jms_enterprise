@@ -86,12 +86,13 @@ fun MoveSheet(nav: Nav, m: Move, onClose: () -> Unit) {
     var order by remember { mutableStateOf(false) }
     if (!cancel && !order) ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${m.move_type.label} ${m.slip_no}", style = MaterialTheme.typography.headlineSmall)
+            Text("${m.kind} ${m.slip_no}", style = MaterialTheme.typography.headlineSmall)
             Text("${m.item_code}  ${m.name}", style = MaterialTheme.typography.bodyMedium)
             if (m.cancelled) Text("Cancelled by ${m.voided_by}: ${m.void_reason}", color = status.stop, style = MaterialTheme.typography.titleSmall)
-            Fact("Quantity", "${m.amount} ${m.uom}" + if (m.move_type == MoveType.COUNT) ", stock corrected by ${if (m.qty > 0) "+" else ""}${num(m.qty)}" else "")
+            Fact("Quantity", "${m.amount} ${m.uom}" + if (m.move_type == MoveType.COUNT && !m.transfer) ", stock corrected by ${if (m.qty > 0) "+" else ""}${num(m.qty)}" else "")
+            Fact("Location", m.location)
             Fact("Date", day(m.move_date))
-            Fact(if (m.move_type == MoveType.IN) "Vendor" else "Issued to", m.party)
+            Fact(if (m.transfer) "Move" else if (m.move_type == MoveType.IN) "Vendor" else "Issued to", m.party)
             Fact("Challan", m.ref_no); Fact("PO no", m.order_no); Fact(if (m.move_type == MoveType.IN) "Brought by" else "Taken by", m.person); Fact("Remark", m.note)
             Fact("OR", m.or_jr_no); Fact("Job card", m.job_card_no); Fact("Product", m.product_name); Fact("Party", m.client_name)
             Fact("Label", m.label_no); Fact("Labels", if (m.labels > 0) "${m.labels} printed" else "")

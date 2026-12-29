@@ -81,7 +81,7 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
             if (d.lines.isEmpty() && d.done == null) item(key = "empty") {
                 EmptyNote("Choose the first item", if (type == MoveType.COUNT) "Then write what is on the rack now. JMS corrects the stock to it." else "Scan its label or search for it. Every item adds one line.")
             }
-            itemsIndexed(d.lines, key = { _, l -> l.syncId }) { i, l -> s.byId[l.item]?.let { LineCard(d, l, it, on, first = i == 0) } }
+            itemsIndexed(d.lines, key = { _, l -> l.syncId }) { i, l -> s.byId[l.item]?.let { LineCard(d, l, it, s, on, first = i == 0) } }
             if (d.lines.isNotEmpty()) item(key = "head") {
                 Panel {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -112,9 +112,10 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
 }
 
 @Composable
-private fun LineCard(d: Draft, l: DraftLine, x: Item, on: Boolean, first: Boolean) {
+private fun LineCard(d: Draft, l: DraftLine, x: Item, s: StockList, on: Boolean, first: Boolean) {
     val type = d.type
-    val after = d.after(x)
+    val now = d.now(l, x, s)
+    val after = d.after(l, x, s)
     val wrong = type == MoveType.OUT && after != null && after < 0
     Panel {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 14.dp)) {
@@ -124,16 +125,22 @@ private fun LineCard(d: Draft, l: DraftLine, x: Item, on: Boolean, first: Boolea
             }
             Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(x.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val where = listOf(x.bin.orEmpty().let { if (it.isBlank()) "" else "Bin $it" }, l.label.let { if (it.isBlank()) "" else "Label $it" }).filter { it.isNotBlank() }.joinToString(", ")
+                val where = listOf(x.bin.orEmpty().let { if (it.isBlank()) "" else "Usual location $it" }, l.label.let { if (it.isBlank()) "" else "Label $it" }).filter { it.isNotBlank() }.joinToString(", ")
                 if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!l.labelRead) Text("Reading the label", style = MaterialTheme.typography.bodySmall)
+                if (s.located) LocationField(
+                    when (type) { MoveType.IN -> "Put in"; MoveType.OUT -> "Taken from"; MoveType.COUNT -> "Counted in" }, l.loc, d.places(x, s), { l.loc = it; l.locByHand = true; d.problem = null }, on, x.uom
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Field("${type.qtyLabel} (${x.uom})", l.qty, { v -> if (v.all { it.isDigit() || it == '.' }) { l.qty = v; d.problem = null } }, Modifier.weight(1f), on, number = true, max = 11, error = wrong)
-                    Small("In stock", num(x.stock))
+                    Small(if (s.located && now != null) "There now" else "In stock", num(now ?: x.stock))
                     Small(if (wrong) "Not enough" else if (type == MoveType.COUNT) "Difference" else "After", if (after == null) "" else (if (type == MoveType.COUNT && after > 0) "+" else "") + num(after), wrong)
                 }
-                if (type != MoveType.COUNT) {
-                    OrderField(l, x.uom, on)
-                    if (type == MoveType.IN && on && first && l.order != null) TextButton({ d.lines.add(d.lines.indexOf(l) + 1, DraftLine(x.id, false)) }) { Text("Same item for another OR") }
+                if (type != MoveType.COUNT) OrderField(l, x.uom, on)
+                val more = if (type == MoveType.IN && first && l.order != null) "another OR" else ""
+                val place = if (s.located && l.loc != null && d.places(x, s).size > 1) "another location" else ""
+                if (on && (more + place).isNotEmpty()) TextButton({ d.lines.add(d.lines.indexOf(l) + 1, DraftLine(x.id, false)) }) {
+                    Text(when (type) { MoveType.IN -> "Same item for "; MoveType.OUT -> "Same item from "; MoveType.COUNT -> "Same item in " } + listOf(more, place).filter { it.isNotEmpty() }.joinToString(" or "))
                 }
             }
         }

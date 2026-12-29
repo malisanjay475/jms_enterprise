@@ -52,6 +52,13 @@ fun HomeScreen(nav: Nav) {
                     if (rights.adjust) BigButton(Icons.Default.Checklist, label(MoveType.COUNT), status.inward, Modifier.weight(1f)) { nav.entry(MoveType.COUNT) }
                 }
             }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigButton(Icons.Default.Inventory, "All stock", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { nav.allStock() }
+                    if (rights.location) BigButton(Icons.Default.Place, "Locations", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { nav.locations() }
+                    BigButton(Icons.Default.Settings, "Settings", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f)) { nav.me() }
+                }
+            }
             if (!s.loaded) { if (s.loading) item { Skeleton(3) }; return@LazyColumn }
             item {
                 val n = s.rows.filter { it.active || it.stock != 0.0 }.groupingBy { it.state }.eachCount()

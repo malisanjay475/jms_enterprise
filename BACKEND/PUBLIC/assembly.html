@@ -109,6 +109,11 @@
         .pk-tag.ok { background: #e5f5ed; border-color: #b9e2cd; color: #075c3d; }
         .pk-tag.warn { background: #fff1d9; border-color: #f0d29a; color: #7c4400; }
         .pk-group { position: sticky; top: 37px; z-index: 6; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #e8f2f7; border-bottom: 1px solid var(--line); padding: 5px 12px; font-size: .78rem; color: var(--mute); min-height: 34px; }
+        .pk-fac { position: relative; z-index: 5; background: #0f4c63; color: #fff; padding: 8px 12px; font-size: .84rem; }
+        .pk-fac > div { position: sticky; left: 12px; display: inline-flex; align-items: center; gap: 10px; }
+        .pk-fac b { font-weight: 600; }
+        .pk-fac span { color: #d3e6ee; font-size: .78rem; }
+        .pk-facname { align-self: center; margin-left: 8px; font-size: .74rem; font-weight: 600; color: var(--mute); white-space: nowrap; }
         .pk-group > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .pk-lane { position: relative; cursor: copy; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(12.5% - 1px), var(--line2) calc(12.5% - 1px), var(--line2) 12.5%); }
         .pk-row:hover > .pk-lane { background-color: #fafdfe; }
@@ -476,7 +481,7 @@
     <script src="/assets/packing-crew.js?v=1"></script>
     <script src="/assets/packing-dayclose.js?v=4"></script>
     <script src="/assets/packing-tableday.js?v=1"></script>
-    <script src="/assets/packing-board.js?v=2"></script>
+    <script src="/assets/packing-board.js?v=3"></script>
     <script>
         /* The board (stations, tables, waiting job cards) is assets/packing-board.js; this is the plan form. */
         const SEL = new Set();      // tables picked on the plan form
@@ -1058,7 +1063,7 @@
                 created_by: JPSMS.auth.getUser().username,
                 tables: [...SEL]
             };
-            if (!plan.table_id) return JPSMS.toast('Pick a station', 'error');
+            if (!plan.table_id) return JPSMS.toast(PackBoard.rows().length ? 'Pick a station' : 'This factory has no packing station yet. Add one in Packing Masters.', 'error');
             if (stationTables().length && !SEL.size) return JPSMS.toast('Pick a table', 'error');
             if (SEL.size > 1 && !$('p_id').value) return JPSMS.toast('Pick one table. To pack on two tables, make two plans.', 'error');
             const busy = busyTables();
