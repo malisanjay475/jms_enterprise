@@ -1,6 +1,7 @@
 package com.jmsocean.store
 
 import android.content.Intent
+import android.view.KeyEvent
 import androidx.compose.ui.test.*
 import com.jmsocean.store.scan.ScanMessages
 import org.junit.Assert.*
@@ -50,6 +51,15 @@ class ScannerTest : AppHarness() {
         field("").performClick(); settle()
         for (k in "02614") { scan(k.toString(), gap = 0, enter = false); settle(150) }
         see("02614"); gone("PM-05910"); assertFalse(has("Record"))
+    }
+
+    @Test fun `a quick backspace takes away the key typed before it`() {
+        loginReady(); tap("Inward"); see("Choose the first item"); scan("PM-02613"); see("Save inward, 1 item")
+        field("Quantity in").performTextInput("2"); see("482")
+        app.onActivity { a ->
+            for (k in listOf(KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_DEL)) for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, k))
+        }
+        settle(300); see("482")
     }
 
     @Test fun `a scanner that sends messages works too, and one label is read once`() {

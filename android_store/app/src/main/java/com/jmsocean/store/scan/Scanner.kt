@@ -68,7 +68,11 @@ class ScanKeys(private val onCode: (String) -> Unit, private val pass: (KeyEvent
             return false
         }
         val c = e.unicodeChar
-        if (c < 32 || e.repeatCount > 0 || e.isCtrlPressed || e.isAltPressed) return false
+        if (c < 32 || e.repeatCount > 0 || e.isCtrlPressed || e.isAltPressed) {
+            // Backspace or an arrow comes after what was typed before it. Shift belongs to a code, and a scanner button that is held repeats.
+            if (e.repeatCount == 0 && !KeyEvent.isModifierKey(e.keyCode) && e.keyCode != KeyEvent.KEYCODE_CAPS_LOCK) release()
+            return false
+        }
         if (text.isEmpty()) first = e.eventTime
         latest = e.eventTime
         text.append(c.toChar()); waiting += e; down += e.keyCode
