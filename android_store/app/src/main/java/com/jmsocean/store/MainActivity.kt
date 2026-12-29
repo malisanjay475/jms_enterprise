@@ -28,6 +28,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jmsocean.store.data.*
+import com.jmsocean.store.scan.Newland
 import com.jmsocean.store.scan.ScanKeys
 import com.jmsocean.store.scan.ScanMessages
 import com.jmsocean.store.scan.Scanner
@@ -39,11 +40,13 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val keys = ScanKeys(Scanner::got) { super.dispatchKeyEvent(it) }
     // not under an open window of the app: what is being entered there must not disappear
-    private val messages = ScanMessages { if (hasWindowFocus()) Scanner.got(it) }
+    private val messages = ScanMessages { if (hasWindowFocus()) Scanner.got(it) else { Scanner.looking.value = false; Scanner.said.value = it.trim() } }
 
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = keys.key(event) || super.dispatchKeyEvent(event)
     override fun onStart() { super.onStart(); messages.start(this) }
+    override fun onResume() { super.onResume(); Newland.sendToApp(this) }
+    override fun onPause() { Newland.typeAgain(this); Scanner.looking.value = false; super.onPause() }
     override fun onStop() { unregisterReceiver(messages); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,6 +134,10 @@ private fun Main(onLogout: () -> Unit) {
         if (kind != null) app.put(kind, x, true, scan.label) else nav.item(x.id, scan.label)
     }
     LaunchedEffect(Unit) { Scanner.codes.collect { scanned(it) } }
+    val looking by Scanner.looking.collectAsStateWithLifecycle()
+    LaunchedEffect(looking) {
+        if (looking) { scanNote = null; delay(Newland.SECONDS * 1000L + 2000); Scanner.looking.value = false; scanNote = "The scanner did not answer. Press the scanner button at the side of the phone." }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background, contentWindowInsets = WindowInsets(0),

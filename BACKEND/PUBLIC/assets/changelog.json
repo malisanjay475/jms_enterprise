@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.317.0",
+  "latest": "1.317.1",
   "versions": [
+    {
+      "version": "1.317.1",
+      "date": "2026-12-29",
+      "title": "JMS Store app: scanning on Newland phones",
+      "modules": [
+        {
+          "app": "store_stock",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "JMS Store app 1.3.1: the built-in scanner of Newland phones works on every screen. Press the button at the side of the phone, or Scan on the screen."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.317.0",
       "date": "2026-12-29",

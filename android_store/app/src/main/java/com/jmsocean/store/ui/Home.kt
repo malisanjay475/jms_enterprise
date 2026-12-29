@@ -15,12 +15,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.*
+import com.jmsocean.store.scan.Newland
+import com.jmsocean.store.scan.Scanner
 import com.jmsocean.store.ui.theme.status
 import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(nav: Nav) {
     val app = StoreApp.instance
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val me by app.repo.me.collectAsStateWithLifecycle()
     val factory by app.repo.factory.collectAsStateWithLifecycle()
@@ -34,13 +37,14 @@ fun HomeScreen(nav: Nav) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             s.error?.let { e -> item { LoadError(e, { scope.launch { app.repo.refresh() } }, if (s.loaded) "the last" else null) } }
             item {
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
+                val looking by Scanner.looking.collectAsStateWithLifecycle()
+                Surface(onClick = { Newland.scan(ctx) }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.QrCodeScanner, null, Modifier.size(44.dp))
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text("Press the scanner button", style = MaterialTheme.typography.headlineSmall)
-                            Text(if (rights.inward || rights.outward) "The label opens its item with Inward, Outward, Reinward and Scrap" else "The label opens its item with the stock", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (looking) "Point at the label" else "Scan label", style = MaterialTheme.typography.headlineSmall)
+                            Text("Press here, or the button at the side of the phone", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
