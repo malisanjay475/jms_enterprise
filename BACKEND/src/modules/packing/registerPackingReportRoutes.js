@@ -54,10 +54,11 @@ function readFilters(q) {
   return { from, to, days, station, party };
 }
 
-/* $1 from, $2 to, $3 station, $4 party (LIKE pattern) */
-const filterParams = (f) => [f.from, f.to, f.station, f.party ? `%${f.party.toLowerCase()}%` : null];
+/* $1 from, $2 to, $3 station, $4 party (LIKE pattern), $5 selected factory (null = all) */
+const filterParams = (f) => [f.from, f.to, f.station, f.party ? `%${f.party.toLowerCase()}%` : null, f.factoryId || null];
 const PLAN_FILTER = `($3::text IS NULL OR LOWER(p.table_id) = LOWER($3))
-  AND ($4::text IS NULL OR LOWER(COALESCE(p.client_name, '')) LIKE $4)`;
+  AND ($4::text IS NULL OR LOWER(COALESCE(p.client_name, '')) LIKE $4)
+  AND ($5::int IS NULL OR p.factory_id = $5)`;
 const SCAN_RANGE = `sc."timestamp" >= ($1::date)::timestamp AT TIME ZONE '${TZ}'
   AND sc."timestamp" < ($2::date + 1)::timestamp AT TIME ZONE '${TZ}'`;
 
@@ -196,7 +197,7 @@ async function jobsReport(pool, f, hasJr, hasBoxes) {
       SELECT sc.plan_id, sc."timestamp" AS ts,
              sc."timestamp" - LAG(sc."timestamp") OVER (PARTITION BY LOWER(p.table_id) ORDER BY sc."timestamp") AS gap
         FROM assembly_scans sc JOIN assembly_plans p ON p.id = sc.plan_id
-       WHERE sc.is_match AND LOWER(p.table_id) IN (SELECT LOWER(table_id) FROM pl)
+       WHERE sc.is_match AND LOWER(p.table_id) IN (SELECT LOWER(table_id) FROM pl) AND ($5::int IS NULL OR p.factory_id = $5)
          AND sc."timestamp" >= (SELECT MIN(s2."timestamp") FROM assembly_scans s2 WHERE s2.plan_id IN (SELECT id FROM pl))
     ), m AS (
       SELECT plan_id, (ts AT TIME ZONE '${TZ}') AS t, gap FROM st WHERE plan_id IN (SELECT id FROM pl)
@@ -362,7 +363,7 @@ async function hourlyReport(pool, f, hasJr) {
   };
 }
 
-async function wrongReport(pool, f, hasLocks, factoryId) {
+async function wrongReport(pool, f, hasLocks) {
   const r = await pool.query(`
     SELECT to_char(sc."timestamp" AT TIME ZONE '${TZ}', 'YYYY-MM-DD HH24:MI:SS') AS at, p.table_id, p.item_name, p.client_name,
            p.job_card_no, sc.scanned_ean, p.ean_number
@@ -382,7 +383,7 @@ async function wrongReport(pool, f, hasLocks, factoryId) {
          AND ($3::text IS NULL OR LOWER(e.table_id) = LOWER($3))
          AND ($4::text IS NULL OR LOWER(COALESCE(p.client_name, '')) LIKE $4)
          AND ($5::int IS NULL OR e.factory_id IS NULL OR e.factory_id = $5)
-       ORDER BY e.locked_at DESC LIMIT ${ROW_LIMIT}`, [...filterParams(f), factoryId]);
+       ORDER BY e.locked_at DESC LIMIT ${ROW_LIMIT}`, filterParams(f));
     locks = l.rows;
   }
   /* each wrong scan, with the lock it caused (same station, within a few seconds) */
@@ -425,6 +426,7 @@ async function boxesReport(pool, f, hasBoxes) {
      WHERE b.created_at >= ($1::date)::timestamp AT TIME ZONE '${TZ}' AND b.created_at < ($2::date + 1)::timestamp AT TIME ZONE '${TZ}'
        AND ($3::text IS NULL OR LOWER(b.table_id) = LOWER($3))
        AND ($4::text IS NULL OR LOWER(b.client_name) LIKE $4)
+       AND ($5::int IS NULL OR b.factory_id IS NULL OR b.factory_id = $5)
        AND b.kind IN ('BOX', 'CARTON')
      ORDER BY b.created_at DESC, b.id DESC
      LIMIT ${ROW_LIMIT}`, filterParams(f));
@@ -595,6 +597,7 @@ async function packersReport(pool, f, t) {
       SELECT sc.plan_id, p.table_id, date_trunc('hour', sc."timestamp" AT TIME ZONE '${TZ}') AS h
         FROM assembly_scans sc JOIN assembly_plans p ON p.id = sc.plan_id
        WHERE sc.is_match AND ${SCAN_RANGE} AND ($3::text IS NULL OR LOWER(p.table_id) = LOWER($3)) AND ($4::text IS NULL OR TRUE)
+         AND ($5::int IS NULL OR p.factory_id = $5)
     ), ps AS (${planStdSql(t.jr, 'SELECT DISTINCT plan_id FROM s')})
     SELECT s.table_id, to_char(s.h, 'YYYY-MM-DD"T"HH24:MI:SS') AS h, COUNT(*)::int AS n, ps.cycle, COALESCE(ps.persons, stn.persons)::float AS persons
       FROM s LEFT JOIN ps ON ps.id = s.plan_id
@@ -698,7 +701,7 @@ const REPORTS = {
   jobs: { title: 'Jobs', run: (pool, f, t) => jobsReport(pool, f, t.jr, t.boxes) },
   jobcards: { title: 'Job cards', run: (pool, f, t) => jobcardsReport(pool, f, t.jr) },
   hourly: { title: 'Hourly output', run: (pool, f, t) => hourlyReport(pool, f, t.jr) },
-  wrong: { title: 'Wrong scans', run: (pool, f, t) => wrongReport(pool, f, t.locks, t.factoryId) },
+  wrong: { title: 'Wrong scans', run: (pool, f, t) => wrongReport(pool, f, t.locks) },
   boxes: { title: 'Boxes and labels', run: (pool, f, t) => boxesReport(pool, f, t.boxes) },
   handover: { title: 'Store handover', run: (pool, f, t) => handoverReport(pool, f, t) },
   stock: { title: 'Packed stock', run: (pool, f, t) => stockReport(pool, f, t) },
@@ -740,6 +743,7 @@ function registerPackingReportRoutes(app, pool) {
     const t = await tables();
     const fid = req.headers ? getFactoryId(req) : null;
     t.factoryId = Number.isInteger(fid) && fid > 0 ? fid : null;
+    f.factoryId = t.factoryId;
     if (!t.ready) { const e = new Error('Packing tables are not set up on this server yet.'); e.status = 400; throw e; }
     const report = await def.run(pool, f, t);
     return { def, f, report };
