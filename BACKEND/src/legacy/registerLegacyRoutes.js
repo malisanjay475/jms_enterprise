@@ -11768,7 +11768,9 @@ app.get('/api/assembly/grid', async (req, res) => {
               to_char(end_time,   'YYYY-MM-DD"T"HH24:MI:SS') AS end_local
          FROM assembly_plans
         WHERE (status IS NULL OR status <> 'Archived')
-        ORDER BY table_id, start_time`
+          AND ($1::int IS NULL OR factory_id = $1)
+        ORDER BY table_id, start_time`,
+      [normalizeFactoryId(getFactoryId(req))]
     );
     res.json({ ok: true, data: rows });
   } catch (e) {
@@ -36768,6 +36770,15 @@ function planTables(v) {
   return out.slice(0, 60).join(',');
 }
 
+// A packing plan of another factory than the one selected is not changed from here: answers 409 and returns true.
+async function refuseOtherFactoryPlan(req, res, id) {
+  const { isOtherFactory, OTHER_FACTORY_MESSAGE } = require('../modules/packing/runningPlan');
+  const rows = await q('SELECT factory_id FROM assembly_plans WHERE id = $1', [id]);
+  if (!isOtherFactory(rows[0], getFactoryId(req))) return false;
+  res.status(409).json({ ok: false, error: OTHER_FACTORY_MESSAGE });
+  return true;
+}
+
 app.post('/api/assembly/plan', async (req, res) => {
   try {
     console.log('[Assembly Plan] Body:', req.body);
@@ -36793,6 +36804,7 @@ app.post('/api/assembly/plan', async (req, res) => {
 
     if (id) {
       // Update
+      if (await refuseOtherFactoryPlan(req, res, id)) return;
       await q(`
             UPDATE assembly_plans SET
 table_id = $1, item_name = $2, plan_qty = $3, machine = $4,
@@ -36805,7 +36817,7 @@ table_id = $1, item_name = $2, plan_qty = $3, machine = $4,
   `, [table_id, item_name, plan_qty, machine, start_time, duration_min, delay_min, end_time, req.body.ean_number, client_name, job_card_no, id, planTables(req.body.tables), persons]);
     } else {
       // Create
-      const planFactoryId = await resolveSaveFactory(q, { factoryId: getFactoryId(req), machine });
+      const planFactoryId = await resolveSaveFactory(q, { factoryId: getFactoryId(req), station: table_id, machine });
       if (!planFactoryId) return res.status(400).json({ ok: false, error: NO_FACTORY_MESSAGE });
       await q(`
             INSERT INTO assembly_plans(
@@ -36828,6 +36840,7 @@ table_id = $1, item_name = $2, plan_qty = $3, machine = $4,
 app.delete('/api/assembly/plan/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    if (await refuseOtherFactoryPlan(req, res, id)) return;
     await q(`DELETE FROM assembly_scans WHERE plan_id = $1`, [id]);
     await q(`DELETE FROM assembly_plans WHERE id = $1`, [id]);
     res.json({ ok: true });
@@ -36838,20 +36851,20 @@ app.delete('/api/assembly/plan/:id', async (req, res) => {
 
 // 2c. Mark one plan as the ACTIVE (currently-scanning) plan for its table so the
 // Dashboard shows the same job the operator selected in Production Line Scanning.
-// Demotes the table's other RUNNING plan(s) to PLANNED and promotes the chosen
-// one to RUNNING. updated_at is bumped on every touched row so the status change
+// Demotes the other RUNNING plan(s) on that table (same station, same factory) to PLANNED
+// and promotes the chosen one to RUNNING; other tables keep running (runningPlan.js). updated_at is bumped on every touched row so the status change
 // syncs to MAIN/other servers (a status write that skips updated_at never syncs).
 app.post('/api/assembly/activate', async (req, res) => {
   try {
     const { table_id, plan_id } = req.body;
     if (!table_id || !plan_id) return res.status(400).json({ ok: false, error: 'table_id and plan_id required' });
-    // With a table code (Production Scanning, one card per table) only the plans on that
-    // table stop running; without one the whole station's running plan does, as before.
+    if (await refuseOtherFactoryPlan(req, res, plan_id)) return;
+    const plan = (await q('SELECT * FROM assembly_plans WHERE id = $1', [plan_id]))[0];
+    if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found.' });
+    // With a table code (Production Scanning, one card per table) only that table's job stops;
+    // without one, the jobs on the plan's own tables.
     const table = String(req.body.table || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20) || null;
-    await q(`UPDATE assembly_plans SET status = 'PLANNED', updated_at = NOW()
-             WHERE table_id = $1 AND id <> $2 AND UPPER(status) = 'RUNNING'
-               AND ($3::text IS NULL OR UPPER(COALESCE(tables, '')) ~ ('(^|[[:space:],;])' || $3 || '($|[[:space:],;])'))`, [table_id, plan_id, table]);
-    await q(`UPDATE assembly_plans SET status = 'RUNNING', updated_at = NOW() WHERE id = $1`, [plan_id]);
+    await require('../modules/packing/runningPlan').startPlan(pool, plan, { table });
     res.json({ ok: true });
   } catch (e) {
     sendServerError(res, e);
@@ -36912,10 +36925,12 @@ WHERE(UPPER(status) IN('PLANNED', 'RUNNING') OR start_time:: date >= CURRENT_DAT
             -- Plans older than 14 days (stale 'Running' rows, mistyped years) no
             -- longer count as active, so the scanner bridge never posts to them.
             AND start_time >= CURRENT_DATE - INTERVAL '14 days'
+            -- The selected factory's plans (a factory server without a header is its own factory).
+            AND ($1::int IS NULL OR factory_id = $1)
           ORDER BY table_id, start_time ASC
   `;
 
-    const rows = await q(sql);
+    const rows = await q(sql, [normalizeFactoryId(getFactoryId(req))]);
     // Packing table scanners: each plan again per table it runs on, as line "<station>/<code>".
     const { tableAliasRows } = require('../modules/packing/registerPackingTableRoutes');
     res.json({ ok: true, data: rows.concat(tableAliasRows(rows)) });
@@ -37086,7 +37101,7 @@ async function recordAssemblyScan(plan_id, ean, opts = {}) {
 // product EAN. A headless scanner has no operator to pick a plan, so the
 // scanned product itself selects the plan. Prefer a RUNNING plan (case-
 // insensitive), else the newest by start_time.
-async function resolvePlanForTableByEan(table_id, cleanEAN) {
+async function resolvePlanForTableByEan(table_id, cleanEAN, fid = null) {
   // A packing table line ("Station A/A1"): the station's plan that runs on that table.
   const { splitTableLine } = require('../modules/packing/registerPackingTableRoutes');
   const tl = splitTableLine(table_id);
@@ -37096,17 +37111,18 @@ async function resolvePlanForTableByEan(table_id, cleanEAN) {
       WHERE LOWER(table_id) = LOWER($1) AND TRIM(ean_number) = $2
         AND $3 = ANY(string_to_array(UPPER(COALESCE(tables, '')), ','))
         AND UPPER(COALESCE(status, '')) NOT IN ('DONE', 'ARCHIVED', 'CANCELLED')
+        AND ($4::int IS NULL OR factory_id = $4)
       ORDER BY (UPPER(COALESCE(status, '')) = 'RUNNING') DESC, start_time DESC
       LIMIT 1
-    `, [tl.station, String(cleanEAN || '').trim(), tl.code]);
+    `, [tl.station, String(cleanEAN || '').trim(), tl.code, fid]);
     if (onTable.length) return onTable[0];
   }
   const plans = await q(`
     SELECT * FROM assembly_plans
-    WHERE table_id = $1 AND TRIM(ean_number) = $2
+    WHERE table_id = $1 AND TRIM(ean_number) = $2 AND ($3::int IS NULL OR factory_id = $3)
     ORDER BY (UPPER(COALESCE(status, '')) = 'RUNNING') DESC, start_time DESC
     LIMIT 1
-  `, [table_id, String(cleanEAN || '').trim()]);
+  `, [table_id, String(cleanEAN || '').trim(), fid]);
   return plans.length ? plans[0] : null;
 }
 
@@ -37141,7 +37157,7 @@ app.post('/api/assembly/device-scan', async (req, res) => {
 
     // The scanned product picks the plan (headless: no operator selection).
     const { cleanEAN } = parseScanEan(ean);
-    const plan = await resolvePlanForTableByEan(table_id, cleanEAN);
+    const plan = await resolvePlanForTableByEan(table_id, cleanEAN, normalizeFactoryId(getFactoryId(req)));
     // "Station/B9" -> station + table code, for the live scan log.
     const { splitTableLine } = require('../modules/packing/registerPackingTableRoutes');
     const tl = splitTableLine(table_id);

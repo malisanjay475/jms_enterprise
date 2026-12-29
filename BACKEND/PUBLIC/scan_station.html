@@ -102,6 +102,14 @@
             .lbl svg { display: block; width: 100%; height: 14mm; margin-top: 1mm; }
             .lbl .code { text-align: center; font-family: monospace; font-size: 9pt; font-weight: 700; }
         }
+        .ss-tables { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+        .ss-tables button { font: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 76px; min-height: 44px; padding: 6px 12px; border: 1px solid #cbd8e0; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
+        .ss-tables button b { font-size: 1rem; line-height: 1.2; }
+        .ss-tables button small { font-size: .74rem; color: #55707f; }
+        .ss-tables button.running small { color: #0b7a53; font-weight: 600; }
+        .ss-tables button[aria-pressed="true"] { background: #0f4c63; border-color: #0f4c63; color: #fff; }
+        .ss-tables button[aria-pressed="true"] small { color: #d3e6ee; }
+        .ss-tables button:focus-visible { outline: 2px solid #0891b2; outline-offset: 2px; }
         @media (max-width: 1100px) { .ss-tiles.four { grid-template-columns: 1fr 1fr; } }
         @media (prefers-reduced-motion: reduce) { .ss-flash-ok, .ss-flash-bad { animation: none; } .ss-progress i { transition: none; } }
         @media (max-width: 900px) { .ss-main { grid-template-columns: 1fr; } }
@@ -155,12 +163,13 @@
     <script src="/assets/packing-shift.js?v=2"></script>
     <script src="/assets/packing-crew.js?v=1"></script>
     <script>
-        const STORE_KEY = 'JMS_SCAN_STATION';
+        const STORE_KEY = 'JMS_SCAN_STATION', TABLE_KEY = 'JMS_SCAN_TABLE'; // table is kept as "station|table"
+        const NO_TABLE = '-'; // plans with no table set
         const $ = (id) => document.getElementById(id);
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const fmt = (n, d = 0) => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: d });
         const hhmm = (d) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-        const S = { station: null, data: null, log: [], localLock: null, bridge: null, bridgeScanner: null, pagePort: null, reloadTimer: null, busy: false };
+        const S = { station: null, table: '', seq: 0, data: null, log: [], localLock: null, bridge: null, bridgeScanner: null, pagePort: null, reloadTimer: null, busy: false };
 
         function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } }
 
@@ -169,9 +178,9 @@
             JPSMS.renderShell('packing');
             setInterval(() => { $('ssClock').textContent = hhmm(new Date()); }, 1000);
             $('ssClock').textContent = hhmm(new Date());
-            const fromUrl = new URLSearchParams(location.search).get('station');
-            S.station = fromUrl || store(STORE_KEY);
-            if (S.station) openStation(S.station); else showPicker();
+            const url = new URLSearchParams(location.search);
+            S.station = url.get('station') || store(STORE_KEY);
+            if (S.station) openStation(S.station, url.get('table')); else showPicker();
             connectBridge();
             connectEvents();
             setInterval(() => { if (S.station) reload(true); }, 15000);
@@ -221,19 +230,51 @@
             });
         }
 
-        function openStation(name) {
+        function openStation(name, table) {
             S.station = name; S.data = null; S.log = []; S.localLock = null;
+            const saved = String(store(TABLE_KEY) || '');
+            const cut = saved.lastIndexOf('|');
+            S.table = String(table || (cut > 0 && saved.slice(0, cut).toLowerCase() === name.toLowerCase() ? saved.slice(cut + 1) : '')).trim().toUpperCase();
             reload();
+        }
+
+        /* Each table of a station runs its own job: this screen shows and counts one table. */
+        const tableName = (t) => (t === NO_TABLE ? 'No table' : t);
+        function setTable(t) {
+            S.table = t;
+            store(TABLE_KEY, t ? `${S.station}|${t}` : null);
+        }
+        function pickTable(t) {
+            if (t === S.table) return;
+            setTable(t);
+            S.data = null; S.log = []; S.localLock = null; // no scan may count on the table shown before
+            $('ssBody').innerHTML = '<div class="ss-empty">Loading…</div>';
+            reload();
+        }
+        function tableBar() {
+            const list = (S.data && S.data.tables) || [];
+            if (!list.length) return '';
+            const word = { RUNNING: 'running', PLANNED: 'planned', FREE: 'no job' };
+            return `<div class="ss-tables" role="group" aria-label="Table on this screen">${list.map((t, i) =>
+                `<button type="button" class="${t.status.toLowerCase()}" data-tb="${i}" aria-pressed="${t.code === S.table}"><b>${esc(tableName(t.code))}</b><small>${word[t.status] || ''}</small></button>`).join('')}</div>`;
+        }
+        function wireTableBar() {
+            const list = (S.data && S.data.tables) || [];
+            $('ssBody').querySelectorAll('[data-tb]').forEach(b => { b.onclick = () => pickTable(list[Number(b.dataset.tb)].code); });
         }
 
         /* ---------- data ---------- */
         async function reload(quiet) {
             if (!S.station) return;
+            const seq = ++S.seq;
             try {
-                const res = await JPSMS.api.request('/packing/station-screen?station=' + encodeURIComponent(S.station), { skipLoader: true });
+                const res = await JPSMS.api.request('/packing/station-screen?station=' + encodeURIComponent(S.station) + (S.table ? '&table=' + encodeURIComponent(S.table) : ''), { skipLoader: true });
+                if (seq !== S.seq) return; // another station or table was picked meanwhile
                 S.data = res.data;
+                if (!S.table && res.data.table) setTable(res.data.table); // stay on this table when another one starts
             } catch (e) {
-                if (!quiet) $('ssBody').innerHTML = `<div class="ss-empty"><b>Could not load the station</b>${esc(e.message)}</div>`;
+                if (seq !== S.seq) return;
+                if (!quiet || !S.data) $('ssBody').innerHTML = `<div class="ss-empty"><b>Could not load the station</b>${esc(e.message)}</div>`;
                 return;
             }
             render();
@@ -263,8 +304,10 @@
 
         function render() {
             const d = S.data;
+            if (!d) return; // a table was just picked, its data is on the way
             const st = d.station;
-            $('ssTitle').textContent = st.code || st.name;
+            const onTable = S.table && S.table !== NO_TABLE;
+            $('ssTitle').textContent = (st.code || st.name) + (onTable ? ` · Table ${S.table}` : '');
             $('ssChange').hidden = false;
             const c = d.current;
             const chip = $('ssStatus');
@@ -276,8 +319,9 @@
             showLock();
 
             if (!c) {
-                $('ssBody').innerHTML = `<div class="ss-card ss-empty"><b>No job planned for ${esc(st.code || st.name)}</b>Plan one on the <a href="assembly.html">packing plan board</a>.
+                $('ssBody').innerHTML = `${tableBar()}<div class="ss-card ss-empty"><b>No job planned for ${esc(onTable ? 'table ' + S.table : st.code || st.name)}</b>Plan one on the <a href="assembly.html">packing plan board</a>.
                     ${finishedHtml()}</div>`;
+                wireTableBar();
                 return;
             }
             const qty = Number(c.plan_qty) || 0, packed = Number(c.scanned_qty) || 0;
@@ -291,7 +335,7 @@
             const bx = d.box;
             const scans = d.scans.map(s => `<div class="${s.is_match ? 'ok' : 'bad'}">${esc(s.at ? new Date(s.at).toLocaleTimeString('en-IN', { hour12: false }) : '')} ${s.is_match ? '✓' : '✗'} ${esc(s.scanned_ean)}</div>`).join('');
             const local = S.log.map(l => `<div class="${l.cls}">${esc(l.t)} ${esc(l.msg)}</div>`).join('');
-            $('ssBody').innerHTML = `
+            $('ssBody').innerHTML = `${tableBar()}
                 <div class="ss-main">
                     <div class="ss-card" id="ssCard">
                         <div class="ss-item">${esc(c.item_name || 'Plan ' + c.id)}</div>
@@ -314,7 +358,7 @@
                         ${d.waiting_store ? `<div class="ss-label todo" style="margin:0 0 12px"><i class="bi bi-box-arrow-right"></i><span>Cartons waiting for store: ${fmt(d.waiting_store)}</span></div>` : ''}
                         <h2 class="ss-h">Last scans · packed today on this station ${fmt(d.packed_today)}</h2>
                         <div class="ss-log">${local}${scans || '<div class="info">No scans yet for this job.</div>'}</div>
-                        <h2 class="ss-h" style="margin-top:16px">Next on this station</h2>
+                        <h2 class="ss-h" style="margin-top:16px">Next on this ${onTable ? 'table' : 'station'}</h2>
                         <div class="ss-queue">${d.queue.length ? d.queue.map(q => `
                             <div class="ss-q"><div><b>${esc(q.item_name || 'Plan ' + q.id)}</b><small>${fmt(q.plan_qty)} pcs · ${esc(String(q.start_local || '').slice(11, 16))}${q.scanned_qty ? ' · ' + fmt(q.scanned_qty) + ' packed' : ''}</small></div>
                             <button class="btn btn-outline" onclick="startPlan(${Number(q.id)})">Start</button></div>`).join('') : '<div class="info" style="color:#64748b;font-size:.86rem">Nothing else planned.</div>'}</div>
@@ -329,6 +373,7 @@
                         ${finishedHtml()}
                     </div>
                 </div>`;
+            wireTableBar();
             const input = $('ssScan');
             input.addEventListener('keydown', e => {
                 if (e.key === 'Enter') { e.preventDefault(); const v = input.value.trim(); input.value = ''; if (v) scan(v); }
@@ -491,11 +536,14 @@
 
         /* ---------- scanning ---------- */
         async function scan(ean) {
-            const c = S.data && S.data.current;
+            if (!S.data) { beep(false); return; } // still loading the table
+            const c = S.data.current;
             if (!c) { addLog('No job to count against', 'bad'); beep(false); render(); return; }
             if (S.localLock || (S.data && S.data.lock)) { beep(false); return; }
+            const table = S.table;
             try {
                 const res = await JPSMS.api.request('/assembly/scan', { method: 'POST', body: JSON.stringify({ plan_id: c.id, ean }), skipLoader: true });
+                if (table !== S.table) { beep(!!res.match); return; } // the screen moved to another table meanwhile
                 afterScan(res, ean);
             } catch (e) {
                 addLog('Not counted: ' + e.message, 'bad'); beep(false); render();
@@ -594,9 +642,13 @@
             ws.onerror = () => {};
             ws.onmessage = (event) => {
                 let msg; try { msg = JSON.parse(event.data); } catch (_) { return; }
-                const mine = S.station && String(msg.table_id || '').toLowerCase() === S.station.toLowerCase();
+                const line = String(msg.table_id || '').toLowerCase(), st = String(S.station || '').toLowerCase();
+                const mine = !!st && (line === st || (!!S.table && line === `${st}/${S.table.toLowerCase()}`));
                 if (msg.type === 'scanner-status' && mine) { S.bridgeScanner = msg.connected ? (msg.path || 'connected') : null; renderScannerChip(); }
-                else if (msg.type === 'scan-result' && (mine || (S.station && String(msg.table_id || '').toLowerCase().startsWith(S.station.toLowerCase() + '/')))) {
+                else if (msg.type === 'scan-result' && st && (mine || line.startsWith(st + '/'))) {
+                    /* a scan on another table of the station: its count is not this screen's */
+                    const c = S.data && S.data.current;
+                    if (msg.plan_id ? !c || String(msg.plan_id) !== String(c.id) : !mine) { reloadSoon(); return; }
                     /* the bridge already posted this scan for its IP scanner: only show it */
                     afterScan({ ok: msg.ok, match: msg.match, new_qty: msg.new_qty, error: msg.error, locked: /LOCKED/i.test(msg.error || '') }, msg.ean);
                 } else if (msg.type === 'data' && S.pagePort && msg.path === S.pagePort) {

@@ -111,7 +111,7 @@ async function savedClose(db, fid, station, day, lock = false) {
 }
 
 /* The station's plans touching the day, its good scans and the draft. */
-async function computeDraft(db, station, b, nowMs = Date.now()) {
+async function computeDraft(db, station, b, nowMs = Date.now(), fid = null) {
   const plans = await db.query(`
     SELECT p.id, p.job_card_no, p.item_name, p.client_name, COALESCE(p.tables, '') AS tables, p.plan_qty,
            COALESCE(p.scanned_qty, 0)::int AS scanned_qty, p.duration_min,
@@ -119,12 +119,12 @@ async function computeDraft(db, station, b, nowMs = Date.now()) {
            to_char(p.start_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS start_local,
            to_char(p.end_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS end_local
       FROM assembly_plans p
-     WHERE LOWER(p.table_id) = LOWER($1)
+     WHERE LOWER(p.table_id) = LOWER($1) AND ($3::int IS NULL OR p.factory_id = $3)
        AND UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
        AND p.start_time < ($2::date + 1)
        AND (COALESCE(p.end_time, p.start_time) >= $2::date
             OR (UPPER(COALESCE(p.status, '')) IN ('RUNNING', 'DONE') AND p.start_time >= $2::date - ${OPEN_PLAN_DAYS}))
-     ORDER BY p.start_time, p.id`, [station, b.day]);
+     ORDER BY p.start_time, p.id`, [station, b.day, fid]);
   const ids = plans.rows.map(p => Number(p.id));
   const dayFrom = new Date(b.midMs).toISOString();
   const dayTo = new Date(b.midMs + 86400e3).toISOString();
@@ -171,19 +171,19 @@ async function unclosedDays(db, fid, stationNames, nowMs = Date.now(), lookback 
         FROM days d JOIN assembly_plans p
           ON p.start_time < (d.d + 1) AND COALESCE(p.end_time, p.start_time) >= d.d
          AND UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
-       WHERE LOWER(p.table_id) = ANY($1::text[])
+       WHERE LOWER(p.table_id) = ANY($1::text[]) AND ($4::int IS NULL OR p.factory_id = $4)
       UNION
       SELECT DISTINCT LOWER(p.table_id), (s."timestamp" AT TIME ZONE 'Asia/Kolkata')::date
         FROM assembly_scans s JOIN assembly_plans p ON p.id = s.plan_id
        WHERE s.is_match AND s."timestamp" >= ($2::date - $3::int)::timestamp AT TIME ZONE 'Asia/Kolkata'
          AND s."timestamp" < $2::date::timestamp AT TIME ZONE 'Asia/Kolkata'
-         AND LOWER(p.table_id) = ANY($1::text[])
+         AND LOWER(p.table_id) = ANY($1::text[]) AND ($4::int IS NULL OR p.factory_id = $4)
     )
     SELECT a.st, to_char(a.d, 'YYYY-MM-DD') AS day
       FROM act a
      WHERE NOT EXISTS (
        SELECT 1 FROM packing_day_closes c
-        WHERE c.factory_id IS NOT DISTINCT FROM $4 AND LOWER(c.station_name) = a.st AND c.day = a.d AND c.status = 'CLOSED')
+        WHERE c.factory_id IS NOT DISTINCT FROM $4::int AND LOWER(c.station_name) = a.st AND c.day = a.d AND c.status = 'CLOSED')
      ORDER BY a.d DESC, a.st`,
   [stationNames.map(s => s.toLowerCase()), today, lookback, fid]);
   const byKey = new Map(stationNames.map(s => [s.toLowerCase(), s]));
@@ -245,7 +245,7 @@ function registerPackingDayCloseRoutes(app, pool) {
       const reasons = await lossReasons(pool);
       const isToday = d.b.day === dc.istToday(now);
       const closed = saved && saved.status === 'CLOSED';
-      const draft = closed ? null : await computeDraft(pool, d.station, d.b, now);
+      const draft = closed ? null : await computeDraft(pool, d.station, d.b, now, fid);
       res.json({
         ok: true,
         data: {
@@ -280,7 +280,7 @@ function registerPackingDayCloseRoutes(app, pool) {
         await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`packing_day_close:${fid}:${d.station.toLowerCase()}:${d.b.day}`]);
         const saved = await savedClose(db, fid, d.station, d.b.day, true);
         if (saved && saved.status === 'CLOSED') return { status: 409, error: `${d.station} ${d.b.day} is already closed by ${saved.closed_by || 'someone'}.` };
-        const draft = await computeDraft(db, d.station, d.b, Date.now());
+        const draft = await computeDraft(db, d.station, d.b, Date.now(), fid);
         /* a day with nothing planned or packed can still be closed, so the live screen stops asking */
         const given = {
           lines: Array.isArray(body.lines) ? body.lines.slice(0, 200) : [],
@@ -358,7 +358,7 @@ function registerPackingDayCloseRoutes(app, pool) {
             totals: { plan_qty: saved.plan_qty, packed: saved.packed_qty, short: saved.short_qty, lost_min: saved.lost_min } });
           continue;
         }
-        const draft = day > dc.istToday(now) ? null : await computeDraft(pool, s.name, b, now);
+        const draft = day > dc.istToday(now) ? null : await computeDraft(pool, s.name, b, now, fid);
         out.push({ station: s.name, status: saved ? 'REOPENED' : 'OPEN', totals: draft ? draft.totals : null,
           stoppages: draft ? draft.stoppages.length : 0, has_work: Boolean(draft && (draft.lines.length || draft.stoppages.length)) });
       }
