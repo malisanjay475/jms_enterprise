@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.310.1",
+  "latest": "1.310.2",
   "versions": [
+    {
+      "version": "1.310.2",
+      "date": "2026-12-29",
+      "title": "Analyze: correct output totals",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "The Plant, Machine and Compare views in Analyze no longer count output, rejects and downtime twice for a mould that exists in more than one factory. OEE now uses the STD rate of the factory that made the parts."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.310.1",
       "date": "2026-12-29",
