@@ -436,6 +436,9 @@ function registerStoreRoutes(app, pool) {
     if (type === 'OUT' && !head.party) throw bad('Enter who the material is issued to.');
 
     return inTx(async (db) => {
+      // no location is switched off from here until this is saved; the list read before may be old
+      await places.hold(db, factory);
+      const now = await places.book(db, factory);
       // always in the same order, so two slips with the same items cannot block each other
       const sorted = [...list].sort((x, y) => x.item_id - y.item_id);
       for (const l of sorted) await lock(db, factory, l.item_id);
@@ -448,9 +451,9 @@ function registerStoreRoutes(app, pool) {
         const it = byId.get(l.item_id);
         if (!it) throw bad('An item was not found. Refresh the page.');
         if (!it.active && type === 'IN') throw bad(`${it.item_code} is switched off. Switch it on in the item first.`);
-        const { place, stock } = await places.placeOf(db, book, factory, type, l, it.item_code);
+        const { place, stock } = await places.placeOf(db, now, factory, type, l, it.item_code);
         if (type === 'OUT' && l.qty > stock) {
-          throw new HttpError(409, `${it.item_code}: only ${Math.max(0, stock)} ${it.uom} ${book.used ? `in ${book.name(place)}` : 'in stock'}, ${l.qty} asked. If more is on the rack, do a stock count first.`);
+          throw new HttpError(409, `${it.item_code}: only ${Math.max(0, stock)} ${it.uom} ${now.used ? `in ${now.name(place)}` : 'in stock'}, ${l.qty} asked. If more is on the rack, do a stock count first.`);
         }
         const qty = type === 'IN' ? l.qty : type === 'OUT' ? -l.qty : core.round3(l.qty - stock);
         await db.query(

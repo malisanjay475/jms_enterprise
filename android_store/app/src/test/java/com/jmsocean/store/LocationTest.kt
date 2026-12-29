@@ -87,13 +87,23 @@ class LocationTest : AppHarness() {
         tap("PM-02613"); see("Record")
     }
 
+    @Test fun `an item that lies only in another factory opens from all stock`() {
+        racks(); fake.factories = 2; fake.unit2[3] = 75.0; fake.boxOff += 3
+        login(); see("Which factory?"); tap("Sample Unit 1"); see("Last 30 days")
+        tap("All stock"); see("Sample Unit 2 75"); scrollTo("PM-05910"); tap("PM-05910")
+        see("Switched off, no stock in this factory."); see("75 pcs"); see("7 PLY, 150 GSM KRAFT"); shot("29-other-factory")
+        assertFalse(has("Item not found")); assertFalse(has("Inward")); assertFalse(has("Change location and minimum"))
+    }
+
     @Test fun `the item on screen follows new entries by itself`() {
         racks(); loginReady()
         tap("Scan label"); scan("PM-02613"); see("480")
         fake.boxes[0].stock = 444.0; fake.lies[1 to a1] = 264.0
         until("444") { settle(3000); has("444") && has("264 pcs") }
+        app.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        repeat(20) { settle(); Thread.sleep(50) } // a question already on its way still arrives
         val n = fake.stockAsked
-        app.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); repeat(6) { settle(3000) }
+        repeat(6) { settle(3000); Thread.sleep(50) }
         assertEquals(n, fake.stockAsked) // not in front: it does not ask
     }
 

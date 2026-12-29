@@ -54,6 +54,14 @@ async function book(db, factory) {
   };
 }
 
+/**
+ * Saving stock holds the locations of the factory as they are; switching one off waits for every
+ * save that has begun, and the saves after it see it switched off. Take it before the item locks.
+ */
+const holdKey = (factory) => [`store_locations:${factory}`];
+const hold = (db, factory) => db.query('SELECT pg_advisory_xact_lock_shared(hashtext($1))', holdKey(factory));
+const holdAlone = (db, factory) => db.query('SELECT pg_advisory_xact_lock(hashtext($1))', holdKey(factory));
+
 /** Stock of one item in a factory: all of it, and what lies in one place (null = no location). */
 async function stockAt(db, factory, item, place) {
   const { rows: [r] } = await db.query(
@@ -86,7 +94,7 @@ function register(app, pool, { route, need, factoryFor, inTx, itemOf, idOf, lock
     const names = readNames(b.name);
     if (b.id && names.length > 1) throw bad('A comma is not allowed in the name.');
     return inTx(async (db) => {
-      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`store_locations:${factory}`]);
+      await holdAlone(db, factory);
       const have = await list(db, [factory]);
       const same = (n) => have.find((l) => l.name.toLowerCase() === n.toLowerCase() && l.id !== String(b.id || '').toLowerCase());
       const twin = names.map(same).find(Boolean);
@@ -124,6 +132,7 @@ function register(app, pool, { route, need, factoryFor, inTx, itemOf, idOf, lock
     const qty = core.readQty(b.qty);
     const item = idOf(b.item_id);
     return inTx(async (db) => {
+      await hold(db, factory);
       await lock(db, factory, item);
       const { rows: [done] } = await db.query('SELECT slip_no FROM store_moves WHERE sync_id = $1', [b.sync_id]);
       if (done) return { slip_no: done.slip_no, already: true };
@@ -146,4 +155,4 @@ function register(app, pool, { route, need, factoryFor, inTx, itemOf, idOf, lock
   }));
 }
 
-module.exports = { NONE, list, book, stockAt, placeOf, readNames, register };
+module.exports = { NONE, list, book, hold, stockAt, placeOf, readNames, register };

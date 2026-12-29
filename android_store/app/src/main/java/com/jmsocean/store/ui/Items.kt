@@ -61,7 +61,10 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
     val s by app.repo.stock.collectAsStateWithLifecycle()
     val me by app.repo.me.collectAsStateWithLifecycle()
     val rights = me?.me?.rights ?: Rights()
-    val x = s.byId[id]
+    val all by app.repo.all.collectAsStateWithLifecycle()
+    val listed = s.byId[id]
+    // All stock also shows items that are switched off and lie only in another factory: the list of this factory leaves them out
+    val x = listed ?: if (s.loaded) all.byId[id]?.nothingHere() else null
     var page by remember(id) { mutableStateOf<ItemPage?>(null) }
     var label by remember(labelNo) { mutableStateOf<LabelInfo?>(null) }
     var labelError by remember(labelNo) { mutableStateOf<String?>(null) }
@@ -110,9 +113,11 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                             Text(it.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Text("${num(it.q)} ${x.uom}", style = MaterialTheme.typography.titleMedium)
                         } }
-                        Fact(if (s.located) "Usual place" else "Location", x.bin.orEmpty().ifBlank { "Not set" })
-                        Fact("Minimum", if (x.min_qty == null) "Not set" else num(x.min_qty))
-                        Fact("30 days", "${num(x.used30)} issued")
+                        if (listed != null) {
+                            Fact(if (s.located) "Usual place" else "Location", x.bin.orEmpty().ifBlank { "Not set" })
+                            Fact("Minimum", if (x.min_qty == null) "Not set" else num(x.min_qty))
+                            Fact("30 days", "${num(x.used30)} issued")
+                        } else Text("Switched off, no stock in this factory.", style = MaterialTheme.typography.bodyMedium)
                         page?.places?.filter { it.factory_id != here?.factory_id && it.stock != 0.0 }?.forEach { p ->
                             Fact(p.name, "${num(p.stock)} ${x.uom}" + p.split.filter { it.l != null }.joinToString("") { "\n${it.name} ${num(it.q)}" })
                         }
@@ -120,7 +125,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                     }
                 }
             }
-            item {
+            if (listed != null) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (rights.inward) BigButton(Icons.AutoMirrored.Filled.Login, "Inward", status.ready, Modifier.weight(1f)) { start(MoveType.IN) }
                     if (rights.outward) BigButton(Icons.AutoMirrored.Filled.Logout, "Outward", status.outward, Modifier.weight(1f)) { start(MoveType.OUT) }
@@ -159,7 +164,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                         page?.item?.let { i -> Fact("BF / BS", listOf(i.bf, i.bs).filter { it.isNotBlank() }.joinToString(" / ")) }
                         Fact("Vendor", listOf(x.vendor1, x.vendor2).filter { it.isNotBlank() }.joinToString(", "))
                         Fact("Used for", x.used_for.joinToString("\n"))
-                        if (rights.label) Quiet("Change location and minimum", { place = true }, icon = Icons.Default.Edit)
+                        if (rights.label && listed != null) Quiet("Change location and minimum", { place = true }, icon = Icons.Default.Edit)
                     }
                 }
             }

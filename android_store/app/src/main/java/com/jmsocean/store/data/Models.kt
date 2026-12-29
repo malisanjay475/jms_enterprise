@@ -35,6 +35,8 @@ const val NO_LOCATION = "No location"
     @Transient val lies: List<Split> = emptyList()
 ) {
     fun at(loc: String): Double = round3(split.filter { it.loc == loc }.sumOf { it.q })
+    /** An item of All stock as a factory sees it that has none of it. */
+    fun nothingHere() = copy(stock = 0.0, used30 = 0.0, last_day = null, bin = null, min_qty = null, place_id = null, split = emptyList(), lies = emptyList())
     val where: String get() = if (lies.isEmpty()) bin.orEmpty() else lies.joinToString(", ") { "${it.name} ${num(it.q)}" }
     val state: StockState get() = when {
         entries == 0 -> StockState.NEW

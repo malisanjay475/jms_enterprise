@@ -32,6 +32,8 @@ class FakeStore {
     val lies = HashMap<Pair<Int, String>, Double>()
     /** Stock of the boxes in unit 2. */
     val unit2 = HashMap<Int, Double>()
+    /** Boxes switched off in the item master: listed only where they have stock. */
+    val boxOff = HashSet<Int>()
     /** The answer about a label takes this long. */
     @Volatile var slowLabel = 0L
     @Volatile var labelPlace: String? = null
@@ -88,9 +90,9 @@ class FakeStore {
             p == "stock" -> { stockAsked++; val all = url.queryParameter("factory") == null
                 val stamp = "s" + listOf(boxes.map { it.stock }, lies, places, off, unit2, entries.size, all).hashCode()
                 if (url.queryParameter("since") == stamp) return ok(JSONObject().put("same", true).put("stamp", stamp))
-                ok(JSONObject().put("stamp", stamp).put("locations", arr(places.map { (k, v) -> JSONObject().put("id", k).put("factory_id", 1).put("name", v).put("active", k !in off) })).put("rows", arr(boxes.map { b ->
+                ok(JSONObject().put("stamp", stamp).put("locations", arr(places.map { (k, v) -> JSONObject().put("id", k).put("factory_id", 1).put("name", v).put("active", k !in off) })).put("rows", arr(boxes.filter { it.id !in boxOff || it.stock + (if (all) unit2[it.id] ?: 0.0 else 0.0) != 0.0 }.map { b ->
                 JSONObject().put("id", b.id).put("item_code", b.code).put("alt_codes", arr(if (b.id == 3) listOf("BOX-16L") else emptyList())).put("name", b.name).put("box_type", "Outer").put("ply", 7).put("uom", "pcs")
-                    .put("size_l", 30.5).put("size_w", 21.5).put("size_h", 23).put("size_unit", "inch").put("weight_kg", 3.207).put("vendor1", "SAMPLE PACKAGING").put("vendor2", "OTHER BOXES").put("active", true)
+                    .put("size_l", 30.5).put("size_w", 21.5).put("size_h", 23).put("size_unit", "inch").put("weight_kg", 3.207).put("vendor1", "SAMPLE PACKAGING").put("vendor2", "OTHER BOXES").put("active", b.id !in boxOff)
                     .put("split", split(b, all)).put("stock", b.stock + if (all) unit2[b.id] ?: 0.0 else 0.0).put("entries", entries.count { it.item == b.id } + if (b.id == 2) 1 else 0).put("used30", 20).put("last_day", JSONObject.NULL).put("bin", b.bin).put("min_qty", b.min ?: JSONObject.NULL).put("used_for", arr(listOf(b.used)))
             }))) }
             p == "summary" -> ok(JSONObject().put("days", arr(listOf(JSONObject().put("day", today).put("qty_in", entries.filter { it.type == "IN" }.sumOf { it.qty }).put("qty_out", -entries.filter { it.type == "OUT" }.sumOf { it.qty })))).put("top", JSONArray()))
@@ -98,7 +100,8 @@ class FakeStore {
             p.startsWith("items/") -> {
                 val b = boxes.first { it.id == p.removePrefix("items/").toInt() }
                 ok(JSONObject().put("item", JSONObject().put("id", b.id).put("item_code", b.code).put("name", b.name).put("spec", "7 PLY, 150 GSM KRAFT").put("bf", "18").put("bs", "12.96").put("category", "Corrugated").put("products", JSONArray()))
-                    .put("places", arr(listOf(JSONObject().put("factory_id", 1).put("name", "Sample Unit 1").put("bin", b.bin).put("stock", b.stock).put("split", split(b, false))))).put("moves", arr(entries.filter { it.item == b.id }.reversed().map(::move))))
+                    .put("places", arr(listOfNotNull(JSONObject().put("factory_id", 1).put("name", "Sample Unit 1").put("bin", b.bin).put("stock", b.stock).put("split", split(b, false)),
+                        if (factories > 1) JSONObject().put("factory_id", 2).put("name", "Sample Unit 2").put("stock", unit2[b.id] ?: 0.0) else null))).put("moves", arr(entries.filter { it.item == b.id }.reversed().map(::move))))
             }
             p == "or" -> when (val no = url.queryParameter("no")!!.substringAfterLast('/')) {
                 "9001", "9002" -> ok(JSONObject().put("order", JSONObject().put("or_jr_no", "JR/JGUI/2627/$no").put("product_code", "10001").put("product_name", "Sample Mug 1000 Plain").put("client_name", "General Trade").put("jr_qty", 12000)
