@@ -75,6 +75,29 @@ class LabelTest {
         f.stop()
     }
 
+    @Test fun `an office printer never gets a label`() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        suspend fun tryAll(f: FakePrinter): List<String> {
+            val p = PrinterSettings("127.0.0.1", f.port)
+            val said = listOf<suspend () -> Unit>({ LabelPrinter.state(ctx, p) }, { LabelPrinter.print(ctx, p, listOf(label)) { _, _ -> } }, { LabelPrinter.measure(ctx, p) }).map { runCatching { it() }.exceptionOrNull()!!.message!! }
+            f.stop(); return said
+        }
+        // it says what it is: not one byte is sent
+        val a = FakePrinter("EPSON L6460 Series", office = true)
+        tryAll(a).forEach { assertTrue(it, it.contains("is not a TSC label printer")) }
+        assertEquals(0, a.got.get())
+        // it says nothing: only the 3 bytes of the state question, each time
+        val b = FakePrinter(null, office = true)
+        tryAll(b).forEach { assertTrue(it, it.contains("does not answer like a TSC")) }
+        assertTrue("${b.got.get()}", b.got.get() <= 9)
+    }
+
+    @Test fun `a label printer that does not say its name still prints`() = runBlocking {
+        val f = FakePrinter(null)
+        LabelPrinter.print(ApplicationProvider.getApplicationContext(), PrinterSettings("127.0.0.1", f.port), listOf(label)) { _, _ -> }
+        assertEquals(1, f.prints.size); f.stop()
+    }
+
     @Test fun `texts and codes`() {
         assertEquals(Scan("PM-02613", "SL-F1-000012"), Scan.read(" pm-02613 sl-f1-000012\n"))
         assertEquals(Scan("PM-02613", ""), Scan.read("PM-02613"))

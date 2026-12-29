@@ -157,7 +157,7 @@ class FlowTest : AppHarness() {
         login(); see("Which factory?"); tap("Sample Unit 2"); see("Last 30 days")
         tab("Items"); see("3 items"); shot("14-items")
         rule.onNodeWithContentDescription("Me and settings").performClick(); settle(); see("Not set up yet"); shot("15-me")
-        tap("Label printer"); see("Find the printer"); field("IP address").performTextInput("8.8.8.8"); tap("Connect"); see("It must be in the factory network")
+        tap("Label printer"); see("Find the printer"); field("IP address").performTextInput("8.8.8.8"); tap("Connect"); see("It must be in the factory network"); assertFalse(StoreApp.instance.session.printer.ready)
         shot("16-printer")
     }
 

@@ -131,8 +131,9 @@ fun PrinterScreen(nav: Nav) {
     fun check(h: String) {
         val clean = LabelPrinter.cleanHost(h)
         if (clean == null) { note = Notice(false, "Type the address like 192.168.1.50. It must be in the factory network."); return }
-        host = clean; set(p.copy(host = clean))
-        work("Asking the printer") { LabelPrinter.state(ctx, p).let { Notice(!it.trouble, "$clean: ${it.text}") } }
+        host = clean
+        // kept only when it is a label printer
+        work("Asking the printer") { val n = p.copy(host = clean); LabelPrinter.state(ctx, n).let { set(n); Notice(!it.trouble, "$clean: ${it.text}") } }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -143,7 +144,7 @@ fun PrinterScreen(nav: Nav) {
             item {
                 Panel { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle("Printer")
-                    Quiet("Find the printer", { work("Looking in this Wi-Fi") { found = LabelPrinter.find(ctx); if (found!!.isEmpty()) Notice(false, "No printer found. Is it on, and on the same Wi-Fi as this phone?") else null } }, Modifier.fillMaxWidth(), Icons.Default.Search, busy == null)
+                    Quiet("Find the printer", { work("Looking in this Wi-Fi") { val f = LabelPrinter.find(ctx); found = f; if (f.isEmpty()) Notice(false, "No label printer found. Is it on, and on the same Wi-Fi as this phone?") else null } }, Modifier.fillMaxWidth(), Icons.Default.Search, busy == null)
                     found?.forEach { f -> Choice(listOf(f.host, f.model).filter { it.isNotBlank() }.joinToString("  "), p.host == f.host, { check(f.host) }, Modifier.fillMaxWidth()) }
                     Field("Or type its IP address", host, { host = it.trim() }, max = 15, digits = true)
                     Quiet("Connect", { check(host) }, Modifier.fillMaxWidth(), enabled = busy == null && host.isNotBlank())
