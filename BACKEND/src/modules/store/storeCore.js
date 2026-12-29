@@ -8,7 +8,9 @@
  *                 every id and the id means the same item on every server. Never deleted
  *                 (active = FALSE). When an item code changes, the old one stays in alt_codes,
  *                 so a label printed earlier still scans.
- *   store_places  bin and minimum stock of an item in one factory. Written on any server.
+ *   store_places  usual location and minimum stock of an item in one factory. Written on any server.
+ *   store_locations  racks and other places of a factory, see storeLocations.js. Written on any
+ *                 server, key sync_id. Never deleted (active = FALSE).
  *   store_moves   the ledger: one row per inward, outward or count. Written on any server,
  *                 key sync_id (made by the page, so a double tap saves once). qty is signed;
  *                 a count stores the difference. Rows are never deleted, only cancelled
@@ -46,7 +48,9 @@ const TYPES = {
   OUT: { label: 'Outward', right: 'outward', prefix: 'SO' },
   COUNT: { label: 'Stock count', right: 'adjust', prefix: 'SC' }
 };
-const RIGHTS = { view: 'store.view', inward: 'store.inward', outward: 'store.outward', adjust: 'store.adjust', master: 'store.master' };
+const RIGHTS = { view: 'store.view', inward: 'store.inward', outward: 'store.outward', adjust: 'store.adjust', master: 'store.master', location: 'store.location' };
+/** Stock moved from one location to another: two count rows with one SM slip. */
+const isTransfer = (m) => /^SM-/.test(m.slip_no || '');
 const mayOpen = (a) => Object.values(a.rights).some(Boolean);
 
 /** A quantity typed by a person: plain number, at most 3 decimals. */
@@ -72,7 +76,7 @@ function mayVoid(a, m, today = istToday()) {
   if (m.voided_at || !a.factory_ids.includes(Number(m.factory_id))) return false;
   if (a.rights.adjust) return true;
   return String(m.created_by).toLowerCase() === String(a.username).toLowerCase()
-    && istToday(new Date(m.created_at)) === today && !!a.rights[(TYPES[m.move_type] || {}).right];
+    && istToday(new Date(m.created_at)) === today && (isTransfer(m) ? !!(a.rights.inward || a.rights.outward) : !!a.rights[(TYPES[m.move_type] || {}).right]);
 }
 
 let ready = null;
@@ -119,6 +123,19 @@ function ensureSchema(pool) {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         CONSTRAINT uq_store_places UNIQUE (item_id, factory_id)
       );
+      ALTER TABLE store_places ADD COLUMN IF NOT EXISTS location_id UUID;
+      CREATE TABLE IF NOT EXISTS store_locations (
+        id SERIAL PRIMARY KEY,
+        sync_id UUID NOT NULL DEFAULT gen_random_uuid(),
+        factory_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_by TEXT, updated_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_store_locations ON store_locations (sync_id);
+      CREATE INDEX IF NOT EXISTS idx_store_locations_factory ON store_locations (factory_id);
       CREATE TABLE IF NOT EXISTS store_moves (
         id SERIAL PRIMARY KEY,
         sync_id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -150,6 +167,7 @@ function ensureSchema(pool) {
       ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS product_name TEXT NOT NULL DEFAULT '';
       ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS client_name TEXT NOT NULL DEFAULT '';
       ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS label_no TEXT NOT NULL DEFAULT '';
+      ALTER TABLE store_moves ADD COLUMN IF NOT EXISTS location_id UUID;
       CREATE INDEX IF NOT EXISTS idx_store_moves_or ON store_moves (or_jr_no) WHERE or_jr_no <> '';
       CREATE TABLE IF NOT EXISTS store_labels (
         id SERIAL PRIMARY KEY,
@@ -182,7 +200,7 @@ function ensureSchema(pool) {
  * numbers made while offline never clash. Call inside a transaction.
  */
 async function nextSlip(db, type) {
-  const prefix = `${TYPES[type].prefix}-${isLocal() ? `F${localFactoryId() || 0}-` : ''}`;
+  const prefix = `${type === 'MOVE' ? 'SM' : TYPES[type].prefix}-${isLocal() ? `F${localFactoryId() || 0}-` : ''}`;
   await db.query("SELECT pg_advisory_xact_lock(hashtext('store_slip_no'))");
   const { rows: [r] } = await db.query(
     'SELECT COALESCE(MAX(substr(slip_no, $2)::int), 0) AS n FROM store_moves WHERE slip_no ~ $1',
@@ -202,5 +220,5 @@ async function nextLabels(db, count) {
 
 module.exports = {
   HttpError, bad, forbidden, isLocal, localFactoryId, clean, codeOf, nameKey, istToday, isDay, addDays, round3,
-  TYPES, RIGHTS, BACK_DAYS, mayOpen, mayVoid, readQty, readDay, ensureSchema, nextSlip, nextLabels
+  TYPES, RIGHTS, BACK_DAYS, mayOpen, mayVoid, isTransfer, readQty, readDay, ensureSchema, nextSlip, nextLabels
 };

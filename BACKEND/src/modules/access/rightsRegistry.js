@@ -182,13 +182,15 @@ const RIGHTS = [
   { key: 'store.view', group: 'store', label: 'See store stock and reports',
     desc: 'See the stock, the entries of every item and the reports, change nothing.', roles: [] },
   { key: 'store.inward', group: 'store', label: 'Inward entry',
-    desc: 'Add material that came in, and set the bin and minimum stock of an item.', roles: [] },
+    desc: 'Add material that came in, and set the usual location and minimum stock of an item.', roles: [] },
   { key: 'store.outward', group: 'store', label: 'Outward entry',
     desc: 'Issue material from the store.', roles: [] },
   { key: 'store.adjust', group: 'store', label: 'Count and correct',
     desc: 'Enter opening stock and stock counts, and cancel any entry. Without it a person can cancel only their own entries of the same day.', roles: [] },
   { key: 'store.master', group: 'store', label: 'Item master',
     desc: 'Add and change items and upload the master Excel (main server only).', roles: [] },
+  { key: 'store.location', group: 'store', label: 'Create locations',
+    desc: 'Add, rename and switch off the locations (racks) of the store.', roles: [] },
 
   // Smart Ops (smartops.jmsocean.cloud), opened from the menu on the main server. What the
   // person may do there is set in Smart Ops, on the user their JMS username is linked to.

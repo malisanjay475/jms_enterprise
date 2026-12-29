@@ -1,6 +1,8 @@
 package com.jmsocean.store
 
 import android.app.Application
+import com.jmsocean.store.data.Item
+import com.jmsocean.store.data.MoveType
 import com.jmsocean.store.data.Network
 import com.jmsocean.store.data.NetworkWatcher
 import com.jmsocean.store.data.Servers
@@ -10,6 +12,7 @@ import com.jmsocean.store.print.PrintDesk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** App entry and the few objects every screen shares. */
 class StoreApp : Application() {
@@ -32,6 +35,14 @@ class StoreApp : Application() {
         desk = PrintDesk(this, repo, session, scope)
         instance = this
         NetworkWatcher.start(this)
+    }
+
+    /** Puts an item on the list of [type], or finds its line. An outward by label then asks what the label stands for. */
+    fun put(type: MoveType, x: Item, scanned: Boolean, label: String) {
+        val d = repo.drafts.getValue(type)
+        if (d.locked) return
+        val l = d.add(x, scanned, label, repo.factory.value?.or_prefix.orEmpty(), repo.stock.value)
+        if (!l.labelRead && l.lookup?.isActive != true) l.lookup = scope.launch { repo.orderOfLabel(d, l) }
     }
 
     companion object {

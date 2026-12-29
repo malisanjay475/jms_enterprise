@@ -167,11 +167,36 @@ describe('direct printing on the label printer', () => {
     expect(await ink('')).toBe(0);
     expect(await ink('SAMPLE')).toBeGreaterThan(100);
   });
-  test('waits for a busy printer, prints every label once, stops with a clear count', async () => {
-    let state = 0x20; let got = 0;
+  /** What the server processes share: the job table and the lock of the printer. */
+  const sharedDb = () => {
+    const rows = []; let holder = null; const seen = { locks: 0 };
+    const live = (r) => !r.done && r.alive !== false;
+    const query = (who) => async (sql, v = []) => {
+      const out = (list) => ({ rows: list });
+      if (/^CREATE|^DELETE/.test(sql)) return out([]);
+      if (sql.includes('pg_try_advisory_lock')) { const ok = !holder; if (ok) { holder = who; seen.locks += 1; } return out([{ ok }]); }
+      if (sql.includes('pg_advisory_unlock')) { if (holder === who) holder = null; return out([]); }
+      if (sql.startsWith('INSERT')) { rows.push({ id: v[0], seq: rows.length + 1, factory_id: v[1], address: v[2], total: v[4], text: v[5], printed: 0, done: false, error: '', stop: false }); return out([{ seq: rows.length }]); }
+      if (sql.includes('COUNT(*)')) return out([{ n: rows.filter((r) => r.address === v[0] && live(r)).length }]);
+      if (sql.includes('SELECT 1 FROM')) return out(rows.filter((r) => r.address === v[0] && live(r) && (v[1] === undefined || r.seq < v[1])).slice(0, 1));
+      const r = rows.find((j) => j.id === v[0]);
+      if (sql.includes('SET stop = true')) { if (v[1].includes(r.factory_id)) r.stop = true; return out([]); }
+      if (sql.includes('SET printed = $2, text')) { Object.assign(r, { printed: v[1], text: v[2] }); return out([{ stop: r.stop }]); }
+      if (sql.includes('SET printed = $2, error')) { Object.assign(r, { printed: v[1], error: v[2], text: '', done: true }); return out([]); }
+      if (sql.includes('SELECT id, total')) return out(r && v[1].includes(r.factory_id) && (r.done || live(r)) ? [{ ...r }] : []);
+      throw new Error(`not expected: ${sql}`);
+    };
+    const pool = () => ({ query: query(null), connect: async () => { const me = {}; return { query: query(me), on() {}, removeListener() {}, release() {} }; } });
+    return { rows, pool, seen };
+  };
+  const otherProcess = () => { let m; jest.isolateModules(() => { m = require('../src/modules/store/storePrinter'); }); return m; };
+
+  test('several server processes: one line for the printer, one connection, every job known and stopped everywhere', async () => {
+    let state = 0x20; let got = 0; let open = 0; let most = 0;
     const s = net.createServer((c) => {
       let b = Buffer.alloc(0);
-      c.on('error', () => {});
+      open += 1; most = Math.max(most, open);
+      c.on('error', () => {}); c.on('end', () => { open -= 1; });
       c.on('data', (d) => {
         if (d.length === 3 && d[0] === 0x1b) { c.write(Buffer.from([state])); return; }
         b = Buffer.concat([b, d]);
@@ -179,26 +204,80 @@ describe('direct printing on the label printer', () => {
       });
     });
     await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+    const db = sharedDb(), one = printer, two = otherProcess(), p1 = db.pool(), p2 = db.pool();
+    expect(two).not.toBe(one);
     const p = { host: '127.0.0.1', port: s.address().port, settings: printer.cleanSettings({ dpi: 203 }) };
     const six = Array.from({ length: 6 }, (_, i) => ({ ...x, label_no: `SL-00000${i}` }));
-    const a = printer.start(p, 1, six, 'me', { pollMs: 10 });
-    // a second person waits for the first, and can stop while waiting; nobody opens a second connection
-    const b = printer.start(p, 1, six.slice(0, 2), 'you', { pollMs: 10 });
-    const c = printer.start(p, 1, six, 'you', { pollMs: 10 });
-    expect(b.job.text).toBe('Waiting for other labels');
-    expect(await printer.stateOf(p)).toMatchObject({ busy: true });
-    c.job.stop = true;
-    expect(printer.jobOf(a.job.id, [2])).toBeNull();
+    const a = await one.start(p1, p, 1, six, 'me', { pollMs: 10 });
+    const b = await two.start(p2, p, 1, six.slice(0, 2), 'you', { pollMs: 10 });
+    const c = await one.start(p1, p, 1, six, 'you', { pollMs: 10 });
+    expect(b.text).toBe('Waiting for other labels');
+    // the label dialog of another person does not connect to a printer at work
+    expect(await two.stateOf(p2, p)).toMatchObject({ busy: true });
+    // each process answers for the jobs of the other one, only to people of that factory
+    expect(await two.jobOf(p2, a.id, [1])).toMatchObject({ id: a.id, total: 6 });
+    expect(await two.jobOf(p2, a.id, [2])).toBeNull();
+    expect(await two.jobOf(p2, 'x', [1])).toBeNull();
+    await two.jobOf(p2, c.id, [1], true);
     setTimeout(() => { state = 0; }, 300);
-    await a.job.promise;
-    expect([got, a.job.printed, a.job.error, b.job.printed]).toEqual([6, 6, '', 0]);
-    await Promise.all([b.job.promise, c.job.promise]);
-    expect([got, b.job.printed, b.job.error, c.job.printed, c.job.error]).toEqual([8, 2, '', 0, 'Stopped.']);
-    expect(await printer.stateOf(p)).toMatchObject({ ok: true });
+    await a.promise;
+    expect([got, a.printed, a.error, b.printed]).toEqual([6, 6, '', 0]);
+    await Promise.all([b.promise, c.promise]);
+    expect([got, b.printed, b.error, c.printed, c.error]).toEqual([8, 2, '', 0, 'Stopped.']);
+    expect(await two.jobOf(p2, a.id, [1])).toMatchObject({ done: true, printed: 6, error: '' });
+    expect(await one.stateOf(p1, p)).toMatchObject({ ok: true });
     state = 0x04;
-    const out = printer.start(p, 1, six, 'me', { pollMs: 10 });
-    await out.job.promise;
-    expect([got, out.job.printed, out.job.error]).toEqual([8, 0, 'Out of labels']);
+    const out = await two.start(p2, p, 1, six, 'me', { pollMs: 10 });
+    await out.promise;
+    expect([got, out.printed, out.error]).toEqual([8, 0, 'Out of labels']);
+    expect(most).toBe(1);
+    // a process that died: its job is not known any more, and it does not hold up the line
+    db.rows.push({ id: '11111111-1111-4111-8111-111111111111', seq: 99, factory_id: 1, address: `${p.host}:${p.port}`, done: false, alive: false });
+    expect(await one.jobOf(p1, '11111111-1111-4111-8111-111111111111', [1])).toBeNull();
+    state = 0;
+    expect(await one.stateOf(p1, p)).toMatchObject({ ok: true });
     await new Promise((ok) => s.close(ok));
+  });
+});
+
+describe('locations', () => {
+  const places = require('../src/modules/store/storeLocations');
+  const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', OFF = '33333333-3333-4333-8333-333333333333';
+  /** A database with these locations, where one item has `lies` ({ location or '': qty }). */
+  const db = (locs, lies = {}) => ({
+    query: async (sql, p) => (sql.includes('FROM store_locations') ? { rows: locs } : { rows: [{ total: Object.values(lies).reduce((t, q) => t + q, 0), here: lies[p[2] || ''] || 0 }] })
+  });
+  const LOCS = [{ id: A, factory_id: 1, name: 'Rack 10', active: true }, { id: B, factory_id: 1, name: 'Rack 2', active: true }, { id: OFF, factory_id: 1, name: 'Old', active: false }];
+
+  test('several names in one box, each once', () => {
+    expect(places.readNames(' Rack A-1, rack a-1;Rack A-2\n')).toEqual(['Rack A-1', 'Rack A-2']);
+    expect(() => places.readNames(' , ')).toThrow('Enter the name');
+    expect(() => places.readNames('no location')).toThrow('another name');
+    expect(() => places.readNames('x'.repeat(31))).toThrow('at most 30');
+  });
+  test('Rack 2 comes before Rack 10', async () => {
+    expect((await places.list(db(LOCS), [1])).map((l) => l.name)).toEqual(['Old', 'Rack 2', 'Rack 10']);
+  });
+  test('a factory without locations works as before', async () => {
+    const d = db([], { '': 50 }), b = await places.book(d, 1);
+    expect(b.used).toBe(false);
+    expect(await places.placeOf(d, b, 1, 'OUT', { item_id: 1, place: undefined }, 'PM-1')).toEqual({ place: null, stock: 50 });
+  });
+  test('with locations every entry needs one, and an outward takes only what lies there', async () => {
+    const d = db(LOCS, { [A]: 30, '': 20 }), b = await places.book(d, 1);
+    const at = (type, place) => places.placeOf(d, b, 1, type, { item_id: 1, place }, 'PM-1');
+    await expect(at('IN', undefined)).rejects.toThrow('update the JMS Store app');
+    await expect(at('IN', null)).rejects.toThrow('choose the location');
+    await expect(at('IN', OFF)).rejects.toThrow('switched off');
+    expect(await at('IN', B)).toEqual({ place: B, stock: 0 });
+    expect(await at('OUT', A)).toEqual({ place: A, stock: 30 });
+    expect(await at('OUT', null)).toEqual({ place: null, stock: 20 });
+    expect(() => b.read('44444444-4444-4444-8444-444444444444')).toThrow('not found');
+    expect([b.read(undefined), b.read(''), b.read(A.toUpperCase())]).toEqual([undefined, null, A]);
+  });
+  test('moved stock is known by its slip, and only creating locations needs the new right', () => {
+    expect(core.isTransfer({ slip_no: 'SM-00001' })).toBe(true);
+    expect(core.isTransfer({ slip_no: 'SC-00001' })).toBe(false);
+    expect(RIGHTS['store.location'] || Object.values(RIGHTS).find((r) => r.key === 'store.location')).toBeTruthy();
   });
 });
