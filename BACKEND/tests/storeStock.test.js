@@ -116,3 +116,18 @@ describe('OR numbers', () => {
     expect(orders.boxNeed([{ ...p('General Trade', 432, 1), code: '99' }], o)).toEqual({ used: false, need: null });
   });
 });
+
+test('the label shows the fields in the order the store asked for, and no size or weight', () => {
+  const ctx = { font: '', measureText: (t) => ({ width: t.length * 60 }) };
+  const window = {};
+  const document = { createElement: (t) => (t === 'canvas' ? { getContext: () => ctx } : {}) };
+  function QRCode(box, o) { QRCode.text = o.text; this._oQRCode = { getModuleCount: () => 21, isDark: () => true }; }
+  QRCode.CorrectLevel = { M: 0 };
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../PUBLIC/assets/store-label.js'), 'utf8');
+  new Function('window', 'document', 'QRCode', src)(window, document, QRCode);
+  const html = window.StoreLabel.label({ item_code: 'PM-1', name: 'BOX <A>', spec: '7 PLY', or_jr_no: 'JR/U/2627/1', job_card_no: 'JC/U/2627/2', jc_date: '2026-12-26', product_name: 'Mug', party_type: 'General Trade',
+    vendor: 'V', inward_date: '2026-12-28', label_no: 'SL-000001', printed_at: '2026-12-28T08:00:58Z', size: '30 x 20', type: 'Outer', weight_kg: 3.2, bf: '18', bs: '12' });
+  expect(QRCode.text).toBe('PM-1 SL-000001');
+  expect([...html.matchAll(/<small>(.*?)<\/small><b[^>]*>(.*?)<\/b>/g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(['Item code: PM-1', 'Item name: BOX &lt;A&gt;', 'Specification: 7 PLY', 'OR number | JC number: JR/U/2627/1 | JC/U/2627/2', 'JC date: 26-12-2026',
+    'Product name: Mug', 'Party type: General Trade', 'Vendor: V', 'Inward date: 28-12-2026', 'Printed: 28-12-2026 13:30:58']);
+});

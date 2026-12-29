@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.310.3",
+  "latest": "1.311.0",
   "versions": [
+    {
+      "version": "1.311.0",
+      "date": "2026-12-29",
+      "title": "Store Stock: phone app and new label",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New Android app JMS Store: scan a label and the item opens at once with its stock, OR and JC. Make inward, outward and stock count, see all items and entries, and print labels straight to a TSC printer on the same Wi-Fi."
+            },
+            {
+              "type": "improvement",
+              "text": "The Store Stock label now shows Specification after the item name, OR and JC number in one box followed by the JC date, and Product name with Party type. Size, type, weight and BF/BS are no longer printed."
+            },
+            {
+              "type": "improvement",
+              "text": "The OR number is optional on an inward: the entry is saved without asking again."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.310.3",
       "date": "2026-12-29",

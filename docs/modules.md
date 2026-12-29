@@ -122,6 +122,7 @@ Floor logins (moulding supervisor, QC supervisor, shifting supervisor) still ope
 | Scanner Bridge | `CLIENT_BRIDGE/` | WebSocket bridge (:8999) for barcode scanners — **scanner tasks only** |
 | QC Android | `android_qc/` | Native QC app against `/api/qc` |
 | Shifting Android | `android_shifting/` | Native shifting app against `/api/shifting` |
+| Store Android | `android_store/` | Native Store Stock app against `/api/store`; prints labels straight to a TSC printer |
 | Chat Android / Mac | `android_chat/`, `mac_chat/` | Chat clients against `/api/chat` |
 | Mobile shell | `MOBILE_APP/` | Capacitor wrapper around the HTML app |
 | Flutter demo | `ios_app_demo/` | Abandoned placeholder. Not a product surface. |
