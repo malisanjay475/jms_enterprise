@@ -313,7 +313,7 @@ function registerStoreRoutes(app, pool) {
     if (!req.query.item) return { order: o };
     const item = await itemOf(pool, req.query.item);
     const { rows: [r] } = await pool.query(
-      `SELECT COALESCE(SUM(qty), 0)::float8 AS got FROM store_moves WHERE item_id = $1 AND or_jr_no = $2 AND move_type = 'IN' AND voided_at IS NULL`, [item.id, o.or_jr_no]
+      `SELECT COALESCE(SUM(qty), 0)::float8 AS got FROM store_moves WHERE item_id = $1 AND or_jr_no = $2 AND move_type = 'IN' AND party NOT LIKE 'Reinward from %' AND voided_at IS NULL`, [item.id, o.or_jr_no] // goods that come back were received before
     );
     return { order: { ...o, ...orders.boxNeed(item.products, o), received: r.got } };
   }));

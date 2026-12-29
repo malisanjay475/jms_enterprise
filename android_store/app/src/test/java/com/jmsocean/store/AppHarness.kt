@@ -3,6 +3,9 @@ package com.jmsocean.store
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,8 +30,7 @@ import androidx.test.core.app.ActivityScenario
 import com.jmsocean.store.data.Server
 import com.jmsocean.store.data.Network
 import com.jmsocean.store.data.Servers
-import com.jmsocean.store.ui.testCamera
-import kotlinx.coroutines.flow.MutableSharedFlow
+import com.jmsocean.store.scan.Scanner
 import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Before
@@ -74,14 +76,13 @@ abstract class AppHarness {
         Servers.testUrl = fake.start().replace(Regex("//[^:/]+"), "//jms.test")
         Network.addresses = { listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("::1")) }
         Servers.select(Server.DUNGRA)
-        testCamera = MutableSharedFlow(extraBufferCapacity = 4)
+        Scanner.forget()
     }
 
     @After fun stop() {
         if (::app.isInitialized) app.close()
         fake.stop()
         Servers.testUrl = null
-        testCamera = null
     }
 
     // ── helpers ──
@@ -155,11 +156,15 @@ abstract class AppHarness {
         see("Last 30 days")
     }
 
-    /** Holds a label in front of the camera. */
-    protected fun scan(code: String) {
-        see("Or type the item code")
-        testCamera!!.tryEmit(code)
-        settle()
+    /** Presses the scanner button on a label: the scanner types the code, [gap] ms between two keys, then Enter. */
+    protected fun scan(code: String, gap: Long = 5, enter: Boolean = true) {
+        app.onActivity { a ->
+            var at = SystemClock.uptimeMillis()
+            fun send(e: KeyEvent) { at += gap; a.dispatchKeyEvent(KeyEvent.changeTimeRepeat(e, at, 0)) }
+            KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(code.toCharArray()).forEach(::send)
+            if (enter) { send(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)); send(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)) }
+        }
+        settle(150)
     }
     protected fun scrollTo(t: String) = rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(t, substring = true))
 }

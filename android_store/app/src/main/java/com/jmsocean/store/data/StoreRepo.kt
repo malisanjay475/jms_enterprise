@@ -61,7 +61,7 @@ class StoreRepo(private val session: Session) {
     val factory: StateFlow<Factory?> = _factory.asStateFlow()
 
     /** Lists being entered. They stay while the person looks at other screens. */
-    val drafts = MoveType.entries.associateWith { Draft(it) }
+    val drafts = Kind.entries.associateWith { Draft(it) }
 
     /** A list that is being saved, or that may be saved: leaving the factory now would lose its ids, and it could be entered twice. */
     val waiting: Draft? get() = drafts.values.firstOrNull { it.locked }
@@ -224,7 +224,7 @@ class StoreRepo(private val session: Session) {
         } finally { l.looking = false }
     }
 
-    /** Outward by label: the order and the location come from the inward the label was printed for. */
+    /** Outward, reinward or scrap by label: the order and the location come from the inward the label was printed for. */
     suspend fun orderOfLabel(d: Draft, l: DraftLine) {
         val i = try { label(l.label) } catch (e: Offline) { return } catch (e: SessionExpired) { return } catch (_: ServerError) { null } // not synced yet: go on without
         l.labelRead = true
@@ -232,7 +232,7 @@ class StoreRepo(private val session: Session) {
         val s = _stock.value
         // '' = an inward without a location
         val at = i?.takeIf { it.slip_no.isNotEmpty() }?.let { it.location_id.orEmpty() }
-        if (at != null && !l.locByHand && s.located && (at.isEmpty() || s.active.any { it.id == at }) && (s.byId[l.item]?.at(at) ?: 0.0) > 0) l.loc = at
+        if (at != null && !l.locByHand && s.located && (at.isEmpty() || s.active.any { it.id == at }) && (if (d.type == MoveType.IN) at.isNotEmpty() else (s.byId[l.item]?.at(at) ?: 0.0) > 0)) l.loc = at
         if (l.orNo.isNotBlank()) return
         val or = i?.or_jr_no.orEmpty(); val jc = i?.job_card_no.orEmpty()
         // two labels of the same box and order are one line
@@ -278,7 +278,8 @@ class StoreRepo(private val session: Session) {
         val miss = d.lines.firstOrNull { l -> readQty(l.qty).let { it == null || (it == 0.0 && d.type != MoveType.COUNT) } }
         if (miss != null) return "Enter the quantity of ${codeOf(miss)}."
         if (_stock.value.located) d.lines.firstOrNull { it.loc == null }?.let { return "Choose the location of ${codeOf(it)}." }
-        if (d.type == MoveType.OUT && d.party.isBlank()) return "Enter who it is issued to."
+        if (d.kind == Kind.OUT && d.party.isBlank()) return "Enter who it is issued to."
+        if (d.kind == Kind.BACK && d.party.isBlank()) return "Enter where it comes back from."
         return null
     }
     private fun checkOrders(d: Draft): String? {
@@ -291,7 +292,7 @@ class StoreRepo(private val session: Session) {
     /** Every line has its own id, made in the phone: sending the same list twice saves it once. */
     suspend fun save(d: Draft): Saved = post("moves", buildJsonObject {
         put("type", d.type.name); put("factory_id", fid)
-        if (d.type != MoveType.COUNT) { put("move_date", d.date.toString()); put("party", d.party.trim()); put("ref_no", d.challan.trim()); put("order_no", d.po.trim()); put("person", d.person.trim()) }
+        if (d.type != MoveType.COUNT) { put("move_date", d.date.toString()); put("party", when (d.kind) { Kind.BACK -> BACK_FROM + d.party.trim(); Kind.SCRAP -> SCRAPPED; else -> d.party.trim() }); put("ref_no", d.challan.trim()); put("order_no", d.po.trim()); put("person", d.person.trim()) }
         put("note", d.note.trim())
         putJsonArray("lines") {
             d.lines.forEach { l ->

@@ -26,15 +26,17 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+private val BACK_CHOICES = listOf("Packing", "Moulding", "Assembly", "Dispatch", "Customer", "Other factory")
 private val ISSUE_TO = listOf("Packing", "Dispatch", "Moulding", "Assembly", "Other factory", "Return to vendor", "Damaged / scrap")
 
-/** Inward, outward or stock count: the items, then the paper. */
+/** Inward, outward, reinward, scrap or stock count: the items, then the paper. A scan adds its item. */
 @Composable
-fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
+fun EntryScreen(nav: Nav, kind: Kind, onSearch: () -> Unit) {
+    val type = kind.type
     val app = StoreApp.instance
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
-    val d = app.repo.drafts.getValue(type)
+    val d = app.repo.drafts.getValue(kind)
     val s by app.repo.stock.collectAsStateWithLifecycle()
     val me by app.repo.me.collectAsStateWithLifecycle()
     val factory by app.repo.factory.collectAsStateWithLifecycle()
@@ -60,12 +62,12 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Band(type.label, factory?.name.orEmpty(), onBack = nav::back)
+        Band(kind.label, factory?.name.orEmpty(), onBack = nav::back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             d.done?.let { x ->
                 item(key = "done") {
                     NoticePanel(Notice(true, "${x.items} item${if (x.items > 1) "s" else ""} saved.", x.slip)) {
-                        if (type == MoveType.IN && me?.me?.rights?.label == true) {
+                        if (kind == Kind.IN && me?.me?.rights?.label == true) {
                             Spacer(Modifier.height(10.dp))
                             Button({ printSlip(x.slip) }, colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = status.okPanel)) { Icon(Icons.Default.Print, null); Spacer(Modifier.width(8.dp)); Text("Print its labels") }
                         }
@@ -73,10 +75,7 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
                 }
             }
             item(key = "add") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button({ nav.scan(type) }, Modifier.weight(1f).heightIn(min = 52.dp), enabled = on, shape = MaterialTheme.shapes.medium) { Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scan", style = MaterialTheme.typography.titleMedium) }
-                    Quiet("Search", onSearch, Modifier.weight(1f).heightIn(min = 52.dp), Icons.Default.Search, on)
-                }
+                Quiet("Search", onSearch, Modifier.fillMaxWidth().heightIn(min = 52.dp), Icons.Default.Search, on)
             }
             if (d.lines.isEmpty() && d.done == null) item(key = "empty") {
                 EmptyNote("Choose the first item", if (type == MoveType.COUNT) "Then write what is on the rack now. JMS corrects the stock to it." else "Scan its label or search for it. Every item adds one line.")
@@ -86,20 +85,20 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
                 Panel {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (type != MoveType.COUNT) {
-                            if (type == MoveType.IN) PartyPick("Vendor / received from", d.party, s.vendors, on) { d.party = it; d.partySet = true; d.problem = null }
-                            else {
-                                Field("Issued to", d.party, { d.party = it; d.problem = null }, enabled = on)
-                                if (on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ISSUE_TO.forEach { n -> Choice(n, d.party == n, { d.party = n; d.problem = null }) } }
+                            if (kind == Kind.IN) PartyPick("Vendor / received from", d.party, s.vendors, on) { d.party = it; d.partySet = true; d.problem = null }
+                            else if (kind != Kind.SCRAP) {
+                                Field(if (kind == Kind.BACK) "Comes back from" else "Issued to", d.party, { d.party = it; d.problem = null }, enabled = on)
+                                if (on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (if (kind == Kind.BACK) BACK_CHOICES else ISSUE_TO).forEach { n -> Choice(n, d.party == n, { d.party = n; d.problem = null }) } }
                             }
-                            if (type == MoveType.IN) Field("Challan / invoice no", d.challan, { d.challan = it }, enabled = on, max = 60) else Field("Taken by", d.person, { d.person = it }, enabled = on, max = 80)
+                            if (kind == Kind.IN) Field("Challan / invoice no", d.challan, { d.challan = it }, enabled = on, max = 60) else if (kind != Kind.SCRAP) Field(if (kind == Kind.BACK) "Brought by" else "Taken by", d.person, { d.person = it }, enabled = on, max = 80)
                         }
-                        if (more || type == MoveType.COUNT) {
-                            if (type == MoveType.IN) { Field("PO no", d.po, { d.po = it }, enabled = on, max = 60); Field("Vehicle / brought by", d.person, { d.person = it }, enabled = on, max = 80) }
-                            Field("Remark", d.note, { d.note = it }, enabled = on, max = 300)
+                        if (more || kind == Kind.COUNT || kind == Kind.SCRAP) {
+                            if (kind == Kind.IN) { Field("PO no", d.po, { d.po = it }, enabled = on, max = 60); Field("Vehicle / brought by", d.person, { d.person = it }, enabled = on, max = 80) }
+                            Field(if (kind == Kind.SCRAP) "Reason" else "Remark", d.note, { d.note = it }, enabled = on, max = 300)
                         }
                         if (type != MoveType.COUNT) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DayButton(d.date, me?.back_days ?: 31, on) { d.date = it }
-                            if (!more) TextButton({ more = true }, Modifier.heightIn(min = 48.dp)) { Text(if (type == MoveType.IN) "PO, vehicle, remark" else "Remark") }
+                            if (!more && kind != Kind.SCRAP) TextButton({ more = true }, Modifier.heightIn(min = 48.dp)) { Text(if (kind == Kind.IN) "PO, vehicle, remark" else "Remark") }
                         }
                     }
                 }
@@ -108,7 +107,7 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
         val problem = d.problem ?: error
         if (d.lines.isNotEmpty() || problem != null) ActionBar(Modifier.navigationBarsPadding()) {
             problem?.let { NoticePanel(Notice(false, it), Modifier.padding(bottom = if (d.lines.isEmpty()) 0.dp else 10.dp)) }
-            if (d.lines.isNotEmpty()) MainButton(if (d.saving) "Saving" else if (d.unsure) "Save again" else "Save ${type.label.lowercase()}, ${d.lines.size} item${if (d.lines.size > 1) "s" else ""}", ::save, busy = d.saving)
+            if (d.lines.isNotEmpty()) MainButton(if (d.saving) "Saving" else if (d.unsure) "Save again" else "Save ${kind.label.lowercase()}, ${d.lines.size} item${if (d.lines.size > 1) "s" else ""}", ::save, busy = d.saving)
         }
     }
 }
@@ -134,7 +133,7 @@ private fun LineCard(d: Draft, l: DraftLine, x: Item, s: StockList, on: Boolean,
                     when (type) { MoveType.IN -> "Put in"; MoveType.OUT -> "Taken from"; MoveType.COUNT -> "Counted in" }, l.loc, d.places(x, s), { l.loc = it; l.locByHand = true; d.problem = null }, on, x.uom
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Field("${type.qtyLabel} (${x.uom})", l.qty, { v -> if (v.all { it.isDigit() || it == '.' }) { l.qty = v; d.problem = null } }, Modifier.weight(1f), on, number = true, max = 11, error = wrong)
+                    Field("${d.kind.qtyLabel} (${x.uom})", l.qty, { v -> if (v.all { it.isDigit() || it == '.' }) { l.qty = v; d.problem = null } }, Modifier.weight(1f), on, number = true, max = 11, error = wrong)
                     Small(if (s.located && now != null) "There now" else "In stock", num(now ?: x.stock))
                     Small(if (wrong) "Not enough" else if (type == MoveType.COUNT) "Difference" else "After", if (after == null) "" else (if (type == MoveType.COUNT && after > 0) "+" else "") + num(after), wrong)
                 }

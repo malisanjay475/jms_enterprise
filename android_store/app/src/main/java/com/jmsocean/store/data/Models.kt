@@ -3,8 +3,14 @@ package com.jmsocean.store.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
-enum class MoveType(val label: String, val qtyLabel: String) {
-    IN("Inward", "Quantity in"), OUT("Outward", "Quantity out"), COUNT("Stock count", "Counted")
+enum class MoveType(val label: String) { IN("Inward"), OUT("Outward"), COUNT("Stock count") }
+
+const val BACK_FROM = "Reinward from "
+const val SCRAPPED = "Damaged / scrap"
+/** What a person enters. For the server goods that come back are an inward and scrap is an outward, told apart by the party. */
+enum class Kind(val type: MoveType, val label: String, val qtyLabel: String) {
+    IN(MoveType.IN, "Inward", "Quantity in"), OUT(MoveType.OUT, "Outward", "Quantity out"), BACK(MoveType.IN, "Reinward", "Quantity back"),
+    SCRAP(MoveType.OUT, "Scrap", "Quantity scrapped"), COUNT(MoveType.COUNT, "Stock count", "Counted")
 }
 
 @Serializable data class Rights(val view: Boolean = false, val inward: Boolean = false, val outward: Boolean = false, val adjust: Boolean = false, val master: Boolean = false, val location: Boolean = false) {
@@ -68,7 +74,8 @@ const val NO_LOCATION = "No location"
     val location: String = "", val transfer: Boolean = false
 ) {
     val amount: String get() = if (move_type == MoveType.COUNT && !transfer) "Counted ${num(counted_qty)}" else (if (qty > 0) "+" else "-") + num(kotlin.math.abs(qty))
-    val kind: String get() = if (transfer) "Moved" else move_type.label
+    val kind: String get() = if (transfer) "Moved" else sort.label
+    val sort: Kind get() = when { move_type == MoveType.IN && party.startsWith(BACK_FROM) -> Kind.BACK; move_type == MoveType.OUT && party == SCRAPPED -> Kind.SCRAP; else -> Kind.valueOf(move_type.name) }
     val about: String get() = listOf(if (location.isBlank() || transfer) "" else if (move_type == MoveType.OUT) "From $location" else "In $location", party, ref_no, order_no, person, note).filter { it.isNotBlank() }.joinToString(", ")
     val cancelled get() = voided_at != null
 }
