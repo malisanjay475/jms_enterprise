@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.jmsocean.store.BuildConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -17,7 +15,7 @@ import java.io.File
 object AppUpdater {
 
     /** Returns the published version if it is newer than the installed one, else null. */
-    suspend fun checkForUpdate(): AppVersion? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(): AppVersion? = offMain {
         runCatching {
             val v = Network.json.decodeFromString(AppVersion.serializer(), Network.readText(Servers.url + "qc-app/store/version.json") ?: return@runCatching null)
             if (v.versionCode > BuildConfig.VERSION_CODE && v.apk.isNotBlank()) v else null
@@ -25,7 +23,7 @@ object AppUpdater {
     }
 
     /** Downloads the APK to cacheDir/apk and returns the file, or null on failure. */
-    suspend fun download(ctx: Context, version: AppVersion): File? = withContext(Dispatchers.IO) {
+    suspend fun download(ctx: Context, version: AppVersion): File? = offMain {
         runCatching {
             val dir = File(ctx.cacheDir, "apk").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() } // never install a stale file

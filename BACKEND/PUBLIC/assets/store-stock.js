@@ -504,9 +504,9 @@
     const d = draftOf(type);
     if (!d.lines.includes(l) || l.or_no) return true;
     const or = r ? r.label.or_jr_no : '', jc = r ? r.label.job_card_no : '';
-    // take it from where the material of this label was put, while some is there
-    const at = r && r.label.location_id;
-    if (at && !l.own && locsOf(entryFactory()).some((k) => k.id === at) && lies(S.byId.get(l.item_id), at) > 0) { l.loc = at; if (lineEl(l)) { lineEl(l).querySelector('.loc').value = at; after(type); } }
+    // take it from where the material of this label was put, while some is there; '' = an inward without a location
+    const at = r && r.label.slip_no ? r.label.location_id || '' : null, locs = locsOf(entryFactory());
+    if (at != null && !l.own && locs.length && (!at || locs.some((k) => k.id === at)) && lies(S.byId.get(l.item_id), at) > 0) { l.loc = at; if (lineEl(l)) { lineEl(l).querySelector('.loc').value = at; after(type); } }
     // two labels of the same box and order are one line
     const twin = d.lines.find((k) => k !== l && k.item_id === l.item_id && k.loc === l.loc && (k.order ? k.order.or_jr_no : '') === or && !(k.or_no && !k.order) && (!jc || k.job_card_no === jc || !k.job_card_no));
     if (twin && !l.qty) { d.lines = d.lines.filter((k) => k !== l); if (lineEl(twin)) { drawLines(type); focusQty(twin); } return true; }

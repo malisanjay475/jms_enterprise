@@ -41,6 +41,14 @@ class LocationTest : AppHarness() {
         assertEquals(b2, line().getString("location_id")); assertEquals(150.0, fake.lies[1 to b2]!!, 0.0)
     }
 
+    @Test fun `outward from a label of an inward without a location takes the stock without a location`() {
+        racks(); fake.lies.remove(1 to b2); fake.labelPlace = null; loginReady()
+        tap("Outward"); tap("Scan"); scan("PM-02613 SL-000130")
+        see("Sample Mug 1000 Plain"); see("There now"); see("180")
+        field("Quantity out").performTextInput("30"); scrollTo("Issued to"); tap("Packing"); tap("Save outward"); see("OUT-000003")
+        assertEquals("", line().getString("location_id")); assertEquals(300.0, fake.lies[1 to a1]!!, 0.0)
+    }
+
     @Test fun `inward asks for the location when none can be guessed`() {
         racks(); loginReady()
         tap("Inward"); tap("Search"); tap("PM-05910"); see("Choose the location")
