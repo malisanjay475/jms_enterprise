@@ -313,6 +313,11 @@ function registerStoreRoutes(app, pool) {
     return { label: l };
   }));
 
+  const jcDate = async (db, m) => (m.job_card_no ? (await db.query(
+    `SELECT COALESCE(to_char(MAX(job_card_date), 'YYYY-MM-DD'), '') AS d FROM or_jr_report WHERE TRIM(or_jr_no) = $1 AND TRIM(job_card_no) = $2 AND COALESCE(is_deleted, FALSE) = FALSE`,
+    [m.or_jr_no, m.job_card_no]
+  )).rows[0].d : '');
+
   /**
    * Print labels: { factory_id, list: [{ item_id, move_id, count }], preview }. Every label gets its own number.
    * preview: the same answer with one label per line and no number, nothing is saved.
@@ -339,10 +344,10 @@ function registerStoreRoutes(app, pool) {
           if (!m) throw new HttpError(404, 'Inward entry not found.');
           if (m.voided_at) throw new HttpError(409, `${m.slip_no} is cancelled: no label.`);
         }
+        // party_type: the customer name of OR-JR Status (General Trade, Vishal Mega Mart ...)
         const data = {
-          item_code: x.item_code, name: x.name, spec: x.spec, weight_kg: n(x.weight_kg), bf: x.bf, bs: x.bs, size: size(x),
-          type: [x.box_type, x.ply ? `${x.ply} ply` : ''].filter(Boolean).join(', '), vendor: m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '),
-          or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', product_name: m ? m.product_name : '', inward_date: m ? m.move_date : ''
+          item_code: x.item_code, name: x.name, spec: x.spec, or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', jc_date: m ? await jcDate(db, m) : '',
+          product_name: m ? m.product_name : '', party_type: m ? m.client_name : '', vendor: m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '), inward_date: m ? m.move_date : ''
         };
         if (b.preview) { out.push({ ...data, label_no: '', printed_at: new Date() }); continue; }
         const nos = await core.nextLabels(db, l.count);
