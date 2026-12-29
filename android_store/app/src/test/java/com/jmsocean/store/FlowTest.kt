@@ -1,5 +1,6 @@
 package com.jmsocean.store
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import com.jmsocean.store.print.PrinterSettings
 import org.junit.Assert.*
@@ -150,6 +151,22 @@ class FlowTest : AppHarness() {
         assertFalse(has("Outward (") || rule.onAllNodes(hasText("Count") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
         tap("Scan label"); scan("PM-02613"); see("Record")
         assertTrue(rule.onAllNodes(hasText("Label") and hasClickAction()).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun `a save without a sure answer keeps the factory and the login until it is settled`() {
+        fake.factories = 2
+        login(); see("Which factory?"); tap("Sample Unit 1"); see("Last 30 days")
+        tap("Count"); tap("Search"); tap("PM-02614"); field("Counted").performTextInput("120"); see("+30")
+        fake.badGateway = 2
+        tap("Save stock count"); see("No answer from the server")
+        rule.onNodeWithContentDescription("Back").performClick(); settle()
+        rule.onNodeWithContentDescription("Me and settings").performClick(); settle(); see("First finish the"); shot("19-me-waiting")
+        rule.onNode(hasText("Log out") and hasClickAction()).assertIsNotEnabled()
+        StoreApp.instance.repo.run { choose(me.value!!.factories.last()); assertEquals("Sample Unit 1", factory.value!!.name) }
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).onFirst().performSemanticsAction(SemanticsActions.Dismiss); settle()
+        tap("Count"); tap("Save again"); see("COUNT-000003")
+        assertEquals(1, fake.entries.count { it.type == "COUNT" })
+        assertNull(StoreApp.instance.repo.waiting)
     }
 
     @Test fun `printer screen, items and more than one factory`() {

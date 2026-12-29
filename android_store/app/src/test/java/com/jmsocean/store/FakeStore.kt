@@ -30,6 +30,8 @@ class FakeStore {
     var factories = 1
     /** Books the next save but drops the connection before answering, this many times. */
     @Volatile var loseReplies = 0
+    /** Books the save, but a proxy answers with its own error page. */
+    @Volatile var badGateway = 0
     @Volatile var expired = false
     private val today = LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()
     private val server = MockWebServer()
@@ -133,6 +135,7 @@ class FakeStore {
             entries += Entry(entries.size + 1, slip, type, box.id, signed, if (type == "COUNT") q else null, b.optString("party"), l.optString("or_no"), l.optString("job_card_no"), l.optString("label_no"))
             seen[l.getString("sync_id")] = slip
         }
+        if (badGateway > 0) { badGateway--; return MockResponse().setResponseCode(502).setBody("<html>Bad Gateway</html>") }
         if (loseReplies > 0) { loseReplies--; return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }
         return ok(JSONObject().put("slip_no", slip).put("lines", lines.length()).put("already", known != null))
     }
