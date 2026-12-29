@@ -152,7 +152,11 @@
 
     function planRow(m, pl, ctx, d) {
         const live = ctx.livePlan(pl.plan_id);
-        const bal = Math.max(0, Number(pl.plan_qty) - pl.produced);
+        /* the server counts WIP entered at Create Plan in both figures; here the row shows what
+           the machine makes, with that WIP as a tag */
+        const wip0 = Number(pl.plan_wip_qty) || 0;
+        const plan = Number(pl.plan_qty) - wip0, made = Number(pl.produced) - wip0;
+        const bal = Math.max(0, plan - made);
         const closed = ['COMPLETED', 'CLOSED'].includes(pl.status);
         const start = (live && live._rippledStartRaw) || pl.start_date;
         const end = (live && live._rippledEndRaw) || pl.end_date;
@@ -164,10 +168,10 @@
             <td>${machineCell(pl, ctx)}</td>
             <td>${jc ? `<span class="dd-jc-link" onclick="window.openJcDrilldown('${arg(jc)}','${arg(jc)}','${arg(pl.plan_id)}','${arg(d.order_no)}');event.stopPropagation();" title="Colour, shift and hour detail">${esc(jc)}</span>` : '–'}</td>
             <td>${planBadge(pl.status)}</td>
-            <td class="num">${n(pl.plan_qty)}</td>
-            <td class="num" style="color:#15803d">${n(pl.produced)}${pl.wip_qty > 0 ? `<div class="opv-sm" title="${esc('Recorded by ' + (pl.wip_by || '–') + ' on ' + dt(pl.wip_at))}">incl. ${n(pl.wip_qty)} from WIP stock</div>` : ''}${pl.produced > pl.plan_qty ? `<div class="opv-sm">+${n(pl.produced - pl.plan_qty)} extra</div>` : ''}</td>
+            <td class="num">${n(plan)}${window.jmsWipTag(wip0)}</td>
+            <td class="num" style="color:#15803d">${n(made)}${pl.wip_qty > 0 ? `<div class="opv-sm" title="${esc('Recorded by ' + (pl.wip_by || '–') + ' on ' + dt(pl.wip_at))}">incl. ${n(pl.wip_qty)} from WIP stock</div>` : ''}${made > plan ? `<div class="opv-sm">+${n(made - plan)} extra</div>` : ''}</td>
             <td class="num" style="color:${bal > 0 ? '#b45309' : '#15803d'}">${n(bal)}</td>
-            <td class="opv-sm" style="white-space:nowrap">${dt(start)} → ${dt(end)}${exp ? `<div style="color:#1d4ed8;font-weight:700">Expected ${dt(exp)}</div>` : ''}${closed && pl.completed_at ? `<div>Closed ${dt(pl.completed_at)}${pl.completed_by ? ' by ' + esc(pl.completed_by) : ''}</div>` : ''}${pl.raw_plan_id ? `<button type="button" class="opv-link" style="margin-top:4px" title="Pieces of this part taken from WIP stock count as made" onclick="event.stopPropagation();window.opvSetWip('${arg(pl.raw_plan_id)}','${arg(pl.run_factory_id == null ? '' : pl.run_factory_id)}',${Number(pl.plan_qty) || 0},${Number(pl.wip_qty) || 0},'${arg(pl.plan_id)}')">${pl.wip_qty > 0 ? 'Change WIP stock qty' : 'Take from WIP stock'}</button>` : ''}</td></tr>`;
+            <td class="opv-sm" style="white-space:nowrap">${dt(start)} → ${dt(end)}${exp ? `<div style="color:#1d4ed8;font-weight:700">Expected ${dt(exp)}</div>` : ''}${closed && pl.completed_at ? `<div>Closed ${dt(pl.completed_at)}${pl.completed_by ? ' by ' + esc(pl.completed_by) : ''}</div>` : ''}${pl.raw_plan_id && plan > 0 ? `<button type="button" class="opv-link" style="margin-top:4px" title="Pieces of this part taken from WIP stock count as made" onclick="event.stopPropagation();window.opvSetWip('${arg(pl.raw_plan_id)}','${arg(pl.run_factory_id == null ? '' : pl.run_factory_id)}',${plan},${Number(pl.wip_qty) || 0},'${arg(pl.plan_id)}')">${pl.wip_qty > 0 ? 'Change WIP stock qty' : 'Take from WIP stock'}</button>` : ''}</td></tr>`;
     }
 
     function mouldRows(p, ctx, d) {
@@ -225,7 +229,7 @@
                     <td><b>${esc(p.name)}</b>${limit ? ' ' + badge('Holding the order', 'stopped') : ''}<div class="opv-sm">${esc(sub)}</div>${p.machines.length ? `<div class="opv-sm">On ${esc(p.machines.map(mach).join(', '))}</div>` : ''}</td>
                     <td class="num">${n(p.ratio)}</td><td class="num">${n(p.required)}</td>
                     <td class="num">${n(p.planned)}${p.plan_gap > 0 && p.counted ? `<div class="opv-sm" style="color:#b45309">${n(p.plan_gap)} short</div>` : ''}</td>
-                    <td class="num" style="color:#15803d">${n(p.produced)}</td><td class="num" style="color:${p.balance > 0 ? '#b45309' : '#15803d'}">${n(p.balance)}${p.required > 0 && p.produced > p.required ? `<div class="opv-sm">+${n(p.produced - p.required)} extra</div>` : ''}</td>
+                    <td class="num" style="color:#15803d">${n(p.produced)}${p.wip_qty > 0 ? `<div class="opv-sm">incl. ${n(p.wip_qty)} from WIP stock</div>` : ''}</td><td class="num" style="color:${p.balance > 0 ? '#b45309' : '#15803d'}">${n(p.balance)}${p.required > 0 && p.produced > p.required ? `<div class="opv-sm">+${n(p.produced - p.required)} extra</div>` : ''}</td>
                     <td>${p.counted ? `<b>${n(p.sets)}</b> <span class="opv-sm">${unitOf(d)}s · ${p.pct}%</span><div class="opv-prog ${p.pct >= 100 ? 'done' : limit ? 'low' : ''}"><span style="width:${p.pct}%"></span></div>` : '<span class="opv-sm">not counted</span>'}</td>
                     <td>${badge(st[0], st[1])}</td>
                     <td class="opv-sm" style="white-space:nowrap">${p.status === 'COMPLETE' ? 'Done' : p.eta ? dt(p.eta) : p.counted ? 'Not known' : '–'}</td></tr>

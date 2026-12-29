@@ -162,11 +162,19 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
       r.produced += num(c.good);
       r.reject += num(c.reject);
     });
-    /* pieces issued from WIP stock: split over the plan's colours by plan qty */
+    /* WIP entered at Create Plan is known per colour (wipQty); WIP recorded later is only a
+       total, so it is split over the plan's colours by plan qty */
     plans.forEach(p => {
-      const w = num(p.wip_qty);
-      if (!(w > 0)) return;
       const cds = (p.colour_details || []).filter(c => c.colourName);
+      let own = 0;
+      cds.filter(c => num(c.wipQty) > 0).forEach(c => {
+        const r = colRow(c.colourName);
+        r.produced += num(c.wipQty);
+        r.wip += num(c.wipQty);
+        own += num(c.wipQty);
+      });
+      const w = num(p.wip_qty) + Math.max(0, num(p.plan_wip_qty) - own);
+      if (!(w > 0)) return;
       const tot = cds.reduce((s, c) => s + num(c.planQty), 0);
       if (!cds.length) { const r = colRow(''); r.produced += w; r.wip += w; return; }
       cds.forEach((c, i) => {
@@ -200,7 +208,7 @@ function buildParts(order, { items = [], drops = [], colours = [], inactive = ne
       machines: [...new Set(list.flatMap(m => m.machines))],
       moulds_total: list.length, moulds_used: used.length,
       colours: colourRows,
-      wip_qty: plans.reduce((s, p) => s + num(p.wip_qty), 0),
+      wip_qty: plans.reduce((s, p) => s + num(p.wip_qty) + num(p.plan_wip_qty), 0),
       moulds: rows
         .sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || key(a.m.mould_no).localeCompare(key(b.m.mould_no)))
         .map(({ m, role, drop }) => ({

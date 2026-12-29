@@ -16,6 +16,7 @@ const {
 } = require('../modules/planning/planFactory');
 const { withTransactionDeadlockRetry } = require('../utils/deadlockRetry');
 const planTransfer = require('../modules/planning/planTransfer');
+const { PLAN_COVER_SQL, applyPlanWip, keepColourWip, isWipOnly } = require('../modules/planning/planWip');
 const { deriveSummaryRowsFromDetails } = require('../modules/planning/summaryFromDetails');
 const multer = require('multer');
 const upload = multer({
@@ -5515,6 +5516,11 @@ async function initializeLegacyRuntime() {
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_qty NUMERIC;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_by TEXT;
             ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS wip_at TIMESTAMPTZ;
+            -- WIP entered at Create Plan (src/modules/planning/planWip.js): pieces of the order
+            -- covered from WIP stock. NOT inside plan_qty, which is only what the machine makes.
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS plan_wip_qty NUMERIC;
+            -- Used by every plan save; older databases got it by hand, a new one never did.
+            ALTER TABLE plan_board ADD COLUMN IF NOT EXISTS remarks TEXT;
             -- MAIN-only (not in the sync list): sending and accepting need every
             -- factory's data, which only MAIN has. The plan it creates syncs as usual.
             CREATE TABLE IF NOT EXISTS plan_transfers (
@@ -8328,14 +8334,17 @@ app.post('/api/dpr/submit', async (req, res) => {
           };
 
           let planQty = 0;
+          let wipQty = 0; // this colour's pieces taken from WIP stock at Create Plan
           cd.forEach(c => {
             const nm = getDprColourName(c);
             if (String(nm).trim().toUpperCase() === wanted || lastSeg(nm) === wanted) {
               planQty += colourRowPlanQty(c);
+              wipQty += toNum(c.wipQty) ?? 0;
             }
           });
 
-          if (planQty > 0) {
+          // Plan 0 with WIP is a real 0 (all from stock), not a missing colour qty.
+          if (planQty > 0 || wipQty > 0) {
             const prodRows = await q(
               `SELECT COALESCE(SUM(good_qty), 0) AS produced
                  FROM dpr_hourly
@@ -8376,7 +8385,7 @@ app.post('/api/dpr/submit', async (req, res) => {
               const extraNote = extraAllowed > 0 ? ` (incl. ${extraAllowed} extra allowed by ${lastGrantBy})` : '';
               return res.json({
                 ok: false,
-                error: `Blocked — over production. ${Colour}: Plan ${planQty}, already produced ${produced}. ` +
+                error: `Blocked — over production. ${Colour}: Plan ${planQty}${wipQty > 0 ? ` (+${wipQty} from WIP stock)` : ''}, already produced ${produced}. ` +
                        `This entry of ${toNum(GoodQty)} would total ${total}, over the cap of ${cap}${extraNote}. ` +
                        advice
               });
@@ -8895,7 +8904,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
     let planRow = null;
     if (planId) {
       const rows = await q(
-        `SELECT id, plan_id, order_no, plan_qty, bal_qty, colour_details, mould_name, factory_id
+        `SELECT id, plan_id, order_no, plan_qty, plan_wip_qty, bal_qty, colour_details, mould_name, factory_id
          FROM plan_board
          WHERE plan_id = $1 AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
          -- "All factories" view has no factory to scope by, so the clicked plan's
@@ -8908,7 +8917,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
     }
     if (!planRow && orderNo) {
       const rows = await q(
-        `SELECT id, plan_id, order_no, plan_qty, bal_qty, colour_details, mould_name, factory_id
+        `SELECT id, plan_id, order_no, plan_qty, plan_wip_qty, bal_qty, colour_details, mould_name, factory_id
          FROM plan_board
          WHERE order_no = $1 AND ($2::int IS NULL OR factory_id = $2 OR factory_id IS NULL)
          ORDER BY (factory_id IS NOT DISTINCT FROM $2::int) DESC, id DESC
@@ -8922,6 +8931,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
 
     // Parse colour_details for per-colour plan quantities
     let colourPlanMap = {}; // { colourName: planQty }
+    const colourWipMap = {}; // { colourName: pieces from WIP stock, not in planQty }
     if (planRow?.colour_details) {
       try {
         const cd = typeof planRow.colour_details === 'string'
@@ -8933,6 +8943,8 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
             const name = rawName === 'Unknown' ? 'Default' : rawName;
             const qty  = colourRowPlanQty(c);
             colourPlanMap[name] = (colourPlanMap[name] || 0) + qty;
+            const colourWip = toNum(c.wipQty) ?? 0;
+            if (colourWip > 0) colourWipMap[name] = (colourWipMap[name] || 0) + colourWip;
           });
         }
       } catch (_) {}
@@ -9033,7 +9045,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
 
     // 3b. Include planned colours that have no DPR entries yet (show with 0 produced)
     Object.entries(colourPlanMap).forEach(([col, qty]) => {
-      if (!colourMap[col] && qty > 0) {
+      if (!colourMap[col] && (qty > 0 || colourWipMap[col] > 0)) {
         colourMap[col] = { planQty: qty, shifts: {} };
       }
     });
@@ -9054,6 +9066,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
       return {
         colour,
         planQty:     plan,
+        wipQty:      colourWipMap[colour] || 0,
         producedQty: produced,
         balQty:      Math.max(0, plan - produced),
         shifts
@@ -9069,6 +9082,7 @@ app.get('/api/dpr/plan-drilldown', async (req, res) => {
         orderNo: effectiveOrderNo,
         orderQty,                              // total order quantity from orders table
         planQty,
+        planWipQty: Number(planRow?.plan_wip_qty || 0),
         producedQty: totalGood,
         balQty,
         totalReject,
@@ -9118,6 +9132,7 @@ app.get('/api/planning/machine-jobs', async (req, res) => {
         pb.machine,
         pb.status,
         COALESCE(pb.plan_qty, 0)::int                            AS plan_qty,
+        COALESCE(pb.plan_wip_qty, 0)::int                        AS plan_wip_qty,
         pb.seq,
         pb.colour_details,
         NULLIF(TRIM(pb.remarks), '')                             AS remarks,
@@ -12780,6 +12795,7 @@ app.get('/api/planning/board', async (req, res) => {
         pb.priority_set_at AS "prioritySetAt",
         COALESCE(pb.jc_approval_status, 'PENDING') AS "jcApprovalStatus",
         pb.plan_qty     AS "planQty",
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS "planWipQty",
             pb.bal_qty      AS "balQty",
               pb.start_date   AS "startDate",
                 pb.end_date     AS "endDate",
@@ -12982,6 +12998,7 @@ async function fetchMachineWisePlans({ factoryId, machine, orNos }) {
         COALESCE(mps.mould_no, m.mould_number, pb.mould_code, '-') AS "mouldNo",
         COALESCE(pb.mould_name, m.mould_name, 'Unknown') AS "mouldName",
         pb.plan_qty     AS "qty",
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS "wipQty",
         pb.colour_details AS "colourDetails",
         pb.start_date   AS "startDate",
         pb.end_date     AS "endDate",
@@ -13214,11 +13231,11 @@ app.get('/api/reports/machine-wise', async (req, res) => {
         };
 
         if (view === 'summary') {
-          rows.push({ ...common, qty, balQty, remBalQty });
+          rows.push({ ...common, qty, wipQty: p.wipQty, balQty, remBalQty });
         } else {
           const colours = Array.isArray(p.colourDetails) ? p.colourDetails : [];
           if (!colours.length) {
-            rows.push({ ...common, colour: '—', qty, balQty, remBalQty });
+            rows.push({ ...common, colour: '—', qty, wipQty: p.wipQty, balQty, remBalQty });
           } else {
             for (const c of colours) {
               const cQty = Number(c.planQty) || 0;
@@ -13229,6 +13246,7 @@ app.get('/api/reports/machine-wise', async (req, res) => {
                 ...common,
                 colour: cName,
                 qty: cQty,
+                wipQty: Number(c.wipQty) || 0,
                 balQty: cBal,
                 remBalQty: Math.max(0, cQty - cBal)
               });
@@ -14071,6 +14089,7 @@ async function buildDprOrderAnalysis(req) {
       pb.jc_approval_status,
       pb.jc_checked_by, pb.jc_checked_at, pb.jc_approved_by, pb.jc_approved_at, pb.jc_rejected_by, pb.jc_rejected_at, pb.jc_rejection_stage, pb.completed_by, pb.completed_at, pb.remarks AS plan_remarks,
       pb.plan_qty,
+      COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
       pb.bal_qty,
       pb.batch_no,
       pb.batch_qty,
@@ -14278,7 +14297,10 @@ async function buildDprOrderAnalysis(req) {
     }
   });
 
-  const totalPlan = seededPlanQty || toDprNumber(info.plan_qty) || toDprNumber(info.batch_qty);
+  // A plan taken fully from WIP stock really has 0 to make: no fallback to the job qty.
+  const totalPlan = isWipOnly({ planQty: info.plan_qty, wipQty: info.plan_wip_qty })
+    ? 0
+    : seededPlanQty || toDprNumber(info.plan_qty) || toDprNumber(info.batch_qty);
   if (!Object.keys(colourStats).length && totalPlan > 0) {
     colourStats.Unknown = { plan_qty: totalPlan, good_qty: totalGood, rej_qty: totalRej };
   }
@@ -14374,7 +14396,7 @@ async function buildDprOrderAnalysis(req) {
     plans = await q(`
       SELECT
         pb.id, pb.plan_id, pb.plant, pb.line, pb.machine, pb.status,
-        pb.jc_approval_status, pb.plan_qty, pb.bal_qty, pb.batch_no, pb.batch_qty,
+        pb.jc_approval_status, pb.plan_qty, COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty, pb.bal_qty, pb.batch_no, pb.batch_qty,
         pb.jc_checked_by, pb.jc_checked_at, pb.jc_approved_by, pb.jc_approved_at, pb.jc_rejected_by, pb.jc_rejected_at, pb.jc_rejection_stage, pb.completed_by, pb.completed_at, pb.remarks AS plan_remarks,
         pb.mould_item_qty, pb.item_code, pb.item_name, pb.mould_name, pb.mould_code,
         pb.start_date, pb.end_date, pb.created_at,
@@ -14856,7 +14878,7 @@ async function getPlanningOrderMouldBundle(queryFn, orderNo, factoryId) {
     ) d ON true
     LEFT JOIN LATERAL (
       SELECT
-        COALESCE(SUM(COALESCE(pb0.plan_qty, 0)), 0)::numeric AS planned_qty,
+        COALESCE(SUM(${PLAN_COVER_SQL('pb0')}), 0)::numeric AS planned_qty,
         COUNT(*)::int AS plan_count
       FROM plan_board pb0
       WHERE TRIM(COALESCE(pb0.order_no, '')) = TRIM(COALESCE(r.or_jr_no, ''))
@@ -15268,6 +15290,7 @@ app.post('/api/planning/create', async (req, res) => {
     const results = [];
     const generatedPlanIds = [];
     const createdApprovalPlans = [];
+    let mayUseWip = null; // right planning.order_wip, looked up on the first plan with WIP
 
     const getBatchMeta = async (orderNo) => {
       const orderKey = normalizePlanningText(orderNo || 'NO-ORDER') || 'NO-ORDER';
@@ -15361,6 +15384,21 @@ app.post('/api/planning/create', async (req, res) => {
         }
       }
 
+      // WIP stock: the checks above are on the full qty (the order is covered for all of
+      // it); the machine plan is only what is left after WIP. A transferred plan has no
+      // WIP: its qty was already agreed with the sending factory.
+      const wip = applyPlanWip(transfer ? { planQty: p.planQty, colourDetails: p.colourDetails, wipQty: 0 } : p);
+      if (wip.wipQty > 0) {
+        if (mayUseWip === null) {
+          const wipUser = (await client.query(
+            `SELECT u.username, u.role_code, r.label AS role_label
+               FROM users u LEFT JOIN roles r ON r.code = u.role_code
+              WHERE u.username = $1 LIMIT 1`, [requestUsername])).rows[0] || null;
+          mayUseWip = !!wipUser && accessEngine.hasRight(wipUser, 'planning.order_wip');
+        }
+        if (!mayUseWip) throw new Error('You do not have the right to use WIP stock in a plan.');
+      }
+
       // NOTE: The old "DUPLICATE GUARD" that blocked creating a second plan for
       // the same order_no + mould while an earlier plan was still active
       // (status NOT IN COMPLETED/CANCELLED) has been removed (KAN-124). It
@@ -15380,13 +15418,15 @@ app.post('/api/planning/create', async (req, res) => {
           order_no, item_code, item_name, mould_name, mould_code,
           plan_qty, bal_qty, our_code, batch_no, batch_qty, mould_item_qty,
           consumption_ratio_qty, colour_details, created_by, created_at, start_date, end_date, status, updated_at,
-          factory_id, job_no, job_qty, plan_type, source_factory_id, transfer_id)
+          factory_id, job_no, job_qty, plan_type, source_factory_id, transfer_id,
+          plan_wip_qty, completed_at, completed_by, remarks)
         VALUES
         ($1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11,
           $12, $13, $14, $15, $16, $17,
-          $18, $19::jsonb, $20, NOW(), $21, $22, 'PLANNED', NOW(),
-          $23, $24, $25, $26, $27, $28)
+          $18, $19::jsonb, $20, NOW(), $21, $22, $30::text, NOW(),
+          $23, $24, $25, $26, $27, $28,
+          $29, CASE WHEN $30::text = 'COMPLETED' THEN NOW() END, $31, $32)
         RETURNING id
         `,
         [
@@ -15401,8 +15441,8 @@ app.post('/api/planning/create', async (req, res) => {
           p.itemName || null,
           p.mouldName || null,
           p.mouldCode || p.itemCode || null,
-          toNum(p.planQty),
-          toNum(p.balQty ?? p.planQty),
+          wip.wipQty > 0 ? wip.machineQty : toNum(p.planQty),
+          wip.wipQty > 0 ? wip.machineQty : toNum(p.balQty ?? p.planQty),
           p.ourCode || batchMeta.ourCode,
           // batch_no / batch_qty kept as legacy aliases of job_no / job_qty.
           // Accept new (jobNo/jobQty) or legacy (batchNo/batchQty) payload keys.
@@ -15410,7 +15450,7 @@ app.post('/api/planning/create', async (req, res) => {
           toNum(p.jobQty ?? p.batchQty ?? p.planQty),
           toNum(p.mouldItemQty),
           toNum(p.consumptionRatioQty),
-          JSON.stringify(Array.isArray(p.colourDetails) ? p.colourDetails : []),
+          JSON.stringify(wip.colourDetails),
           p.createdBy || requestUsername,
           p.startDate || null,
           p.endDate || null,
@@ -15419,7 +15459,12 @@ app.post('/api/planning/create', async (req, res) => {
           toNum(p.jobQty ?? p.batchQty ?? p.planQty),
           planType,
           transfer ? Number(transfer.from_factory_id) : null,
-          transfer ? Number(transfer.id) : null
+          transfer ? Number(transfer.id) : null,
+          wip.wipQty || null,
+          // Nothing left to mould: the plan is done the moment it is saved.
+          wip.fullyWip ? 'COMPLETED' : 'PLANNED',
+          wip.fullyWip ? requestUsername : null,
+          wip.fullyWip ? `Taken fully from WIP stock: ${wip.wipQty} pcs` : null
         ]
       );
 
@@ -15457,7 +15502,8 @@ app.post('/api/planning/create', async (req, res) => {
 
       results.push(ins.rows[0].id);
       generatedPlanIds.push(reservedPlanId);
-      createdApprovalPlans.push({
+      // A plan taken fully from WIP has no job card to approve.
+      if (!wip.fullyWip) createdApprovalPlans.push({
         id: ins.rows[0].id,
         plan_id: reservedPlanId,
         order_no: p.orderNo || null,
@@ -15923,6 +15969,7 @@ app.get('/api/planning/orders/:orderNo/batches', async (req, res) => {
         pb.batch_no,
         pb.batch_qty,
         pb.plan_qty,
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
         pb.mould_name,
         pb.mould_code,
         pb.machine,
@@ -15966,6 +16013,7 @@ app.get('/api/planning/orders/:orderNo/batches', async (req, res) => {
       const rowBatchQty = toNum(row.batch_qty) ?? 0;
       batch.batchQty = Math.max(batch.batchQty || 0, rowBatchQty);
       batch.planQty += toNum(row.plan_qty) ?? 0;
+      batch.wipQty = (batch.wipQty || 0) + (toNum(row.plan_wip_qty) ?? 0);
       if (!batch.createdAt || (row.created_at && new Date(row.created_at) < new Date(batch.createdAt))) {
         batch.createdAt = row.created_at;
         batch.createdBy = row.created_by || batch.createdBy;
@@ -15987,6 +16035,7 @@ app.get('/api/planning/orders/:orderNo/batches', async (req, res) => {
           colourName: detail.colourName || detail.itemColour || detail.itemName || '-',
           qty: toNum(detail.batchQty ?? detail.useQty ?? detail.qty) ?? rowBatchQty,
           planQty: toNum(detail.planQty) ?? 0,
+          wipQty: toNum(detail.wipQty) ?? 0,
           machine: row.machine || '-',
           createdBy: row.created_by || 'System',
           createdAt: row.created_at || null
@@ -16107,6 +16156,7 @@ app.get('/api/planning/orders/:orderNo/job-cards', async (req, res) => {
         COALESCE(pb.job_no, pb.batch_no) AS job_no,
         COALESCE(pb.job_qty, pb.batch_qty) AS job_qty,
         pb.plan_qty,
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
         pb.bal_qty,
         pb.colour_details,
         pb.mould_name,
@@ -16144,7 +16194,7 @@ app.get('/api/planning/orders/:orderNo/job-cards', async (req, res) => {
           COALESCE(SUM(jq), 0)::numeric AS jobbed_others
         FROM (
           SELECT DISTINCT ON (COALESCE(pb2.job_no, pb2.batch_no), pb2.our_code)
-            COALESCE(pb2.plan_qty, 0)::numeric              AS pq,
+            ${PLAN_COVER_SQL('pb2')}::numeric              AS pq,
             COALESCE(pb2.job_qty, pb2.batch_qty, 0)::numeric AS jq
           FROM plan_board pb2
           WHERE TRIM(COALESCE(pb2.order_no, '')) = TRIM(COALESCE(pb.order_no, ''))
@@ -16170,6 +16220,7 @@ app.get('/api/planning/orders/:orderNo/job-cards', async (req, res) => {
       jobNo: p.job_no != null ? Number(p.job_no) : null,
       jobQty: toNum(p.job_qty) ?? 0,
       planQty: toNum(p.plan_qty) ?? 0,
+      wipQty: toNum(p.plan_wip_qty) ?? 0,
       balQty: toNum(p.bal_qty) ?? 0,
       colourDetails: (() => {
         try {
@@ -16282,7 +16333,7 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
     if (!rowId) return res.json({ ok: false, error: 'Missing rowId' });
 
     const existingRows = await q(
-      'SELECT plan_id, order_no, plan_qty, bal_qty, job_qty, batch_qty, colour_details, mould_name, mould_code, item_code, item_name FROM plan_board WHERE id = $1',
+      'SELECT plan_id, order_no, plan_qty, plan_wip_qty, bal_qty, job_qty, batch_qty, colour_details, mould_name, mould_code, item_code, item_name FROM plan_board WHERE id = $1',
       [rowId]
     );
     if (!existingRows.length) return res.json({ ok: false, error: 'Plan not found' });
@@ -16297,9 +16348,18 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
         colourName: c.colourName || c.itemColour || c.colour || c.name || '-',
         planQty: Math.max(0, toNum(c.planQty ?? c.qty) ?? 0),
         batchQty: Math.max(0, toNum(c.batchQty ?? c.useQty) ?? 0),
-        consumptionRatioQty: toNum(c.consumptionRatioQty)
+        consumptionRatioQty: toNum(c.consumptionRatioQty),
+        ...(toNum(c.wipQty) != null ? { wipQty: Math.max(0, toNum(c.wipQty)) } : {})
       }));
+      let savedColours = before.colour_details;
+      if (typeof savedColours === 'string') { try { savedColours = JSON.parse(savedColours); } catch (_) { savedColours = []; } }
+      colourDetails = keepColourWip(colourDetails, savedColours);
     }
+    // planQty here is what the machine makes; pieces from WIP stock are kept beside it.
+    // null = no colour row says anything about WIP, so the saved plan_wip_qty stays.
+    const planWipQty = colourDetails && colourDetails.some((c) => c.wipQty != null)
+      ? colourDetails.reduce((s, c) => s + (c.wipQty || 0), 0)
+      : null;
 
     const colourPlanSum = colourDetails ? colourDetails.reduce((s, c) => s + (c.planQty || 0), 0) : null;
     const colourBatchSum = colourDetails ? colourDetails.reduce((s, c) => s + (c.batchQty || 0), 0) : null;
@@ -16366,7 +16426,7 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
                COALESCE(SUM(jq), 0)::numeric AS jobbed_others
              FROM (
                SELECT DISTINCT ON (COALESCE(pb.job_no, pb.batch_no), pb.our_code)
-                 COALESCE(pb.plan_qty, 0)::numeric                AS pq,
+                 ${PLAN_COVER_SQL('pb')}::numeric                AS pq,
                  COALESCE(pb.job_qty, pb.batch_qty, 0)::numeric   AS jq
                FROM plan_board pb
                WHERE TRIM(COALESCE(pb.order_no, '')) = TRIM($1)
@@ -16383,7 +16443,8 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
           const plannedOthers = toNum(otherRows[0]?.planned_others) ?? 0;
           const jobbedOthers = toNum(otherRows[0]?.jobbed_others) ?? 0;
 
-          const currentPlanQty = toNum(before.plan_qty) ?? 0;
+          const currentWipQty = toNum(before.plan_wip_qty) ?? 0;
+          const currentPlanQty = (toNum(before.plan_qty) ?? 0) + currentWipQty;
           const currentJobQty = toNum(before.job_qty ?? before.batch_qty) ?? 0;
           const maxPlanForThisPlan = planCeiling > 0
             ? Math.max(planCeiling - plannedOthers, currentPlanQty)
@@ -16403,12 +16464,12 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
           let overSrc = 0;
           if (colourDetails && colourDetails.length) {
             const jc = colourDetails.find((r) => (r.batchQty || 0) > maxJobForThisPlan);
-            const pc = colourDetails.find((r) => (r.planQty || 0) > maxPlanForThisPlan);
+            const pc = colourDetails.find((r) => (r.planQty || 0) + (r.wipQty || 0) > maxPlanForThisPlan);
             if (jc) { over = true; overLabel = 'Job Qty'; overVal = jc.batchQty; overCap = maxJobForThisPlan; overSrc = jobCeiling; }
-            else if (pc) { over = true; overLabel = 'Plan Qty'; overVal = pc.planQty; overCap = maxPlanForThisPlan; overSrc = planCeiling; }
+            else if (pc) { over = true; overLabel = 'Plan Qty'; overVal = pc.planQty + (pc.wipQty || 0); overCap = maxPlanForThisPlan; overSrc = planCeiling; }
           } else {
             const checkJob = jobQty != null ? jobQty : currentJobQty;
-            const checkPlan = planQty != null ? planQty : currentPlanQty;
+            const checkPlan = planQty != null ? planQty + currentWipQty : currentPlanQty;
             if (checkJob > maxJobForThisPlan) { over = true; overLabel = 'Job Qty'; overVal = checkJob; overCap = maxJobForThisPlan; overSrc = jobCeiling; }
             else if (checkPlan > maxPlanForThisPlan) { over = true; overLabel = 'Plan Qty'; overVal = checkPlan; overCap = maxPlanForThisPlan; overSrc = planCeiling; }
           }
@@ -16432,9 +16493,10 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
              batch_qty      = COALESCE($3, batch_qty),
              bal_qty        = COALESCE($4, bal_qty),
              colour_details = COALESCE($5::jsonb, colour_details),
+             plan_wip_qty   = COALESCE($6, plan_wip_qty),
              updated_at     = NOW()
        WHERE id = $1`,
-      [rowId, planQty, jobQty, balQty, colourDetails ? JSON.stringify(colourDetails) : null]
+      [rowId, planQty, jobQty, balQty, colourDetails ? JSON.stringify(colourDetails) : null, planWipQty]
     );
 
     await q(
@@ -16443,11 +16505,11 @@ app.post('/api/planning/superadmin-edit', async (req, res) => {
         rowId,
         JSON.stringify({
           before: {
-            plan_qty: before.plan_qty, bal_qty: before.bal_qty,
+            plan_qty: before.plan_qty, plan_wip_qty: before.plan_wip_qty, bal_qty: before.bal_qty,
             job_qty: before.job_qty, batch_qty: before.batch_qty,
             colour_details: before.colour_details
           },
-          after: { plan_qty: planQty, job_qty: jobQty, bal_qty: balQty, colour_details: colourDetails }
+          after: { plan_qty: planQty, plan_wip_qty: planWipQty, job_qty: jobQty, bal_qty: balQty, colour_details: colourDetails }
         }),
         actor.username || 'superadmin'
       ]
@@ -17184,7 +17246,7 @@ app.get('/api/planning/orders/:orderNo/history', async (req, res) => {
 
     const completedRows = await q(
       `SELECT pb.id, pb.mould_name, pb.mould_code AS mould_no, pb.machine,
-              pb.plan_id, pb.plan_qty,
+              pb.plan_id, pb.plan_qty, COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
               CASE WHEN $2::int IS NOT NULL AND pb.factory_id <> $2
                    THEN (SELECT f.name FROM factories f WHERE f.id = pb.factory_id) END AS transfer_at,
               -- plan_board.job_card_no is usually blank on completed plans, so fall back to
@@ -18339,7 +18401,7 @@ app.get('/api/planning/completed', async (req, res) => {
         const oNo = o.order_no;
         const rpt = await q(`SELECT COUNT(DISTINCT mould_name):: int as total FROM mould_planning_report WHERE or_jr_no = $1`, [oNo]);
         const totalMoulds = (rpt[0] && rpt[0].total) || 0;
-        const plans = await q(`SELECT mould_name, mould_code, machine, plan_qty, status, 'Planned' as type, updated_at as time, 'System' as user_name FROM plan_board WHERE order_no = $1`, [oNo]);
+        const plans = await q(`SELECT mould_name, mould_code, machine, plan_qty, COALESCE(plan_wip_qty, 0)::float8 AS plan_wip_qty, status, 'Planned' as type, updated_at as time, 'System' as user_name FROM plan_board WHERE order_no = $1`, [oNo]);
         const drops = await q(`SELECT mould_name, mould_no as mould_code, 'N/A' as machine, 0 as plan_qty, 'Dropped' as status, 'Dropped' as type, created_at as time, 'System' as user_name, remarks FROM planning_drops WHERE order_no = $1`, [oNo]);
         const details = [...plans, ...drops].sort((a, b) => new Date(a.time) - new Date(b.time));
         report.push({
@@ -18358,6 +18420,7 @@ app.get('/api/planning/completed', async (req, res) => {
           pb.mould_code AS "mouldCode",
           o.client_name AS "clientName",
           pb.plan_qty AS "planQty",
+          COALESCE(pb.plan_wip_qty, 0)::float8 AS "planWipQty",
           pb.completed_by AS "completedBy", pb.completed_at AS "completedAt",
           pb.remarks AS "remarks",
           ojr.job_card_no AS "jcNo",
@@ -18519,10 +18582,12 @@ app.get('/api/planning/colour-wise-completion', async (req, res) => {
       cd.forEach(c => {
         const colourName = String(c.colourName || c.itemColour || c.colour || c.name || '').trim();
         if (!colourName) return;
-        const planQty = Math.round(Number(c.planQty || c.batchQty || c.qty || 0));
+        const wipQty = Math.round(Number(c.wipQty || 0));
+        // A colour taken fully from WIP has a real 0 to make: no fallback to the job qty.
+        const planQty = Math.round(Number(wipQty > 0 ? c.planQty || 0 : c.planQty || c.batchQty || c.qty || 0));
         const producedQty = Math.round(planProd[colourName.toUpperCase()] || 0);
         const balQty = Math.max(0, planQty - producedQty);
-        const pct = planQty > 0 ? Math.round((producedQty / planQty) * 100) : 0;
+        const pct = planQty > 0 ? Math.round((producedQty / planQty) * 100) : (wipQty > 0 ? 100 : 0);
 
         result.push({
           planId: p.plan_id,
@@ -18532,6 +18597,7 @@ app.get('/api/planning/colour-wise-completion', async (req, res) => {
           status: p.status,
           colour: colourName,
           planQty,
+          wipQty,
           producedQty,
           balQty,
           pct
@@ -19227,6 +19293,7 @@ app.get('/api/planning/print-jc-plans', async (req, res) => {
         pb.our_code,
         pb.batch_no,
         pb.plan_qty,
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
         pb.mould_name,
         pb.mould_code,
         pb.machine,
@@ -19317,6 +19384,7 @@ app.get('/api/planning/job-card-approvals', async (req, res) => {
         pb.batch_no,
         pb.batch_qty,
         pb.plan_qty,
+        COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
         pb.consumption_ratio_qty,
         pb.mould_name,
         pb.mould_code,
@@ -19443,7 +19511,8 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
     let colours = colourDetails.map((c, idx) => ({
       sr_no: idx + 1,
       colour_name: c.colourName || c.itemColour || c.colour || c.color || c.name || '-',
-      colour_plan_qty: toNum(c.planQty ?? c.useQty ?? c.batchQty ?? c.qty) || 0
+      colour_plan_qty: toNum(c.planQty ?? c.useQty ?? c.batchQty ?? c.qty) || 0,
+      colour_wip_qty: toNum(c.wipQty) || 0
     })).filter(c => c.colour_plan_qty || c.colour_name !== '-');
 
     if (!colours.length) {
@@ -19496,6 +19565,7 @@ app.get('/api/planning/job-card-approvals/:id', async (req, res) => {
           batch_qty: plan.batch_qty || '',
           consumption_ratio_qty: plan.consumption_ratio_qty || '',
           plan_qty: plan.plan_qty || '',
+          plan_wip_qty: toNum(plan.plan_wip_qty) || 0,
           created_by: plan.created_by || '',
           checked_by: plan.jc_checked_by || '',
           approved_by: plan.jc_approved_by || '',
@@ -19841,6 +19911,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
           pb.mould_name,
           pb.mould_code,
           pb.plan_qty,
+          COALESCE(pb.plan_wip_qty, 0)::float8 AS plan_wip_qty,
           pb.batch_qty,
           pb.created_by,
           pb.created_at,
@@ -19987,7 +20058,11 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
        ORDER BY data ->> 'mould_item_code' ASC
     `;
 
-    let items = await q(sql, [or_jr_no, resolvedJc, jcFactoryId]);
+    // The ERP job card rows carry the full qty. With WIP stock used, the qty to make is
+    // only on the plan, so read the plan (below) instead.
+    let items = linkedPlan && linkedPlan.plan_wip_qty > 0
+      ? []
+      : await q(sql, [or_jr_no, resolvedJc, jcFactoryId]);
     let fallbackHeader = {};
 
     if (!items.length) {
@@ -20156,6 +20231,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
           colour_1: detail?.colourName || detail?.itemColour || colourInfo.itemColour || '',
           plan_qty: plannedQty,
           qty: plannedQty,
+          wip_qty: toNum(detail?.wipQty) ?? 0,
           no_of_cav: row.cavity || plan.mould_cavity || '',
           cavity: row.cavity || plan.mould_cavity || '',
           master_batch_1: ''
@@ -20172,6 +20248,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
         product_name: plan.item_name || plan.resolved_product_name || reportRows[0]?.product_name || '',
         fg_code: plan.resolved_fg_code || '',
         fg_qty: plan.resolved_fg_qty || '',
+        plan_wip_qty: toNum(plan.plan_wip_qty) || 0,
         fg_pack_size: plan.resolved_fg_pack_size || '',
         bom_type: plan.resolved_client_name || '',
         mould_no: plan.mould_code || reportRows[0]?.mould_no || '',
@@ -20298,6 +20375,7 @@ async function loadJobCardPrintData({ or_jr_no, jc_no, plan_id, our_code } = {},
     ) : [];
     const planHeader = linkedPlan ? {
       machine_name: linkedPlan.machine || '',
+      plan_wip_qty: linkedPlan.plan_wip_qty || 0,
       product_name: linkedPlan.item_name || '',
       mould_name: linkedPlan.mould_name || '',
       mould_no: linkedPlan.mould_code || '',
@@ -20524,6 +20602,10 @@ async function jobLabelSummary(job, factoryId) {
     else colours.push({ colour, item_name: itemName, plan_qty: qty });
   });
   let planQty = colours.reduce((s, c) => s + c.plan_qty, 0);
+  // Everything came from WIP stock: no fallback to the job qty, there is nothing to label.
+  if (!planQty && rows.some(isWipOnly)) {
+    throw jobCardPrintError(400, 'This job was taken fully from WIP stock. No labels to print.');
+  }
   if (!planQty) planQty = jobLabelNum(h.plan_qty) || jobLabelNum(h.fg_qty);
   if (!planQty) throw jobCardPrintError(400, 'Plan Qty is missing. Cannot calculate label quantity.');
 
@@ -31326,6 +31408,7 @@ WITH RankedPlans AS (
     pb.mould_name as "Mould",
     pb.plan_qty,
     pb.plan_qty as "PlanQty",
+    COALESCE(pb.plan_wip_qty, 0)::float8 as "PlanWipQty",
     -- Made so far on this plan, on every machine it ran on -- the same count as the
     -- DPR job detail popup (same order + plan id, soft-deleted rows left out).
     -- Without it the supervisor card always showed 0 made.

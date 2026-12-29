@@ -76,7 +76,8 @@ dbDescribe('factory transfers', () => {
         job_card_no TEXT, machine_priority TEXT, completed_by TEXT, completed_at TIMESTAMPTZ, job_card_date DATE,
         jc_checked_by TEXT, jc_checked_at TIMESTAMPTZ, jc_approved_by TEXT, jc_approved_at TIMESTAMPTZ,
         jc_rejected_by TEXT, jc_rejected_at TIMESTAMPTZ, ppc_remarks TEXT, moulding_remarks TEXT, jc_linked_at TIMESTAMPTZ,
-        jc_given_by TEXT, jc_given_at TIMESTAMPTZ, priority_set_by TEXT, priority_set_at TIMESTAMPTZ);
+        jc_given_by TEXT, jc_given_at TIMESTAMPTZ, priority_set_by TEXT, priority_set_at TIMESTAMPTZ,
+        remarks TEXT, plan_wip_qty NUMERIC);
       CREATE TABLE plan_transfers (
         id SERIAL PRIMARY KEY, order_no TEXT NOT NULL, mould_no TEXT NOT NULL, mould_name TEXT, item_code TEXT,
         item_name TEXT, client_name TEXT, qty NUMERIC NOT NULL, colour_details JSONB DEFAULT '[]'::jsonb,
@@ -222,6 +223,46 @@ dbDescribe('factory transfers', () => {
     expect((await send(10)).body.error).toMatch(/does not have this mould/);
     expect((await send(10, 2, 'op1')).status).toBe(403);
     expect((await as('post', '/api/plan-transfers', null, 1).send({})).status).toBe(401);
+  });
+
+  // WIP button in Create Plan: pieces already in WIP stock come off the machine plan.
+  const createPlan = async (over, user = 'ppc1') => {
+    await pool.query("UPDATE moulds SET moulding_sqn = '1'");
+    return as('post', '/api/planning/create', user, 1).send([{
+      plant: 'DUNGRA', machine: 'A-1', orderNo: 'OR-1', mouldName: 'Cap', mouldCode: 'M-1',
+      planQty: 1000, jobQty: 1000, mouldItemQty: 1000, wipQty: 200,
+      colourDetails: [{ colourName: 'RED', planQty: 600, wipQty: 200 }, { colourName: 'BLUE', planQty: 400 }], ...over
+    }]);
+  };
+
+  it('a plan of 1000 with 200 from WIP goes on the machine for 800 and covers the full 1000', async () => {
+    expect((await createPlan()).body).toEqual(expect.objectContaining({ ok: true }));
+    const { rows } = await pool.query('SELECT * FROM plan_board');
+    expect(rows).toHaveLength(1);
+    expect([+rows[0].plan_qty, +rows[0].bal_qty, +rows[0].plan_wip_qty, rows[0].status]).toEqual([800, 800, 200, 'PLANNED']);
+    expect(rows[0].colour_details.map((c) => [c.colourName, c.planQty, c.wipQty || 0])).toEqual([['RED', 400, 200], ['BLUE', 400, 0]]);
+    expect(await balance()).toBe(0);
+    expect((await send(1)).body.ok).toBe(false); // nothing is left to plan or send
+  });
+
+  it('a plan fully from WIP is saved as completed with nothing to make', async () => {
+    expect((await createPlan({ wipQty: 1000, colourDetails: [{ colourName: 'RED', planQty: 1000, wipQty: 1000 }] })).body.ok).toBe(true);
+    const { rows: [p] } = await pool.query('SELECT * FROM plan_board');
+    expect([+p.plan_qty, +p.plan_wip_qty, p.status]).toEqual([0, 1000, 'COMPLETED']);
+    expect(p.remarks).toMatch(/WIP stock: 1000 pcs/);
+    expect(await balance()).toBe(0);
+  });
+
+  it('refuses WIP above the plan, or a total that does not match the colours', async () => {
+    expect((await createPlan({ wipQty: 700, colourDetails: [{ colourName: 'RED', planQty: 600, wipQty: 700 }] })).body.ok).toBe(false);
+    expect((await createPlan({ wipQty: 150 })).body.ok).toBe(false);
+    expect((await pool.query('SELECT 1 FROM plan_board')).rows).toHaveLength(0);
+  });
+
+  it('a plan without WIP is saved as before', async () => {
+    expect((await createPlan({ wipQty: undefined, colourDetails: [{ colourName: 'RED', planQty: 1000 }] })).body.ok).toBe(true);
+    const { rows: [p] } = await pool.query('SELECT * FROM plan_board');
+    expect([+p.plan_qty, +(p.plan_wip_qty || 0), p.status]).toEqual([1000, 0, 'PLANNED']);
   });
 
   it('two sends share one balance', async () => {
