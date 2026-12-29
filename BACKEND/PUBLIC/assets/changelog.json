@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.313.0",
+  "latest": "1.314.0",
   "versions": [
+    {
+      "version": "1.314.0",
+      "date": "2026-12-29",
+      "title": "Store labels print straight on the label printer",
+      "modules": [
+        {
+          "app": "all",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "On the factory server, Store Stock labels print straight on the label printer without a print window. Press Print labels, choose Label printer, and set the printer once."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.313.0",
       "date": "2026-12-29",

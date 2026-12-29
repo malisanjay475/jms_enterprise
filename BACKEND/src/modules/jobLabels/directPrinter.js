@@ -304,4 +304,4 @@ async function sendTest(p, what) {
   return done;
 }
 
-module.exports = { isFactoryServer, cleanAddress, ensureSchema, getPrinter, savePrinter, isOn, stateFor, startWorker, sendTest, tick, readState };
+module.exports = { isFactoryServer, cleanAddress, ensureSchema, getPrinter, savePrinter, isOn, stateFor, startWorker, sendTest, tick, readState, sendAndWait };

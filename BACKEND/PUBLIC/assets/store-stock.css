@@ -167,6 +167,9 @@ table.sg tr.void td.nl { text-decoration: none; }
 .ss-ovl .lbl .inp { text-align: right; font-weight: 600; font-size: 18px; }
 .ss-ovl .pv { margin: 14px 0 0; padding: 12px; background: #e8f1f5; border-radius: 12px; overflow: hidden; }
 .ss-ovl .pv > div { transform-origin: 0 0; }
+.ss-ovl .pick { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .ss-ovl .pick input { width: 20px; height: 20px; accent-color: var(--acc); flex: none; }
+.ss-ovl .bad { color: var(--red); } #prL .btn { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; } #prL small { font-weight: 400; font-size: 13px; white-space: normal; text-align: left; }
+.ss-ovl progress { width: 100%; height: 12px; accent-color: var(--acc); } .ss-ovl .ss-grid + .ss-acts, .ss-ovl .ss-acts + .ss-grid { margin: 14px 0; }
 .sl, .sl * { box-sizing: border-box; }
 /* 99.5: a full 100 mm makes some printers feed an empty label after each one */
 .sl { width: 150mm; height: 99.5mm; padding: 3mm; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; line-height: 1.16; overflow: hidden; display: flex; flex-direction: column; border: 0; }

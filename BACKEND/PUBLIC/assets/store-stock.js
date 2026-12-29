@@ -575,11 +575,15 @@
     const list = (one) => rows.map((r, i) => ({ item_id: r.item_id, move_id: r.move_id, count: one ? 1 : Number($(`lb${i}`).value || 0) }));
     ask('Print labels, 150 x 100 mm', `${choose ? `<div class="fld"><label for="lbMv">For which inward?</label><select class="inp" id="lbMv">${choose.map((c, i) => `<option value="${i}">${esc(c.text)}</option>`).join('')}</select></div>` : ''}
       ${rows.map((r, i) => `<div class="lbl"><div><b>${esc(r.item_code)}</b> ${esc(r.name)}<small>${esc(r.info || '')}</small></div><div><small><label for="lb${i}">Labels</label></small><input class="inp" id="lb${i}" type="number" inputmode="numeric" min="0" max="200" value="1"></div></div>`).join('')}
-      <div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p>`, 'Print', async () => {
-      const { labels } = await post('/labels', { factory_id: rows[0].factory_id, list: list() });
-      setTimeout(() => { StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
+      <div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p><div class="note" id="lbPr"></div>`, 'Print', async () => {
+      if (choice().value === 'ask') { printerForm(factory, () => labelForm(rows, choose)); return false; }
+      const { labels } = await post('/labels', { factory_id: factory, list: list() });
+      const straight = choice().value === 'direct';
+      setTimeout(() => { if (straight) printDirect(factory, labels); else StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
       return true;
     });
+    const factory = rows[0].factory_id, choice = () => $('askF').querySelector('[name=pr]:checked') || { value: 'browser' };
+    printerNote(factory, () => labelForm(rows, choose));
     const preview = async () => {
       const mine = ++n;
       const r = await busy(null, () => post('/labels', { preview: true, factory_id: rows[0].factory_id, list: [list(true)[Math.max(0, rows.findIndex((r) => r.or))]] }));
@@ -593,6 +597,83 @@
     const q = $('lb0'); q.focus(); q.select();
     preview();
   }
+  // ---------------- direct printing: factory server -> label printer, no print window ----------------
+  const mayPrinter = () => R().adjust || R().master;
+  /** Where to print. The choice is kept in this browser. */
+  async function printerNote(factory, again) {
+    const el = $('lbPr'), old = localStorage.getItem('store_print') || '';
+    const opt = (v, text, on) => `<label class="pick"><input type="radio" name="pr" value="${v}" ${on ? 'checked' : ''}> <span>${text}</span></label>`;
+    if (!S.meta.direct) { el.innerHTML = 'The print window of this computer opens. To print directly on the label printer, open JMS on the factory server.'; return; }
+    el.textContent = 'Asking the label printer';
+    const r = await api('/printer' + qs({ factory }), { silentError: true }).catch((e) => ({ error: e.message }));
+    if ($('lbPr') !== el) return; // closed meanwhile
+    const p = r.printer, bad = r.error || (p && r.state && !r.state.ok && !r.state.busy ? r.state.text : '');
+    const direct = !!p && old !== 'browser';
+    el.innerHTML = `<b>Print on</b>${p ? opt('direct', `Label printer ${esc(p.host)}, <span class="${bad ? 'bad' : ''}">${esc(bad || (r.state && r.state.text) || 'Ready')}</span>`, direct) : r.error ? `<p class="bad">${esc(r.error)}</p>` : mayPrinter() ? opt('ask', 'Label printer, not set yet', false) : ''}
+      ${opt('browser', 'Print window of this computer', !direct)}${p && mayPrinter() ? '<button type="button" class="lnk" id="lbSet">Printer settings</button>' : ''}`;
+    const name = () => { $('askOk').textContent = $('askF').querySelector('[name=pr]:checked').value === 'ask' ? 'Set the printer' : 'Print'; };
+    el.onchange = (e) => { if (e.target.value !== 'ask') localStorage.setItem('store_print', e.target.value); name(); };
+    if ($('lbSet')) $('lbSet').onclick = () => printerForm(factory, again);
+    name();
+  }
+
+  /** Sends numbered labels to the printer and shows how far it is. Trying again uses the same numbers. */
+  async function printDirect(factory, labels) {
+    const word = (n) => `${n} label${n === 1 ? '' : 's'}`;
+    const box = (body, foot) => { $('askMd').innerHTML = `<h2 id="askT">Print ${word(labels.length)}</h2>${body}<div class="ss-foot">${foot}</div>`; $('ask').classList.add('on'); };
+    const close = () => $('ask').classList.remove('on');
+    const failed = (msg, left) => {
+      box(`<div class="note warn" role="alert"><b>${esc(msg)}</b>${left.length < labels.length ? `<br>${labels.length - left.length} of ${labels.length} are printed.` : ''}<br>Look which labels came out: ${esc(left[0].label_no)}${left.length > 1 ? ` to ${esc(left[left.length - 1].label_no)}` : ''} may be missing.</div>`,
+        `<button class="btn" id="pdX">Close</button><button class="btn" id="pdB">Use the print window</button><button class="btn pri" id="pdA">Print ${left.length < labels.length ? 'the other ' : ''}${left.length} again</button>`);
+      $('pdX').onclick = close; $('pdB').onclick = () => { close(); StoreLabel.print(left); }; $('pdA').onclick = () => printDirect(factory, left);
+    };
+    box('<div role="status"><p id="pdT">Connecting to the printer</p><progress id="pdP" max="1" value="0"></progress></div>', '<button class="btn" id="pdS" disabled>Stop</button>');
+    let job;
+    try { ({ job } = await post('/print', { factory_id: factory, label_nos: labels.map((l) => l.label_no) })); } catch (e) { failed(e.message, labels); return; }
+    $('pdS').disabled = false;
+    $('pdS').onclick = () => { $('pdS').disabled = true; post(`/print/${job.id}/stop`).catch(() => {}); };
+    let miss = 0;
+    while (!job.done) {
+      if ($('pdT')) { $('pdT').textContent = `${job.text}, ${job.printed} of ${job.total}`; $('pdP').value = job.printed / job.total; }
+      await new Promise((ok) => setTimeout(ok, 700));
+      try { ({ job } = await api(`/print/${job.id}`, { silentError: true })); miss = 0; } catch (e) { miss += 1; if (miss > 8 || /restarted/.test(e.message)) { failed(e.message, labels.slice(job.printed)); return; } }
+    }
+    if (job.error) { failed(job.error, labels.slice(job.printed)); return; }
+    close(); toast(`${word(job.total)} printed`, 'success');
+  }
+
+  /** The label printer of a factory: address, roll and fine setting. */
+  async function printerForm(factory, then) {
+    const r = await busy(null, () => api('/printer' + qs({ factory }), { silentError: true }));
+    if (!r) return;
+    const s = r.settings, nr = (k, l, step, min, max) => fld(k, l, s[k], `type="number" step="${step}" min="${min}" max="${max}"`);
+    ask(`Label printer, ${facName(factory)}`, `<div class="ss-grid">${fld('host', 'IP address of the printer', r.printer ? r.printer.host : '', 'inputmode="decimal" placeholder="192.168.1.50"')}
+        <div class="fld"><label>&nbsp;</label><button type="button" class="btn" id="prF"><i class="bi bi-search"></i> Find printers</button></div></div><div id="prL" class="ss-acts" role="status"></div>
+      <div class="ss-grid">${sel('dpi', 'Printer type', [[203, '203 dpi'], [300, '300 dpi'], [600, '600 dpi']], s.dpi)}${sel('turned', 'Label roll', [['1', '100 mm wide, 150 mm long'], ['0', '150 mm wide, 100 mm long']], s.turned ? '1' : '0')}
+      ${sel('flip', 'Direction', [['0', 'Normal'], ['1', 'Other way up']], s.flip ? '1' : '0')}${nr('gap', 'Space between labels (mm)', 0.5, 0, 20)}${nr('density', 'Darkness (0 to 15)', 1, 0, 15)}${nr('speed', 'Speed (2 to 6)', 1, 2, 6)}
+      ${nr('across', 'Move across the roll (mm)', 0.5, -10, 10)}${nr('along', 'Move along the roll (mm)', 0.5, -10, 10)}</div>
+      <p class="mut">Print is too small or cut off? Choose another dpi. Labels drift? Press Measure labels.</p>
+      <div class="ss-acts"><button type="button" class="btn" id="prT">Print a test label</button><button type="button" class="btn" id="prM">Measure labels</button></div>`, 'Save', async () => {
+      const x = await send(''); toast(`Saved. Printer: ${x.state.text}`, x.state.ok || x.state.busy ? 'success' : 'error'); localStorage.setItem('store_print', 'direct');
+      setTimeout(then, 50); return true;
+    });
+    const send = (what) => { const v = Object.fromEntries(new FormData($('askF'))); return post('/printer', { factory_id: factory, host: v.host, what, settings: { ...v, turned: v.turned === '1', flip: v.flip === '1' } }); };
+    $('prT').onclick = () => busy($('prT'), async () => {
+      let { job } = await send('test');
+      while (!job.done) { await new Promise((ok) => setTimeout(ok, 600)); ({ job } = await api(`/print/${job.id}`, { silentError: true })); }
+      if (job.error) throw new Error(job.error);
+      toast('Test label printed', 'success');
+    });
+    $('prM').onclick = () => busy($('prM'), async () => { await send('measure'); toast('The printer measured the labels', 'success'); });
+    $('prF').onclick = () => busy($('prF'), async () => {
+      $('prL').textContent = 'Looking in the factory network, about 3 seconds';
+      const { found } = await api('/printer/find' + qs({ factory }), { silentError: true }).catch((e) => { $('prL').textContent = ''; throw e; });
+      if (!$('prL')) return;
+      $('prL').innerHTML = found.length ? found.map((h) => `<button type="button" class="btn" data-h="${esc(h.host)}">${esc(h.host)}${h.name ? `<small>${esc(h.name)}</small>` : ''}</button>`).join('') : 'No label printer found. Is it on and connected to the factory network? You can also type its address.';
+      $('prL').onclick = (e) => { const h = e.target.closest('[data-h]'); if (h) $('k_host').value = h.dataset.h; };
+    });
+  }
+
   const labelRow = (m, x) => ({ item_id: m.item_id, item_code: x.item_code, name: x.name, factory_id: m.factory_id, move_id: m.id, or: m.or_jr_no, info: [m.slip_no, day(m.move_date), `${num(m.qty)} ${x.uom}`, m.or_jr_no || 'no OR number'].join(', ') });
   /** The labels of a slip just saved. */
   async function slipLabels(slip) {

@@ -131,3 +131,61 @@ test('the label shows the fields in the order the store asked for, and no size o
   expect([...html.matchAll(/<small>(.*?)<\/small><b[^>]*>(.*?)<\/b>/g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(['Item code: PM-1', 'Item name: BOX &lt;A&gt;', 'Specification: 7 PLY', 'OR number | JC number: JR/U/2627/1 | JC/U/2627/2', 'JC date: 26-12-2026',
     'Product name: Mug', 'Party type: General Trade', 'Vendor: V', 'Inward date: 28-12-2026', 'Printed: 28-12-2026 13:30:58']);
 });
+
+describe('direct printing on the label printer', () => {
+  const net = require('net');
+  const printer = require('../src/modules/store/storePrinter');
+  const { drawLabel, qrText } = require('../src/modules/store/storeLabelImage');
+  const x = { item_code: 'PM-1', name: 'BOX', spec: 'B+C & 5 PLY <2>', label_no: 'SL-000001', printed_at: '2026-12-28T08:00:58Z' };
+  const cut = Buffer.from('\r\nPRINT 1,1\r\n');
+
+  test('the printer name is read from its SNMP answer', () => {
+    const answer = (name) => Buffer.concat([Buffer.from('302902010004067075626c6963a21c02040a0b0c0d020100020100300e300c06082b06010201010100', 'hex'), Buffer.from([4, name.length]), Buffer.from(name)]);
+    expect(printer.readName(answer('MH341 Version: A2.15.104 EZD'))).toBe('MH341 Version: A2.15.104 EZD');
+    expect(printer.readName(Buffer.from('nonsense'))).toBeNull();
+  });
+  test('settings stay in the range of the printer', () => {
+    expect(printer.cleanSettings({ dpi: 7, density: 99, speed: 'x', gap: -1 })).toEqual({ dpi: 300, turned: true, flip: false, gap: 0, density: 15, speed: 3, across: 0, along: 0 });
+  });
+  test('the label is 150 x 100 mm with its frame, turned for the 100 mm roll', async () => {
+    expect(qrText(x)).toBe('PM-1 SL-000001');
+    const page = await drawLabel(x, 8);
+    expect([page.w, page.h]).toEqual([1200, 800]);
+    expect(page.data[400 * 1200 + 24]).toBe(0); // left line
+    expect(page.data[400 * 1200 + 8]).toBe(255); // margin
+    const job = printer.toTspl(page, printer.cleanSettings({ dpi: 203 }));
+    const head = 'CLS\r\nBITMAP 0,0,100,1200,0,';
+    expect(job.subarray(0, head.length).toString('latin1')).toBe(head);
+    expect(job.length).toBe(head.length + 100 * 1200 + cut.length);
+    // the left line of the label is the first line across the roll
+    expect(job[head.length + 24 * 100 + 50]).toBe(0);
+    expect(job[head.length + 8 * 100 + 50]).toBe(255);
+    expect(printer.setup(printer.cleanSettings({ dpi: 203 })).toString()).toMatch(/^SIZE 100 mm,150 mm\r\nGAP 3 mm,0 mm\r\n/);
+  });
+  test('waits for a busy printer, prints every label once, stops with a clear count', async () => {
+    let state = 0x20; let got = 0;
+    const s = net.createServer((c) => {
+      let b = Buffer.alloc(0);
+      c.on('error', () => {});
+      c.on('data', (d) => {
+        if (d.length === 3 && d[0] === 0x1b) { c.write(Buffer.from([state])); return; }
+        b = Buffer.concat([b, d]);
+        for (let i = b.indexOf(cut); i >= 0; i = b.indexOf(cut)) { got += 1; b = b.subarray(i + cut.length); }
+      });
+    });
+    await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+    const p = { host: '127.0.0.1', port: s.address().port, settings: printer.cleanSettings({ dpi: 203 }) };
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...x, label_no: `SL-00000${i}` }));
+    const a = printer.start(p, 1, six, 'me', { pollMs: 10 });
+    expect(printer.start(p, 1, six, 'me').error).toMatch(/other labels/);
+    expect(printer.jobOf(a.job.id, [2])).toBeNull();
+    setTimeout(() => { state = 0; }, 300);
+    await a.job.promise;
+    expect([got, a.job.printed, a.job.error]).toEqual([6, 6, '']);
+    state = 0x04;
+    const out = printer.start(p, 1, six, 'me', { pollMs: 10 });
+    await out.job.promise;
+    expect([got, out.job.printed, out.job.error]).toEqual([6, 0, 'Out of labels']);
+    await new Promise((ok) => s.close(ok));
+  });
+});
