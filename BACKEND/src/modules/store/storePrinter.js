@@ -223,7 +223,8 @@ async function run(job, p, labels, opts) {
     if (job.stop) throw stopped();
     const watch = async (st) => {
       job.text = st.ok || st.busy ? 'Printing' : `${st.text}. Printing goes on when this is solved`;
-      if (job.stop) throw new Error('Stopped. Labels already in the printer can still come out.');
+      // labels that are in the printer come out all the same: they are waited for and counted, unless it is in trouble
+      if (job.stop && !st.ok && !st.busy) throw new Error('Stopped. Labels already in the printer can still come out.');
     };
     for (let tries = 0; ; tries++) {
       try { await direct.sendAndWait(p, Buffer.concat(out), watch, { pollMs: 300, ...opts }); break; } catch (e) {

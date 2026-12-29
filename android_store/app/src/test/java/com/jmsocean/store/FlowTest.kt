@@ -3,6 +3,7 @@ package com.jmsocean.store
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import com.jmsocean.store.print.PrinterSettings
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -94,7 +95,35 @@ class FlowTest : AppHarness() {
         tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
         tap("Print 1 label"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
         tap("Stop"); until("stopped on the server") { fake.printStopped }
-        see("Labels already sent can still come out")
+        see("Stopped.")
+    }
+
+    @Test fun `after a stop only the labels that did not come out are printed`() {
+        fake.direct = true; fake.stopAfter = 99; fake.doneAtStop = 2
+        loginReady()
+        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
+        repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
+        tap("Print 3 labels"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
+        tap("Stop"); see("2 of 3 labels were sent"); see("Print the other 1")
+        fake.printStopped = false; fake.stopAfter = -1
+        tap("Print the other 1"); until("done") { settle(800); has("3 labels sent to the printer") }
+        assertEquals(fake.serverPrints[0].takeLast(1), fake.serverPrints[1])
+    }
+
+    @Test fun `the stock of all factories is gone when the login ends, also when it comes late`() {
+        loginReady()
+        val repo = StoreApp.instance.repo
+        tap("All stock"); see("Total stock"); assertTrue(repo.all.value.rows.isNotEmpty())
+        fake.expired = true; until("login") { settle(3000); has("Your login has expired") }
+        assertTrue(repo.all.value.rows.isEmpty())
+        field("Password").performTextReplacement("test")
+        rule.onAllNodes(hasText("Log in") and hasClickAction()).onLast().performScrollTo().performClick()
+        until("the login") { repo.me.value != null && repo.stock.value.loaded && !repo.stock.value.loading }
+        fake.slowAll = 800; val n = fake.stockAsked
+        val late = StoreApp.instance.scope.launch { repo.refreshAll() }
+        until("asked") { fake.stockAsked > n }
+        repo.expire(); until("answered") { late.isCompleted }
+        assertTrue(repo.all.value.rows.isEmpty()); assertFalse(repo.all.value.loading)
     }
 
     @Test fun `when the printer is cut off the rest is printed with the same numbers`() {
