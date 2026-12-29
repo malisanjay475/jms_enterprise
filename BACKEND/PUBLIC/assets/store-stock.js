@@ -271,6 +271,17 @@
   }
   const fld = (name, label, v, extra = '', cls = '') => `<div class="fld ${cls}"><label for="k_${name}">${label}</label><input class="inp" id="k_${name}" name="${name}" value="${esc(v)}" autocomplete="off" ${extra}></div>`;
   const sel = (name, label, list, v) => `<div class="fld"><label for="k_${name}">${label}</label><select class="inp" id="k_${name}" name="${name}">${list.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  /** Choose a party: "Select" leaves it blank (a transfer), a party of the item master, or another name. keep: an option for the party already known. */
+  const parties = () => uniq(S.rows.flatMap((x) => [x.vendor1, x.vendor2]));
+  const partyBox = (id, label, v, keep) => { const list = uniq([...parties(), v]); return `<div class="fld"><label for="${id}">${label}</label><select class="inp" id="${id}">
+      <option value="">Select (blank, for transfer)</option>${keep ? `<option value="keep" selected>${esc(keep)}</option>` : ''}${list.map((p) => `<option value="=${esc(p)}" ${p === v ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="other">Other, type the name</option></select>
+      <input class="inp" id="${id}T" maxlength="120" autocomplete="off" placeholder="Name of the party" aria-label="Name of the party" style="display:none;margin-top:8px"></div>`; };
+  function bindParty(id, set) {
+    const s = $(id), t = $(`${id}T`);
+    s.onchange = () => { const o = s.value === 'other'; t.style.display = o ? '' : 'none'; if (o) t.focus(); set(o ? t.value.trim() : s.value === 'keep' ? undefined : s.value.slice(1)); };
+    typing(t, () => { if (s.value === 'other') set(t.value.trim()); });
+    t.onchange = s.onchange;
+  }
   function placeForm(x, p) {
     const half = x.monthly_qty ? Math.ceil(x.monthly_qty / 2) : 0;
     const locs = locsOf(p.factory_id);
@@ -342,21 +353,21 @@
       return;
     }
     if (d.lines.length) d.lines.forEach((l) => { if (l.loc === undefined) l.loc = firstLoc(type, S.byId.get(l.item_id)); });
-    const parties = type === 'IN' ? uniq(S.rows.flatMap((x) => [x.vendor1, x.vendor2])) : ISSUE_TO;
     const f = (k, l, extra = '') => fld(k, l, h[k] || '', extra);
     const form = type === 'COUNT'
       ? `<p class="mut">Write what is on the rack now. JMS corrects the stock ${locsOf(entryFactory()).length ? 'of that location ' : ''}to it. Use this for the opening stock too.</p>${f('note', 'Remark', 'maxlength="300"')}`
-      : `${f('party', type === 'IN' ? 'Vendor / received from *' : 'Issued to *', 'list="dlParty" maxlength="120"')}
+      : `${type === 'IN' ? partyBox('inParty', 'Vendor / received from', h.party || '') : f('party', 'Issued to *', 'list="dlParty" maxlength="120"')}
         ${type === 'IN' ? f('ref_no', 'Challan / invoice no', 'maxlength="60"') + f('order_no', 'PO no', 'maxlength="60"') + f('person', 'Vehicle / brought by', 'maxlength="80"') : f('person', 'Taken by', 'maxlength="80"')}
         ${fld('move_date', 'Date', h.move_date, `type="date" max="${today()}" min="${plus(today(), -S.meta.back_days)}"`)}${f('note', 'Remark', 'maxlength="300"')}`;
     $('view').innerHTML = `${S.done && S.done.type === type ? `<div class="note good"><b>${esc(S.done.slip)}</b> saved: ${S.done.n} item${S.done.n > 1 ? 's' : ''}. <button class="lnk" data-slip="${esc(S.done.slip)}">See the slip</button>${type === 'IN' && mayLabel() ? ` or <button class="lnk" data-sliplab="${esc(S.done.slip)}">print its labels</button>` : ''}</div>` : ''}
       <div class="entry"><section class="card"><h2>${T.label}, ${esc(facName(entryFactory()))}</h2>
         <div class="scan"><div class="find"><i class="bi bi-qr-code-scan"></i><input class="inp" id="scan" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Scan the label, or type code / name / product" aria-label="Scan or search an item"><div class="sug" id="sug" hidden></div></div><button class="btn" id="bCam" aria-label="Scan with the camera"><i class="bi bi-camera"></i><span>Camera</span></button></div>
         <div id="lines"></div></section>
-      <section class="card side"><form id="head">${form}</form><datalist id="dlParty">${parties.map((p) => `<option value="${esc(p)}">`).join('')}</datalist><button class="btn pri save" id="bSave">Save</button></section></div>`;
+      <section class="card side"><form id="head">${form}</form><datalist id="dlParty">${ISSUE_TO.map((p) => `<option value="${esc(p)}">`).join('')}</datalist><button class="btn pri save" id="bSave">Save</button></section></div>`;
     S.done = null;
     $('head').oninput = (e) => { if (e.target.name) h[e.target.name] = e.target.value; };
     $('head').onsubmit = (e) => e.preventDefault();
+    if (type === 'IN') bindParty('inParty', (v) => { h.party = v; d.partySet = true; });
     picker($('scan'), $('sug'), (x, scanned, label) => addLine(type, x, scanned, label));
     $('bCam').onclick = () => camera((x, label) => addLine(type, x, true, label));
     $('bSave').onclick = () => save(type);
@@ -479,7 +490,8 @@
       l.loc = firstLoc(type, x);
       d.lines.unshift(l);
     }
-    if (type === 'IN' && !d.head.party && x.vendor1) { d.head.party = x.vendor1; const p = document.querySelector('#head [name=party]'); if (p) p.value = x.vendor1; }
+    // the vendor of the first item, until a person chooses; "Select" stays blank
+    if (type === 'IN' && !d.partySet && !d.head.party && x.vendor1) { d.head.party = x.vendor1; if ($('inParty')) $('inParty').value = `=${x.vendor1}`; }
     if (!$('lines')) return; // the factory is not chosen yet: the line waits in the draft
     drawLines(type);
     focusQty(l);
@@ -510,7 +522,8 @@
     const used = locsOf(entryFactory()).length > 0;
     const noLoc = used && d.lines.find((l) => l.loc === undefined);
     if (noLoc) { toast(`Choose the location of ${S.byId.get(noLoc.item_id).item_code}`, 'error'); lineEl(noLoc).querySelector('.loc').focus(); return; }
-    if (type !== 'COUNT' && !String(d.head.party || '').trim()) { toast(type === 'IN' ? 'Enter the vendor' : 'Enter who it is issued to', 'error'); document.querySelector('#head [name=party]').focus(); return; }
+    if (type === 'IN' && $('inParty').value === 'other' && !d.head.party) { toast('Type the name of the party, or choose Select for a transfer', 'error'); $('inPartyT').focus(); return; }
+    if (type === 'OUT' && !String(d.head.party || '').trim()) { toast('Enter who it is issued to', 'error'); document.querySelector('#head [name=party]').focus(); return; }
     if (type !== 'COUNT') {
       const orEl = (l) => { const el = lineEl(l); if (el) el.querySelector(l.order ? '[data-jc]' : '.or').focus(); };
       // the answer about a scanned label may still be on its way; without it the outward would lose its order
@@ -672,28 +685,116 @@
    * choose: other inward entries of the one item, to pick from.
    */
   function labelForm(rows, choose) {
-    let n = 0;
-    const list = (one) => rows.map((r, i) => ({ item_id: r.item_id, move_id: r.move_id, count: one ? 1 : Number($(`lb${i}`).value || 0) }));
+    let n = 0, vendor; // undefined: as on the entry or the item
+    const list = (one) => rows.map((r, i) => ({ item_id: r.item_id, move_id: r.move_id, vendor, count: one ? 1 : Number($(`lb${i}`).value || 0) }));
     ask('Print labels, 150 x 100 mm', `${choose ? `<div class="fld"><label for="lbMv">For which inward?</label><select class="inp" id="lbMv">${choose.map((c, i) => `<option value="${i}">${esc(c.text)}</option>`).join('')}</select></div>` : ''}
       ${rows.map((r, i) => `<div class="lbl"><div><b>${esc(r.item_code)}</b> ${esc(r.name)}<small>${esc(r.info || '')}</small></div><div><small><label for="lb${i}">Labels</label></small><input class="inp" id="lb${i}" type="number" inputmode="numeric" min="0" max="200" value="1"></div></div>`).join('')}
-      <div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p>`, 'Print', async () => {
-      const { labels } = await post('/labels', { factory_id: rows[0].factory_id, list: list() });
-      setTimeout(() => { StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
+      ${partyBox('lbVen', 'Vendor on the label', '', 'As on each entry')}<div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p><div class="note" id="lbPr"></div>`, 'Print', async () => {
+      if (choice().value === 'ask') { printerForm(factory, () => labelForm(rows, choose)); return false; }
+      if ($('lbVen').value === 'other' && !$('lbVenT').value.trim()) throw new Error('Type the name of the party, or choose Select to leave it blank.');
+      if ($('lbVen').value === 'other') vendor = $('lbVenT').value.trim();
+      const { labels } = await post('/labels', { factory_id: factory, list: list() });
+      const straight = choice().value === 'direct';
+      setTimeout(() => { if (straight) printDirect(factory, labels); else StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
       return true;
     });
+    const factory = rows[0].factory_id, choice = () => $('askF').querySelector('[name=pr]:checked') || { value: 'browser' };
+    printerNote(factory, () => labelForm(rows, choose));
     const preview = async () => {
       const mine = ++n;
       const r = await busy(null, () => post('/labels', { preview: true, factory_id: rows[0].factory_id, list: [list(true)[Math.max(0, rows.findIndex((r) => r.or))]] }));
       const pv = $('lbPv');
       if (!r || !pv || mine !== n) return;
+      if (vendor === undefined && rows.length === 1) { // show the party that is known already
+        const v = r.labels[0].vendor, k = $('lbVen').querySelector('[value=keep]');
+        k.textContent = v || 'As on the entry'; k.hidden = !v; [...$('lbVen').options].forEach((o) => { if (o.value[0] === '=') o.hidden = o.value === `=${v}`; }); $('lbVen').value = v ? 'keep' : '';
+      }
       pv.innerHTML = `<div>${StoreLabel.label(r.labels[0])}</div>`;
       const el = pv.firstChild.firstChild, k = Math.min(1, (pv.clientWidth - 24) / el.offsetWidth);
       pv.firstChild.style.transform = `scale(${k})`; pv.firstChild.style.width = `${el.offsetWidth}px`; pv.style.height = `${el.offsetHeight * k + 24}px`;
     };
     if (choose) $('lbMv').onchange = () => { Object.assign(rows[0], choose[Number($('lbMv').value)]); preview(); };
+    bindParty('lbVen', (v) => { vendor = v; preview(); });
     const q = $('lb0'); q.focus(); q.select();
     preview();
   }
+  // ---------------- direct printing: factory server -> label printer, no print window ----------------
+  const mayPrinter = () => R().adjust || R().master;
+  /** Where to print. The choice is kept in this browser. */
+  async function printerNote(factory, again) {
+    const el = $('lbPr'), old = localStorage.getItem('store_print') || '';
+    const opt = (v, text, on) => `<label class="pick"><input type="radio" name="pr" value="${v}" ${on ? 'checked' : ''}> <span>${text}</span></label>`;
+    if (!S.meta.direct) { el.innerHTML = 'The print window of this computer opens. To print directly on the label printer, open JMS on the factory server.'; return; }
+    el.textContent = 'Asking the label printer';
+    const r = await api('/printer' + qs({ factory }), { silentError: true }).catch((e) => ({ error: e.message }));
+    if ($('lbPr') !== el) return; // closed meanwhile
+    const p = r.printer, bad = r.error || (p && r.state && !r.state.ok && !r.state.busy ? r.state.text : '');
+    const direct = !!p && old !== 'browser';
+    el.innerHTML = `<b>Print on</b>${p ? opt('direct', `Label printer ${esc(p.host)}, <span class="${bad ? 'bad' : ''}">${esc(bad || (r.state && r.state.text) || 'Ready')}</span>`, direct) : r.error ? `<p class="bad">${esc(r.error)}</p>` : mayPrinter() ? opt('ask', 'Label printer, not set yet', false) : ''}
+      ${opt('browser', 'Print window of this computer', !direct)}${p && mayPrinter() ? '<button type="button" class="lnk" id="lbSet">Printer settings</button>' : ''}`;
+    const name = () => { $('askOk').textContent = $('askF').querySelector('[name=pr]:checked').value === 'ask' ? 'Set the printer' : 'Print'; };
+    el.onchange = (e) => { if (e.target.value !== 'ask') localStorage.setItem('store_print', e.target.value); name(); };
+    if ($('lbSet')) $('lbSet').onclick = () => printerForm(factory, again);
+    name();
+  }
+
+  /** Sends numbered labels to the printer and shows how far it is. Trying again uses the same numbers. */
+  async function printDirect(factory, labels) {
+    const word = (n) => `${n} label${n === 1 ? '' : 's'}`;
+    const box = (body, foot) => { $('askMd').innerHTML = `<h2 id="askT">Print ${word(labels.length)}</h2>${body}<div class="ss-foot">${foot}</div>`; $('ask').classList.add('on'); };
+    const close = () => $('ask').classList.remove('on');
+    const failed = (msg, left) => {
+      box(`<div class="note warn" role="alert"><b>${esc(msg)}</b>${left.length < labels.length ? `<br>${labels.length - left.length} of ${labels.length} are printed.` : ''}<br>Look which labels came out: ${esc(left[0].label_no)}${left.length > 1 ? ` to ${esc(left[left.length - 1].label_no)}` : ''} may be missing.</div>`,
+        `<button class="btn" id="pdX">Close</button><button class="btn" id="pdB">Use the print window</button><button class="btn pri" id="pdA">Print ${left.length < labels.length ? 'the other ' : ''}${left.length} again</button>`);
+      $('pdX').onclick = close; $('pdB').onclick = () => { close(); StoreLabel.print(left); }; $('pdA').onclick = () => printDirect(factory, left);
+    };
+    box('<div role="status"><p id="pdT">Connecting to the printer</p><progress id="pdP" max="1" value="0"></progress></div>', '<button class="btn" id="pdS" disabled>Stop</button>');
+    let job;
+    try { ({ job } = await post('/print', { factory_id: factory, label_nos: labels.map((l) => l.label_no) })); } catch (e) { failed(e.message, labels); return; }
+    $('pdS').disabled = false;
+    $('pdS').onclick = () => { $('pdS').disabled = true; post(`/print/${job.id}/stop`).catch(() => {}); };
+    let miss = 0;
+    while (!job.done) {
+      if ($('pdT')) { $('pdT').textContent = `${job.text}, ${job.printed} of ${job.total}`; $('pdP').value = job.printed / job.total; }
+      await new Promise((ok) => setTimeout(ok, 700));
+      try { ({ job } = await api(`/print/${job.id}`, { silentError: true })); miss = 0; } catch (e) { miss += 1; if (miss > 8 || /restarted/.test(e.message)) { failed(e.message, labels.slice(job.printed)); return; } }
+    }
+    if (job.error) { failed(job.error, labels.slice(job.printed)); return; }
+    close(); toast(`${word(job.total)} printed`, 'success');
+  }
+
+  /** The label printer of a factory: address, roll and fine setting. */
+  async function printerForm(factory, then) {
+    const r = await busy(null, () => api('/printer' + qs({ factory }), { silentError: true }));
+    if (!r) return;
+    const s = r.settings, nr = (k, l, step, min, max) => fld(k, l, s[k], `type="number" step="${step}" min="${min}" max="${max}"`);
+    ask(`Label printer, ${facName(factory)}`, `<div class="ss-grid">${fld('host', 'IP address of the printer', r.printer ? r.printer.host : '', 'inputmode="decimal" placeholder="192.168.1.50"')}
+        <div class="fld"><label>&nbsp;</label><button type="button" class="btn" id="prF"><i class="bi bi-search"></i> Find printers</button></div></div><div id="prL" class="ss-acts" role="status"></div>
+      <div class="ss-grid">${sel('dpi', 'Printer type', [[203, '203 dpi'], [300, '300 dpi'], [600, '600 dpi']], s.dpi)}${sel('turned', 'Label roll', [['1', '100 mm wide, 150 mm long'], ['0', '150 mm wide, 100 mm long']], s.turned ? '1' : '0')}
+      ${sel('flip', 'Direction', [['0', 'Normal'], ['1', 'Other way up']], s.flip ? '1' : '0')}${nr('gap', 'Space between labels (mm)', 0.5, 0, 20)}${nr('density', 'Darkness (0 to 15)', 1, 0, 15)}${nr('speed', 'Speed (2 to 6)', 1, 2, 6)}
+      ${nr('across', 'Move across the roll (mm)', 0.5, -10, 10)}${nr('along', 'Move along the roll (mm)', 0.5, -10, 10)}</div>
+      <p class="mut">Print is too small or cut off? Choose another dpi. Labels drift? Press Measure labels.</p>
+      <div class="ss-acts"><button type="button" class="btn" id="prT">Print a test label</button><button type="button" class="btn" id="prM">Measure labels</button></div>`, 'Save', async () => {
+      const x = await send(''); toast(`Saved. Printer: ${x.state.text}`, x.state.ok || x.state.busy ? 'success' : 'error'); localStorage.setItem('store_print', 'direct');
+      setTimeout(then, 50); return true;
+    });
+    const send = (what) => { const v = Object.fromEntries(new FormData($('askF'))); return post('/printer', { factory_id: factory, host: v.host, what, settings: { ...v, turned: v.turned === '1', flip: v.flip === '1' } }); };
+    $('prT').onclick = () => busy($('prT'), async () => {
+      let { job } = await send('test');
+      while (!job.done) { await new Promise((ok) => setTimeout(ok, 600)); ({ job } = await api(`/print/${job.id}`, { silentError: true })); }
+      if (job.error) throw new Error(job.error);
+      toast('Test label printed', 'success');
+    });
+    $('prM').onclick = () => busy($('prM'), async () => { await send('measure'); toast('The printer measured the labels', 'success'); });
+    $('prF').onclick = () => busy($('prF'), async () => {
+      $('prL').textContent = 'Looking in the factory network, about 3 seconds';
+      const { found } = await api('/printer/find' + qs({ factory }), { silentError: true }).catch((e) => { $('prL').textContent = ''; throw e; });
+      if (!$('prL')) return;
+      $('prL').innerHTML = found.length ? found.map((h) => `<button type="button" class="btn" data-h="${esc(h.host)}">${esc(h.host)}${h.name ? `<small>${esc(h.name)}</small>` : ''}</button>`).join('') : 'No label printer found. Is it on and connected to the factory network? You can also type its address.';
+      $('prL').onclick = (e) => { const h = e.target.closest('[data-h]'); if (h) $('k_host').value = h.dataset.h; };
+    });
+  }
+
   const labelRow = (m, x) => ({ item_id: m.item_id, item_code: x.item_code, name: x.name, factory_id: m.factory_id, move_id: m.id, or: m.or_jr_no, info: [m.slip_no, day(m.move_date), `${num(m.qty)} ${x.uom}`, m.or_jr_no || 'no OR number'].join(', ') });
   /** The labels of a slip just saved. */
   async function slipLabels(slip) {

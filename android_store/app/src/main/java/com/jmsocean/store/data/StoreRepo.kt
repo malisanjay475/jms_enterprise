@@ -22,6 +22,8 @@ data class StockList(
     val loading: Boolean = false, val loaded: Boolean = false, val error: String? = null,
     val locations: List<Location> = emptyList(), val stamp: String = ""
 ) {
+    /** The parties of the item master, to choose from. */
+    val vendors: List<String> by lazy { rows.flatMap { listOf(it.vendor1, it.vendor2) }.filter { it.isNotBlank() }.distinct().sorted() }
     /** Locations that can be chosen. None: the factory works without locations. */
     val active: List<Location> = locations.filter { it.active }
     val located get() = active.isNotEmpty()
@@ -193,8 +195,17 @@ class StoreRepo(private val session: Session) {
     /** Preview: one label without a number, nothing is saved. Otherwise every label gets its own number. */
     suspend fun labels(factory: Int, list: List<LabelLine>, preview: Boolean): List<Label> = post<Labels>("labels", buildJsonObject {
         put("factory_id", factory); put("preview", preview)
-        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count) } } }
+        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count); l.vendor?.let { v -> put("vendor", v.trim()) } } } }
     }).labels
+
+    /** The printer of the factory, or null: this server has none, or cannot reach one. */
+    suspend fun factoryPrinter(): FactoryPrinterAnswer? = if (_me.value?.direct != true) null else get<FactoryPrinterAnswer>("printer", "factory" to fid).takeIf { it.printer != null }
+    /** The factory server prints labels that have their number. */
+    suspend fun printOnServer(factory: Int, nos: List<String>): ServerPrint = post<ServerPrintAnswer>("print", buildJsonObject {
+        put("factory_id", factory); putJsonArray("label_nos") { nos.forEach { add(it) } }
+    }).job
+    suspend fun printState(id: String): ServerPrint = get<ServerPrintAnswer>("print/$id").job
+    suspend fun stopPrint(id: String) { post<ServerPrintAnswer>("print/$id/stop", buildJsonObject {}) }
 
     /** Reads the order of a line in OR-JR Status. */
     suspend fun look(l: DraftLine) {
@@ -263,7 +274,6 @@ class StoreRepo(private val session: Session) {
         val miss = d.lines.firstOrNull { l -> readQty(l.qty).let { it == null || (it == 0.0 && d.type != MoveType.COUNT) } }
         if (miss != null) return "Enter the quantity of ${codeOf(miss)}."
         if (_stock.value.located) d.lines.firstOrNull { it.loc == null }?.let { return "Choose the location of ${codeOf(it)}." }
-        if (d.type == MoveType.IN && d.party.isBlank()) return "Enter the vendor."
         if (d.type == MoveType.OUT && d.party.isBlank()) return "Enter who it is issued to."
         return null
     }
@@ -291,4 +301,4 @@ class StoreRepo(private val session: Session) {
     })
 }
 
-data class LabelLine(val item: Int, val move: Int?, val count: Int)
+data class LabelLine(val item: Int, val move: Int?, val count: Int, /** null: as on the entry or the item; blank: none, a transfer. */ val vendor: String? = null)

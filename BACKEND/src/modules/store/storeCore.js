@@ -184,6 +184,7 @@ function ensureSchema(pool) {
       CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_id_store_labels ON store_labels (sync_id);
       CREATE UNIQUE INDEX IF NOT EXISTS uq_store_labels_no ON store_labels (label_no);
       CREATE INDEX IF NOT EXISTS idx_store_labels_move ON store_labels (move_sync_id);
+      ALTER TABLE store_labels ADD COLUMN IF NOT EXISTS vendor TEXT; -- chosen while printing; '' = left blank, NULL = the one of the entry or item
       -- a new database can lack this column of OR-JR Status; checked first so a live table is never locked
       DO $$ BEGIN
         IF to_regclass('or_jr_report') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('or_jr_report') AND attname = 'is_deleted' AND NOT attisdropped)

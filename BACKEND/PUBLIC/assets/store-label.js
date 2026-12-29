@@ -36,8 +36,9 @@
     }
     return min;
   }
-  const cell = (cls, label, v, w, h, max, min) => `<div class="${cls}"><small>${label}</small><b style="font-size:${pt(v, w, h, max, min)}pt">${esc(v) || '-'}</b></div>`;
-  /** The phone app draws the same label (android_store, LabelArt.kt): when one changes, change the other. */
+  // a label without a vendor (a transfer) has that box empty
+  const cell = (cls, label, v, w, h, max, min) => `<div class="${cls}"><small>${label}</small><b style="font-size:${pt(v, w, h, max, min)}pt">${esc(v) || (label === 'Vendor' ? '' : '-')}</b></div>`;
+  /** The factory server (storeLabelImage.js) and the phone app (android_store, LabelArt.kt) draw the same label: when one changes, change the others. */
   function label(x) {
     return `<div class="sl"><div class="sl-top"><div class="sl-qr">${qr(code(x))}<span>${esc(x.label_no) || 'New number'}</span></div>
       <div class="sl-item">${cell('', 'Item code', x.item_code, 98, 8, 25, 12)}${cell('', 'Item name', x.name, 98, 13.2, 16, 7)}${cell('', 'Specification', x.spec, 98, 13.2, 13, 6)}</div></div>

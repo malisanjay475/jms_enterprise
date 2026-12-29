@@ -36,6 +36,8 @@ data class Done(val slip: String, val items: Int)
 class Draft(val type: MoveType) {
     val lines = mutableStateListOf<DraftLine>()
     var party by mutableStateOf("")
+    /** A person chose the party; blank is a transfer. */
+    var partySet by mutableStateOf(false)
     var challan by mutableStateOf("")
     var po by mutableStateOf("")
     var person by mutableStateOf("")
@@ -50,7 +52,7 @@ class Draft(val type: MoveType) {
     val locked get() = saving || unsure
 
     fun clear() {
-        lines.clear(); party = ""; challan = ""; po = ""; person = ""; note = ""; date = today(); unsure = false; saving = false; problem = null; done = null
+        lines.clear(); party = ""; partySet = false; challan = ""; po = ""; person = ""; note = ""; date = today(); unsure = false; saving = false; problem = null; done = null
     }
 
     /** Adds the item (or finds its line) and returns the line. */
@@ -66,7 +68,7 @@ class Draft(val type: MoveType) {
             val last = lines.firstOrNull()
             val o = last?.order
             if (o != null && x.used_for.any { codeKey(it.substringBefore(' ')) == codeKey(o.product_code) }) { l.orNo = o.or_jr_no.removePrefix(prefix); l.jobCard = last.jobCard }
-            if (party.isBlank()) party = x.vendor1
+            if (party.isBlank() && !partySet) party = x.vendor1
         }
         l.loc = firstLoc(x, s)
         lines.add(0, l)

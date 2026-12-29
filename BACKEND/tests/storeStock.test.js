@@ -132,6 +132,114 @@ test('the label shows the fields in the order the store asked for, and no size o
     'Product name: Mug', 'Party type: General Trade', 'Vendor: V', 'Inward date: 28-12-2026', 'Printed: 28-12-2026 13:30:58']);
 });
 
+describe('direct printing on the label printer', () => {
+  const net = require('net');
+  const printer = require('../src/modules/store/storePrinter');
+  const { drawLabel, qrText } = require('../src/modules/store/storeLabelImage');
+  const x = { item_code: 'PM-1', name: 'BOX', spec: 'B+C & 5 PLY <2>', label_no: 'SL-000001', printed_at: '2026-12-28T08:00:58Z' };
+  const cut = Buffer.from('\r\nPRINT 1,1\r\n');
+
+  test('the printer name is read from its SNMP answer', () => {
+    const answer = (name) => Buffer.concat([Buffer.from('302902010004067075626c6963a21c02040a0b0c0d020100020100300e300c06082b06010201010100', 'hex'), Buffer.from([4, name.length]), Buffer.from(name)]);
+    expect(printer.readName(answer('MH341 Version: A2.15.104 EZD'))).toBe('MH341 Version: A2.15.104 EZD');
+    expect(printer.readName(Buffer.from('nonsense'))).toBeNull();
+  });
+  test('settings stay in the range of the printer', () => {
+    expect(printer.cleanSettings({ dpi: 7, density: 99, speed: 'x', gap: -1 })).toEqual({ dpi: 300, turned: true, flip: false, gap: 0, density: 15, speed: 3, across: 0, along: 0 });
+  });
+  test('the label is 150 x 100 mm with its frame, turned for the 100 mm roll', async () => {
+    expect(qrText(x)).toBe('PM-1 SL-000001');
+    const page = await drawLabel(x, 8);
+    expect([page.w, page.h]).toEqual([1200, 800]);
+    expect(page.data[400 * 1200 + 24]).toBe(0); // left line
+    expect(page.data[400 * 1200 + 8]).toBe(255); // margin
+    const job = printer.toTspl(page, printer.cleanSettings({ dpi: 203 }));
+    const head = 'CLS\r\nBITMAP 0,0,100,1200,0,';
+    expect(job.subarray(0, head.length).toString('latin1')).toBe(head);
+    expect(job.length).toBe(head.length + 100 * 1200 + cut.length);
+    // the left line of the label is the first line across the roll
+    expect(job[head.length + 24 * 100 + 50]).toBe(0);
+    expect(job[head.length + 8 * 100 + 50]).toBe(255);
+    expect(printer.setup(printer.cleanSettings({ dpi: 203 })).toString()).toMatch(/^SIZE 100 mm,150 mm\r\nGAP 3 mm,0 mm\r\n/);
+  });
+  test('a label without a vendor has an empty vendor box, not a dash', async () => {
+    const ink = async (vendor) => { const p = await drawLabel({ ...x, vendor }, 8); let n = 0; for (let r = 87 * 8; r < 95 * 8; r++) for (let c = 5 * 8; c < 62 * 8; c++) if (p.data[r * p.w + c] < 128) n += 1; return n; };
+    expect(await ink('')).toBe(0);
+    expect(await ink('SAMPLE')).toBeGreaterThan(100);
+  });
+  /** What the server processes share: the job table and the lock of the printer. */
+  const sharedDb = () => {
+    const rows = []; let holder = null; const seen = { locks: 0 };
+    const live = (r) => !r.done && r.alive !== false;
+    const query = (who) => async (sql, v = []) => {
+      const out = (list) => ({ rows: list });
+      if (/^CREATE|^DELETE/.test(sql)) return out([]);
+      if (sql.includes('pg_try_advisory_lock')) { const ok = !holder; if (ok) { holder = who; seen.locks += 1; } return out([{ ok }]); }
+      if (sql.includes('pg_advisory_unlock')) { if (holder === who) holder = null; return out([]); }
+      if (sql.startsWith('INSERT')) { rows.push({ id: v[0], seq: rows.length + 1, factory_id: v[1], address: v[2], total: v[4], text: v[5], printed: 0, done: false, error: '', stop: false }); return out([{ seq: rows.length }]); }
+      if (sql.includes('COUNT(*)')) return out([{ n: rows.filter((r) => r.address === v[0] && live(r)).length }]);
+      if (sql.includes('SELECT 1 FROM')) return out(rows.filter((r) => r.address === v[0] && live(r) && (v[1] === undefined || r.seq < v[1])).slice(0, 1));
+      const r = rows.find((j) => j.id === v[0]);
+      if (sql.includes('SET stop = true')) { if (v[1].includes(r.factory_id)) r.stop = true; return out([]); }
+      if (sql.includes('SET printed = $2, text')) { Object.assign(r, { printed: v[1], text: v[2] }); return out([{ stop: r.stop }]); }
+      if (sql.includes('SET printed = $2, error')) { Object.assign(r, { printed: v[1], error: v[2], text: '', done: true }); return out([]); }
+      if (sql.includes('SELECT id, total')) return out(r && v[1].includes(r.factory_id) && (r.done || live(r)) ? [{ ...r }] : []);
+      throw new Error(`not expected: ${sql}`);
+    };
+    const pool = () => ({ query: query(null), connect: async () => { const me = {}; return { query: query(me), on() {}, removeListener() {}, release() {} }; } });
+    return { rows, pool, seen };
+  };
+  const otherProcess = () => { let m; jest.isolateModules(() => { m = require('../src/modules/store/storePrinter'); }); return m; };
+
+  test('several server processes: one line for the printer, one connection, every job known and stopped everywhere', async () => {
+    let state = 0x20; let got = 0; let open = 0; let most = 0;
+    const s = net.createServer((c) => {
+      let b = Buffer.alloc(0);
+      open += 1; most = Math.max(most, open);
+      c.on('error', () => {}); c.on('end', () => { open -= 1; });
+      c.on('data', (d) => {
+        if (d.length === 3 && d[0] === 0x1b) { c.write(Buffer.from([state])); return; }
+        b = Buffer.concat([b, d]);
+        for (let i = b.indexOf(cut); i >= 0; i = b.indexOf(cut)) { got += 1; b = b.subarray(i + cut.length); }
+      });
+    });
+    await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+    const db = sharedDb(), one = printer, two = otherProcess(), p1 = db.pool(), p2 = db.pool();
+    expect(two).not.toBe(one);
+    const p = { host: '127.0.0.1', port: s.address().port, settings: printer.cleanSettings({ dpi: 203 }) };
+    const six = Array.from({ length: 6 }, (_, i) => ({ ...x, label_no: `SL-00000${i}` }));
+    const a = await one.start(p1, p, 1, six, 'me', { pollMs: 10 });
+    const b = await two.start(p2, p, 1, six.slice(0, 2), 'you', { pollMs: 10 });
+    const c = await one.start(p1, p, 1, six, 'you', { pollMs: 10 });
+    expect(b.text).toBe('Waiting for other labels');
+    // the label dialog of another person does not connect to a printer at work
+    expect(await two.stateOf(p2, p)).toMatchObject({ busy: true });
+    // each process answers for the jobs of the other one, only to people of that factory
+    expect(await two.jobOf(p2, a.id, [1])).toMatchObject({ id: a.id, total: 6 });
+    expect(await two.jobOf(p2, a.id, [2])).toBeNull();
+    expect(await two.jobOf(p2, 'x', [1])).toBeNull();
+    await two.jobOf(p2, c.id, [1], true);
+    setTimeout(() => { state = 0; }, 300);
+    await a.promise;
+    expect([got, a.printed, a.error, b.printed]).toEqual([6, 6, '', 0]);
+    await Promise.all([b.promise, c.promise]);
+    expect([got, b.printed, b.error, c.printed, c.error]).toEqual([8, 2, '', 0, 'Stopped.']);
+    expect(await two.jobOf(p2, a.id, [1])).toMatchObject({ done: true, printed: 6, error: '' });
+    expect(await one.stateOf(p1, p)).toMatchObject({ ok: true });
+    state = 0x04;
+    const out = await two.start(p2, p, 1, six, 'me', { pollMs: 10 });
+    await out.promise;
+    expect([got, out.printed, out.error]).toEqual([8, 0, 'Out of labels']);
+    expect(most).toBe(1);
+    // a process that died: its job is not known any more, and it does not hold up the line
+    db.rows.push({ id: '11111111-1111-4111-8111-111111111111', seq: 99, factory_id: 1, address: `${p.host}:${p.port}`, done: false, alive: false });
+    expect(await one.jobOf(p1, '11111111-1111-4111-8111-111111111111', [1])).toBeNull();
+    state = 0;
+    expect(await one.stateOf(p1, p)).toMatchObject({ ok: true });
+    await new Promise((ok) => s.close(ok));
+  });
+});
+
 describe('locations', () => {
   const places = require('../src/modules/store/storeLocations');
   const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', OFF = '33333333-3333-4333-8333-333333333333';

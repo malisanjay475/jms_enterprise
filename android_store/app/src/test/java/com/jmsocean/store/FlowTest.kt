@@ -55,6 +55,48 @@ class FlowTest : AppHarness() {
         printer.stop()
     }
 
+    @Test fun `the factory server prints for a phone without its own printer`() {
+        fake.direct = true; fake.stopAfter = 1
+        loginReady()
+        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer 192.168.1.50")
+        repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
+        tap("Print 3 labels"); until("stopped") { settle(800); has("Out of labels. 1 of 3 labels were sent.") }
+        fake.stopAfter = -1
+        tap("Print the other 2"); until("done") { settle(800); has("3 labels sent to the printer") }
+        shot("17-factory-printer")
+        assertEquals(listOf(listOf("SL-000131", "SL-000132", "SL-000133"), listOf("SL-000132", "SL-000133")), fake.serverPrints.toList())
+        assertFalse(StoreApp.instance.session.printer.ready)
+    }
+
+    @Test fun `a transfer has no party, on the inward and on the label`() {
+        fake.direct = true
+        loginReady()
+        tap("Inward"); tap("Search"); tap("PM-02613")
+        field("Quantity in").performTextInput("25")
+        scrollTo("Vendor / received from"); tap("SAMPLE PACKAGING"); shot("18-inward-party"); tap("Select (blank")
+        tap("Save inward, 1 item"); see("IN-000003")
+        assertEquals("", fake.posts.last().getString("party"))
+        tap("Print its labels"); until("known party") { has("SAMPLE PACKAGING") }
+        tap("SAMPLE PACKAGING"); tap("OTHER BOXES"); until("the picture shows the party") { StoreApp.instance.desk.preview?.vendor == "OTHER BOXES" }
+        shot("19-label-party")
+        tap("OTHER BOXES"); tap("Select (blank"); gone("OTHER BOXES")
+        tap("Print 1 label"); until("done") { settle(800); has("1 label sent to the printer") }
+        assertEquals("", fake.posts.last { it.has("preview") }.getJSONArray("list").getJSONObject(0).getString("vendor"))
+    }
+
+    @Test fun `stop on the phone stops the labels on the server`() = stopOnPhone(0)
+
+    @Test fun `stop before the server has answered stops the labels too`() = stopOnPhone(1500)
+
+    private fun stopOnPhone(answerAfter: Long) {
+        fake.direct = true; fake.stopAfter = 99; fake.printDelay = answerAfter
+        loginReady()
+        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
+        tap("Print 1 label"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
+        tap("Stop"); until("stopped on the server") { fake.printStopped }
+        see("Labels already sent can still come out")
+    }
+
     @Test fun `when the printer is cut off the rest is printed with the same numbers`() {
         val printer = FakePrinter().apply { cutAfter = 1 }
         StoreApp.instance.session.printer = PrinterSettings("127.0.0.1", printer.port)

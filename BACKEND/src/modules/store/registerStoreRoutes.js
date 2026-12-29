@@ -10,6 +10,7 @@ const multer = require('multer');
 const core = require('./storeCore');
 const importer = require('./storeImport');
 const orders = require('./storeOrders');
+const printer = require('./storePrinter');
 const places = require('./storeLocations');
 const access = require('../access/accessEngine');
 const { FACTORY_IDS_SQL } = require('../invoices/invoiceNotify');
@@ -110,7 +111,7 @@ function registerStoreRoutes(app, pool) {
     const { rows } = await pool.query('SELECT id, name FROM factories WHERE id = ANY($1) ORDER BY id', [a.factory_ids]);
     const pre = await orders.prefixes(pool, a.factory_ids);
     rows.forEach((f) => { f.or_prefix = (pre.get(f.id) || {}).prefix || ''; });
-    return { me: { username: a.username, rights: a.rights }, factories: rows, local: core.isLocal(), today: core.istToday(), back_days: core.BACK_DAYS };
+    return { me: { username: a.username, rights: a.rights }, factories: rows, local: core.isLocal(), direct: printer.here(), today: core.istToday(), back_days: core.BACK_DAYS };
   }));
 
   /** Changes with every entry, item, minimum and location, also when an older row comes in with the sync. */
@@ -354,8 +355,15 @@ function registerStoreRoutes(app, pool) {
     [m.or_jr_no, m.job_card_no]
   )).rows[0].d : '');
 
+  /** What is written on a label. party_type: the customer name of OR-JR Status (General Trade, Vishal Mega Mart ...) */
+  const labelData = async (db, x, m, vendor) => ({
+    item_code: x.item_code, name: x.name, spec: x.spec, or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', jc_date: m ? await jcDate(db, m) : '',
+    product_name: m ? m.product_name : '', party_type: m ? m.client_name : '', vendor: vendor != null ? vendor : m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '), inward_date: m ? m.move_date : ''
+  });
+
   /**
-   * Print labels: { factory_id, list: [{ item_id, move_id, count }], preview }. Every label gets its own number.
+   * Print labels: { factory_id, list: [{ item_id, move_id, count, vendor }], preview }. Every label gets its own number.
+   * vendor: the party to write on the label, '' = blank (a transfer). Without it: the party of the inward, or the vendors of the item.
    * preview: the same answer with one label per line and no number, nothing is saved.
    */
   app.post('/api/store/labels', route(async (req, a) => {
@@ -365,7 +373,7 @@ function registerStoreRoutes(app, pool) {
     const list = (Array.isArray(b.list) ? b.list : []).map((l) => {
       const count = Number(l && l.count);
       if (!Number.isInteger(count) || count < 0 || count > MAX_LABELS) throw bad(`Labels: enter 0 to ${MAX_LABELS}.`);
-      return { item_id: idOf(l.item_id), move_id: l.move_id ? idOf(l.move_id) : null, count: b.preview ? 1 : count };
+      return { item_id: idOf(l.item_id), move_id: l.move_id ? idOf(l.move_id) : null, count: b.preview ? 1 : count, vendor: l.vendor == null ? null : clean(l.vendor, 120) };
     }).filter((l) => l.count);
     const total = list.reduce((t, l) => t + l.count, 0);
     if (!total) throw bad('Enter how many labels to print.');
@@ -380,22 +388,80 @@ function registerStoreRoutes(app, pool) {
           if (!m) throw new HttpError(404, 'Inward entry not found.');
           if (m.voided_at) throw new HttpError(409, `${m.slip_no} is cancelled: no label.`);
         }
-        // party_type: the customer name of OR-JR Status (General Trade, Vishal Mega Mart ...)
-        const data = {
-          item_code: x.item_code, name: x.name, spec: x.spec, or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', jc_date: m ? await jcDate(db, m) : '',
-          product_name: m ? m.product_name : '', party_type: m ? m.client_name : '', vendor: m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '), inward_date: m ? m.move_date : ''
-        };
+        const data = await labelData(db, x, m, l.vendor);
         if (b.preview) { out.push({ ...data, label_no: '', printed_at: new Date() }); continue; }
         const nos = await core.nextLabels(db, l.count);
         const { rows } = await db.query(
-          `INSERT INTO store_labels (label_no, factory_id, item_id, move_sync_id, printed_by) SELECT no, $2, $3, $4, $5 FROM unnest($1::text[]) no RETURNING label_no, printed_at`,
-          [nos, factory, x.id, m ? m.sync_id : null, a.username]
+          `INSERT INTO store_labels (label_no, factory_id, item_id, move_sync_id, printed_by, vendor) SELECT no, $2, $3, $4, $5, $6 FROM unnest($1::text[]) no RETURNING label_no, printed_at`,
+          [nos, factory, x.id, m ? m.sync_id : null, a.username, l.vendor]
         );
         rows.sort((p, q) => (p.label_no < q.label_no ? -1 : 1)).forEach((r) => out.push({ ...data, ...r }));
       }
       return { labels: out };
     });
   }));
+
+  // ---------------- direct printing (factory server only) ----------------
+  const mayPrint = (a) => need(a, 'inward', 'adjust', 'master');
+  function printFactory(a, v) {
+    if (!printer.here()) throw bad('The main server cannot reach a printer in the factory. Open JMS on the factory server to print directly.');
+    return factoryFor(a, v);
+  }
+  app.get('/api/store/printer', route(async (req, a) => {
+    mayPrint(a);
+    const p = await printer.getPrinter(pool, printFactory(a, req.query.factory));
+    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.stateOf(pool, p) : null };
+  }));
+  app.get('/api/store/printer/find', route(async (req, a) => {
+    need(a, 'adjust', 'master');
+    printFactory(a, req.query.factory);
+    return { found: await printer.findPrinters() };
+  }));
+  /** { factory_id, host, port, settings, what }: saves; what 'test' prints a test label, 'measure' lets the printer measure its labels. */
+  app.post('/api/store/printer', route(async (req, a) => {
+    need(a, 'adjust', 'master');
+    const b = req.body || {};
+    const factory = printFactory(a, b.factory_id);
+    const saved = await printer.savePrinter(pool, factory, b, a.username);
+    if (saved.error) throw bad(saved.error);
+    const p = await printer.getPrinter(pool, factory);
+    if (b.what === 'measure') { await printer.measure(pool, p, factory, a.username).catch((e) => { throw new HttpError(502, e.message); }); return {}; }
+    return b.what === 'test' ? startPrint(p, factory, [printer.testLabel(core.istToday())], a) : { state: saved.state };
+  }));
+  async function startPrint(p, factory, labels, a) {
+    return { job: printer.view(await printer.start(pool, p, factory, labels, a.username)) };
+  }
+  /** Prints labels that have their number: { factory_id, label_nos }. The page asks for the job until it is done. */
+  app.post('/api/store/print', route(async (req, a) => {
+    mayPrint(a);
+    const b = req.body || {};
+    const factory = printFactory(a, b.factory_id);
+    const nos = [...new Set((Array.isArray(b.label_nos) ? b.label_nos : []).map((v) => clean(v, 30).toUpperCase()))].filter(Boolean);
+    if (!nos.length || nos.length > MAX_LABELS) throw bad(`Choose 1 to ${MAX_LABELS} labels.`);
+    const p = await printer.getPrinter(pool, factory);
+    if (!p) throw bad('Set the label printer first.');
+    const { rows } = await pool.query('SELECT label_no, item_id, move_sync_id, printed_at, vendor FROM store_labels WHERE label_no = ANY($1) AND factory_id = $2 ORDER BY id', [nos, factory]);
+    if (rows.length !== nos.length) throw new HttpError(404, 'A label was not found.');
+    const known = new Map(); // labels of one entry differ only in number and time
+    const labels = [];
+    for (const l of rows) {
+      const key = `${l.item_id}|${l.move_sync_id}|${JSON.stringify(l.vendor)}`;
+      if (!known.has(key)) {
+        const { rows: [m] } = l.move_sync_id ? await pool.query(`SELECT ${MOVE_COLS} FROM store_moves m WHERE m.sync_id = $1`, [l.move_sync_id]) : { rows: [] };
+        if (m && m.voided_at) throw new HttpError(409, `${m.slip_no} is cancelled: no label.`);
+        known.set(key, await labelData(pool, await itemOf(pool, l.item_id), m || null, l.vendor));
+      }
+      labels.push({ ...known.get(key), label_no: l.label_no, printed_at: l.printed_at });
+    }
+    return startPrint(p, factory, labels, a);
+  }));
+  const jobOf = async (req, a, stop) => {
+    const j = await printer.jobOf(pool, req.params.id, a.factory_ids, stop);
+    if (!j) throw new HttpError(404, 'The server was restarted while printing. Look which labels came out.');
+    return { job: printer.view(j) };
+  };
+  app.get('/api/store/print/:id', route((req, a) => jobOf(req, a, false)));
+  app.post('/api/store/print/:id/stop', route((req, a) => { mayPrint(a); return jobOf(req, a, true); }));
 
   // ---------------- entries ----------------
   /** Save a list of items as one slip: { type, factory_id, move_date, party, ..., lines: [{ sync_id, item_id, qty, scanned, or_no, job_card_no, label_no, location_id }] } */
@@ -432,7 +498,7 @@ function registerStoreRoutes(app, pool) {
     const head = {
       party: clean(b.party, 120), ref_no: clean(b.ref_no, 60), order_no: clean(b.order_no, 60), person: clean(b.person, 80), note: clean(b.note, 300)
     };
-    if (type === 'IN' && !head.party) throw bad('Enter the vendor or where the material came from.');
+    // an inward without a party is a transfer
     if (type === 'OUT' && !head.party) throw bad('Enter who the material is issued to.');
 
     return inTx(async (db) => {
