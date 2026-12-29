@@ -232,7 +232,7 @@
 
   // ---------------- OR number ----------------
   const prefixOf = (factory) => (S.meta.factories.find((f) => String(f.id) === String(factory)) || {}).or_prefix || '';
-  const orBox = (v, factory, id = '') => `<div class="orn"><span>${esc(prefixOf(factory)) || 'OR'}</span><input class="inp or" ${id ? `id="${id}"` : ''} value="${esc(v)}" autocomplete="off" spellcheck="false" maxlength="40" placeholder="OR number" aria-label="OR number, last 4 digits"></div>`;
+  const orBox = (v, factory, id = '') => `<div class="orn"><span>${esc(prefixOf(factory)) || 'OR'}</span><input class="inp or" ${id ? `id="${id}"` : ''} value="${esc(v)}" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Optional" aria-label="OR number, last 4 digits, optional"></div>`;
   /** What the OR stands for, with the job card to choose when there is more than one. */
   function orText(o, jc, uom) {
     const jcs = o.job_cards.length > 1 ? `<select class="inp" data-jc aria-label="Job card"><option value="">Choose the job card</option>${o.job_cards.map((j) => `<option ${j === jc ? 'selected' : ''}>${esc(j)}</option>`).join('')}</select>` : esc(o.job_cards[0] || 'no job card yet');
@@ -419,8 +419,6 @@
       if (wrong) { toast(wrong.err || 'Check the OR number', 'error'); orEl(wrong); return; }
       const noJc = d.lines.find((l) => l.order && l.order.job_cards.length > 1 && !l.job_card_no);
       if (noJc) { toast(`Choose the job card of ${noJc.order.or_jr_no}`, 'error'); orEl(noJc); return; }
-      const none = d.lines.filter((l) => !l.or_no);
-      if (type === 'IN' && none.length && !confirm(`${none.map((l) => S.byId.get(l.item_id).item_code).join(', ')}: no OR number.\n\nSave as general stock, without an OR and JC on the label?`)) { orEl(none[0]); return; }
     }
     const r = await busy($('bSave'), () => post('/moves', { ...d.head, type, factory_id: entryFactory(), lines: d.lines.map((l) => ({ sync_id: l.sync_id, item_id: l.item_id, qty: String(l.qty).replace(/,/g, '').trim(), scanned: l.scanned, label_no: l.label_no, or_no: l.order ? l.order.or_jr_no : '', job_card_no: l.job_card_no })) }));
     if (!r) return;
