@@ -189,7 +189,8 @@ dbDescribe('real PostgreSQL: completed report values and background self-heal', 
         created_by TEXT, start_date TIMESTAMPTZ, end_date TIMESTAMPTZ, status TEXT, updated_at TIMESTAMPTZ DEFAULT NOW(),
         factory_id INT, plan_type TEXT, remarks TEXT, source_factory_id INT, transfer_id INT, jc_approval_status TEXT,
         job_card_given BOOLEAN DEFAULT false, job_card_no TEXT, machine_priority TEXT, completed_by TEXT, completed_at TIMESTAMPTZ,
-        jc_given_by TEXT, jc_given_at TIMESTAMPTZ, priority_set_by TEXT, priority_set_at TIMESTAMPTZ);`);
+        jc_given_by TEXT, jc_given_at TIMESTAMPTZ, priority_set_by TEXT, priority_set_at TIMESTAMPTZ,
+        wip_qty NUMERIC, wip_by TEXT, wip_at TIMESTAMPTZ, plan_wip_qty NUMERIC);`);
     ({ app, hooks } = makeApp(pool));
   });
 
