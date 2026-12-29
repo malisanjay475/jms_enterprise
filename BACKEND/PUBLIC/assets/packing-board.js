@@ -4,10 +4,12 @@
  * waiting to be planned (only those moulding has started on). The plan form lives in assembly.html and calls in here:
  *   PackBoard.load(quiet)      read the day again and redraw
  *   PackBoard.data()           last /packing/board answer
- *   PackBoard.rows()           stations (and old tables with a job) as [{ id, label, sub, raw }]
+ *   PackBoard.rows()           stations (and old tables with a job) as [{ id, fid, label, sub, raw }]
  *   PackBoard.tables(station)  active table codes of a station
  *   PackBoard.times(plan)      { start, end, off } inside the shift
  *   PackBoard.state(plan)      where the plan stands
+ * The server sends the selected factory's stations and plans only. In All Factories each factory
+ * gets its own heading, and a plan is matched to its station by factory and name.
  * Needs JPSMS (app.js), PackShift, PackCrew, PackDayClose, PackTableDay and the form's openPlanModal/editPlan.
  */
 (function (g) {
@@ -109,7 +111,10 @@
         } catch (_) { S.tableRows = []; }
     }
 
-    const tables = (station) => S.tableRows.filter(t => low(t.station_name) === low(station)).map(t => t.code);
+    /* same factory, or one of the two has none (fid not given: any factory) */
+    const sameFactory = (a, b) => !a || !b || Number(a) === Number(b);
+    const tableRowsOf = (station, fid) => S.tableRows.filter(t => low(t.station_name) === low(station) && sameFactory(t.factory_id, fid));
+    const tables = (station, fid) => tableRowsOf(station, fid).map(t => t.code);
 
     async function load(quiet) {
         const picked = $('viewDate').value || todayStr();
@@ -154,15 +159,23 @@
 
     /* Stations first, then old table names that still have a job. */
     function rows() {
-        const src = S.data && S.data.rows.length ? S.data.rows
-            : Array.from({ length: 14 }, (_, i) => ({ name: `Table B${i + 1}`, persons: null, scanner: '', is_station: true }));
-        return src.map(r => {
-            const st = S.stations.find(s => low(s.name) === low(r.name));
-            return { id: r.name, label: (st && st.code) || r.name, sub: r.is_station ? (st && st.code && st.code !== r.name ? r.name : '') : 'Old table', raw: r };
+        return ((S.data && S.data.rows) || []).map(r => {
+            const st = S.stations.find(s => low(s.name) === low(r.name) && sameFactory(s.factory_id, r.factory_id));
+            return { id: r.name, fid: r.factory_id || null, label: (st && st.code) || r.name, sub: r.is_station ? (st && st.code && st.code !== r.name ? r.name : '') : 'Old table', raw: r };
         });
     }
 
-    const plansOf = (station) => S.data.plans.filter(p => low(p.table_id) === low(station));
+    const plansOf = (r) => S.data.plans.filter(p => low(p.table_id) === low(r.id) && sameFactory(p.factory_id, r.fid));
+
+    /* All Factories: the rows factory by factory, [[factory, rows]]; one factory: one group with no heading. */
+    function byFactory(list) {
+        const f = (S.data && S.data.factories) || [];
+        if (f.length < 2) return [[null, list]];
+        const groups = f.map(x => [x, list.filter(r => Number(r.fid) === Number(x.id))]);
+        const rest = list.filter(r => !f.some(x => Number(x.id) === Number(r.fid)));
+        if (rest.length) groups.push([{ id: 0, name: 'No factory' }, rest]);
+        return groups.filter(([, rs]) => rs.length);
+    }
 
     /* ---------- time axis: one day, or the days of the week side by side ---------- */
 
@@ -249,9 +262,9 @@
 
     function renderAssemblies() {
         const list = rows();
-        const n = (id) => plansOf(id).length;
+        const chip = (r) => { const n = plansOf(r).length; return `<button type="button" class="pk-chip" data-asm="${esc(r.id)}" aria-pressed="${low(S.assembly) === low(r.id)}" title="${esc(r.id)}">${esc(r.label)}${n ? ` <small>${n}</small>` : ''}</button>`; };
         $('pkAssembly').innerHTML = `<button type="button" class="pk-chip" data-asm="" aria-pressed="${!S.assembly}">All <small>${fmt(S.data.plans.length)}</small></button>` +
-            list.map(r => `<button type="button" class="pk-chip" data-asm="${esc(r.id)}" aria-pressed="${low(S.assembly) === low(r.id)}" title="${esc(r.id)}">${esc(r.label)}${n(r.id) ? ` <small>${n(r.id)}</small>` : ''}</button>`).join('');
+            byFactory(list).map(([f, rs]) => (f ? `<span class="pk-facname">${esc(f.name)}</span>` : '') + rs.map(chip).join('')).join('');
         document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)));
         $('pkBusy').setAttribute('aria-pressed', String(S.busyOnly));
     }
@@ -324,7 +337,7 @@
     /* Share of the shift that is planned: table-minutes when the station has tables, else minutes of the line. */
     function stationLoad(r, plans) {
         const dayStart = S.ax.start, dayEnd = S.ax.end;
-        const nTables = tables(r.id).length;
+        const nTables = tables(r.id, r.fid).length;
         const now = new Date();
         const usedNow = new Set();
         let mins = 0;
@@ -396,12 +409,22 @@
         const list = rows().filter(r => inAssembly(r.id));
         const laneW = Math.max(oneDay() ? 560 : 720, box.clientWidth - (window.matchMedia('(max-width: 768px)').matches ? 118 : 232));
         let html = '', shown = 0;
+        /* the factory's heading goes in front of its rows, once it has one to show */
+        const facHead = (f, rs) => {
+            const plans = rs.flatMap(plansOf);
+            return `<div class="pk-fac"><div><i class="bi bi-building" aria-hidden="true"></i><b>${esc(f.name)}</b><span>${rs.filter(r => r.raw.is_station).length} stations · ${plans.length} job${plans.length === 1 ? '' : 's'} · ${plans.filter(p => p.status === 'RUNNING').length} running</span></div></div>`;
+        };
+        const eachRow = (fn) => byFactory(list).forEach(([f, rs]) => {
+            const before = html; html = '';
+            rs.forEach(fn);
+            html = before + (f && html ? facHead(f, rs) : '') + html;
+        });
 
         if (S.view === 'tables') {
             const opts = { table: true, h: 40, pad: 4, min: 44, laneW };
-            list.forEach(r => {
-                const plans = plansOf(r.id);
-                const master = S.tableRows.filter(t => low(t.station_name) === low(r.id));
+            eachRow(r => {
+                const plans = plansOf(r);
+                const master = tableRowsOf(r.id, r.fid);
                 const known = new Set(master.map(t => t.code.toUpperCase()));
                 /* tables named on a plan but no longer in the master, and plans with no table at all */
                 const extra = [...new Set(plans.flatMap(tablesOf))].filter(c => !known.has(c.toUpperCase())).map(code => ({ code, label: 'Not in the table list' }));
@@ -431,8 +454,8 @@
             });
         } else {
             const opts = { table: false, h: 46, pad: 6, min: 62, laneW };
-            list.forEach(r => {
-                const plans = plansOf(r.id);
+            eachRow(r => {
+                const plans = plansOf(r);
                 const lane = laneHtml(plans, r.id, opts);
                 if ((S.busyOnly || S.lateOnly) && !lane.bars.length) return;
                 shown++;
@@ -440,7 +463,9 @@
             });
         }
 
-        if (!shown) {
+        if (!rows().length) {
+            html += `<div class="pk-blank"><b>No packing station in this factory yet</b><span>Add its stations and tables in <a href="packing_masters.html">Packing Masters</a>, then plan jobs here.</span></div>`;
+        } else if (!shown) {
             html += `<div class="pk-blank"><b>${S.lateOnly ? 'No job is behind plan' : `No jobs here ${oneDay() ? 'on this day' : 'this week'}`}</b><span>${S.lateOnly ? '' : 'Pick a job card from the waiting list, or use Plan job.'}</span>${S.lateOnly || S.busyOnly ? '<button type="button" class="btn btn-outline btn-sm" data-showall="1">Show all</button>' : ''}</div>`;
         }
 

@@ -89,6 +89,16 @@ dbDescribe('on PostgreSQL', () => {
     expect(await resolveSaveFactory(q, { planId: 'P1', orderNo: 'O8', machine: 'M1' })).toBeNull();
   });
 
+  it('uses the packing station when one factory has it', async () => {
+    await client.query(`
+      CREATE TEMP TABLE packing_stations (name TEXT, factory_id INT, is_active BOOLEAN) ON COMMIT DROP;
+      INSERT INTO packing_stations VALUES ('Shivani', 2, TRUE), ('B1', 1, TRUE), ('B1', 3, TRUE), ('C1', 1, TRUE), ('C1', 3, FALSE)`);
+    const q = async (sql, params) => (await client.query(sql, params)).rows;
+    expect(await resolveSaveFactory(q, { station: 'shivani' })).toBe(2);
+    expect(await resolveSaveFactory(q, { station: 'C1' })).toBe(1);
+    expect(await resolveSaveFactory(q, { station: 'B1' })).toBeNull();
+  });
+
   it('migration 018 drops only a default of 1, and can run twice', async () => {
     await client.query(`
       CREATE TABLE public.zz_factory_one (id INT, factory_id INT DEFAULT 1);
