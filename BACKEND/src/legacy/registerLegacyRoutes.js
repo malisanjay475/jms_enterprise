@@ -9250,252 +9250,150 @@ app.get('/api/planning/element-view/details', async (req, res) => {
 
 app.get('/api/dpr/job-summary', async (req, res) => {
   try {
-    const { orderNo, mouldNo, date } = req.query;
+    const orderNo = String(req.query.orderNo || '').trim();
+    const mouldNo = String(req.query.mouldNo || '').trim();
+    const date = String(req.query.date || '').trim().slice(0, 10);
     if (!orderNo) return res.status(400).json({ ok: false, error: 'Order No required' });
+    const norm = v => String(v == null ? '' : v).trim().toUpperCase();
 
-    // 1. Fetch Order/JC Metadata (Multi-Level Fallback)
-    let metaRes = await q(`
-      SELECT 
-        o.or_jr_no as "orderNo",
-        o.job_card_no as "jcNo",
-        o.product_name as "mouldName",
-        o.item_code as "itemCode",
-        o.plan_qty as "planQty",
-        o.plan_date as "planDate",
-        o.is_closed as "isClosed",
-        ord.client_name as "clientName"
-      FROM or_jr_report o
-      LEFT JOIN orders ord ON ord.order_no = o.or_jr_no
-      WHERE o.or_jr_no = $1
-      LIMIT 1
-    `, [orderNo]);
+    // DPR rows are read on their own and matched to plans / moulds below. Joining
+    // moulds (same number in several factories) or plan_board (plan_id repeats per
+    // factory) in SQL repeated each row and doubled the totals.
+    const [reportRows, clientRows, planRows, mouldRows, dprRows, reasonsRes, rmRows, std] = await Promise.all([
+      q(`SELECT STRING_AGG(DISTINCT NULLIF(TRIM(job_card_no), ''), ', ') AS jc_no,
+                MAX(product_name) AS product_name, MAX(item_code) AS item_code,
+                MAX(jr_qty)::float8 AS order_qty, MIN(plan_date)::text AS plan_date,
+                BOOL_AND(COALESCE(is_closed, false)) AS closed, COUNT(*)::int AS n
+           FROM or_jr_report WHERE or_jr_no = $1`, [orderNo]),
+      q(`SELECT client_name FROM orders WHERE order_no = $1 AND NULLIF(TRIM(client_name), '') IS NOT NULL LIMIT 1`, [orderNo]),
+      q(`SELECT plan_id, factory_id, mould_name, mould_code, item_code, plan_qty::float8 AS plan_qty,
+                created_at::date::text AS planned_on
+           FROM plan_board
+          WHERE order_no = $1 AND UPPER(COALESCE(status, '')) <> 'REJECTED'
+            AND COALESCE(is_deleted, false) = false
+          ORDER BY id`, [orderNo]),
+      q(`SELECT mould_no, mould_name, product_name, jr_qty::float8 AS jr_qty, plan_date::text AS plan_date
+           FROM mould_planning_summary WHERE or_jr_no = $1 ORDER BY id`, [orderNo]),
+      q(`SELECT dpr_date::text AS dpr_date, shift, hour_slot, machine, mould_no, plan_id, factory_id, colour,
+                COALESCE(good_qty, 0)::float8 AS good_qty, COALESCE(reject_qty, 0)::float8 AS reject_qty,
+                COALESCE(downtime_min, 0)::float8 AS downtime_min,
+                reject_breakup, downtime_breakup, created_by, created_at
+           FROM dpr_hourly
+          WHERE order_no = $1 AND COALESCE(is_deleted, false) = false
+          ORDER BY dpr_date, (CASE WHEN shift = 'Day' THEN 1 ELSE 2 END),
+                   (CASE WHEN LEFT(hour_slot, 2) >= '08' THEN 0 ELSE 1 END),
+                   LEFT(hour_slot, 2), id`, [orderNo]),
+      q('SELECT type, code, reason FROM dpr_reasons WHERE is_active = true'),
+      q('SELECT * FROM raw_material_issues WHERE order_no = $1 ORDER BY created_at ASC', [orderNo]),
+      q('SELECT * FROM std_actual WHERE order_no = $1 AND COALESCE(is_deleted, false) = false ORDER BY id DESC LIMIT 10', [orderNo])
+    ]);
 
-    let metadata = metaRes[0];
-
-    // Fallback 1: Plan Board
-    if (!metadata) {
-      const planRes = await q(`
-        SELECT order_no, mould_name, item_code, plan_qty, start_date 
-        FROM plan_board 
-        WHERE order_no = $1 
-        LIMIT 1
-      `, [orderNo]);
-      if (planRes.length) {
-        const p = planRes[0];
-        metadata = {
-          orderNo: p.order_no,
-          jcNo: 'N/A',
-          mouldName: p.mould_name,
-          itemCode: p.item_code,
-          planQty: p.plan_qty || 0,
-          planDate: p.start_date,
-          isClosed: 'No',
-          clientName: 'Planned (No JC)'
-        };
-      }
-    }
-
-    // Fallback 2: Mould Planning Summary (Direct from ERP Sync)
-    if (!metadata || !metadata.planQty || metadata.planQty == 0) {
-      const sumRes = await q(`SELECT order_qty, mould_name, mould_no FROM mould_planning_summary WHERE or_jr_no = $1 LIMIT 1`, [orderNo]);
-      if (sumRes.length) {
-        const s = sumRes[0];
-        if (!metadata) {
-           metadata = { orderNo, jcNo: 'N/A', mouldName: s.mould_name, itemCode: s.mould_no, planQty: s.order_qty, planDate: null, isClosed: 'No', clientName: 'N/A' };
-        } else {
-           metadata.planQty = s.order_qty;
-           if (!metadata.mouldName || metadata.mouldName === 'Multiple/Unknown') metadata.mouldName = s.mould_name;
-        }
-      }
-    }
-
-    // Fallback 2: Generic Placeholder (Ensures we still show production data)
-    if (!metadata) {
-      metadata = {
-        orderNo: orderNo,
-        jcNo: 'N/A',
-        mouldName: 'Multiple/Unknown',
-        itemCode: 'N/A',
-        planQty: 0,
-        planDate: null,
-        isClosed: 'No',
-        clientName: 'Manual Entry / Not Linked'
+    // The page sends a mould name (or number): collect every number it can mean.
+    const sel = norm(mouldNo);
+    let isSelected = () => true;
+    let selectedPlans = planRows;
+    if (sel) {
+      const master = await q('SELECT mould_number FROM moulds WHERE UPPER(TRIM(mould_name)) = $1', [sel]);
+      const numbers = new Set([sel, ...master.map(m => norm(m.mould_number))]);
+      mouldRows.forEach(m => { if (norm(m.mould_name) === sel) numbers.add(norm(m.mould_no)); });
+      planRows.forEach(p => { if (norm(p.mould_name) === sel) numbers.add(norm(p.mould_code)); });
+      numbers.delete('');
+      const planHit = p => norm(p.mould_name) === sel || numbers.has(norm(p.mould_code));
+      selectedPlans = planRows.filter(planHit);
+      isSelected = row => {
+        if (norm(row.mould_no)) return numbers.has(norm(row.mould_no));
+        // Old entries have no mould number: use the plan they were entered on.
+        const mine = planRows.filter(p => p.plan_id === row.plan_id);
+        const plan = mine.find(p => p.factory_id === row.factory_id) || mine[0];
+        return !!plan && planHit(plan);
       };
     }
 
-    // 2. Fetch Production Data & Mould Specific Plan Adjustment
-    let dprWhere = 'dh.order_no = $1 AND dh.is_deleted = false';
-    const dprParams = [orderNo];
+    const jobRows = dprRows.filter(isSelected);
+    const logs = date ? jobRows.filter(r => r.dpr_date === date) : jobRows;
 
-    if (date) {
-      dprParams.push(date);
-      dprWhere += ` AND dh.dpr_date = $${dprParams.length}`;
-    }
-    
-    // If a specific mould is selected, we need to adjust the planQty
-    if (mouldNo) {
-      dprParams.push(mouldNo);
-      // Use TRIM and ILIKE for robust matching, especially for sub-mould names
-      dprWhere += ` AND (dh.mould_no = $${dprParams.length} OR pb.mould_name ILIKE $${dprParams.length} OR m.mould_name ILIKE $${dprParams.length})`;
-      
-      // Update metadata to show the selected mould name specifically
-      metadata.mouldName = mouldNo;
+    const report = reportRows[0] || {};
+    const firstPlan = planRows[0] || {};
+    const firstMould = mouldRows[0] || {};
+    const minDate = list => list.filter(Boolean).sort()[0] || null;
+    const metadata = {
+      orderNo,
+      found: !!(report.n || planRows.length || mouldRows.length || dprRows.length),
+      jcNo: report.jc_no || 'N/A',
+      mouldName: mouldNo || report.product_name || firstMould.product_name || firstPlan.mould_name || 'N/A',
+      itemCode: report.item_code || firstPlan.item_code || 'N/A',
+      orderQty: Number(report.order_qty || firstMould.jr_qty) || 0,
+      // plan_board.start_date is moved to old years to order the queue, so it is not used
+      planDate: report.plan_date || minDate(mouldRows.map(m => m.plan_date)) || minDate(planRows.map(p => p.planned_on)),
+      isClosed: report.closed ? 'Yes' : 'No',
+      clientName: (clientRows[0] && clientRows[0].client_name) || 'N/A'
+    };
 
-      // Attempt to get the specific plan quantity for this mould under this order
-      // We look in plan_board for this specific mould name
-      const mouldPlanRes = await q(`
-        SELECT plan_qty, mould_name
-        FROM plan_board 
-        WHERE order_no = $1 AND (TRIM(mould_name) = TRIM($2) OR TRIM(mould_name) = (
-           SELECT TRIM(mould_name) FROM moulds WHERE mould_number = $2 LIMIT 1
-        ))
-        LIMIT 1
-      `, [orderNo, mouldNo]);
-      
-      if (mouldPlanRes.length > 0) {
-          metadata.planQty = mouldPlanRes[0].plan_qty;
-          metadata.mouldName = mouldPlanRes[0].mould_name; // Use the exact string from DB
-      }
-    }
+    // Completed % = all good pieces of the job so far / pieces on its plans. A split
+    // plan holds its own share of the quantity, so the plans are added up. The date
+    // filter does not apply: it is the state of the job, not of one day.
+    const plannedPcs = selectedPlans.reduce((s, p) => s + (Number(p.plan_qty) || 0), 0);
+    const jobGood = jobRows.reduce((s, r) => s + r.good_qty, 0);
 
-    // 3. Fetch Reasons Mapping
-    const reasonsRes = await q('SELECT type, code, reason FROM dpr_reasons WHERE is_active = true');
     const reasonMap = { DOWNTIME: {}, REJECTION: {} };
     reasonsRes.forEach(r => {
-      if (r.type && r.code) reasonMap[r.type][r.code] = r.reason.trim();
+      if (reasonMap[r.type] && r.code) reasonMap[r.type][r.code] = String(r.reason || '').trim();
     });
-
-    const dprRows = await q(`
-      SELECT 
-        dh.dpr_date, 
-        dh.shift, 
-        dh.hour_slot, 
-        dh.machine,
-        dh.good_qty, 
-        dh.reject_qty, 
-        dh.reject_breakup,
-        dh.downtime_min, 
-        dh.downtime_breakup,
-        dh.colour,
-        dh.created_by as entry_person,
-        dh.created_at
-      FROM dpr_hourly dh
-      LEFT JOIN plan_board pb ON dh.plan_id = pb.plan_id
-      LEFT JOIN moulds m ON dh.mould_no = m.mould_number
-      WHERE ${dprWhere}
-      ORDER BY dh.dpr_date ASC, (CASE WHEN dh.shift='Day' THEN 1 ELSE 2 END) ASC, dh.hour_slot ASC
-    `, dprParams);
-
-    // 3b. Fetch Raw Material Aggregates
-    const rmRows = await q(`
-      SELECT * FROM raw_material_issues 
-      WHERE order_no = $1 
-      ORDER BY created_at ASC
-    `, [orderNo]);
-
-    let totalRmIssued = 0;
-    let totalRmAccepted = 0;
-    rmRows.forEach(rm => {
-      totalRmIssued += Number(rm.total_weight || 0);
-      totalRmAccepted += Number(rm.accepted_weight || 0);
-    });
-
-    // 4. Aggregate Data
-    let totalGood = 0;
-    let totalReject = 0;
-    let totalDowntime = 0;
-    const downtimeBreakdown = {}; 
-    const rejectionBreakdown = {};
-    const dailyTrend = {}; 
-    const hourlyTrend = []; 
-
-    dprRows.forEach(row => {
-      const g = Number(row.good_qty || 0);
-      const r = Number(row.reject_qty || 0);
-      const d = Number(row.downtime_min || 0);
-
-      totalGood += g;
-      totalReject += r;
-      totalDowntime += d;
-
-      const dStr = row.dpr_date instanceof Date ? row.dpr_date.toISOString().split('T')[0] : row.dpr_date;
-      if (!dailyTrend[dStr]) dailyTrend[dStr] = { good: 0, reject: 0 };
-      dailyTrend[dStr].good += g;
-      dailyTrend[dStr].reject += r;
-
-      hourlyTrend.push({
-        date: dStr,
-        hour: row.hour_slot,
-        good: g,
-        reject: r,
-        downtime: d,
-        machine: row.machine,
-        entry_person: row.entry_person
+    const addBreakup = (raw, type, fallback, totals) => {
+      let map = raw;
+      if (typeof map === 'string') { try { map = JSON.parse(map); } catch (e) { map = null; } }
+      if (!map || typeof map !== 'object') return;
+      Object.entries(map).forEach(([code, v]) => {
+        const n = Number(v);
+        if (!(n > 0)) return;
+        if (!reasonMap[type][code]) reasonMap[type][code] = fallback(code).replace(/^OTHER_/, 'Other: ');
+        const label = reasonMap[type][code];
+        totals[label] = (totals[label] || 0) + n;
       });
+    };
 
-      if (row.downtime_breakup) {
-        try {
-          const dtMap = (typeof row.downtime_breakup === 'string') ? JSON.parse(row.downtime_breakup) : row.downtime_breakup;
-          if (dtMap && typeof dtMap === 'object') {
-            Object.keys(dtMap).forEach(k => {
-              const min = Number(dtMap[k]);
-              if (min > 0) downtimeBreakdown[k] = (downtimeBreakdown[k] || 0) + min;
-            });
-          }
-        } catch (e) {}
-      }
-
-      if (row.reject_breakup) {
-        try {
-          const rbMap = (typeof row.reject_breakup === 'string') ? JSON.parse(row.reject_breakup) : row.reject_breakup;
-          if (rbMap && typeof rbMap === 'object') {
-             Object.keys(rbMap).forEach(k => {
-               const qty = Number(rbMap[k]);
-               if (qty > 0) rejectionBreakdown[k] = (rejectionBreakdown[k] || 0) + qty;
-             });
-          }
-        } catch (e) {}
-      }
+    let totalGood = 0, totalReject = 0, totalDowntime = 0;
+    const downtimeBreakdown = {}, rejectionBreakdown = {}, dailyTrend = {}, hourlyTrend = [];
+    logs.forEach(row => {
+      totalGood += row.good_qty;
+      totalReject += row.reject_qty;
+      totalDowntime += row.downtime_min;
+      const day = dailyTrend[row.dpr_date] || (dailyTrend[row.dpr_date] = { date: row.dpr_date, good: 0, reject: 0 });
+      day.good += row.good_qty;
+      day.reject += row.reject_qty;
+      hourlyTrend.push({
+        date: row.dpr_date, shift: row.shift, hour: row.hour_slot, machine: row.machine,
+        good: row.good_qty, reject: row.reject_qty, downtime: row.downtime_min
+      });
+      addBreakup(row.downtime_breakup, 'DOWNTIME', analyzeDowntimeReasonLabel, downtimeBreakdown);
+      addBreakup(row.reject_breakup, 'REJECTION', analyzeRejectReasonLabel, rejectionBreakdown);
     });
-
-    // 3. Get Setup/STD
-    const std = await q(`SELECT * FROM std_actual WHERE plan_id IN(SELECT DISTINCT plan_id FROM dpr_hourly WHERE order_no = $1) LIMIT 10`, [orderNo]);
 
     res.json({
       ok: true,
       data: {
         metadata,
         totals: {
-          totalGood,
-          totalReject,
-          totalDowntime,
-          efficiency: (Number(metadata.planQty) > 0) ? ((totalGood / Number(metadata.planQty)) * 100).toFixed(1) : 0
+          totalGood, totalReject, totalDowntime,
+          jobGood, plannedPcs,
+          completedPct: plannedPcs > 0 ? Number(((jobGood / plannedPcs) * 100).toFixed(1)) : null
         },
-        trends: {
-          daily: Object.entries(dailyTrend).map(([date, vals]) => ({ date, ...vals })),
-          hourly: hourlyTrend
-        },
+        trends: { daily: Object.values(dailyTrend), hourly: hourlyTrend },
         downtimeBreakdown,
         rejectionBreakdown,
         reasonMap,
         rawMaterials: {
-          totalIssued: totalRmIssued,
-          totalAccepted: totalRmAccepted,
+          totalIssued: rmRows.reduce((s, r) => s + (Number(r.total_weight) || 0), 0),
+          totalAccepted: rmRows.reduce((s, r) => s + (Number(r.accepted_weight) || 0), 0),
           logs: rmRows
         },
         standards: std,
-        logs: dprRows
+        logs
       }
     });
-
   } catch (e) {
     console.error('job-summary API error:', e);
-    // Explicitly return JSON error to prevent frontend crash
-    res.status(500).json({ 
-      ok: false, 
-      error: 'An internal server error occurred while generating the summary.',
-      details: String(e.message || e)
-    });
+    sendServerError(res, e);
   }
 });
 
