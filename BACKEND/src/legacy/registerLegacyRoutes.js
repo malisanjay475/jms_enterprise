@@ -22578,9 +22578,18 @@ async function buildMouldWiseReport({ requestFactoryId, from, to, search, reques
     SELECT
       ${selectParts.join(',\n        ')}
     FROM dpr_hourly d
-    LEFT JOIN moulds m
-      ON TRIM(COALESCE(m.mould_number, '')) = TRIM(COALESCE(d.mould_no, ''))
-     AND ($4::int IS NULL OR m.factory_id = $4 OR m.factory_id IS NULL)
+    -- One mould master row per DPR row. The same mould number can exist in several
+    -- factories, and a plain join repeated each DPR row once per copy, doubling the
+    -- quantities in All Factories. Prefer the entry's own factory's mould.
+    LEFT JOIN LATERAL (
+      SELECT mm.mould_name, mm.pcs_per_hour, mm.cycle_time, mm.std_wt_kg, mm.runner_weight
+        FROM moulds mm
+       WHERE TRIM(mm.mould_number) = TRIM(d.mould_no)
+         AND ($4::int IS NULL OR mm.factory_id = $4 OR mm.factory_id IS NULL)
+       ORDER BY (mm.factory_id IS NOT DISTINCT FROM d.factory_id) DESC,
+                (mm.factory_id IS NULL) DESC, mm.id
+       LIMIT 1
+    ) m ON true
     LEFT JOIN (
       -- Pre-aggregated to one row per key so the join can't fan out quantities.
       SELECT dpr_date, TRIM(LOWER(machine)) AS machine_k, TRIM(COALESCE(order_no, '')) AS order_k,
