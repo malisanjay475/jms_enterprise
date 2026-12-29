@@ -66,7 +66,7 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 3; it.timeout.set(Duration.ofMinutes(3)) }
+        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 3; it.timeout.set(Duration.ofMinutes(3)); it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
