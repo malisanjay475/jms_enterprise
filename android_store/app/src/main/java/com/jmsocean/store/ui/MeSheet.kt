@@ -28,7 +28,8 @@ fun MeSheet(update: UpdateState, canSwitch: Boolean, onFactory: () -> Unit, onPr
                 Text(app.session.username, style = MaterialTheme.typography.headlineSmall)
                 Text("Connected to ${Servers.selected?.label.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (canSwitch) Action(Icons.Default.Factory, "Factory", app.repo.factory.value?.name.orEmpty(), onFactory)
+            val open = app.repo.waiting?.let { "First finish the ${it.type.label.lowercase()}: press Save again" }
+            if (canSwitch) Action(Icons.Default.Factory, "Factory", open ?: app.repo.factory.value?.name.orEmpty(), onFactory, open == null)
             Action(Icons.Default.Print, "Label printer", app.session.printer.host.ifBlank { "Not set up yet" }, onPrinter)
             Action(Icons.Default.SystemUpdate, "Check for update", when {
                 update.checking -> "Checking"
@@ -36,14 +37,14 @@ fun MeSheet(update: UpdateState, canSwitch: Boolean, onFactory: () -> Unit, onPr
                 update.note != null -> update.note
                 else -> "This phone has version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
             }, onCheckUpdate)
-            Action(Icons.AutoMirrored.Filled.ExitToApp, "Log out", "The next person logs in with their own name", onLogout)
+            Action(Icons.AutoMirrored.Filled.ExitToApp, "Log out", open ?: "The next person logs in with their own name", onLogout, open == null)
         }
     }
 }
 
 @Composable
-private fun Action(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+private fun Action(icon: ImageVector, title: String, text: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Surface(onClick = onClick, enabled = enabled, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(18.dp))

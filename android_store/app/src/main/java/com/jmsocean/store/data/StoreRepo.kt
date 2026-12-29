@@ -50,6 +50,9 @@ class StoreRepo(private val session: Session) {
     /** Lists being entered. They stay while the person looks at other screens. */
     val drafts = MoveType.entries.associateWith { Draft(it) }
 
+    /** A list that is being saved, or that may be saved: leaving the factory now would lose its ids, and it could be entered twice. */
+    val waiting: Draft? get() = drafts.values.firstOrNull { it.locked }
+
     private suspend fun <T> guarded(block: suspend () -> T): T = try { block() } catch (e: SessionExpired) { expired.tryEmit(Unit); throw e }
     private suspend inline fun <reified T> get(path: String, vararg q: Pair<String, Any?>): T = guarded { json.decodeFromJsonElement<T>(Network.get("api/store/$path", *q)) }
     private suspend inline fun <reified T> post(path: String, body: JsonElement): T = guarded { json.decodeFromJsonElement<T>(Network.post("api/store/$path", body)) }
@@ -92,7 +95,7 @@ class StoreRepo(private val session: Session) {
     }
 
     fun choose(f: Factory) {
-        if (f.id == _factory.value?.id) return
+        if (f.id == _factory.value?.id || waiting != null) return
         session.factoryId = f.id
         _factory.value = f
         _stock.value = StockList()
@@ -179,7 +182,7 @@ class StoreRepo(private val session: Session) {
                 d.problem = checkOrders(d)
                 if (d.problem != null) return
             }
-            val r = try { save(d) } catch (_: Offline) { kotlinx.coroutines.delay(1500); save(d) } // the server knows the list again by its ids
+            val r = try { save(d) } catch (_: Offline) { d.unsure = true; kotlinx.coroutines.delay(1500); save(d) } // the server knows the list again by its ids
             val n = d.lines.size
             d.clear()
             d.done = Done(r.slip_no, n)

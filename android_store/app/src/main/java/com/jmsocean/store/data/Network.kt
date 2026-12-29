@@ -66,6 +66,8 @@ object Network {
         val msg = o?.get("error")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
         if (code == 401) throw SessionExpired(msg ?: "Your login has expired. Please log in again.")
         val ok = o?.get("ok")?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } ?: false
+        // a page of a proxy in between (such as 502 or 504), not an answer of JMS: the server may have saved all the same
+        if (o == null && (code >= 500 || code < 400)) throw Offline()
         if (o == null || !ok || code >= 400) {
             throw ServerError(msg ?: if (code == 404) "This server does not have Store Stock yet. It must be updated first." else "Server error (HTTP $code).", code)
         }
