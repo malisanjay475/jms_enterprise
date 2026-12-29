@@ -38,7 +38,7 @@ fun ItemsScreen(nav: Nav, f: ItemsFilter, title: String = "Items", onPick: ((Ite
     val rows = remember(s.rows, f.q, f.state) { s.search(f.q).filter { x -> (f.state == null || x.state == f.state) && (x.active || x.stock != 0.0 || f.q.isNotBlank()) } }
     Column(Modifier.fillMaxSize()) {
         Band(title, "${factory?.name.orEmpty()}, ${num(rows.size.toDouble())} items", onBack = if (onPick != null) nav::back else null, onRefresh = { scope.launch { app.repo.refresh() } }, refreshing = s.loading, onProfile = if (onPick == null) nav::me else null) {
-            SearchBox(f.q, { f.q = it }, "Code, name, size or product", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+            SearchBox(f.q, { f.q = it }, "Code, name, size, location or product", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("All", f.state == null, { f.state = null })
@@ -61,7 +61,10 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
     val s by app.repo.stock.collectAsStateWithLifecycle()
     val me by app.repo.me.collectAsStateWithLifecycle()
     val rights = me?.me?.rights ?: Rights()
-    val x = s.byId[id]
+    val all by app.repo.all.collectAsStateWithLifecycle()
+    val listed = s.byId[id]
+    // All stock also shows items that are switched off and lie only in another factory: the list of this factory leaves them out
+    val x = listed ?: if (s.loaded) all.byId[id]?.nothingHere() else null
     var page by remember(id) { mutableStateOf<ItemPage?>(null) }
     var label by remember(labelNo) { mutableStateOf<LabelInfo?>(null) }
     var labelError by remember(labelNo) { mutableStateOf<String?>(null) }
@@ -69,6 +72,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
     var loading by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Move?>(null) }
     var place by remember { mutableStateOf(false) }
+    var move by remember { mutableStateOf(false) }
 
     suspend fun load() {
         loading = true
@@ -84,11 +88,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
     }
     val here = page?.places?.firstOrNull { it.factory_id == app.repo.factory.value?.id }
     fun start(t: MoveType) {
-        val d = app.repo.drafts.getValue(t)
-        if (!d.locked) {
-            val l = d.add(x, labelNo.isNotBlank(), labelNo, app.repo.factory.value?.or_prefix.orEmpty())
-            if (t == MoveType.OUT && l.label.isNotBlank() && l.orNo.isBlank()) app.scope.launch { app.repo.orderOfLabel(d, l) }
-        }
+        app.put(t, x, labelNo.isNotBlank(), labelNo)
         nav.entry(t)
     }
     fun print() {
@@ -98,7 +98,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Band(x.item_code, listOf(x.type, app.repo.factory.value?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(", "), onBack = nav::back, onRefresh = { scope.launch { app.repo.refresh() } }, refreshing = loading || s.loading)
+        Band(x.item_code, listOf(x.type, app.repo.factory.collectAsState().value?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(", "), onBack = nav::back, onRefresh = { scope.launch { app.repo.refresh() } }, refreshing = loading || s.loading)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Panel {
@@ -109,13 +109,23 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                             Text(" ${x.uom}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             StateTag(x.state)
                         }
-                        Fact("Bin", x.bin.orEmpty().ifBlank { "Not set" })
-                        Fact("Minimum", if (x.min_qty == null) "Not set" else num(x.min_qty))
-                        Fact("30 days", "${num(x.used30)} issued")
+                        x.lies.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            Text(it.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text("${num(it.q)} ${x.uom}", style = MaterialTheme.typography.titleMedium)
+                        } }
+                        if (listed != null) {
+                            Fact(if (s.located) "Usual place" else "Location", x.bin.orEmpty().ifBlank { "Not set" })
+                            Fact("Minimum", if (x.min_qty == null) "Not set" else num(x.min_qty))
+                            Fact("30 days", "${num(x.used30)} issued")
+                        } else Text("Switched off, no stock in this factory.", style = MaterialTheme.typography.bodyMedium)
+                        page?.places?.filter { it.factory_id != here?.factory_id && it.stock != 0.0 }?.forEach { p ->
+                            Fact(p.name, "${num(p.stock)} ${x.uom}" + p.split.filter { it.l != null }.joinToString("") { "\n${it.name} ${num(it.q)}" })
+                        }
+                        if (rights.move && s.located && x.lies.any { it.q > 0 }) Quiet("Move stock", { move = true }, icon = Icons.Default.SwapHoriz)
                     }
                 }
             }
-            item {
+            if (listed != null) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (rights.inward) BigButton(Icons.AutoMirrored.Filled.Login, "Inward", status.ready, Modifier.weight(1f)) { start(MoveType.IN) }
                     if (rights.outward) BigButton(Icons.AutoMirrored.Filled.Logout, "Outward", status.outward, Modifier.weight(1f)) { start(MoveType.OUT) }
@@ -134,6 +144,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                                 if (l.item_id != id) Text("This label was printed for another item. Check it.", color = status.stop, style = MaterialTheme.typography.titleSmall)
                                 if (l.cancelled) Text("The inward of this label was cancelled.", color = status.stop, style = MaterialTheme.typography.titleSmall)
                                 Fact("OR", l.or_jr_no.ifBlank { "No OR number" }); Fact("Job card", l.job_card_no)
+                                Fact("Put in", l.location)
                                 val m = page?.moves?.firstOrNull { it.slip_no == l.slip_no && it.move_type == MoveType.IN }
                                 Fact("Product", m?.product_name.orEmpty()); Fact("Party", m?.client_name.orEmpty())
                                 Fact("Inward", listOf(l.slip_no, day(m?.move_date), m?.party.orEmpty()).filter { it.isNotBlank() }.joinToString(", "))
@@ -153,8 +164,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                         page?.item?.let { i -> Fact("BF / BS", listOf(i.bf, i.bs).filter { it.isNotBlank() }.joinToString(" / ")) }
                         Fact("Vendor", listOf(x.vendor1, x.vendor2).filter { it.isNotBlank() }.joinToString(", "))
                         Fact("Used for", x.used_for.joinToString("\n"))
-                        page?.places?.filter { it.factory_id != here?.factory_id && it.stock != 0.0 }?.forEach { Fact(it.name, "${num(it.stock)} ${x.uom}") }
-                        if (rights.label) Quiet("Change bin and minimum", { place = true }, icon = Icons.Default.Edit)
+                        if (rights.label && listed != null) Quiet("Change location and minimum", { place = true }, icon = Icons.Default.Edit)
                     }
                 }
             }
@@ -166,15 +176,18 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
         }
     }
     open?.let { m -> MoveSheet(nav, m, { open = null }) }
-    if (place) PlaceDialog(x) { place = false }
+    if (place) PlaceDialog(x, s) { place = false }
+    if (move) MoveStockDialog(x, s) { move = false }
 }
 
 @Composable
-private fun PlaceDialog(x: Item, onClose: () -> Unit) {
+private fun PlaceDialog(x: Item, s: StockList, onClose: () -> Unit) {
     var bin by remember { mutableStateOf(x.bin.orEmpty()) }
+    var loc by remember { mutableStateOf(x.place_id.orEmpty()) }
     var min by remember { mutableStateOf(x.min_qty?.let { num(it).replace(",", "") }.orEmpty()) }
-    SaveDialog("${x.item_code} in ${StoreApp.instance.repo.factory.value?.name}", "Save", onClose, { min.isBlank() || readQty(min) != null }, { StoreApp.instance.repo.run { setPlace(x.id, bin, min); refresh() } }) { on ->
-        Field("Bin / rack", bin, { bin = it }, enabled = on, max = 30, caps = true)
+    SaveDialog("${x.item_code} in ${StoreApp.instance.repo.factory.collectAsState().value?.name}", "Save", onClose, { min.isBlank() || readQty(min) != null }, { StoreApp.instance.repo.run { setPlace(x.id, if (s.located) loc else null, bin, min); refresh() } }) { on ->
+        if (s.located) LocationField("Usual location", loc, listOf(Spot("", "Not set", 0.0)) + s.active.map { Spot(it.id, it.name, x.at(it.id)) }, { loc = it }, on, x.uom)
+        else Field("Location", bin, { bin = it }, enabled = on, max = 30, caps = true)
         Field("Minimum stock (${x.uom})", min, { min = it }, enabled = on, number = true, max = 11)
         Text("JMS shows the item as low at this stock. Leave it empty for no minimum.", style = MaterialTheme.typography.bodySmall)
     }

@@ -39,6 +39,7 @@ object LabelArt {
         fun cell(label: String, value: String, left: Float, top: Float, right: Float, bottom: Float, max: Float, min: Float) {
             val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 7f * PT * k; typeface = Typeface.SANS_SERIF }
             c.drawText(label, (left + 2f) * k, (top + 3.1f) * k, small)
+            if (value.isBlank() && label == "Vendor") return // a transfer: the box stays empty
             val w = ((right - left - 3.6f) * k).toInt()
             val room = (bottom - top - 4.1f) * k
             val lay = fit(value.ifBlank { "-" }, w, room, max * PT * k, min * PT * k)

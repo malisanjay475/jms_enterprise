@@ -10,6 +10,8 @@ const multer = require('multer');
 const core = require('./storeCore');
 const importer = require('./storeImport');
 const orders = require('./storeOrders');
+const printer = require('./storePrinter');
+const places = require('./storeLocations');
 const access = require('../access/accessEngine');
 const { FACTORY_IDS_SQL } = require('../invoices/invoiceNotify');
 const { sendServerError } = require('../../app/httpErrors');
@@ -29,6 +31,7 @@ const JC_NOW = `(CASE WHEN m.job_card_no <> '' OR m.or_jr_no = '' THEN m.job_car
 const MOVE_COLS = `m.id, m.slip_no, m.factory_id, m.item_id, m.move_type, m.qty::float8 AS qty, m.counted_qty::float8 AS counted_qty,
   to_char(m.move_date, 'YYYY-MM-DD') AS move_date, m.party, m.ref_no, m.order_no, m.person, m.note, m.scanned,
   m.or_jr_no, ${JC_NOW} AS job_card_no, m.product_code, m.product_name, m.client_name, m.label_no,
+  m.location_id, COALESCE((SELECT x.name FROM store_locations x WHERE x.sync_id = m.location_id), '') AS location, m.slip_no LIKE 'SM-%' AS transfer,
   (SELECT COUNT(*) FROM store_labels l WHERE l.move_sync_id = m.sync_id)::int AS labels,
   m.voided_at, m.voided_by, m.void_reason, m.created_by, m.created_at`;
 const ITEM_COLS = `i.id, i.item_code, i.alt_codes, i.temp_code, i.name, i.category, i.box_type, i.ply, i.uom, i.size_l::float8 AS size_l,
@@ -101,46 +104,70 @@ function registerStoreRoutes(app, pool) {
     return x;
   }
   const lock = (db, factory, item) => db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`store:${factory}:${item}`]);
-  const stockOf = async (db, factory, item) => Number((await db.query(
-    'SELECT COALESCE(SUM(qty), 0) AS s FROM store_moves WHERE factory_id = $1 AND item_id = $2 AND voided_at IS NULL', [factory, item]
-  )).rows[0].s);
+  places.register(app, pool, { route, need, factoryFor, inTx, itemOf, idOf, lock });
 
   // ---------------- reading ----------------
   app.get('/api/store/me', route(async (req, a) => {
     const { rows } = await pool.query('SELECT id, name FROM factories WHERE id = ANY($1) ORDER BY id', [a.factory_ids]);
     const pre = await orders.prefixes(pool, a.factory_ids);
     rows.forEach((f) => { f.or_prefix = (pre.get(f.id) || {}).prefix || ''; });
-    return { me: { username: a.username, rights: a.rights }, factories: rows, local: core.isLocal(), today: core.istToday(), back_days: core.BACK_DAYS };
+    return { me: { username: a.username, rights: a.rights }, factories: rows, local: core.isLocal(), direct: printer.here(), today: core.istToday(), back_days: core.BACK_DAYS };
   }));
 
-  /** Every item with its stock: the page searches, filters and scans inside this list. */
+  /** Changes with every entry, item, minimum and location, also when an older row comes in with the sync. */
+  async function stampOf(ids) {
+    const of = (t, more = '') => `(SELECT COUNT(*) || ':' || COALESCE(SUM(EXTRACT(EPOCH FROM updated_at)), 0)::text FROM ${t} ${more})`;
+    const F = 'WHERE factory_id = ANY($1)';
+    const { rows: [r] } = await pool.query(`SELECT md5(concat_ws('|', $1::int[]::text, $2::text, ${of('store_moves', F)}, ${of('store_places', F)}, ${of('store_locations', F)}, ${of('store_items')})) AS s`, [ids, core.istToday()]);
+    return r.s;
+  }
+  /**
+   * Every item with its stock: the page searches, filters and scans inside this list.
+   * split: where it lies, [{ f: factory, l: location or null, q }].
+   */
   async function stockRows(ids) {
     const { rows } = await pool.query(
       `SELECT ${ITEM_COLS}, COALESCE(s.stock, 0)::float8 AS stock, COALESCE(s.entries, 0)::int AS entries,
               COALESCE(s.used30, 0)::float8 AS used30, to_char(s.last_day, 'YYYY-MM-DD') AS last_day,
-              p.bin, p.min_qty::float8 AS min_qty,
+              COALESCE(pl.name, p.bin) AS bin, p.location_id AS place_id, p.min_qty::float8 AS min_qty, COALESCE(w.split, '[]'::json) AS split,
               ARRAY(SELECT DISTINCT TRIM(COALESCE(x->>'code', '') || ' ' || COALESCE(x->>'name', '')) FROM jsonb_array_elements(i.products) x) AS used_for
          FROM store_items i
          LEFT JOIN (SELECT item_id, SUM(qty) AS stock, COUNT(*) AS entries, MAX(move_date) AS last_day,
                            SUM(-qty) FILTER (WHERE move_type = 'OUT' AND move_date > $2::date - 30) AS used30
                       FROM store_moves WHERE factory_id = ANY($1) AND voided_at IS NULL GROUP BY item_id) s ON s.item_id = i.id
+         LEFT JOIN (SELECT item_id, json_agg(json_build_object('f', factory_id, 'l', location_id, 'q', q) ORDER BY factory_id, q DESC) AS split
+                      FROM (SELECT item_id, factory_id, location_id, SUM(qty)::float8 AS q FROM store_moves
+                             WHERE factory_id = ANY($1) AND voided_at IS NULL GROUP BY 1, 2, 3 HAVING SUM(qty) <> 0) x GROUP BY item_id) w ON w.item_id = i.id
          LEFT JOIN store_places p ON p.item_id = i.id AND p.factory_id = $3
+         LEFT JOIN store_locations pl ON pl.sync_id = p.location_id
         WHERE i.active OR COALESCE(s.stock, 0) <> 0
         ORDER BY i.item_code`, [ids, core.istToday(), ids.length === 1 ? ids[0] : 0]
     );
     return rows;
   }
-  app.get('/api/store/stock', route(async (req, a) => ({ rows: await stockRows(scope(a, req.query.factory)) })));
+  /** since: the stamp of the last answer. Screens that stay open ask every few seconds and get { same: true } when nothing changed. */
+  app.get('/api/store/stock', route(async (req, a) => {
+    const ids = scope(a, req.query.factory);
+    const stamp = await stampOf(ids);
+    if (req.query.since && req.query.since === stamp) return { same: true, stamp };
+    const [rows, locations] = await Promise.all([stockRows(ids), places.list(pool, ids)]);
+    return { rows, locations, stamp };
+  }));
 
   app.get('/api/store/items/:id', route(async (req, a) => {
     const item = await itemOf(pool, req.params.id);
     const ids = scope(a, req.query.factory);
-    const [{ rows: places }, { rows: moves }] = await Promise.all([
+    const [{ rows: at }, { rows: moves }] = await Promise.all([
       pool.query(
-        `SELECT f.id AS factory_id, f.name, COALESCE(p.bin, '') AS bin, p.min_qty::float8 AS min_qty,
+        `SELECT f.id AS factory_id, f.name, COALESCE(l.name, p.bin, '') AS bin, p.location_id AS place_id,
+                COALESCE((SELECT json_agg(json_build_object('l', w.l, 'name', w.name, 'q', w.q) ORDER BY w.q DESC) FROM
+                  (SELECT m.location_id AS l, COALESCE(MAX(x.name), $3) AS name, SUM(m.qty)::float8 AS q FROM store_moves m LEFT JOIN store_locations x ON x.sync_id = m.location_id
+                    WHERE m.factory_id = f.id AND m.item_id = $1 AND m.voided_at IS NULL GROUP BY m.location_id HAVING SUM(m.qty) <> 0) w), '[]'::json) AS split,
+                p.min_qty::float8 AS min_qty,
                 COALESCE((SELECT SUM(qty) FROM store_moves m WHERE m.factory_id = f.id AND m.item_id = $1 AND m.voided_at IS NULL), 0)::float8 AS stock
            FROM factories f LEFT JOIN store_places p ON p.factory_id = f.id AND p.item_id = $1
-          WHERE f.id = ANY($2) ORDER BY f.id`, [item.id, a.factory_ids]),
+                LEFT JOIN store_locations l ON l.sync_id = p.location_id
+          WHERE f.id = ANY($2) ORDER BY f.id`, [item.id, a.factory_ids, places.NONE]),
       // the balance after each entry, per factory, in the order the entries were made
       pool.query(
         `SELECT * FROM (
@@ -150,7 +177,7 @@ function registerStoreRoutes(app, pool) {
           ORDER BY created_at DESC, id DESC LIMIT 300`, [item.id, ids])
     ]);
     ['size_l', 'size_w', 'size_h', 'weight_kg', 'deckle', 'monthly_qty'].forEach((k) => { item[k] = n(item[k]); });
-    return { item, places, moves: moves.map((m) => ({ ...m, can_void: core.mayVoid(a, m) })) };
+    return { item, places: at, moves: moves.map((m) => ({ ...m, can_void: core.mayVoid(a, m) })) };
   }));
 
   function moveQuery(req, a) {
@@ -163,7 +190,7 @@ function registerStoreRoutes(app, pool) {
     if (q.item) add('m.item_id = ?', idOf(q.item));
     if (q.q) {
       add(`(i.item_code ILIKE ? OR i.name ILIKE ? OR m.slip_no ILIKE ? OR m.party ILIKE ? OR m.ref_no ILIKE ? OR m.order_no ILIKE ?
-        OR m.or_jr_no ILIKE ? OR m.job_card_no ILIKE ? OR m.product_name ILIKE ? OR m.label_no ILIKE ? OR m.person ILIKE ? OR m.created_by ILIKE ?)`, `%${clean(q.q, 80).replace(/[\\%_]/g, '\\$&')}%`);
+        OR m.or_jr_no ILIKE ? OR m.job_card_no ILIKE ? OR m.product_name ILIKE ? OR m.label_no ILIKE ? OR (SELECT x.name FROM store_locations x WHERE x.sync_id = m.location_id) ILIKE ? OR m.person ILIKE ? OR m.created_by ILIKE ?)`, `%${clean(q.q, 80).replace(/[\\%_]/g, '\\$&')}%`);
     }
     return { where: where.join(' AND '), p, from, to };
   }
@@ -236,20 +263,29 @@ function registerStoreRoutes(app, pool) {
   const size = (r) => [r.size_l, r.size_w, r.size_h].filter((v) => v != null).join(' x ') + (r.size_l == null ? '' : ` ${r.size_unit}`);
   app.get('/api/store/export/:kind', route(async (req, a, res) => {
     const ids = scope(a, req.query.factory);
-    if (req.params.kind === 'stock') {
+    if (req.params.kind === 'stock' || req.params.kind === 'locations') {
+      const [rows, locs, { rows: facs }] = await Promise.all([stockRows(ids), places.list(pool, ids), pool.query('SELECT id, name FROM factories WHERE id = ANY($1)', [ids])]);
+      const locName = new Map(locs.map((l) => [l.id, l.name])), facName = new Map(facs.map((f) => [f.id, f.name]));
+      const at = (s) => (s.l ? locName.get(s.l) || 'Unknown location' : places.NONE);
+      if (req.params.kind === 'locations') {
+        return sendSheet(res, 'All Stock', [
+          ['Item Code', 14, (r) => r.x.item_code], ['Item', 60, (r) => r.x.name], ['Factory', 18, (r) => facName.get(r.s.f)], ['Location', 18, (r) => at(r.s)], ['Stock', 11, (r) => r.s.q, Q], ['Unit', 7, (r) => r.x.uom],
+          ['Total of the item', 15, (r) => r.x.stock, Q], ['Stock kg', 12, (r) => (r.x.weight_kg ? core.round3(r.x.weight_kg * r.s.q) : null), Q]
+        ], rows.flatMap((x) => x.split.map((s) => ({ x, s }))));
+      }
       return sendSheet(res, 'Stock', [
         ['Item Code', 14, (r) => r.item_code], ['Item', 60, (r) => r.name], ['Type', 11, (r) => r.box_type], ['Ply', 6, (r) => r.ply], ['Size', 24, size],
-        ['Bin', 12, (r) => r.bin || ''], ['Stock', 11, (r) => r.stock, Q], ['Unit', 7, (r) => r.uom], ['Minimum', 11, (r) => r.min_qty, Q],
+        ['Usual location', 14, (r) => r.bin || ''], ['Where it is', 40, (r) => r.split.map((s) => `${ids.length > 1 ? `${facName.get(s.f)}, ` : ''}${at(s)}: ${s.q}`).join('; ')], ['Stock', 11, (r) => r.stock, Q], ['Unit', 7, (r) => r.uom], ['Minimum', 11, (r) => r.min_qty, Q],
         ['Monthly need', 13, (r) => r.monthly_qty, Q], ['Issued 30 days', 14, (r) => r.used30, Q], ['Box weight kg', 13, (r) => r.weight_kg, Q],
         ['Stock kg', 12, (r) => (r.weight_kg ? core.round3(r.weight_kg * r.stock) : null), Q], ['Vendor 1', 14, (r) => r.vendor1], ['Vendor 2', 14, (r) => r.vendor2],
         ['Last entry', 12, (r) => dayCell(r.last_day), 'dd-mm-yyyy']
-      ], await stockRows(ids));
+      ], rows);
     }
     if (req.params.kind === 'moves') {
       const { where, p } = moveQuery(req, a);
       const { rows } = await pool.query(`SELECT ${MOVE_COLS}, i.item_code, i.name, i.uom, f.name AS factory ${MOVE_FROM} LEFT JOIN factories f ON f.id = m.factory_id WHERE ${where} ORDER BY m.id DESC LIMIT 50000`, p);
       return sendSheet(res, 'Entries', [
-        ['Date', 12, (r) => dayCell(r.move_date), 'dd-mm-yyyy'], ['Slip No', 14, (r) => r.slip_no], ['Factory', 16, (r) => r.factory], ['Entry', 12, (r) => TYPES[r.move_type].label],
+        ['Date', 12, (r) => dayCell(r.move_date), 'dd-mm-yyyy'], ['Slip No', 14, (r) => r.slip_no], ['Factory', 16, (r) => r.factory], ['Entry', 12, (r) => (r.transfer ? 'Moved' : TYPES[r.move_type].label)], ['Location', 16, (r) => r.location],
         ['Item Code', 14, (r) => r.item_code], ['Item', 60, (r) => r.name], ['Quantity', 11, (r) => r.qty, Q], ['Counted', 11, (r) => r.counted_qty, Q], ['Unit', 7, (r) => r.uom],
         ['OR Number', 20, (r) => r.or_jr_no], ['JC Number', 20, (r) => r.job_card_no], ['Product', 40, (r) => r.product_name], ['Customer', 20, (r) => r.client_name],
         ['Vendor / Issued to', 22, (r) => r.party], ['Challan / Invoice', 18, (r) => r.ref_no], ['PO / Order', 18, (r) => r.order_no], ['Person', 16, (r) => r.person], ['Remark', 30, (r) => r.note],
@@ -306,8 +342,9 @@ function registerStoreRoutes(app, pool) {
   app.get('/api/store/labels/:no', route(async (req, a) => {
     const { rows: [l] } = await pool.query(
       `SELECT l.label_no, l.factory_id, l.item_id, l.printed_at, l.printed_by, COALESCE(m.slip_no, '') AS slip_no, COALESCE(m.or_jr_no, '') AS or_jr_no,
-              COALESCE(${JC_NOW}, '') AS job_card_no, m.voided_at IS NOT NULL AS cancelled
-         FROM store_labels l LEFT JOIN store_moves m ON m.sync_id = l.move_sync_id WHERE l.label_no = $1`, [clean(req.params.no, 30).toUpperCase()]
+              COALESCE(${JC_NOW}, '') AS job_card_no, m.voided_at IS NOT NULL AS cancelled,
+              m.location_id, COALESCE(x.name, '') AS location
+         FROM store_labels l LEFT JOIN store_moves m ON m.sync_id = l.move_sync_id LEFT JOIN store_locations x ON x.sync_id = m.location_id WHERE l.label_no = $1`, [clean(req.params.no, 30).toUpperCase()]
     );
     if (!l || !a.factory_ids.includes(l.factory_id)) throw new HttpError(404, 'This label is not known here.');
     return { label: l };
@@ -318,8 +355,15 @@ function registerStoreRoutes(app, pool) {
     [m.or_jr_no, m.job_card_no]
   )).rows[0].d : '');
 
+  /** What is written on a label. party_type: the customer name of OR-JR Status (General Trade, Vishal Mega Mart ...) */
+  const labelData = async (db, x, m, vendor) => ({
+    item_code: x.item_code, name: x.name, spec: x.spec, or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', jc_date: m ? await jcDate(db, m) : '',
+    product_name: m ? m.product_name : '', party_type: m ? m.client_name : '', vendor: vendor != null ? vendor : m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '), inward_date: m ? m.move_date : ''
+  });
+
   /**
-   * Print labels: { factory_id, list: [{ item_id, move_id, count }], preview }. Every label gets its own number.
+   * Print labels: { factory_id, list: [{ item_id, move_id, count, vendor }], preview }. Every label gets its own number.
+   * vendor: the party to write on the label, '' = blank (a transfer). Without it: the party of the inward, or the vendors of the item.
    * preview: the same answer with one label per line and no number, nothing is saved.
    */
   app.post('/api/store/labels', route(async (req, a) => {
@@ -329,7 +373,7 @@ function registerStoreRoutes(app, pool) {
     const list = (Array.isArray(b.list) ? b.list : []).map((l) => {
       const count = Number(l && l.count);
       if (!Number.isInteger(count) || count < 0 || count > MAX_LABELS) throw bad(`Labels: enter 0 to ${MAX_LABELS}.`);
-      return { item_id: idOf(l.item_id), move_id: l.move_id ? idOf(l.move_id) : null, count: b.preview ? 1 : count };
+      return { item_id: idOf(l.item_id), move_id: l.move_id ? idOf(l.move_id) : null, count: b.preview ? 1 : count, vendor: l.vendor == null ? null : clean(l.vendor, 120) };
     }).filter((l) => l.count);
     const total = list.reduce((t, l) => t + l.count, 0);
     if (!total) throw bad('Enter how many labels to print.');
@@ -344,16 +388,12 @@ function registerStoreRoutes(app, pool) {
           if (!m) throw new HttpError(404, 'Inward entry not found.');
           if (m.voided_at) throw new HttpError(409, `${m.slip_no} is cancelled: no label.`);
         }
-        // party_type: the customer name of OR-JR Status (General Trade, Vishal Mega Mart ...)
-        const data = {
-          item_code: x.item_code, name: x.name, spec: x.spec, or_jr_no: m ? m.or_jr_no : '', job_card_no: m ? m.job_card_no : '', jc_date: m ? await jcDate(db, m) : '',
-          product_name: m ? m.product_name : '', party_type: m ? m.client_name : '', vendor: m ? m.party : [x.vendor1, x.vendor2].filter(Boolean).join(' / '), inward_date: m ? m.move_date : ''
-        };
+        const data = await labelData(db, x, m, l.vendor);
         if (b.preview) { out.push({ ...data, label_no: '', printed_at: new Date() }); continue; }
         const nos = await core.nextLabels(db, l.count);
         const { rows } = await db.query(
-          `INSERT INTO store_labels (label_no, factory_id, item_id, move_sync_id, printed_by) SELECT no, $2, $3, $4, $5 FROM unnest($1::text[]) no RETURNING label_no, printed_at`,
-          [nos, factory, x.id, m ? m.sync_id : null, a.username]
+          `INSERT INTO store_labels (label_no, factory_id, item_id, move_sync_id, printed_by, vendor) SELECT no, $2, $3, $4, $5, $6 FROM unnest($1::text[]) no RETURNING label_no, printed_at`,
+          [nos, factory, x.id, m ? m.sync_id : null, a.username, l.vendor]
         );
         rows.sort((p, q) => (p.label_no < q.label_no ? -1 : 1)).forEach((r) => out.push({ ...data, ...r }));
       }
@@ -361,8 +401,70 @@ function registerStoreRoutes(app, pool) {
     });
   }));
 
+  // ---------------- direct printing (factory server only) ----------------
+  const mayPrint = (a) => need(a, 'inward', 'adjust', 'master');
+  function printFactory(a, v) {
+    if (!printer.here()) throw bad('The main server cannot reach a printer in the factory. Open JMS on the factory server to print directly.');
+    return factoryFor(a, v);
+  }
+  app.get('/api/store/printer', route(async (req, a) => {
+    mayPrint(a);
+    const p = await printer.getPrinter(pool, printFactory(a, req.query.factory));
+    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.stateOf(pool, p) : null };
+  }));
+  app.get('/api/store/printer/find', route(async (req, a) => {
+    need(a, 'adjust', 'master');
+    printFactory(a, req.query.factory);
+    return { found: await printer.findPrinters() };
+  }));
+  /** { factory_id, host, port, settings, what }: saves; what 'test' prints a test label, 'measure' lets the printer measure its labels. */
+  app.post('/api/store/printer', route(async (req, a) => {
+    need(a, 'adjust', 'master');
+    const b = req.body || {};
+    const factory = printFactory(a, b.factory_id);
+    const saved = await printer.savePrinter(pool, factory, b, a.username);
+    if (saved.error) throw bad(saved.error);
+    const p = await printer.getPrinter(pool, factory);
+    if (b.what === 'measure') { await printer.measure(pool, p, factory, a.username).catch((e) => { throw new HttpError(502, e.message); }); return {}; }
+    return b.what === 'test' ? startPrint(p, factory, [printer.testLabel(core.istToday())], a) : { state: saved.state };
+  }));
+  async function startPrint(p, factory, labels, a) {
+    return { job: printer.view(await printer.start(pool, p, factory, labels, a.username)) };
+  }
+  /** Prints labels that have their number: { factory_id, label_nos }. The page asks for the job until it is done. */
+  app.post('/api/store/print', route(async (req, a) => {
+    mayPrint(a);
+    const b = req.body || {};
+    const factory = printFactory(a, b.factory_id);
+    const nos = [...new Set((Array.isArray(b.label_nos) ? b.label_nos : []).map((v) => clean(v, 30).toUpperCase()))].filter(Boolean);
+    if (!nos.length || nos.length > MAX_LABELS) throw bad(`Choose 1 to ${MAX_LABELS} labels.`);
+    const p = await printer.getPrinter(pool, factory);
+    if (!p) throw bad('Set the label printer first.');
+    const { rows } = await pool.query('SELECT label_no, item_id, move_sync_id, printed_at, vendor FROM store_labels WHERE label_no = ANY($1) AND factory_id = $2 ORDER BY id', [nos, factory]);
+    if (rows.length !== nos.length) throw new HttpError(404, 'A label was not found.');
+    const known = new Map(); // labels of one entry differ only in number and time
+    const labels = [];
+    for (const l of rows) {
+      const key = `${l.item_id}|${l.move_sync_id}|${JSON.stringify(l.vendor)}`;
+      if (!known.has(key)) {
+        const { rows: [m] } = l.move_sync_id ? await pool.query(`SELECT ${MOVE_COLS} FROM store_moves m WHERE m.sync_id = $1`, [l.move_sync_id]) : { rows: [] };
+        if (m && m.voided_at) throw new HttpError(409, `${m.slip_no} is cancelled: no label.`);
+        known.set(key, await labelData(pool, await itemOf(pool, l.item_id), m || null, l.vendor));
+      }
+      labels.push({ ...known.get(key), label_no: l.label_no, printed_at: l.printed_at });
+    }
+    return startPrint(p, factory, labels, a);
+  }));
+  const jobOf = async (req, a, stop) => {
+    const j = await printer.jobOf(pool, req.params.id, a.factory_ids, stop);
+    if (!j) throw new HttpError(404, 'The server was restarted while printing. Look which labels came out.');
+    return { job: printer.view(j) };
+  };
+  app.get('/api/store/print/:id', route((req, a) => jobOf(req, a, false)));
+  app.post('/api/store/print/:id/stop', route((req, a) => { mayPrint(a); return jobOf(req, a, true); }));
+
   // ---------------- entries ----------------
-  /** Save a list of items as one slip: { type, factory_id, move_date, party, ..., lines: [{ sync_id, item_id, qty, scanned, or_no, job_card_no, label_no }] } */
+  /** Save a list of items as one slip: { type, factory_id, move_date, party, ..., lines: [{ sync_id, item_id, qty, scanned, or_no, job_card_no, label_no, location_id }] } */
   app.post('/api/store/moves', route(async (req, a) => {
     const b = req.body || {};
     const type = String(b.type || '');
@@ -379,6 +481,8 @@ function registerStoreRoutes(app, pool) {
       return { sync_id: String(l.sync_id).toLowerCase(), item_id: idOf(l.item_id), qty: core.readQty(l.qty, { zero: type === 'COUNT', label: `Quantity of item ${i + 1}` }), scanned: l.scanned === true,
         or_no: type === 'COUNT' ? '' : clean(l.or_no, 60), job_card_no: clean(l.job_card_no, 60), label_no: clean(l.label_no, 30).toUpperCase() };
     });
+    const book = await places.book(pool, factory);
+    lines.forEach((l, i) => { list[i].place = book.read(l.location_id); });
     const orOf = new Map();
     if (list.some((l) => l.or_no)) {
       const unit = await unitOf(factory);
@@ -389,15 +493,18 @@ function registerStoreRoutes(app, pool) {
         l.order = orders.orderColumns(orOf.get(key), l.job_card_no);
       }
     }
-    // one box can come for two orders on the same slip, but not twice for the same one
-    if (new Set(list.map((l) => `${l.item_id}|${l.order ? `${l.order.or_jr_no}|${l.order.job_card_no}` : ''}`)).size !== list.length) throw bad('The same item is on the list twice.');
+    // one box can come for two orders or go to two locations on the same slip, but not twice for the same one
+    if (new Set(list.map((l) => `${l.item_id}|${l.place || ''}|${l.order ? `${l.order.or_jr_no}|${l.order.job_card_no}` : ''}`)).size !== list.length) throw bad('The same item is on the list twice.');
     const head = {
       party: clean(b.party, 120), ref_no: clean(b.ref_no, 60), order_no: clean(b.order_no, 60), person: clean(b.person, 80), note: clean(b.note, 300)
     };
-    if (type === 'IN' && !head.party) throw bad('Enter the vendor or where the material came from.');
+    // an inward without a party is a transfer
     if (type === 'OUT' && !head.party) throw bad('Enter who the material is issued to.');
 
     return inTx(async (db) => {
+      // no location is switched off from here until this is saved; the list read before may be old
+      await places.hold(db, factory);
+      const now = await places.book(db, factory);
       // always in the same order, so two slips with the same items cannot block each other
       const sorted = [...list].sort((x, y) => x.item_id - y.item_id);
       for (const l of sorted) await lock(db, factory, l.item_id);
@@ -410,17 +517,17 @@ function registerStoreRoutes(app, pool) {
         const it = byId.get(l.item_id);
         if (!it) throw bad('An item was not found. Refresh the page.');
         if (!it.active && type === 'IN') throw bad(`${it.item_code} is switched off. Switch it on in the item first.`);
-        const stock = await stockOf(db, factory, l.item_id);
+        const { place, stock } = await places.placeOf(db, now, factory, type, l, it.item_code);
         if (type === 'OUT' && l.qty > stock) {
-          throw new HttpError(409, `${it.item_code}: only ${Math.max(0, stock)} ${it.uom} in stock, ${l.qty} asked. If more is on the rack, do a stock count first.`);
+          throw new HttpError(409, `${it.item_code}: only ${Math.max(0, stock)} ${it.uom} ${now.used ? `in ${now.name(place)}` : 'in stock'}, ${l.qty} asked. If more is on the rack, do a stock count first.`);
         }
         const qty = type === 'IN' ? l.qty : type === 'OUT' ? -l.qty : core.round3(l.qty - stock);
         await db.query(
           `INSERT INTO store_moves (sync_id, slip_no, factory_id, item_id, move_type, qty, counted_qty, move_date, party, ref_no, order_no, person, note, scanned, created_by,
-             or_jr_no, job_card_no, product_code, product_name, client_name, label_no)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+             or_jr_no, job_card_no, product_code, product_name, client_name, label_no, location_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
           [l.sync_id, slip, factory, l.item_id, type, qty, type === 'COUNT' ? l.qty : null, day, head.party, head.ref_no, head.order_no, head.person, head.note, l.scanned, a.username,
-            ...['or_jr_no', 'job_card_no', 'product_code', 'product_name', 'client_name'].map((k) => (l.order ? l.order[k] : '')), l.label_no]
+            ...['or_jr_no', 'job_card_no', 'product_code', 'product_name', 'client_name'].map((k) => (l.order ? l.order[k] : '')), l.label_no, place]
         );
       }
       return { slip_no: slip, lines: list.length };
@@ -434,27 +541,51 @@ function registerStoreRoutes(app, pool) {
       const id = idOf(req.params.id);
       const { rows: [at] } = await db.query('SELECT factory_id, item_id FROM store_moves WHERE id = $1', [id]);
       if (!at || !a.factory_ids.includes(at.factory_id)) throw new HttpError(404, 'Entry not found.');
+      await places.hold(db, at.factory_id);
       await lock(db, at.factory_id, at.item_id);
       const { rows: [m] } = await db.query('SELECT * FROM store_moves WHERE id = $1 FOR UPDATE', [id]);
       if (m.voided_at) throw new HttpError(409, 'This entry is already cancelled.');
       if (!core.mayVoid(a, m)) throw forbidden('You can cancel only your own entries of today. Ask a person with the "Count and correct" right.');
-      const left = core.round3(await stockOf(db, m.factory_id, m.item_id) - Number(m.qty));
-      if (left < 0 && Number(m.qty) > 0) throw new HttpError(409, `This stock is already issued: cancelling would leave ${left}. Cancel the outward first.`);
-      await db.query('UPDATE store_moves SET voided_at = NOW(), voided_by = $2, void_reason = $3, updated_at = NOW() WHERE id = $1', [id, a.username, reason]);
-      return { stock: left };
+      // moved stock is two rows: both are cancelled together
+      const { rows: all } = core.isTransfer(m)
+        ? await db.query('SELECT id, qty, location_id FROM store_moves WHERE slip_no = $1 AND factory_id = $2 AND item_id = $3 AND voided_at IS NULL FOR UPDATE', [m.slip_no, m.factory_id, m.item_id])
+        : { rows: [m] };
+      // stock that goes back needs a location people can still choose
+      const back = all.find((r) => Number(r.qty) < 0 && r.location_id);
+      if (back) {
+        const bk = await places.book(db, m.factory_id);
+        if (!bk.active(back.location_id)) throw new HttpError(409, `The stock would go back to ${bk.name(back.location_id)}, which is switched off. Switch it on first.`);
+      }
+      const came = all.find((r) => Number(r.qty) > 0);
+      let { total } = await places.stockAt(db, m.factory_id, m.item_id, null);
+      total = core.round3(total - all.reduce((t, r) => t + Number(r.qty), 0));
+      if (came) {
+        const here = core.round3((await places.stockAt(db, m.factory_id, m.item_id, came.location_id)).here - Number(came.qty));
+        if (total < 0) throw new HttpError(409, `This stock is already issued: cancelling would leave ${total}. Cancel the outward first.`);
+        if (here < 0) throw new HttpError(409, `This stock is no longer in ${(await places.book(db, m.factory_id)).name(came.location_id)}: cancelling would leave ${here} there. Cancel the later entry or move first.`);
+      }
+      await db.query('UPDATE store_moves SET voided_at = NOW(), voided_by = $2, void_reason = $3, updated_at = NOW() WHERE id = ANY($1)', [all.map((r) => r.id), a.username, reason]);
+      return { stock: total };
     });
   }));
 
-  // ---------------- bin and minimum ----------------
+  // ---------------- usual location and minimum ----------------
   app.post('/api/store/items/:id/place', route(async (req, a) => {
     need(a, 'inward', 'adjust', 'master');
     const factory = factoryFor(a, req.body.factory_id);
     const item = await itemOf(pool, req.params.id);
     const min = String(req.body.min_qty == null ? '' : req.body.min_qty).trim() === '' ? null : core.readQty(req.body.min_qty, { zero: true, label: 'Minimum stock' });
+    // An app that does not know locations sends the bin as text: a location with that name is taken
+    const bin = clean(req.body.bin, 30);
+    const book = await places.book(pool, factory);
+    const place = book.read(req.body.location_id);
+    if (place && !book.active(place)) throw bad(`${book.name(place)} is switched off. Choose another location.`);
+    const byName = bin ? (await places.list(pool, [factory])).find((l) => l.active && l.name.toLowerCase() === bin.toLowerCase()) : null;
+    const loc = place === undefined ? (byName ? byName.id : null) : place;
     await pool.query(
-      `INSERT INTO store_places (item_id, factory_id, bin, min_qty, updated_by) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (item_id, factory_id) DO UPDATE SET bin = EXCLUDED.bin, min_qty = EXCLUDED.min_qty, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-      [item.id, factory, clean(req.body.bin, 30).toUpperCase(), min, a.username]
+      `INSERT INTO store_places (item_id, factory_id, bin, min_qty, updated_by, location_id) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (item_id, factory_id) DO UPDATE SET bin = EXCLUDED.bin, location_id = EXCLUDED.location_id, min_qty = EXCLUDED.min_qty, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+      [item.id, factory, loc ? book.name(loc) : bin.toUpperCase(), min, a.username, loc]
     );
     return {};
   }));

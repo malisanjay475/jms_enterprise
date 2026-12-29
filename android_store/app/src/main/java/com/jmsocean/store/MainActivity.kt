@@ -28,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import com.jmsocean.store.data.*
 import com.jmsocean.store.ui.*
 import com.jmsocean.store.ui.theme.StoreTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -51,6 +52,9 @@ private fun Root() {
     // every time the app comes to the front the stock is read again
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { if (inside) app.repo.refresh() }; scope.launch { if (Servers.selected != null) UpdateManager.check() } }
 
+    // and while it stays in front the numbers follow what others enter
+    if (inside) WhileInFront { while (true) { delay(FOLLOW_MS); app.repo.follow() } }
+
     if (!inside) { LoginScreen(note) { note = null; inside = true; scope.launch { app.repo.refresh() } }; return }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) { Main({ app.repo.logout(); note = null; inside = false }) }
@@ -68,6 +72,7 @@ private fun Main(onLogout: () -> Unit) {
     val update by UpdateManager.state.collectAsStateWithLifecycle()
     val items = remember { ItemsFilter() }
     val entries = remember { EntriesFilter() }
+    val all = remember { AllFilter() }
     var sheet by remember { mutableStateOf(false) }
     var switching by remember { mutableStateOf(false) }
     val route = c.currentBackStackEntryAsState().value?.destination?.route
@@ -81,6 +86,8 @@ private fun Main(onLogout: () -> Unit) {
             override fun item(id: Int, label: String) = c.navigate("item/$id?label=$label") { launchSingleTop = true }
             override fun entry(type: MoveType) = c.navigate("entry/${type.name}") { launchSingleTop = true }
             override fun items(state: StockState?) { items.q = ""; items.state = state; top("items") }
+            override fun allStock() { all.q = ""; all.loc = ""; c.navigate("all") { launchSingleTop = true } }
+            override fun locations() = c.navigate("locations") { launchSingleTop = true }
             override fun labels() = c.navigate("labels") { launchSingleTop = true }
             override fun printer() = c.navigate("printer") { launchSingleTop = true }
             override fun me() { sheet = true }
@@ -90,14 +97,6 @@ private fun Main(onLogout: () -> Unit) {
     if (list.isNotEmpty() && (factory == null || switching)) {
         FactoryScreen(list) { f -> switching = false; app.repo.choose(f); scope.launch { app.repo.refresh() } }
         return
-    }
-
-    /** A found item goes on the list of [type]. */
-    fun add(type: MoveType, x: Item, scanned: Boolean, label: String) {
-        val d = app.repo.drafts.getValue(type)
-        if (d.locked) return
-        val l = d.add(x, scanned, label, factory?.or_prefix.orEmpty())
-        if (type == MoveType.OUT && l.label.isNotBlank() && l.orNo.isBlank()) app.scope.launch { app.repo.orderOfLabel(d, l) }
     }
 
     Scaffold(
@@ -120,7 +119,7 @@ private fun Main(onLogout: () -> Unit) {
                     val type = e.arguments?.getString("type").orEmpty().let { t -> MoveType.entries.firstOrNull { it.name == t } }
                     ScanScreen(nav, type) { x, label ->
                         c.popBackStack()
-                        if (type == null) nav.item(x.id, label) else add(type, x, true, label)
+                        if (type == null) nav.item(x.id, label) else app.put(type, x, true, label)
                     }
                 }
                 composable("item/{id}?label={label}") { e -> ItemScreen(nav, e.arguments?.getString("id")?.toIntOrNull() ?: 0, e.arguments?.getString("label").orEmpty()) }
@@ -130,12 +129,14 @@ private fun Main(onLogout: () -> Unit) {
                 }
                 composable("pick/{type}") { e ->
                     val type = MoveType.valueOf(e.arguments?.getString("type") ?: "IN")
-                    ItemsScreen(nav, remember { ItemsFilter() }, "Choose an item") { x -> add(type, x, false, ""); c.popBackStack() }
+                    ItemsScreen(nav, remember { ItemsFilter() }, "Choose an item") { x -> app.put(type, x, false, ""); c.popBackStack() }
                 }
+                composable("all") { AllStockScreen(nav, all) }
+                composable("locations") { LocationsScreen(nav) { loc -> nav.allStock(); all.loc = loc } }
                 composable("labels") { LabelsScreen(nav) }
                 composable("printer") { PrinterScreen(nav) }
             }
         }
     }
-    if (sheet) MeSheet(update, list.size > 1, { sheet = false; switching = true }, { sheet = false; nav.printer() }, { scope.launch { UpdateManager.check(byHand = true) } }, { sheet = false; onLogout() }, { sheet = false })
+    if (sheet) MeSheet(update, list.size > 1, { sheet = false; switching = true }, { sheet = false; nav.printer() }, { sheet = false; nav.locations() }, { scope.launch { UpdateManager.check(byHand = true) } }, { sheet = false; onLogout() }, { sheet = false })
 }

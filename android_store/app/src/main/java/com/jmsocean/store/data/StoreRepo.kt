@@ -19,8 +19,16 @@ import kotlinx.serialization.json.putJsonArray
 /** The item list with stock, held in the phone: search and scan need no waiting. */
 data class StockList(
     val rows: List<Item> = emptyList(), val byId: Map<Int, Item> = emptyMap(), val byCode: Map<String, Item> = emptyMap(),
-    val loading: Boolean = false, val loaded: Boolean = false, val error: String? = null
+    val loading: Boolean = false, val loaded: Boolean = false, val error: String? = null,
+    val locations: List<Location> = emptyList(), val stamp: String = ""
 ) {
+    /** The parties of the item master, to choose from. */
+    val vendors: List<String> by lazy { rows.flatMap { listOf(it.vendor1, it.vendor2) }.filter { it.isNotBlank() }.distinct().sorted() }
+    /** Locations that can be chosen. None: the factory works without locations. */
+    val active: List<Location> = locations.filter { it.active }
+    val located get() = active.isNotEmpty()
+    fun name(loc: String): String = if (loc.isEmpty()) NO_LOCATION else locations.firstOrNull { it.id == loc }?.name ?: "Unknown location"
+
     fun of(scan: Scan): Item? = byCode[scan.item]
 
     fun search(q: String): List<Item> {
@@ -43,6 +51,9 @@ class StoreRepo(private val session: Session) {
     val me: StateFlow<Me?> = _me.asStateFlow()
     private val _stock = MutableStateFlow(StockList())
     val stock: StateFlow<StockList> = _stock.asStateFlow()
+    private val _all = MutableStateFlow(StockList())
+    /** Every item in all factories of the person. */
+    val all: StateFlow<StockList> = _all.asStateFlow()
     private val _factory = MutableStateFlow<Factory?>(null)
     /** Entries, stock and labels are always of one factory. */
     val factory: StateFlow<Factory?> = _factory.asStateFlow()
@@ -81,7 +92,7 @@ class StoreRepo(private val session: Session) {
 
     fun logout() {
         expire()
-        _factory.value = null; _stock.value = StockList()
+        _factory.value = null; _stock.value = StockList(); _all.value = StockList()
         drafts.values.forEach { it.clear() }
     }
 
@@ -102,6 +113,43 @@ class StoreRepo(private val session: Session) {
         drafts.values.forEach { it.clear() }
     }
 
+    /** Reads the list. Null: nothing changed since [old]. */
+    private suspend fun read(factory: Int?, old: StockList?): StockList? {
+        val a = guarded { json.decodeFromJsonElement<StockAnswer>(Network.get("api/store/stock", "factory" to factory, "since" to old?.stamp)) }
+        if (a.same) return null
+        val names = a.locations.associate { it.id to it.name }
+        val with = a.locations.mapTo(HashSet()) { it.factory_id }
+        val rows = a.rows.map { x -> x.copy(lies = x.split.filter { it.f in with }.map { it.copy(name = if (it.l == null) NO_LOCATION else names[it.l] ?: "Unknown location") }) }
+        // a code used today wins over the same text as an earlier code of another item
+        val codes = HashMap<String, Item>(rows.size * 2)
+        rows.forEach { x -> x.alt_codes.forEach { codes[it] = x } }
+        rows.forEach { codes[it.item_code] = it }
+        return StockList(rows, rows.associateBy { it.id }, codes, loaded = true, locations = a.locations, stamp = a.stamp)
+    }
+
+    /** All factories together. [quiet]: only asks if something changed, and says nothing when there is no connection. */
+    suspend fun refreshAll(quiet: Boolean = false) {
+        val old = _all.value
+        if (old.loading) return
+        if (!quiet || !old.loaded) _all.update { it.copy(loading = true, error = null) }
+        try {
+            val new = read(null, old.takeIf { it.loaded })
+            _all.update { new ?: it.copy(loading = false, error = null) }
+        } catch (e: Exception) {
+            _all.update { it.copy(loading = false, error = if (quiet && it.loaded) it.error else e.message ?: "Could not load the stock.") }
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
+    }
+
+    /** The stock on screen follows what others enter. Nothing is shown when it can not ask: the next turn tries again. */
+    suspend fun follow() {
+        val old = _stock.value
+        val f = fid
+        if (!old.loaded || old.loading || old.stamp.isEmpty() || f == null) return
+        val new = try { read(f, old) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } ?: return
+        if (f == fid && _stock.value === old) _stock.value = new
+    }
+
     /** Loads the person and the item list; the old list stays on screen when it fails. */
     suspend fun refresh() {
         if (_stock.value.loading) return
@@ -110,19 +158,17 @@ class StoreRepo(private val session: Session) {
             if (_me.value == null) loadMe()
             val f = fid
             if (f == null) { _stock.update { it.copy(loading = false) }; return }
-            val rows = guarded { json.decodeFromJsonElement<Rows>(Network.get("api/store/stock", "factory" to f)) }.rows
-            if (f != fid) { _stock.update { it.copy(loading = false) }; return }
-            // a code used today wins over the same text as an earlier code of another item
-            val codes = HashMap<String, Item>(rows.size * 2)
-            rows.forEach { x -> x.alt_codes.forEach { codes[it] = x } }
-            rows.forEach { codes[it.item_code] = it }
-            _stock.value = StockList(rows, rows.associateBy { it.id }, codes, loaded = true)
+            val new = read(f, null)
+            if (f != fid || new == null) { _stock.update { it.copy(loading = false) }; return }
+            _stock.value = new
         } catch (e: Exception) {
             _stock.update { it.copy(loading = false, error = e.message ?: "Could not load the items.") }
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
     }
-    @kotlinx.serialization.Serializable private data class Rows(val rows: List<Item> = emptyList())
+    @kotlinx.serialization.Serializable private data class StockAnswer(
+        val rows: List<Item> = emptyList(), val locations: List<Location> = emptyList(), val stamp: String = "", val same: Boolean = false
+    )
 
     suspend fun item(id: Int): ItemPage = get("items/$id", "factory" to fid)
     suspend fun label(no: String): LabelInfo = get<LabelInfoAnswer>("labels/${android.net.Uri.encode(no)}").label
@@ -133,15 +179,33 @@ class StoreRepo(private val session: Session) {
 
     suspend fun cancel(move: Int, reason: String): Saved = post("moves/$move/void", buildJsonObject { put("reason", reason) })
     suspend fun setOrder(move: Int, or: String, jc: String) { post<JsonObject>("moves/$move/or", buildJsonObject { put("or_no", or); put("job_card_no", jc) }) }
-    suspend fun setPlace(item: Int, bin: String, min: String) {
-        post<JsonObject>("items/$item/place", buildJsonObject { put("factory_id", fid); put("bin", bin); put("min_qty", min) })
+    /** [loc]: the usual location, or null while the factory has none and [bin] is only a text. */
+    suspend fun setPlace(item: Int, loc: String?, bin: String, min: String) {
+        post<JsonObject>("items/$item/place", buildJsonObject { put("factory_id", fid); if (loc != null) put("location_id", loc) else put("bin", bin); put("min_qty", min) })
     }
+    /** New ones (several with commas), or with [id] a new name or switched on or off. */
+    suspend fun saveLocation(name: String, id: String? = null, active: Boolean = true) {
+        post<JsonObject>("locations", buildJsonObject { put("factory_id", fid); put("name", name.trim()); if (id != null) { put("id", id); put("active", active) } })
+    }
+    /** Stock from one location to another. [syncId] is made once per form: pressing again after no answer moves it once. */
+    suspend fun transfer(syncId: String, item: Int, from: String, to: String, qty: String, note: String): Saved = post("transfer", buildJsonObject {
+        put("sync_id", syncId); put("factory_id", fid); put("item_id", item); put("from", from); put("to", to); put("qty", qty.trim()); put("note", note.trim())
+    })
 
     /** Preview: one label without a number, nothing is saved. Otherwise every label gets its own number. */
     suspend fun labels(factory: Int, list: List<LabelLine>, preview: Boolean): List<Label> = post<Labels>("labels", buildJsonObject {
         put("factory_id", factory); put("preview", preview)
-        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count) } } }
+        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count); l.vendor?.let { v -> put("vendor", v.trim()) } } } }
     }).labels
+
+    /** The printer of the factory, or null: this server has none, or cannot reach one. */
+    suspend fun factoryPrinter(): FactoryPrinterAnswer? = if (_me.value?.direct != true) null else get<FactoryPrinterAnswer>("printer", "factory" to fid).takeIf { it.printer != null }
+    /** The factory server prints labels that have their number. */
+    suspend fun printOnServer(factory: Int, nos: List<String>): ServerPrint = post<ServerPrintAnswer>("print", buildJsonObject {
+        put("factory_id", factory); putJsonArray("label_nos") { nos.forEach { add(it) } }
+    }).job
+    suspend fun printState(id: String): ServerPrint = get<ServerPrintAnswer>("print/$id").job
+    suspend fun stopPrint(id: String) { post<ServerPrintAnswer>("print/$id/stop", buildJsonObject {}) }
 
     /** Reads the order of a line in OR-JR Status. */
     suspend fun look(l: DraftLine) {
@@ -157,13 +221,19 @@ class StoreRepo(private val session: Session) {
         } finally { l.looking = false }
     }
 
-    /** Outward by label: the order comes from the inward the label was printed for. */
+    /** Outward by label: the order and the location come from the inward the label was printed for. */
     suspend fun orderOfLabel(d: Draft, l: DraftLine) {
-        val i = try { label(l.label) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } // not synced yet: go on without
-        if (l !in d.lines || l.orNo.isNotBlank() || d.locked) return
+        val i = try { label(l.label) } catch (e: Offline) { return } catch (e: SessionExpired) { return } catch (_: ServerError) { null } // not synced yet: go on without
+        l.labelRead = true
+        if (l !in d.lines || d.unsure) return
+        val s = _stock.value
+        // '' = an inward without a location
+        val at = i?.takeIf { it.slip_no.isNotEmpty() }?.let { it.location_id.orEmpty() }
+        if (at != null && !l.locByHand && s.located && (at.isEmpty() || s.active.any { it.id == at }) && (s.byId[l.item]?.at(at) ?: 0.0) > 0) l.loc = at
+        if (l.orNo.isNotBlank()) return
         val or = i?.or_jr_no.orEmpty(); val jc = i?.job_card_no.orEmpty()
         // two labels of the same box and order are one line
-        val twin = d.lines.firstOrNull { k -> k !== l && k.item == l.item && k.order?.or_jr_no.orEmpty() == or && !(k.orNo.isNotBlank() && k.order == null) && (jc.isEmpty() || k.jobCard == jc || k.jobCard.isEmpty()) }
+        val twin = d.lines.firstOrNull { k -> k !== l && k.item == l.item && k.loc == l.loc && k.order?.or_jr_no.orEmpty() == or && !(k.orNo.isNotBlank() && k.order == null) && (jc.isEmpty() || k.jobCard == jc || k.jobCard.isEmpty()) }
         if (twin != null && l.qty.isBlank()) { d.lines.remove(l); return }
         if (or.isEmpty()) return
         l.orNo = or.removePrefix(_factory.value?.or_prefix.orEmpty()); l.jobCard = jc
@@ -177,6 +247,12 @@ class StoreRepo(private val session: Session) {
         if (d.problem != null) return
         d.saving = true
         try {
+            // the answer about a scanned label may still be on its way; without it the outward would lose its order
+            if (!d.unsure) for (l in d.lines.toList()) {
+                l.lookup?.join()
+                if (!l.labelRead && l in d.lines) orderOfLabel(d, l)
+                if (!l.labelRead && l in d.lines) { d.problem = "Label ${l.label} could not be read. Check the Wi-Fi and press Save again."; return }
+            }
             if (d.type != MoveType.COUNT) {
                 d.lines.toList().forEach { look(it) }
                 d.problem = checkOrders(d)
@@ -198,7 +274,7 @@ class StoreRepo(private val session: Session) {
     private fun check(d: Draft): String? {
         val miss = d.lines.firstOrNull { l -> readQty(l.qty).let { it == null || (it == 0.0 && d.type != MoveType.COUNT) } }
         if (miss != null) return "Enter the quantity of ${codeOf(miss)}."
-        if (d.type == MoveType.IN && d.party.isBlank()) return "Enter the vendor."
+        if (_stock.value.located) d.lines.firstOrNull { it.loc == null }?.let { return "Choose the location of ${codeOf(it)}." }
         if (d.type == MoveType.OUT && d.party.isBlank()) return "Enter who it is issued to."
         return null
     }
@@ -219,10 +295,11 @@ class StoreRepo(private val session: Session) {
                 addJsonObject {
                     put("sync_id", l.syncId); put("item_id", l.item); put("qty", l.qty.replace(",", "").trim()); put("scanned", l.scanned); put("label_no", l.label)
                     put("or_no", l.order?.or_jr_no.orEmpty()); put("job_card_no", l.jobCard)
+                    if (_stock.value.located && l.loc != null) put("location_id", l.loc)
                 }
             }
         }
     })
 }
 
-data class LabelLine(val item: Int, val move: Int?, val count: Int)
+data class LabelLine(val item: Int, val move: Int?, val count: Int, /** null: as on the entry or the item; blank: none, a transfer. */ val vendor: String? = null)

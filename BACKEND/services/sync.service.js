@@ -199,6 +199,7 @@ const SYNC_ALL = [
     'store_places',
     'store_moves',
     'store_labels',
+    'store_locations',
     // Visitor management (factory LOCAL copy for internet outages). Visits before their
     // events and photos, so the events find their visit on the receiving server.
     'vm_settings',
@@ -540,6 +541,7 @@ const CONFLICT_KEYS = {
     store_places: 'item_id, factory_id',
     store_moves: 'sync_id',
     store_labels: 'sync_id',
+    store_locations: 'sync_id',
     // Visitors: masters keyed as MAIN writes them; visits / events made on MAIN or any
     // LOCAL (sync_id; events link to the visit by visit_sync_id); one photo per visit.
     vm_settings: 'factory_id',
@@ -718,7 +720,7 @@ const GLOBAL_MASTER_TABLES = new Set([
     'erp_mould_item'
 ]);
 
-const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes', 'store_moves', 'store_labels'];
+const SYNC_ID_REQUIRED_TABLES = ['notifications', 'dpr_reasons', 'assembly_plans', 'assembly_scans', 'maintenance_tickets', 'maintenance_worklogs', 'org_units', 'org_departments', 'org_grades', 'org_designations', 'org_people', 'mould_verify_notes', 'qc_online_reports', 'qc_issue_memos', 'qc_training_sheets', 'qc_deviations', 'qc_job_checks', 'plan_audit_logs', 'mould_audit_logs', 'machine_status_logs', 'operator_history', 'plan_job_card_approval_history', 'jobs_queue', 'planning_drops', 'shifting_records', 'wip_inventory', 'wip_outward_logs', 'grinding_logs', 'qc_shift_team', 'qc_holds', 'qc_material_issues', 'qc_verifications', 'npd_products', 'npd_files', 'packing_lock_events', 'packing_boxes', 'packing_label_reprints', 'packing_handovers', 'packing_dispatches', 'packing_crew', 'packing_day_closes', 'packing_table_days', 'order_hold_history', 'job_active_requests', 'billing_barcode_prints', 'it_tickets', 'it_ticket_events', 'vm_visits', 'vm_visit_events', 'sfg_std_changes', 'store_moves', 'store_labels', 'store_locations'];
 
 // Deterministic sync_id backfill seeds for tables converted to a surrogate UUID key.
 // The same physical row already exists on MAIN AND on its factory's LOCAL (LOCAL pushed
@@ -807,7 +809,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-26: sfg_std_changes (sync_id, factory_id), both ways; std_actual.sfg_std_*.
 // 2026-12-27: store_items (MAIN-only, id), store_places (item_id, factory_id), store_moves (sync_id), both ways.
 // 2026-12-28: store_labels (sync_id, factory_id), both ways; store_moves.or_jr_no and the other OR columns.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-28-store-labels-v33';
+// 2026-12-29: store_locations (sync_id, factory_id), both ways; store_moves / store_places.location_id.
+const SYNC_SCHEMA_READY_VERSION = '2026-12-29-store-locations-v34';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed
@@ -819,7 +822,9 @@ const FIRST_FULL_PULL_GROUPS = {
     FIRST_FULL_PULL_SFG_PRINT_V1: ['moulds'],
     FIRST_FULL_PULL_STORE_V1: ['store_items', 'store_places', 'store_moves'],
     // the OR columns of store_moves came later: entries pulled before have none
-    FIRST_FULL_PULL_STORE_V2: ['store_moves', 'store_labels']
+    FIRST_FULL_PULL_STORE_V2: ['store_moves', 'store_labels'],
+    // the location of an entry came later
+    FIRST_FULL_PULL_STORE_V3: ['store_locations', 'store_places', 'store_moves']
 };
 
 // Rows per pull page / push batch. A visitor photo can be ~330 KB, so its table moves in

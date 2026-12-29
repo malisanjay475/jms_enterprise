@@ -29,9 +29,11 @@ import com.jmsocean.store.data.Network
 import com.jmsocean.store.data.Servers
 import com.jmsocean.store.ui.testCamera
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -52,6 +54,17 @@ class NoPrefetch {
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w393dp-h851dp-420dpi", shadows = [NoPrefetch::class], instrumentedPackages = ["androidx.compose.foundation.lazy.layout"])
 abstract class AppHarness {
+    /**
+     * Runs what the closed app still has waiting. Compose's own dispatcher outlives a test: if Robolectric throws away a message it
+     * waits for, it never posts another one, and every later test in this process hangs at the first screen.
+     */
+    @get:Rule(order = -10) val drained = object : ExternalResource() {
+        override fun after() {
+            val end = System.currentTimeMillis() + 5_000
+            do { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+            while (StoreApp.instance.scope.coroutineContext.job.children.any() && System.currentTimeMillis() < end)
+        }
+    }
     @get:Rule val rule = createEmptyComposeRule()
     protected val fake = FakeStore()
     protected lateinit var app: ActivityScenario<MainActivity>

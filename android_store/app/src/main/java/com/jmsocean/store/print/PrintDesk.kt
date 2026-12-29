@@ -7,12 +7,18 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.jmsocean.store.data.Label
+import com.jmsocean.store.data.FactoryPrinterAnswer
 import com.jmsocean.store.data.LabelLine
+import com.jmsocean.store.data.Offline
+import com.jmsocean.store.data.ServerError
+import com.jmsocean.store.data.ServerPrint
 import com.jmsocean.store.data.Session
 import com.jmsocean.store.data.StoreRepo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What a label is printed for: an inward entry, or stock without one. */
@@ -29,6 +35,8 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
 
     val rows = mutableStateListOf<PrintRow>()
     var preview by mutableStateOf<Label?>(null); private set
+    /** The party on the labels: null = as on the entry or the item, blank = none (a transfer). */
+    var vendor by mutableStateOf<String?>(null)
     /** Labels that have their number now. They are printed with it, also when it is tried again. */
     var made by mutableStateOf<List<Label>>(emptyList()); private set
     var sent by mutableIntStateOf(0); private set
@@ -36,6 +44,12 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     var text by mutableStateOf(""); private set
     var error by mutableStateOf<String?>(null); private set
     var finished by mutableStateOf(false); private set
+    /** The printer of the factory. The factory server prints on it, so this phone needs no printer of its own. */
+    var shared by mutableStateOf<FactoryPrinterAnswer?>(null); private set
+    /** The server has said whether the factory has a printer. */
+    var asked by mutableStateOf(false); private set
+    val host get() = shared?.printer?.host ?: session.printer.host
+    val ready get() = host.isNotBlank()
     private var job: Job? = null
 
     val total get() = rows.sumOf { it.count }
@@ -44,21 +58,25 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     fun open(list: List<PrintRow>): Boolean {
         if (working) return false
         rows.clear(); rows.addAll(list)
-        preview = null; made = emptyList(); sent = 0; text = ""; error = null; finished = false
+        preview = null; vendor = null; made = emptyList(); sent = 0; text = ""; error = null; finished = false
         return true
+    }
+
+    suspend fun findShared() {
+        try { shared = repo.factoryPrinter(); asked = true } catch (e: Exception) { if (e is CancellationException) throw e; asked = true } // the known one stays
     }
 
     suspend fun loadPreview() {
         val r = rows.firstOrNull { it.count > 0 } ?: rows.firstOrNull() ?: return
         val f = repo.factory.value ?: return
-        try { preview = repo.labels(f.id, listOf(LabelLine(r.item, r.from.move, 1)), preview = true).firstOrNull(); if (!working) error = null } catch (e: Exception) { if (e is CancellationException) throw e; error = e.message }
+        try { preview = repo.labels(f.id, listOf(LabelLine(r.item, r.from.move, 1, vendor)), preview = true).firstOrNull(); if (!working) error = null } catch (e: Exception) { if (e is CancellationException) throw e; error = e.message }
     }
 
     /** Numbers the labels on the server and prints them; after a stop it goes on with the rest. */
-    fun print() = run { p -> LabelPrinter.print(ctx, p, made.drop(sent), offset(sent)) ; sent = made.size; finished = true }
+    fun print() = run { send(made.drop(sent), offset(sent)); sent = made.size; finished = true }
 
     /** Only for a label that did not come out of the printer. */
-    fun again(l: Label) = run { p -> LabelPrinter.print(ctx, p, listOf(l)) { _, t -> text = t } }
+    fun again(l: Label) = run { send(listOf(l)) { _, t -> text = t } }
 
     /** Through Android printing, for a printer that is not a TSC. */
     fun printWithAndroid(activity: Context) {
@@ -73,13 +91,35 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
         if (made.isNotEmpty()) return
         val f = repo.factory.value ?: return
         text = "Getting label numbers"
-        made = repo.labels(f.id, rows.filter { it.count > 0 }.map { LabelLine(it.item, it.from.move, it.count) }, preview = false)
+        made = repo.labels(f.id, rows.filter { it.count > 0 }.map { LabelLine(it.item, it.from.move, it.count, vendor) }, preview = false)
     }
-    private fun run(block: suspend (PrinterSettings) -> Unit) {
+    private fun run(block: suspend () -> Unit) {
         if (working) return
-        val p = session.printer
-        if (!p.ready) { error = "Set up the label printer first."; return }
-        job = scope.launch { guard { number(); text = "Connecting to the printer"; block(p) } }
+        if (!ready) { error = "Set up the label printer first."; return }
+        job = scope.launch { guard { number(); text = "Connecting to the printer"; block() } }
+    }
+    private suspend fun send(labels: List<Label>, onState: (Int, String) -> Unit) {
+        if (shared == null) LabelPrinter.print(ctx, session.printer, labels, onState) else sendToServer(labels, onState)
+    }
+
+    /** The factory server has one line for all phones and PCs; here only its progress is shown. */
+    private suspend fun sendToServer(labels: List<Label>, onState: (Int, String) -> Unit) {
+        val f = repo.factory.value ?: return
+        val look = "Look which labels came out before you print again."
+        // not a part of this job: after Stop the server must still be told, also when its answer was on the way
+        val order = scope.async { runCatching { repo.printOnServer(f.id, labels.map { it.label_no }) } }
+        var j: ServerPrint
+        var lost = 0
+        try {
+            j = try { order.await().getOrThrow() } catch (_: Offline) { throw PrinterError("No answer from the server. $look") }
+            while (!j.done) {
+                onState(j.printed, j.text)
+                delay(700)
+                try { j = repo.printState(j.id); lost = 0 } catch (_: Offline) { if (++lost > 4) throw PrinterError("No answer from the server while printing. $look") } catch (e: ServerError) { throw PrinterError(e.message.orEmpty()) }
+            }
+        } catch (e: CancellationException) { scope.launch { order.await().onSuccess { o -> runCatching { repo.stopPrint(o.id) } } }; throw e }
+        onState(j.printed, "Printing")
+        if (j.error.isNotEmpty()) throw PrinterError("${j.error.trimEnd('.')}.")
     }
     private suspend fun guard(block: suspend () -> Unit) {
         working = true; error = null

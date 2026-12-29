@@ -3,8 +3,6 @@ package com.jmsocean.store.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -46,10 +44,10 @@ object Servers {
     }
 
     /** Finds and remembers the address the chosen server answers on. */
-    suspend fun find(): Boolean = withContext(Dispatchers.IO) {
-        if (testUrl != null) return@withContext true
-        val s = selected ?: return@withContext false
-        val hit = (listOf(url) + s.urls).distinct().firstOrNull(::answers) ?: return@withContext false
+    suspend fun find(): Boolean = offMain {
+        if (testUrl != null) return@offMain true
+        val s = selected ?: return@offMain false
+        val hit = (listOf(url) + s.urls).distinct().firstOrNull(::answers) ?: return@offMain false
         prefs?.edit()?.putString("url_${s.name}", hit)?.apply()
         true
     }
