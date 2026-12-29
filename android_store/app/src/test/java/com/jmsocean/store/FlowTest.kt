@@ -84,8 +84,12 @@ class FlowTest : AppHarness() {
         assertEquals("", fake.posts.last { it.has("preview") }.getJSONArray("list").getJSONObject(0).getString("vendor"))
     }
 
-    @Test fun `stop on the phone stops the labels on the server`() {
-        fake.direct = true; fake.stopAfter = 99
+    @Test fun `stop on the phone stops the labels on the server`() = stopOnPhone(0)
+
+    @Test fun `stop before the server has answered stops the labels too`() = stopOnPhone(1500)
+
+    private fun stopOnPhone(answerAfter: Long) {
+        fake.direct = true; fake.stopAfter = 99; fake.printDelay = answerAfter
         loginReady()
         tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
         tap("Print 1 label"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }

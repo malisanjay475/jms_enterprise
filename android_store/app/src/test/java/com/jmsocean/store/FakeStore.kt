@@ -78,6 +78,8 @@ class FakeStore {
     val serverPrints: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
     @Volatile var stopAfter = -1
     @Volatile var printStopped = false
+    /** The server has the print order, its answer takes this long (ms). */
+    @Volatile var printDelay = 0L
     private var polls = 0
     private fun job(): JSONObject {
         val n = serverPrints.last().size
@@ -126,7 +128,7 @@ class FakeStore {
             p.startsWith("labels/") -> if (slowLabel.also { Thread.sleep(it) } < 0) fail(500, "") else if (!p.endsWith("SL-000130")) fail(404, "This label is not known here.") else ok(JSONObject().put("label", JSONObject().put("label_no", "SL-000130").put("item_id", 1).put("printed_at", OffsetDateTime.now().toString())
                 .put("printed_by", "ramesh").put("slip_no", "IN-000001").put("or_jr_no", "JR/JGUI/2627/9001").put("job_card_no", "JC/JGUI/2627/8001").put("cancelled", false).put("location_id", labelPlace ?: JSONObject.NULL).put("location", places[labelPlace].orEmpty())))
             p == "printer" -> ok(JSONObject().put("printer", JSONObject().put("host", "192.168.1.50").put("port", 9100)).put("state", JSONObject().put("ok", true).put("text", "Ready")))
-            p == "print" -> { serverPrints += body.getJSONArray("label_nos").let { a -> (0 until a.length()).map { a.getString(it) } }; polls = 0; ok(JSONObject().put("job", job())) }
+            p == "print" -> { serverPrints += body.getJSONArray("label_nos").let { a -> (0 until a.length()).map { a.getString(it) } }; polls = 0; Thread.sleep(printDelay); ok(JSONObject().put("job", job())) }
             p.startsWith("print/") -> { if (p.endsWith("/stop")) printStopped = true else polls++; ok(JSONObject().put("job", job())) }
             p == "labels" -> {
                 val list = body.getJSONArray("list")

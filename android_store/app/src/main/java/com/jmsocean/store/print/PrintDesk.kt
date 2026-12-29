@@ -11,11 +11,13 @@ import com.jmsocean.store.data.FactoryPrinterAnswer
 import com.jmsocean.store.data.LabelLine
 import com.jmsocean.store.data.Offline
 import com.jmsocean.store.data.ServerError
+import com.jmsocean.store.data.ServerPrint
 import com.jmsocean.store.data.Session
 import com.jmsocean.store.data.StoreRepo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,15 +106,18 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     private suspend fun sendToServer(labels: List<Label>, onState: (Int, String) -> Unit) {
         val f = repo.factory.value ?: return
         val look = "Look which labels came out before you print again."
-        var j = try { repo.printOnServer(f.id, labels.map { it.label_no }) } catch (_: Offline) { throw PrinterError("No answer from the server. $look") }
+        // not a part of this job: after Stop the server must still be told, also when its answer was on the way
+        val order = scope.async { runCatching { repo.printOnServer(f.id, labels.map { it.label_no }) } }
+        var j: ServerPrint
         var lost = 0
         try {
+            j = try { order.await().getOrThrow() } catch (_: Offline) { throw PrinterError("No answer from the server. $look") }
             while (!j.done) {
                 onState(j.printed, j.text)
                 delay(700)
                 try { j = repo.printState(j.id); lost = 0 } catch (_: Offline) { if (++lost > 4) throw PrinterError("No answer from the server while printing. $look") } catch (e: ServerError) { throw PrinterError(e.message.orEmpty()) }
             }
-        } catch (e: CancellationException) { val id = j.id; scope.launch { runCatching { repo.stopPrint(id) } }; throw e }
+        } catch (e: CancellationException) { scope.launch { order.await().onSuccess { o -> runCatching { repo.stopPrint(o.id) } } }; throw e }
         onState(j.printed, "Printing")
         if (j.error.isNotEmpty()) throw PrinterError("${j.error.trimEnd('.')}.")
     }
