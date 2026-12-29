@@ -422,7 +422,7 @@
                 <td style="font-weight:600;color:#334155">${machDisplay}</td>
                 <td>${jcCell}</td>
                 <td><span class="om-badge ${badgeClass}">${esc(item.status || 'Pending')}</span></td>
-                <td style="text-align:right;font-weight:700;color:#1e293b">${(item.planQty || 0).toLocaleString()}</td>
+                <td style="text-align:right;font-weight:700;color:#1e293b">${(item.planQty || 0).toLocaleString()}${window.jmsWipTag(item.wipQty)}</td>
                 <td style="text-align:right;font-weight:700;color:#16a34a">${(item.producedQty || 0).toLocaleString()}${item.extraQty > 0 ? `<div style="font-size:0.72rem;color:#15803d;font-weight:700">+${Number(item.extraQty).toLocaleString()} extra</div>` : ''}</td>
                 <td style="text-align:right;font-weight:700;color:${item.balQty > 0 ? '#f59e0b' : '#10b981'}">${(item.balQty || 0).toLocaleString()}</td>
                 <td>${datesHtml}</td>
@@ -481,6 +481,7 @@
                 jcNo:        p.jcNo || p.jc_no || p.job_card_no,
                 status:      p.status,
                 planQty:     p.planQty,
+                wipQty:      p.planWipQty,
                 balQty:      p.balQty,
                 producedQty: p.producedQty,
                 _planObj:    p
@@ -567,6 +568,7 @@
                             machine:      ap ? ap.machine : (cp ? cp.machine : '-'),
                             jcNo:         ap ? (ap.jcNo || ap.jc_no || ap.job_card_no) : (cp ? cp.job_card_no : (s.jc_no || null)),
                             status:       ap ? ap.status : (cp ? 'COMPLETED' : 'Pending'),
+                            wipQty:       ap ? ap.planWipQty : (cp ? cp.plan_wip_qty : 0),
                             planQty:      s.plan_qty || s.qty || (ap ? ap.planQty : (cp ? cp.plan_qty : 0)),
                             balQty:       ap ? ap.balQty : (cp ? Number(cp.bal_qty || 0) : (s.plan_qty || s.qty || 0)),
                             producedQty:  ap ? ap.producedQty : (cp ? Number(cp.produced_qty || 0) : 0),
@@ -666,7 +668,7 @@
                     <td style="padding:5px 8px"><div style="font-weight:600;color:#15803d">${esc(c.mould_name||'-')}</div><div style="font-size:0.75rem;color:#6b7280;font-family:monospace">${esc(c.mould_no||'')}</div></td>
                     <td style="padding:5px 8px;color:#334155;font-weight:600">${esc(stripMach(c.machine)||'–')}${c.transfer_at ? `<div style="font-size:0.72rem;color:#7c3aed">@ ${esc(c.transfer_at)}</div>` : ''}</td>
                     <td style="padding:5px 8px;font-family:monospace;color:#2563eb;font-weight:600;font-size:0.78rem">${esc(c.job_card_no||'—')}</td>
-                    <td style="padding:5px 8px;text-align:right;font-weight:700;color:#334155">${Number(c.plan_qty||0).toLocaleString()}</td>
+                    <td style="padding:5px 8px;text-align:right;font-weight:700;color:#334155">${Number(c.plan_qty||0).toLocaleString()}${window.jmsWipTag(c.plan_wip_qty)}</td>
                     <td style="padding:5px 8px;text-align:right;font-weight:700;color:#16a34a">${Number(c.produced_qty||0).toLocaleString()}${Number(c.extra_qty||0)>0?`<div style="font-size:0.7rem;color:#15803d;font-weight:700">+${Number(c.extra_qty).toLocaleString()} extra</div>`:''}</td>
                     <td style="padding:5px 8px;text-align:right;font-weight:700;color:${Number(c.bal_qty||0)>0?'#f59e0b':'#10b981'}">${Number(c.bal_qty||0).toLocaleString()}</td>
                     <td style="padding:5px 8px;color:#64748b">${esc(c.completed_by||'–')}</td>
@@ -932,7 +934,7 @@
 
     function _ddRenderColours(data) {
         const body = document.getElementById('om-dd-body');
-        const { colours = [], planQty = 0, producedQty = 0, balQty = 0, totalReject = 0, mouldName = '',
+        const { colours = [], planWipQty = 0, planQty = 0, producedQty = 0, balQty = 0, totalReject = 0, mouldName = '',
                 planId = '', orderQty = 0 } = data;
         const jcLabel = window._ddState.jcNo;
 
@@ -981,7 +983,7 @@
                         <span class="dd-colour-dot" style="background:${dotColor}"></span>
                         <strong>${c.colour}</strong>
                     </td>
-                    <td class="num">${_ddN(c.planQty)}</td>
+                    <td class="num">${_ddN(c.planQty)}${window.jmsWipTag(c.wipQty)}</td>
                     <td class="num" style="color:#16a34a">${_ddN(c.producedQty)}${bar}</td>
                     <td class="num" style="color:${c.balQty > 0 ? '#f59e0b' : '#10b981'}">${balHtml(c.balQty, extraOf(c))}</td>
                     <td class="num" style="color:#2563eb">${extraOf(c) > 0 ? '+' + _ddN(extraOf(c)) : '<span class="dim">–</span>'}</td>
@@ -999,7 +1001,7 @@
                 ${orderQty > 0 ? `<span style="font-size:0.78rem;font-weight:800;color:#0369a1;background:#e0f2fe;padding:3px 10px;border-radius:6px;border:1px solid #7dd3fc;">OR Qty: ${_ddN(orderQty)}</span>` : ''}
             </div>` : ''}
             <div class="dd-summary-bar">
-                <div class="dd-stat"><div class="dd-stat-label">Plan Qty</div><div class="dd-stat-val" style="color:#1e293b">${_ddN(planQty)}</div></div>
+                <div class="dd-stat"><div class="dd-stat-label">Plan Qty</div><div class="dd-stat-val" style="color:#1e293b">${_ddN(planQty)}${window.jmsWipTag(planWipQty)}</div></div>
                 <div class="dd-stat"><div class="dd-stat-label">Produced</div><div class="dd-stat-val" style="color:#16a34a">${_ddN(producedQty)}</div></div>
                 <div class="dd-stat"><div class="dd-stat-label">Balance</div><div class="dd-stat-val" style="color:${totalBal > 0 ? '#f59e0b' : '#10b981'}">${balHtml(totalBal, totalExtra)}</div></div>
                 <div class="dd-stat"><div class="dd-stat-label">Extra Made</div><div class="dd-stat-val" style="color:${totalExtra > 0 ? '#2563eb' : '#94a3b8'}">${totalExtra > 0 ? '+' + _ddN(totalExtra) : '0'}</div></div>
@@ -1499,7 +1501,7 @@
                        })()}
 
                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:0.8rem; color:#64748b; padding-bottom:4px; border-bottom:1px solid #f1f5f9;">
-                          <div>Qty: <strong style="color:#1e293b">${formatNum(p.planQty)}</strong></div>
+                          <div>Qty: <strong style="color:#1e293b">${formatNum(p.planQty)}</strong>${window.jmsWipTag(p.planWipQty)}</div>
                           <div>Bal: ${isOverProduced
                             ? `<strong style="color:#dc2626">${formatNum(p.balQty)}</strong> <span style="font-size:0.65rem;font-weight:800;background:#fee2e2;color:#dc2626;padding:1px 4px;border-radius:3px;letter-spacing:0.04em">OVER</span>`
                             : `<strong style="color:${p.balQty > 0 ? '#f59e0b' : '#10b981'}">${formatNum(p.balQty)}</strong>`}</div>
