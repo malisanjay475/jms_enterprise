@@ -92,7 +92,7 @@ fun MoveSheet(nav: Nav, m: Move, onClose: () -> Unit) {
             Fact("Quantity", "${m.amount} ${m.uom}" + if (m.move_type == MoveType.COUNT && !m.transfer) ", stock corrected by ${if (m.qty > 0) "+" else ""}${num(m.qty)}" else "")
             Fact("Location", m.location)
             Fact("Date", day(m.move_date))
-            Fact(if (m.transfer) "Move" else if (m.move_type == MoveType.IN) "Vendor" else "Issued to", m.party)
+            Fact(if (m.transfer) "Move" else if (m.sort == Kind.IN) "Vendor" else if (m.sort == Kind.OUT) "Issued to" else "Entry", m.party)
             Fact("Challan", m.ref_no); Fact("PO no", m.order_no); Fact(if (m.move_type == MoveType.IN) "Brought by" else "Taken by", m.person); Fact("Remark", m.note)
             Fact("OR", m.or_jr_no); Fact("Job card", m.job_card_no); Fact("Product", m.product_name); Fact("Party", m.client_name)
             Fact("Label", m.label_no); Fact("Labels", if (m.labels > 0) "${m.labels} printed" else "")

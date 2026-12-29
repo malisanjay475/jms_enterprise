@@ -34,26 +34,23 @@ fun HomeScreen(nav: Nav) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             s.error?.let { e -> item { LoadError(e, { scope.launch { app.repo.refresh() } }, if (s.loaded) "the last" else null) } }
             item {
-                Surface(onClick = { nav.scan() }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.QrCodeScanner, null, Modifier.size(44.dp))
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text("Scan label", style = MaterialTheme.typography.headlineSmall)
-                            Text("Opens the item with its stock", style = MaterialTheme.typography.bodyMedium)
+                            Text("Press the scanner button", style = MaterialTheme.typography.headlineSmall)
+                            Text(if (rights.inward || rights.outward) "The label opens its item with Inward, Outward, Reinward and Scrap" else "The label opens its item with the stock", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
-            if (rights.inward || rights.outward || rights.adjust) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (rights.inward) BigButton(Icons.AutoMirrored.Filled.Login, label(MoveType.IN), status.ready, Modifier.weight(1f)) { nav.entry(MoveType.IN) }
-                    if (rights.outward) BigButton(Icons.AutoMirrored.Filled.Logout, label(MoveType.OUT), status.outward, Modifier.weight(1f)) { nav.entry(MoveType.OUT) }
-                    if (rights.adjust) BigButton(Icons.Default.Checklist, label(MoveType.COUNT), status.inward, Modifier.weight(1f)) { nav.entry(MoveType.COUNT) }
-                }
+            if (rights.inward || rights.outward) item {
+                EntryButtons(rights, { label(it) }) { nav.entry(it) }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (rights.adjust) BigButton(Icons.Default.Checklist, label(Kind.COUNT), status.inward, Modifier.weight(1f)) { nav.entry(Kind.COUNT) }
                     BigButton(Icons.Default.Inventory, "All stock", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { nav.allStock() }
                     if (rights.location) BigButton(Icons.Default.Place, "Locations", MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { nav.locations() }
                     BigButton(Icons.Default.Settings, "Settings", MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f)) { nav.me() }
@@ -90,9 +87,9 @@ fun HomeScreen(nav: Nav) {
 
 /** A list that is being entered shows how many items it holds. */
 @Composable
-private fun label(t: MoveType): String {
+private fun label(t: Kind): String {
     val n = StoreApp.instance.repo.drafts.getValue(t).lines.size
-    val name = if (t == MoveType.COUNT) "Count" else t.label
+    val name = if (t == Kind.COUNT) "Count" else t.label
     return if (n == 0) name else "$name ($n)"
 }
 
