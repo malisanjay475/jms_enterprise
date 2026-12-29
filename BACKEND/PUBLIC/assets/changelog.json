@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.311.1",
+  "latest": "1.313.0",
   "versions": [
+    {
+      "version": "1.313.0",
+      "date": "2026-12-29",
+      "title": "WIP button in Create Plan",
+      "modules": [
+        {
+          "app": "planning",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "New WIP button in Create Plan: enter the pieces you already have in WIP and they count as complete. A plan of 5,000 with 1,000 from WIP goes on the machine for 4,000."
+            },
+            {
+              "type": "feat",
+              "text": "If the full quantity comes from WIP, the plan is saved as completed and nothing goes on the machine."
+            },
+            {
+              "type": "improvement",
+              "text": "The WIP quantity is shown beside the plan quantity on the planning board, timelines, job card, DPR, Supervisor, Order Tracker, Analyze and Reports."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.311.1",
       "date": "2026-12-29",
