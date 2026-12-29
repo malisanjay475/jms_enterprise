@@ -3,9 +3,11 @@ package com.jmsocean.store
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.test.*
+import com.jmsocean.store.scan.Newland
 import com.jmsocean.store.scan.ScanMessages
 import org.junit.Assert.*
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 
 class ScannerTest : AppHarness() {
     private fun body() = fake.posts.last()
@@ -60,6 +62,31 @@ class ScannerTest : AppHarness() {
             for (k in listOf(KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_DEL)) for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, k))
         }
         settle(300); see("482")
+    }
+
+    // the Newland phone of the store
+    private fun sent(action: String) = shadowOf(StoreApp.instance).broadcastIntents.filter { it.action == action }
+    private fun answers(code: String, state: String = "ok") = app.onActivity { it.sendBroadcast(Intent(Newland.RESULT).putExtra("SCAN_BARCODE1", code).putExtra("SCAN_STATE", state)) }.also { settle() }
+
+    @Test fun `the buttons on the screen start the scanner of the phone`() {
+        loginReady()
+        assertEquals(3, sent(Newland.CONFIG).last().getIntExtra(Newland.MODE, 0)) // the code comes to the app, not into a text field
+        tap("Scan label"); see("Point at the label"); assertEquals(1, sent(Newland.TRIGGER).size)
+        answers("PM-02613 SL-000130\n"); see("Label SL-000130"); tap("Reinward"); see("Save reinward, 1 item")
+        rule.onNode(hasText("Scan") and hasClickAction()).performClick(); settle(); see("Scanning"); assertEquals(2, sent(Newland.TRIGGER).size)
+        shot("34-entry-scan"); answers("PM-02614"); see("Save reinward, 2 items"); gone("Scanning")
+    }
+
+    @Test fun `when no label is read the button can be pressed again`() {
+        loginReady(); tap("Scan label"); see("Point at the label"); answers("", "fail"); see("Scan label")
+        tap("Scan label"); see("Point at the label"); until("no answer") { settle(500); has("The scanner did not answer") }; see("Scan label")
+        tap("Settings"); tap("Test the scanner"); answers("PM-02614"); see("PM-02614"); shot("35-scanner-test")
+    }
+
+    @Test fun `other apps get the code typed again`() {
+        loginReady()
+        app.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); assertEquals(1, sent(Newland.CONFIG).last().getIntExtra(Newland.MODE, 0))
+        app.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); assertEquals(3, sent(Newland.CONFIG).last().getIntExtra(Newland.MODE, 0))
     }
 
     @Test fun `a scanner that sends messages works too, and one label is read once`() {

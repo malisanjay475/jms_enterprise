@@ -10,22 +10,49 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** What the built-in scanner of the phone reads. Only a screen that is open listens; nothing is kept for later. */
 object Scanner {
     val codes = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    /** The scanner was started on the screen and has not answered yet. */
+    val looking = MutableStateFlow(false)
+    /** What the scanner said last, for Settings. */
+    val said = MutableStateFlow("")
     private var last = ""
     private var at = 0L
 
     fun got(text: String) {
         val t = text.trim()
         val now = SystemClock.elapsedRealtime()
+        if (t.isNotEmpty()) { looking.value = false; said.value = t }
         // a scanner can be set to type the code and to send it as well
         if (t.isEmpty() || (t == last && now - at < 1000)) return
         last = t; at = now
         codes.tryEmit(t)
     }
-    fun forget() { last = "" }
+    fun nothing() { looking.value = false; said.value = "No label was read" }
+    fun forget() { last = ""; looking.value = false; said.value = "" }
+}
+
+/**
+ * Newland phones, from its Android PDA API Handbook. They come set to fill the code into the text field that is being edited, and most
+ * screens have none. While the app is in front the scanner sends the code to the app instead. The setting counts for the whole phone and
+ * can not be read, so afterwards it goes back to the way it comes from the maker: other apps get the code typed as before.
+ */
+object Newland {
+    const val RESULT = "nlscan.action.SCANNER_RESULT"
+    const val CONFIG = "ACTION_BAR_SCANCFG"
+    const val TRIGGER = "nlscan.action.SCANNER_TRIG"
+    const val MODE = "EXTRA_SCAN_MODE"
+    const val SECONDS = 5
+    private const val TYPE_IN_FIELD = 1
+    private const val SEND = 3
+
+    fun sendToApp(ctx: Context) = ctx.sendBroadcast(Intent(CONFIG).putExtra(MODE, SEND))
+    fun typeAgain(ctx: Context) = ctx.sendBroadcast(Intent(CONFIG).putExtra(MODE, TYPE_IN_FIELD))
+    /** The same as a press on the button at the side of the phone. */
+    fun scan(ctx: Context) { Scanner.looking.value = true; ctx.sendBroadcast(Intent(TRIGGER).putExtra("SCAN_TIMEOUT", SECONDS)) }
 }
 
 /**
@@ -99,6 +126,7 @@ class ScanMessages(private val onCode: (String) -> Unit) : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val key = KEYS[i.action] ?: return
         val x = runCatching { i.extras }.getOrNull() ?: return
+        if (i.action == Newland.RESULT && x.getString("SCAN_STATE") == "fail") { Scanner.nothing(); return }
         @Suppress("DEPRECATION")
         when (val v = runCatching { x.get(key) ?: x.get(DATAWEDGE) }.getOrNull()) { is String -> onCode(v); is ByteArray -> onCode(String(v)) }
     }
@@ -113,7 +141,7 @@ class ScanMessages(private val onCode: (String) -> Unit) : BroadcastReceiver() {
             OWN to "data",
             "android.intent.ACTION_DECODE_DATA" to "barcode_string",
             "android.intent.action.SCANRESULT" to "value",
-            "nlscan.action.SCANNER_RESULT" to "SCAN_BARCODE1",
+            Newland.RESULT to "SCAN_BARCODE1",
             "com.scanner.broadcast" to "data",
             "com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED" to "data",
             "com.android.server.scannerservice.broadcast" to "scannerdata"
