@@ -72,6 +72,21 @@ class FakeStore {
             .put("created_by", "ramesh").put("created_at", OffsetDateTime.now().toString()).put("item_code", b.code).put("name", b.name).put("uom", "pcs").put("can_void", e.why == null).put("balance", b.stock)
     }
 
+    /** A factory server that prints on the printer of the factory. */
+    @Volatile var direct = false
+    /** The labels the server was asked to print, one list per job. */
+    val serverPrints: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+    @Volatile var stopAfter = -1
+    @Volatile var printStopped = false
+    private var polls = 0
+    private fun job(): JSONObject {
+        val n = serverPrints.last().size
+        val broken = stopAfter in 0 until n && polls > 1
+        val done = broken || printStopped || (polls > 2 && stopAfter != 99)
+        return JSONObject().put("id", "job${serverPrints.size}").put("total", n).put("printed", if (broken) stopAfter else if (done && !printStopped) n else 0).put("text", if (polls == 0) "Waiting for other labels" else "Printing").put("done", done)
+            .put("error", if (broken) "Out of labels" else if (printStopped) "Stopped." else "")
+    }
+
     private fun answer(r: RecordedRequest): MockResponse {
         val url = r.requestUrl!!
         val path = url.encodedPath
@@ -85,7 +100,7 @@ class FakeStore {
         if (expired || r.getHeader("Cookie")?.contains("jms_session=abc") != true) return fail(401, "Please log in again.")
         val p = path.removePrefix("/api/store/")
         return when {
-            p == "me" -> ok(JSONObject().put("me", JSONObject().put("username", "ramesh").put("rights", JSONObject().also { o -> rights.forEach { o.put(it, true) } })).put("back_days", 31)
+            p == "me" -> ok(JSONObject().put("direct", direct).put("me", JSONObject().put("username", "ramesh").put("rights", JSONObject().also { o -> rights.forEach { o.put(it, true) } })).put("back_days", 31)
                 .put("factories", arr((1..factories).map { JSONObject().put("id", it).put("name", if (it == 1) "Sample Unit 1" else "Sample Unit $it").put("or_prefix", "JR/JGUI/2627/") })))
             p == "stock" -> { stockAsked++; val all = url.queryParameter("factory") == null
                 val stamp = "s" + listOf(boxes.map { it.stock }, lies, places, off, unit2, entries.size, all).hashCode()
@@ -110,6 +125,9 @@ class FakeStore {
             }
             p.startsWith("labels/") -> if (slowLabel.also { Thread.sleep(it) } < 0) fail(500, "") else if (!p.endsWith("SL-000130")) fail(404, "This label is not known here.") else ok(JSONObject().put("label", JSONObject().put("label_no", "SL-000130").put("item_id", 1).put("printed_at", OffsetDateTime.now().toString())
                 .put("printed_by", "ramesh").put("slip_no", "IN-000001").put("or_jr_no", "JR/JGUI/2627/9001").put("job_card_no", "JC/JGUI/2627/8001").put("cancelled", false).put("location_id", labelPlace ?: JSONObject.NULL).put("location", places[labelPlace].orEmpty())))
+            p == "printer" -> ok(JSONObject().put("printer", JSONObject().put("host", "192.168.1.50").put("port", 9100)).put("state", JSONObject().put("ok", true).put("text", "Ready")))
+            p == "print" -> { serverPrints += body.getJSONArray("label_nos").let { a -> (0 until a.length()).map { a.getString(it) } }; polls = 0; ok(JSONObject().put("job", job())) }
+            p.startsWith("print/") -> { if (p.endsWith("/stop")) printStopped = true else polls++; ok(JSONObject().put("job", job())) }
             p == "labels" -> {
                 val list = body.getJSONArray("list")
                 val out = mutableListOf<JSONObject>()

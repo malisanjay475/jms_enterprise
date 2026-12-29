@@ -17,6 +17,9 @@ A save is never booked twice: every line has its own id. When the answer does no
 and "Save again" asks the server with the same ids.
 
 ## Label printing
+When the app is connected to a factory server that has a label printer (set once on the Store Stock page), the server
+prints: phones and PCs share its line, and nothing is set on the phone. Otherwise the phone prints itself:
+
 The phone draws the 150 x 100 mm label (`print/LabelArt.kt`, the same layout as `BACKEND/PUBLIC/assets/store-label.js`:
 change both together) and sends it as TSPL to a TSC printer on the same Wi-Fi, port 9100. No computer is needed.
 The label is turned by 90 degrees for a 100 mm wide roll. When labels run out, printing waits and goes on.

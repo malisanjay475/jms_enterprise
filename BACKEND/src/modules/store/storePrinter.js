@@ -5,9 +5,10 @@
  * print window. Uses the printer connection of the QC labels (jobLabels/directPrinter.js) but
  * has its own printer, because its roll is 100 mm wide with 150 mm long labels.
  *
- * The settings stay on this server (not synced). A print job lives in memory: when the server
- * restarts the page says so and a person looks which labels came out. Label numbers are saved
- * before printing, so trying again never makes new ones.
+ * The settings and print jobs stay on this server (not synced). The server can run as several
+ * processes, so they share the jobs, their order and the printer through the database. When the
+ * process that prints stops, the page says so and a person looks which labels came out. Label
+ * numbers are saved before printing, so trying again never makes new ones.
  */
 
 const crypto = require('crypto');
@@ -61,8 +62,13 @@ const ready = new WeakMap();
 function ensureSchema(pool) {
   let p = ready.get(pool);
   if (!p) {
-    p = pool.query(`CREATE TABLE IF NOT EXISTS store_printers (factory_id INTEGER PRIMARY KEY, host TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 9100,
-      settings JSONB NOT NULL DEFAULT '{}'::jsonb, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW())`).catch((e) => { ready.delete(pool); throw e; });
+    const make = () => pool.query(`CREATE TABLE IF NOT EXISTS store_printers (factory_id INTEGER PRIMARY KEY, host TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 9100,
+      settings JSONB NOT NULL DEFAULT '{}'::jsonb, updated_by TEXT, updated_at TIMESTAMPTZ DEFAULT NOW());
+      CREATE TABLE IF NOT EXISTS store_print_jobs (id UUID PRIMARY KEY, seq BIGSERIAL, factory_id INTEGER NOT NULL, address TEXT NOT NULL, by_user TEXT,
+      total INTEGER NOT NULL, printed INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '', done BOOLEAN NOT NULL DEFAULT false, error TEXT NOT NULL DEFAULT '',
+      stop BOOLEAN NOT NULL DEFAULT false, seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    // two processes creating a table at the same moment: one of them gets an error, then it is there
+    p = make().catch((e) => { if (e.code === '23505' || e.code === '42P07') return make(); throw e; }).catch((e) => { ready.delete(pool); throw e; });
     ready.set(pool, p);
   }
   return p;
@@ -76,7 +82,7 @@ async function savePrinter(pool, factory, { host, port, settings }, by) {
   const a = direct.cleanAddress(host, port);
   if (a.error) return a;
   // An office printer would print our commands on paper: only a printer that answers like a label printer is taken
-  const state = await direct.readState(a);
+  const state = await stateOf(pool, a);
   if (state.text === 'Connected') return { error: `${a.host} is not a TSC label printer. Choose another one.` };
   await ensureSchema(pool);
   const qc = await direct.getPrinter(pool, factory);
@@ -126,26 +132,95 @@ function findPrinters() {
 }
 
 // ---- jobs ----
-const jobs = new Map(); // id -> job
-const taken = new Set(); // host:port in use
+const LIVE = `NOT done AND seen_at > NOW() - INTERVAL '20 seconds'`; // its process still gives a sign of life
+const addressOf = (p) => `${p.host}:${p.port}`;
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const stopped = () => new Error('Stopped.');
 
-function start(p, factory, labels, by, opts) {
-  const at = `${p.host}:${p.port}`;
-  if (taken.has(at)) return { error: 'The printer is printing other labels now. Try again when it is done.' };
-  taken.add(at);
-  const job = { id: crypto.randomUUID(), factory, by, total: labels.length, printed: 0, text: 'Connecting to the printer', done: false, error: '', stop: false };
-  jobs.set(job.id, job);
-  for (const [id, j] of jobs) { if (jobs.size <= 50) break; if (j.done) jobs.delete(id); }
-  job.promise = run(job, p, labels, opts).catch((e) => { job.error = e.message; }).finally(() => { job.done = true; job.text = ''; taken.delete(at); });
-  return { job };
+/**
+ * The printer takes one connection at a time, and PCs and phones share it: only who holds this lock connects.
+ * Returns { got: false } at once when another holds it, in this process or another one.
+ */
+async function withPrinter(pool, p, fn) {
+  const client = await pool.connect();
+  let broken = false, got = false;
+  const lost = () => { broken = true; };
+  client.on('error', lost);
+  try {
+    got = (await client.query(`SELECT pg_try_advisory_lock(hashtext('store_printer'), hashtext($1)) AS ok`, [addressOf(p)])).rows[0].ok;
+    return got ? { got, value: await fn() } : { got };
+  } finally {
+    if (got) await client.query(`SELECT pg_advisory_unlock(hashtext('store_printer'), hashtext($1))`, [addressOf(p)]).catch(lost);
+    client.removeListener('error', lost);
+    client.release(broken); // a broken connection is thrown away, and its lock with it
+  }
 }
+
+const BUSY = { ok: false, busy: true, text: 'Printing, your labels come next' };
+/** The state for the page. A printer that is at work is not disturbed. */
+async function stateOf(pool, p) {
+  await ensureSchema(pool);
+  const { rows } = await pool.query(`SELECT 1 FROM store_print_jobs WHERE address = $1 AND ${LIVE} LIMIT 1`, [addressOf(p)]);
+  if (rows.length) return BUSY;
+  const r = await withPrinter(pool, p, () => direct.readState(p));
+  return r.got ? r.value : BUSY;
+}
+
+/** Puts work in the line of the printer: fn(job) runs when everything before it is done. The answer is there at once. */
+async function enqueue(pool, p, factory, total, by, fn) {
+  await ensureSchema(pool);
+  const at = addressOf(p);
+  await pool.query(`DELETE FROM store_print_jobs WHERE seen_at < NOW() - INTERVAL '1 day'`);
+  const { rows: [{ n }] } = await pool.query(`SELECT COUNT(*)::int AS n FROM store_print_jobs WHERE address = $1 AND ${LIVE}`, [at]);
+  const job = { id: crypto.randomUUID(), total, printed: 0, text: n ? 'Waiting for other labels' : 'Connecting to the printer', done: false, error: '', stop: false };
+  const { rows: [{ seq }] } = await pool.query(
+    'INSERT INTO store_print_jobs (id, factory_id, address, by_user, total, text) VALUES ($1, $2, $3, $4, $5, $6) RETURNING seq', [job.id, factory, at, by, total, job.text]);
+
+  // writes how far it is, and reads if somebody pressed Stop
+  job.save = async () => {
+    const { rows: [r] } = await pool.query('UPDATE store_print_jobs SET printed = $2, text = $3, seen_at = NOW() WHERE id = $1 AND NOT done RETURNING stop', [job.id, job.printed, job.text]);
+    if (r && r.stop) job.stop = true;
+  };
+  let saving = false;
+  const beat = setInterval(() => {
+    if (saving) return;
+    saving = true;
+    job.save().catch(() => {}).finally(() => { saving = false; });
+  }, 500);
+
+  const work = async () => {
+    for (;;) {
+      if (job.stop) throw stopped();
+      const { rows } = await pool.query(`SELECT 1 FROM store_print_jobs WHERE address = $1 AND seq < $2 AND ${LIVE} LIMIT 1`, [at, seq]);
+      if (!rows.length && (await withPrinter(pool, p, () => fn(job))).got) return;
+      await sleep(300);
+    }
+  };
+  const finish = async () => {
+    clearInterval(beat);
+    job.done = true; job.text = '';
+    for (let i = 0; i < 5; i++) {
+      try { await pool.query(`UPDATE store_print_jobs SET printed = $2, error = $3, text = '', done = true, seen_at = NOW() WHERE id = $1`, [job.id, job.printed, job.error]); return; } catch (e) {
+        if (i === 4) console.error('[store] print job not saved', e.message);
+        await sleep(1000);
+      }
+    }
+  };
+  job.promise = work().catch((e) => { job.error = e.message || 'Printing failed.'; }).then(finish);
+  return job;
+}
+
+/** Prints labels: the job, for view(). */
+const start = (pool, p, factory, labels, by, opts) => enqueue(pool, p, factory, labels.length, by, (job) => run(job, p, labels, opts));
 async function run(job, p, labels, opts) {
+  job.text = 'Connecting to the printer';
   const cache = new Map();
   for (let i = 0; i < labels.length; i += CHUNK) {
     const part = labels.slice(i, i + CHUNK);
     const out = [setup(p.settings)];
     for (const l of part) out.push(toTspl(await drawLabel(l, DPMM[p.settings.dpi], cache), p.settings));
-    if (job.stop) throw new Error('Stopped.');
+    await job.save();
+    if (job.stop) throw stopped();
     const watch = async (st) => {
       job.text = st.ok || st.busy ? 'Printing' : `${st.text}. Printing goes on when this is solved`;
       if (job.stop) throw new Error('Stopped. Labels already in the printer can still come out.');
@@ -154,20 +229,32 @@ async function run(job, p, labels, opts) {
       try { await direct.sendAndWait(p, Buffer.concat(out), watch, { pollMs: 300, ...opts }); break; } catch (e) {
         if (!(e.notSent && e.state.busy) || tries >= 60) throw e; // still at the labels of someone else: wait a minute
         job.text = 'Waiting for the printer';
-        if (job.stop) throw new Error('Stopped.');
-        await new Promise((ok) => setTimeout(ok, 1000));
+        if (job.stop) throw stopped();
+        await sleep(1000);
       }
     }
     job.printed += part.length;
   }
 }
 const view = ({ id, total, printed, text, done, error }) => ({ id, total, printed, text, done, error });
-const jobOf = (id, factories) => { const j = jobs.get(String(id)); return j && factories.includes(j.factory) ? j : null; };
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** A job of these factories, whichever process prints it. Null: not known, or its process stopped while printing. */
+async function jobOf(pool, id, factories, stop = false) {
+  if (!UUID.test(String(id))) return null;
+  await ensureSchema(pool);
+  if (stop) await pool.query('UPDATE store_print_jobs SET stop = true WHERE id = $1 AND factory_id = ANY($2) AND NOT done', [id, factories]);
+  const { rows: [j] } = await pool.query(`SELECT id, total, printed, text, done, error FROM store_print_jobs WHERE id = $1 AND factory_id = ANY($2) AND (done OR ${LIVE})`, [id, factories]);
+  return j || null;
+}
 
-/** The printer measures the space between its labels. */
-const measure = (p) => direct.sendAndWait(p, Buffer.concat([setup(p.settings), Buffer.from('GAPDETECT\r\n')]), async () => {}, { silentMs: 15000 });
+/** The printer measures the space between its labels, when it is free. */
+async function measure(pool, p, factory, by) {
+  const job = await enqueue(pool, p, factory, 0, by, () => direct.sendAndWait(p, Buffer.concat([setup(p.settings), Buffer.from('GAPDETECT\r\n')]), async () => {}, { silentMs: 15000 }));
+  await job.promise;
+  if (job.error) throw new Error(job.error);
+}
 
 const TEST = { item_code: 'TEST', name: 'Test label of Store Stock', spec: 'All four lines around the label must be printed.', or_jr_no: 'JR/TEST/0000/0000', job_card_no: 'JC/TEST/0000/0000', product_name: 'Product name', party_type: 'Party type', vendor: 'Vendor', label_no: 'TEST' };
 const testLabel = (today) => ({ ...TEST, jc_date: today, inward_date: today, printed_at: new Date() });
 
-module.exports = { here: direct.isFactoryServer, readState: direct.readState, cleanSettings, setup, toTspl, ensureSchema, getPrinter, savePrinter, readName, findPrinters, start, jobOf, view, measure, testLabel };
+module.exports = { here: direct.isFactoryServer, stateOf, cleanSettings, setup, toTspl, ensureSchema, getPrinter, savePrinter, readName, findPrinters, start, jobOf, view, measure, testLabel };

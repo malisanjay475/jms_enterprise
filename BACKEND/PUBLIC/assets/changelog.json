@@ -24,6 +24,10 @@
             {
               "type": "feat",
               "text": "On the factory server, Store Stock labels print straight on the label printer without a print window. Press Print labels, choose Label printer, and set the printer once."
+            },
+            {
+              "type": "feat",
+              "text": "The JMS Store phone app prints on the same factory printer, without setting it up on every phone. When several people print, the labels come out one after the other."
             }
           ]
         }

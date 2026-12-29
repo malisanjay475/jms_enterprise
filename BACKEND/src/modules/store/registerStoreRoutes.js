@@ -409,7 +409,7 @@ function registerStoreRoutes(app, pool) {
   app.get('/api/store/printer', route(async (req, a) => {
     mayPrint(a);
     const p = await printer.getPrinter(pool, printFactory(a, req.query.factory));
-    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.readState(p) : null };
+    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.stateOf(pool, p) : null };
   }));
   app.get('/api/store/printer/find', route(async (req, a) => {
     need(a, 'adjust', 'master');
@@ -424,13 +424,11 @@ function registerStoreRoutes(app, pool) {
     const saved = await printer.savePrinter(pool, factory, b, a.username);
     if (saved.error) throw bad(saved.error);
     const p = await printer.getPrinter(pool, factory);
-    if (b.what === 'measure') { await printer.measure(p).catch((e) => { throw new HttpError(502, e.message); }); return {}; }
+    if (b.what === 'measure') { await printer.measure(pool, p, factory, a.username).catch((e) => { throw new HttpError(502, e.message); }); return {}; }
     return b.what === 'test' ? startPrint(p, factory, [printer.testLabel(core.istToday())], a) : { state: saved.state };
   }));
-  function startPrint(p, factory, labels, a) {
-    const r = printer.start(p, factory, labels, a.username);
-    if (r.error) throw new HttpError(409, r.error);
-    return { job: printer.view(r.job) };
+  async function startPrint(p, factory, labels, a) {
+    return { job: printer.view(await printer.start(pool, p, factory, labels, a.username)) };
   }
   /** Prints labels that have their number: { factory_id, label_nos }. The page asks for the job until it is done. */
   app.post('/api/store/print', route(async (req, a) => {
@@ -456,13 +454,13 @@ function registerStoreRoutes(app, pool) {
     }
     return startPrint(p, factory, labels, a);
   }));
-  const jobOf = (req, a) => {
-    const j = printer.jobOf(req.params.id, a.factory_ids);
+  const jobOf = async (req, a, stop) => {
+    const j = await printer.jobOf(pool, req.params.id, a.factory_ids, stop);
     if (!j) throw new HttpError(404, 'The server was restarted while printing. Look which labels came out.');
-    return j;
+    return { job: printer.view(j) };
   };
-  app.get('/api/store/print/:id', route(async (req, a) => ({ job: printer.view(jobOf(req, a)) })));
-  app.post('/api/store/print/:id/stop', route(async (req, a) => { mayPrint(a); const j = jobOf(req, a); j.stop = true; return { job: printer.view(j) }; }));
+  app.get('/api/store/print/:id', route((req, a) => jobOf(req, a, false)));
+  app.post('/api/store/print/:id/stop', route((req, a) => { mayPrint(a); return jobOf(req, a, true); }));
 
   // ---------------- entries ----------------
   /** Save a list of items as one slip: { type, factory_id, move_date, party, ..., lines: [{ sync_id, item_id, qty, scanned, or_no, job_card_no, label_no, location_id }] } */

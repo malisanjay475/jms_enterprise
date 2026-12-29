@@ -51,7 +51,13 @@ function connect({ host, port }, timeoutMs = 5000) {
       s.setKeepAlive(true, 5000);
       resolve({
         lost: () => lost,
-        close: () => { s.end(); setTimeout(() => s.destroy(), 1000).unref(); },
+        // done when it is really closed: the printer takes one connection at a time
+        close: () => new Promise((ok) => {
+          if (s.destroyed) return ok();
+          const t = setTimeout(() => s.destroy(), 1000);
+          s.once('close', () => { clearTimeout(t); ok(); });
+          s.end();
+        }),
         status: (ms = 1500) => new Promise((ok) => {
           if (lost) return ok(null);
           const t = setTimeout(() => { onByte = null; ok(null); }, ms);
@@ -81,7 +87,7 @@ async function readState(addr) {
     return b === null ? { ok: true, text: 'Connected' } : tspl.readStatus(b);
   } catch (e) {
     return { ok: false, off: true, text: e.message };
-  } finally { if (c) c.close(); }
+  } finally { if (c) await c.close(); }
 }
 
 /**
@@ -110,7 +116,7 @@ async function sendAndWait(addr, buffer, onState, { pollMs = 700, silentMs = 450
       idle = b === 0 ? idle + 1 : 0;
       await onState(tspl.readStatus(b));
     }
-  } finally { c.close(); }
+  } finally { await c.close(); }
 }
 
 // ---- database ----
