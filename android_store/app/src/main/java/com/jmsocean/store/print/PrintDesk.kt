@@ -11,13 +11,11 @@ import com.jmsocean.store.data.FactoryPrinterAnswer
 import com.jmsocean.store.data.LabelLine
 import com.jmsocean.store.data.Offline
 import com.jmsocean.store.data.ServerError
-import com.jmsocean.store.data.ServerPrint
 import com.jmsocean.store.data.Session
 import com.jmsocean.store.data.StoreRepo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -51,6 +49,9 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     val host get() = shared?.printer?.host ?: session.printer.host
     val ready get() = host.isNotBlank()
     private var job: Job? = null
+    /** The factory server is printing. It is asked to stop, and then waited for. */
+    private var onServer = false
+    var stopping by mutableStateOf(false); private set
 
     val total get() = rows.sumOf { it.count }
 
@@ -84,7 +85,7 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
         job = scope.launch { guard { number(); AndroidPrint.print(activity, made); finished = true; sent = made.size } }
     }
 
-    fun stop() { job?.cancel() }
+    fun stop() { if (onServer) { stopping = true; text = "Stopping" } else job?.cancel() }
 
     private fun offset(before: Int): (Int, String) -> Unit = { n, t -> sent = before + n; text = t }
     private suspend fun number() {
@@ -102,24 +103,22 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
         if (shared == null) LabelPrinter.print(ctx, session.printer, labels, onState) else sendToServer(labels, onState)
     }
 
-    /** The factory server has one line for all phones and PCs; here only its progress is shown. */
+    /** The factory server has one line for all phones and PCs; here only its progress is shown. After Stop it says how many came out, so the rest is known. */
     private suspend fun sendToServer(labels: List<Label>, onState: (Int, String) -> Unit) {
         val f = repo.factory.value ?: return
         val look = "Look which labels came out before you print again."
-        // not a part of this job: after Stop the server must still be told, also when its answer was on the way
-        val order = scope.async { runCatching { repo.printOnServer(f.id, labels.map { it.label_no }) } }
-        var j: ServerPrint
-        var lost = 0
+        stopping = false; onServer = true
         try {
-            j = try { order.await().getOrThrow() } catch (_: Offline) { throw PrinterError("No answer from the server. $look") }
+            var j = try { repo.printOnServer(f.id, labels.map { it.label_no }) } catch (_: Offline) { throw PrinterError("No answer from the server. $look") }
+            var lost = 0
             while (!j.done) {
-                onState(j.printed, j.text)
-                delay(700)
-                try { j = repo.printState(j.id); lost = 0 } catch (_: Offline) { if (++lost > 4) throw PrinterError("No answer from the server while printing. $look") } catch (e: ServerError) { throw PrinterError(e.message.orEmpty()) }
+                onState(j.printed, if (stopping) "Stopping" else j.text)
+                if (!stopping || lost > 0) delay(700)
+                try { j = if (stopping) repo.stopPrint(j.id).also { if (!it.done) delay(300) } else repo.printState(j.id); lost = 0 } catch (_: Offline) { if (++lost > 4) throw PrinterError("No answer from the server while printing. $look") } catch (e: ServerError) { throw PrinterError(e.message.orEmpty()) }
             }
-        } catch (e: CancellationException) { scope.launch { order.await().onSuccess { o -> runCatching { repo.stopPrint(o.id) } } }; throw e }
-        onState(j.printed, "Printing")
-        if (j.error.isNotEmpty()) throw PrinterError("${j.error.trimEnd('.')}.")
+            onState(j.printed, "Printing")
+            if (j.error.isNotEmpty()) throw PrinterError("${j.error.trimEnd('.')}.")
+        } finally { onServer = false; stopping = false }
     }
     private suspend fun guard(block: suspend () -> Unit) {
         working = true; error = null

@@ -698,8 +698,10 @@
       setTimeout(() => { if (straight) printDirect(factory, labels); else StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
       return true;
     });
-    const factory = rows[0].factory_id, choice = () => $('askF').querySelector('[name=pr]:checked') || { value: 'browser' };
-    printerNote(factory, () => labelForm(rows, choose));
+    let factory = rows[0].factory_id;
+    const choice = () => $('askF').querySelector('[name=pr]:checked') || { value: 'browser' };
+    const note = () => printerNote(factory, () => labelForm(rows, choose));
+    note();
     const preview = async () => {
       const mine = ++n;
       const r = await busy(null, () => post('/labels', { preview: true, factory_id: rows[0].factory_id, list: [list(true)[Math.max(0, rows.findIndex((r) => r.or))]] }));
@@ -713,7 +715,7 @@
       const el = pv.firstChild.firstChild, k = Math.min(1, (pv.clientWidth - 24) / el.offsetWidth);
       pv.firstChild.style.transform = `scale(${k})`; pv.firstChild.style.width = `${el.offsetWidth}px`; pv.style.height = `${el.offsetHeight * k + 24}px`;
     };
-    if (choose) $('lbMv').onchange = () => { Object.assign(rows[0], choose[Number($('lbMv').value)]); preview(); };
+    if (choose) $('lbMv').onchange = () => { Object.assign(rows[0], choose[Number($('lbMv').value)]); if (rows[0].factory_id !== factory) { factory = rows[0].factory_id; note(); } preview(); };
     bindParty('lbVen', (v) => { vendor = v; preview(); });
     const q = $('lb0'); q.focus(); q.select();
     preview();
@@ -726,8 +728,9 @@
     const opt = (v, text, on) => `<label class="pick"><input type="radio" name="pr" value="${v}" ${on ? 'checked' : ''}> <span>${text}</span></label>`;
     if (!S.meta.direct) { el.innerHTML = 'The print window of this computer opens. To print directly on the label printer, open JMS on the factory server.'; return; }
     el.textContent = 'Asking the label printer';
+    el.dataset.factory = factory;
     const r = await api('/printer' + qs({ factory }), { silentError: true }).catch((e) => ({ error: e.message }));
-    if ($('lbPr') !== el) return; // closed meanwhile
+    if ($('lbPr') !== el || el.dataset.factory !== String(factory)) return; // closed, or another factory chosen meanwhile
     const p = r.printer, bad = r.error || (p && r.state && !r.state.ok && !r.state.busy ? r.state.text : '');
     const direct = !!p && old !== 'browser';
     el.innerHTML = `<b>Print on</b>${p ? opt('direct', `Label printer ${esc(p.host)}, <span class="${bad ? 'bad' : ''}">${esc(bad || (r.state && r.state.text) || 'Ready')}</span>`, direct) : r.error ? `<p class="bad">${esc(r.error)}</p>` : mayPrinter() ? opt('ask', 'Label printer, not set yet', false) : ''}

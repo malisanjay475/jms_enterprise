@@ -192,7 +192,7 @@ describe('direct printing on the label printer', () => {
   const otherProcess = () => { let m; jest.isolateModules(() => { m = require('../src/modules/store/storePrinter'); }); return m; };
 
   test('several server processes: one line for the printer, one connection, every job known and stopped everywhere', async () => {
-    let state = 0x20; let got = 0; let open = 0; let most = 0;
+    let state = 0x20; let got = 0; let open = 0; let most = 0; let slow = false;
     const s = net.createServer((c) => {
       let b = Buffer.alloc(0);
       open += 1; most = Math.max(most, open);
@@ -200,7 +200,7 @@ describe('direct printing on the label printer', () => {
       c.on('data', (d) => {
         if (d.length === 3 && d[0] === 0x1b) { c.write(Buffer.from([state])); return; }
         b = Buffer.concat([b, d]);
-        for (let i = b.indexOf(cut); i >= 0; i = b.indexOf(cut)) { got += 1; b = b.subarray(i + cut.length); }
+        for (let i = b.indexOf(cut); i >= 0; i = b.indexOf(cut)) { got += 1; b = b.subarray(i + cut.length); if (slow) state = 0x20; }
       });
     });
     await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
@@ -226,10 +226,18 @@ describe('direct printing on the label printer', () => {
     expect([got, b.printed, b.error, c.printed, c.error]).toEqual([8, 2, '', 0, 'Stopped.']);
     expect(await two.jobOf(p2, a.id, [1])).toMatchObject({ done: true, printed: 6, error: '' });
     expect(await one.stateOf(p1, p)).toMatchObject({ ok: true });
+    // stopped while labels are in the printer: they are waited for and counted, the rest is not sent
+    slow = true;
+    const d = await one.start(p1, p, 1, six, 'me', { pollMs: 10 });
+    while (got < 13) await new Promise((ok) => setTimeout(ok, 10));
+    await two.jobOf(p2, d.id, [1], true);
+    setTimeout(() => { slow = false; state = 0; }, 900);
+    await d.promise;
+    expect([got, d.printed, d.error]).toEqual([13, 5, 'Stopped.']);
     state = 0x04;
     const out = await two.start(p2, p, 1, six, 'me', { pollMs: 10 });
     await out.promise;
-    expect([got, out.printed, out.error]).toEqual([8, 0, 'Out of labels']);
+    expect([got, out.printed, out.error]).toEqual([13, 0, 'Out of labels']);
     expect(most).toBe(1);
     // a process that died: its job is not known any more, and it does not hold up the line
     db.rows.push({ id: '11111111-1111-4111-8111-111111111111', seq: 99, factory_id: 1, address: `${p.host}:${p.port}`, done: false, alive: false });

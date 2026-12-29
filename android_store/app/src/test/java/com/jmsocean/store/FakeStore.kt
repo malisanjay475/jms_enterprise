@@ -78,6 +78,10 @@ class FakeStore {
     val serverPrints: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
     @Volatile var stopAfter = -1
     @Volatile var printStopped = false
+    /** Labels that came out before the stop, which the phone has not heard yet. */
+    @Volatile var doneAtStop = 0
+    /** The answer with the stock of all factories takes this long. */
+    @Volatile var slowAll = 0L
     /** The server has the print order, its answer takes this long (ms). */
     @Volatile var printDelay = 0L
     private var polls = 0
@@ -85,8 +89,8 @@ class FakeStore {
         val n = serverPrints.last().size
         val broken = stopAfter in 0 until n && polls > 1
         val done = broken || printStopped || (polls > 2 && stopAfter != 99)
-        return JSONObject().put("id", "job${serverPrints.size}").put("total", n).put("printed", if (broken) stopAfter else if (done && !printStopped) n else 0).put("text", if (polls == 0) "Waiting for other labels" else "Printing").put("done", done)
-            .put("error", if (broken) "Out of labels" else if (printStopped) "Stopped." else "")
+        return JSONObject().put("id", "job${serverPrints.size}").put("total", n).put("printed", if (broken) stopAfter else if (printStopped) doneAtStop else if (done) n else 0).put("text", if (polls == 0) "Waiting for other labels" else "Printing").put("done", done)
+            .put("error", if (broken) "Out of labels" else if (printStopped && doneAtStop < n) "Stopped." else "")
     }
 
     private fun answer(r: RecordedRequest): MockResponse {
@@ -104,7 +108,7 @@ class FakeStore {
         return when {
             p == "me" -> ok(JSONObject().put("direct", direct).put("me", JSONObject().put("username", "ramesh").put("rights", JSONObject().also { o -> rights.forEach { o.put(it, true) } })).put("back_days", 31)
                 .put("factories", arr((1..factories).map { JSONObject().put("id", it).put("name", if (it == 1) "Sample Unit 1" else "Sample Unit $it").put("or_prefix", "JR/JGUI/2627/") })))
-            p == "stock" -> { stockAsked++; val all = url.queryParameter("factory") == null
+            p == "stock" -> { stockAsked++; val all = url.queryParameter("factory") == null; if (all) Thread.sleep(slowAll)
                 val stamp = "s" + listOf(boxes.map { it.stock }, lies, places, off, unit2, entries.size, all).hashCode()
                 if (url.queryParameter("since") == stamp) return ok(JSONObject().put("same", true).put("stamp", stamp))
                 ok(JSONObject().put("stamp", stamp).put("locations", arr(places.map { (k, v) -> JSONObject().put("id", k).put("factory_id", 1).put("name", v).put("active", k !in off) })).put("rows", arr(boxes.filter { it.id !in boxOff || it.stock + (if (all) unit2[it.id] ?: 0.0 else 0.0) != 0.0 }.map { b ->
