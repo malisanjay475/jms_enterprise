@@ -215,6 +215,17 @@
   }
   const fld = (name, label, v, extra = '', cls = '') => `<div class="fld ${cls}"><label for="k_${name}">${label}</label><input class="inp" id="k_${name}" name="${name}" value="${esc(v)}" autocomplete="off" ${extra}></div>`;
   const sel = (name, label, list, v) => `<div class="fld"><label for="k_${name}">${label}</label><select class="inp" id="k_${name}" name="${name}">${list.map(([k, l]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  /** Choose a party: "Select" leaves it blank (a transfer), a party of the item master, or another name. keep: an option for the party already known. */
+  const parties = () => uniq(S.rows.flatMap((x) => [x.vendor1, x.vendor2]));
+  const partyBox = (id, label, v, keep) => { const list = uniq([...parties(), v]); return `<div class="fld"><label for="${id}">${label}</label><select class="inp" id="${id}">
+      <option value="">Select (blank, for transfer)</option>${keep ? `<option value="keep" selected>${esc(keep)}</option>` : ''}${list.map((p) => `<option value="=${esc(p)}" ${p === v ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="other">Other, type the name</option></select>
+      <input class="inp" id="${id}T" maxlength="120" autocomplete="off" placeholder="Name of the party" aria-label="Name of the party" style="display:none;margin-top:8px"></div>`; };
+  function bindParty(id, set) {
+    const s = $(id), t = $(`${id}T`);
+    s.onchange = () => { const o = s.value === 'other'; t.style.display = o ? '' : 'none'; if (o) t.focus(); set(o ? t.value.trim() : s.value === 'keep' ? undefined : s.value.slice(1)); };
+    typing(t, () => { if (s.value === 'other') set(t.value.trim()); });
+    t.onchange = s.onchange;
+  }
   function placeForm(x, p) {
     const half = x.monthly_qty ? Math.ceil(x.monthly_qty / 2) : 0;
     ask(`${x.item_code} in ${p.name}`, `<div class="ss-grid">${fld('bin', 'Bin / rack', p.bin, 'maxlength="30"')}${fld('min_qty', `Minimum stock (${esc(x.uom)})`, p.min_qty == null ? '' : p.min_qty, 'inputmode="decimal"')}</div>${half ? `<p class="mut">15 days of the monthly need is ${num(half)}.</p>` : ''}`, 'Save', async (v) => {
@@ -272,21 +283,21 @@
       $('view').innerHTML = `<div class="card empty"><i class="bi bi-building"></i><b>Which factory?</b>${T.label} is entered for one factory. <p class="ss-acts" style="justify-content:center;margin-top:14px">${S.meta.factories.map((f) => `<button class="btn" data-fac="${f.id}">${esc(f.name)}</button>`).join('')}</p></div>`;
       return;
     }
-    const parties = type === 'IN' ? uniq(S.rows.flatMap((x) => [x.vendor1, x.vendor2])) : ISSUE_TO;
     const f = (k, l, extra = '') => fld(k, l, h[k] || '', extra);
     const form = type === 'COUNT'
       ? `<p class="mut">Write what is on the rack now. JMS corrects the stock to it. Use this for the opening stock too.</p>${f('note', 'Remark', 'maxlength="300"')}`
-      : `${f('party', type === 'IN' ? 'Vendor / received from *' : 'Issued to *', 'list="dlParty" maxlength="120"')}
+      : `${type === 'IN' ? partyBox('inParty', 'Vendor / received from', h.party || '') : f('party', 'Issued to *', 'list="dlParty" maxlength="120"')}
         ${type === 'IN' ? f('ref_no', 'Challan / invoice no', 'maxlength="60"') + f('order_no', 'PO no', 'maxlength="60"') + f('person', 'Vehicle / brought by', 'maxlength="80"') : f('person', 'Taken by', 'maxlength="80"')}
         ${fld('move_date', 'Date', h.move_date, `type="date" max="${today()}" min="${plus(today(), -S.meta.back_days)}"`)}${f('note', 'Remark', 'maxlength="300"')}`;
     $('view').innerHTML = `${S.done && S.done.type === type ? `<div class="note good"><b>${esc(S.done.slip)}</b> saved: ${S.done.n} item${S.done.n > 1 ? 's' : ''}. <button class="lnk" data-slip="${esc(S.done.slip)}">See the slip</button>${type === 'IN' && mayLabel() ? ` or <button class="lnk" data-sliplab="${esc(S.done.slip)}">print its labels</button>` : ''}</div>` : ''}
       <div class="entry"><section class="card"><h2>${T.label}, ${esc(facName(entryFactory()))}</h2>
         <div class="scan"><div class="find"><i class="bi bi-qr-code-scan"></i><input class="inp" id="scan" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Scan the label, or type code / name / product" aria-label="Scan or search an item"><div class="sug" id="sug" hidden></div></div><button class="btn" id="bCam" aria-label="Scan with the camera"><i class="bi bi-camera"></i><span>Camera</span></button></div>
         <div id="lines"></div></section>
-      <section class="card side"><form id="head">${form}</form><datalist id="dlParty">${parties.map((p) => `<option value="${esc(p)}">`).join('')}</datalist><button class="btn pri save" id="bSave">Save</button></section></div>`;
+      <section class="card side"><form id="head">${form}</form><datalist id="dlParty">${ISSUE_TO.map((p) => `<option value="${esc(p)}">`).join('')}</datalist><button class="btn pri save" id="bSave">Save</button></section></div>`;
     S.done = null;
     $('head').oninput = (e) => { if (e.target.name) h[e.target.name] = e.target.value; };
     $('head').onsubmit = (e) => e.preventDefault();
+    if (type === 'IN') bindParty('inParty', (v) => { h.party = v; d.partySet = true; });
     picker($('scan'), $('sug'), (x, scanned, label) => addLine(type, x, scanned, label));
     $('bCam').onclick = () => camera((x, label) => addLine(type, x, true, label));
     $('bSave').onclick = () => save(type);
@@ -386,7 +397,8 @@
       if (type === 'IN' && last && last.order && x.used_for.some((u) => codeKey(u.split(' ')[0]) === codeKey(last.order.product_code))) { l.or_no = last.order.or_jr_no.replace(prefixOf(entryFactory()), ''); l.job_card_no = last.job_card_no; }
       d.lines.unshift(l);
     }
-    if (type === 'IN' && !d.head.party && x.vendor1) { d.head.party = x.vendor1; const p = document.querySelector('#head [name=party]'); if (p) p.value = x.vendor1; }
+    // the vendor of the first item, until a person chooses; "Select" stays blank
+    if (type === 'IN' && !d.partySet && !d.head.party && x.vendor1) { d.head.party = x.vendor1; if ($('inParty')) $('inParty').value = `=${x.vendor1}`; }
     if (!$('lines')) return; // the factory is not chosen yet: the line waits in the draft
     drawLines(type);
     focusQty(l);
@@ -411,7 +423,8 @@
     const d = draftOf(type);
     const miss = d.lines.find((l) => { const q = qtyOf(l.qty); return q == null || (!q && type !== 'COUNT'); });
     if (miss) { toast(`Enter the quantity of ${S.byId.get(miss.item_id).item_code}`, 'error'); focusQty(miss); return; }
-    if (type !== 'COUNT' && !String(d.head.party || '').trim()) { toast(type === 'IN' ? 'Enter the vendor' : 'Enter who it is issued to', 'error'); document.querySelector('#head [name=party]').focus(); return; }
+    if (type === 'IN' && $('inParty').value === 'other' && !d.head.party) { toast('Type the name of the party, or choose Select for a transfer', 'error'); $('inPartyT').focus(); return; }
+    if (type === 'OUT' && !String(d.head.party || '').trim()) { toast('Enter who it is issued to', 'error'); document.querySelector('#head [name=party]').focus(); return; }
     if (type !== 'COUNT') {
       const orEl = (l) => { const el = lineEl(l); if (el) el.querySelector(l.order ? '[data-jc]' : '.or').focus(); };
       await busy($('bSave'), () => Promise.all(d.lines.map(lookOr)));
@@ -571,12 +584,14 @@
    * choose: other inward entries of the one item, to pick from.
    */
   function labelForm(rows, choose) {
-    let n = 0;
-    const list = (one) => rows.map((r, i) => ({ item_id: r.item_id, move_id: r.move_id, count: one ? 1 : Number($(`lb${i}`).value || 0) }));
+    let n = 0, vendor; // undefined: as on the entry or the item
+    const list = (one) => rows.map((r, i) => ({ item_id: r.item_id, move_id: r.move_id, vendor, count: one ? 1 : Number($(`lb${i}`).value || 0) }));
     ask('Print labels, 150 x 100 mm', `${choose ? `<div class="fld"><label for="lbMv">For which inward?</label><select class="inp" id="lbMv">${choose.map((c, i) => `<option value="${i}">${esc(c.text)}</option>`).join('')}</select></div>` : ''}
       ${rows.map((r, i) => `<div class="lbl"><div><b>${esc(r.item_code)}</b> ${esc(r.name)}<small>${esc(r.info || '')}</small></div><div><small><label for="lb${i}">Labels</label></small><input class="inp" id="lb${i}" type="number" inputmode="numeric" min="0" max="200" value="1"></div></div>`).join('')}
-      <div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p><div class="note" id="lbPr"></div>`, 'Print', async () => {
+      ${partyBox('lbVen', 'Vendor on the label', '', 'As on each entry')}<div class="pv" id="lbPv"></div><p class="mut">Every label gets its own number. To replace a lost label, print a new one.</p><div class="note" id="lbPr"></div>`, 'Print', async () => {
       if (choice().value === 'ask') { printerForm(factory, () => labelForm(rows, choose)); return false; }
+      if ($('lbVen').value === 'other' && !$('lbVenT').value.trim()) throw new Error('Type the name of the party, or choose Select to leave it blank.');
+      if ($('lbVen').value === 'other') vendor = $('lbVenT').value.trim();
       const { labels } = await post('/labels', { factory_id: factory, list: list() });
       const straight = choice().value === 'direct';
       setTimeout(() => { if (straight) printDirect(factory, labels); else StoreLabel.print(labels); if (S.tab === 'entries') draw(); }, 50);
@@ -589,11 +604,16 @@
       const r = await busy(null, () => post('/labels', { preview: true, factory_id: rows[0].factory_id, list: [list(true)[Math.max(0, rows.findIndex((r) => r.or))]] }));
       const pv = $('lbPv');
       if (!r || !pv || mine !== n) return;
+      if (vendor === undefined && rows.length === 1) { // show the party that is known already
+        const v = r.labels[0].vendor, k = $('lbVen').querySelector('[value=keep]');
+        k.textContent = v || 'As on the entry'; k.hidden = !v; $('lbVen').value = v ? 'keep' : '';
+      }
       pv.innerHTML = `<div>${StoreLabel.label(r.labels[0])}</div>`;
       const el = pv.firstChild.firstChild, k = Math.min(1, (pv.clientWidth - 24) / el.offsetWidth);
       pv.firstChild.style.transform = `scale(${k})`; pv.firstChild.style.width = `${el.offsetWidth}px`; pv.style.height = `${el.offsetHeight * k + 24}px`;
     };
     if (choose) $('lbMv').onchange = () => { Object.assign(rows[0], choose[Number($('lbMv').value)]); preview(); };
+    bindParty('lbVen', (v) => { vendor = v; preview(); });
     const q = $('lb0'); q.focus(); q.select();
     preview();
   }

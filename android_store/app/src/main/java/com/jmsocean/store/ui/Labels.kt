@@ -34,7 +34,7 @@ fun LabelsScreen(nav: Nav) {
     val desk = app.desk
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { desk.findShared() }
-    LaunchedEffect(desk.rows.map { it.from.move to (it.count > 0) }) { desk.loadPreview() }
+    LaunchedEffect(desk.rows.map { it.from.move to (it.count > 0) }, desk.vendor) { if (!desk.vendor.isNullOrEmpty()) kotlinx.coroutines.delay(300); desk.loadPreview() }
     LaunchedEffect(desk.finished) { if (desk.finished) SaveFeedback.success(ctx) }
     LaunchedEffect(desk.error) { if (desk.error != null && desk.made.isNotEmpty()) SaveFeedback.error(ctx) }
 
@@ -51,6 +51,12 @@ fun LabelsScreen(nav: Nav) {
                 } }
             }
             (desk.made.firstOrNull() ?: desk.preview)?.let { l -> item { LabelPicture(l) } }
+            if (desk.made.isEmpty()) item {
+                val stock by app.repo.stock.collectAsState()
+                Panel { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PartyPick("Vendor on the label", desk.vendor ?: if (desk.rows.size == 1) desk.preview?.vendor.orEmpty() else "As on each entry", stock.vendors, !desk.working) { desk.vendor = it }
+                } }
+            }
             if (desk.made.isEmpty()) items(desk.rows) { r ->
                 Panel {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,6 +101,24 @@ fun LabelsScreen(nav: Nav) {
             }
         }
     }
+}
+
+/** Choose a party: "Select" leaves it blank (a transfer), a party of the item master, or another name. */
+@Composable
+fun PartyPick(label: String, value: String, names: List<String>, on: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf(false) }
+    Text(label, style = MaterialTheme.typography.titleSmall)
+    Box {
+        Quiet(if (other) "Other, type the name" else value.ifBlank { "Select" }, { open = true }, Modifier.fillMaxWidth(), enabled = on)
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp)) {
+            fun pick(v: String, typed: Boolean = false) { other = typed; open = false; onPick(v) }
+            DropdownMenuItem({ Text("Select (blank, for transfer)") }, { pick("") })
+            names.forEach { n -> DropdownMenuItem({ Text(n) }, { pick(n) }) }
+            DropdownMenuItem({ Text("Other, type the name") }, { pick("", true) })
+        }
+    }
+    if (other) Field("Name of the party", value, onPick, enabled = on, max = 120)
 }
 
 @Composable

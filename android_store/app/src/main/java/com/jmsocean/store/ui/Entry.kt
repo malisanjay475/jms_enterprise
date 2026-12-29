@@ -86,9 +86,11 @@ fun EntryScreen(nav: Nav, type: MoveType, onSearch: () -> Unit) {
                 Panel {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (type != MoveType.COUNT) {
-                            val names = if (type == MoveType.OUT) ISSUE_TO else remember(s.rows, d.lines.size) { d.lines.mapNotNull { s.byId[it.item] }.flatMap { listOf(it.vendor1, it.vendor2) }.filter { it.isNotBlank() }.distinct() }
-                            Field(if (type == MoveType.IN) "Vendor / received from" else "Issued to", d.party, { d.party = it; d.problem = null }, enabled = on)
-                            if (names.isNotEmpty() && on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { names.forEach { n -> Choice(n, d.party == n, { d.party = n; d.problem = null }) } }
+                            if (type == MoveType.IN) PartyPick("Vendor / received from", d.party, s.vendors, on) { d.party = it; d.partySet = true; d.problem = null }
+                            else {
+                                Field("Issued to", d.party, { d.party = it; d.problem = null }, enabled = on)
+                                if (on) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ISSUE_TO.forEach { n -> Choice(n, d.party == n, { d.party = n; d.problem = null }) } }
+                            }
                             if (type == MoveType.IN) Field("Challan / invoice no", d.challan, { d.challan = it }, enabled = on, max = 60) else Field("Taken by", d.person, { d.person = it }, enabled = on, max = 80)
                         }
                         if (more || type == MoveType.COUNT) {

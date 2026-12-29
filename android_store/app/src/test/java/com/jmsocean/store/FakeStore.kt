@@ -118,7 +118,7 @@ class FakeStore {
                     val e = entries.firstOrNull { it.id == l.optInt("move_id") }
                     repeat(if (body.getBoolean("preview")) 1 else l.getInt("count")) {
                         out += JSONObject().put("item_code", b.code).put("name", b.name).put("spec", "7 PLY, 150 GSM KRAFT").put("or_jr_no", e?.or.orEmpty()).put("job_card_no", e?.jc.orEmpty()).put("jc_date", if (e?.jc.isNullOrEmpty()) "" else "2026-12-26")
-                            .put("product_name", if (e?.or.isNullOrEmpty()) "" else "Sample Mug 1000 Plain").put("party_type", if (e?.or.isNullOrEmpty()) "" else "General Trade").put("vendor", "SAMPLE PACKAGING").put("inward_date", today)
+                            .put("product_name", if (e?.or.isNullOrEmpty()) "" else "Sample Mug 1000 Plain").put("party_type", if (e?.or.isNullOrEmpty()) "" else "General Trade").put("vendor", if (l.has("vendor")) l.getString("vendor") else "SAMPLE PACKAGING").put("inward_date", today)
                             .put("label_no", if (body.getBoolean("preview")) "" else "SL-%06d".format(++labels)).put("printed_at", OffsetDateTime.now().toString())
                     }
                 }

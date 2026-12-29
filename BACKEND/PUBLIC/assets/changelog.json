@@ -28,6 +28,10 @@
             {
               "type": "feat",
               "text": "The JMS Store phone app prints on the same factory printer, without setting it up on every phone. When several people print, the labels come out one after the other."
+            },
+            {
+              "type": "feat",
+              "text": "Store Stock labels and Inward: choose the party from a list. Leave it on Select for a transfer, and the vendor stays blank. The JMS Store app has the same choice."
             }
           ]
         }

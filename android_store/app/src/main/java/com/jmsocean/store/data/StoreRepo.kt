@@ -21,6 +21,8 @@ data class StockList(
     val rows: List<Item> = emptyList(), val byId: Map<Int, Item> = emptyMap(), val byCode: Map<String, Item> = emptyMap(),
     val loading: Boolean = false, val loaded: Boolean = false, val error: String? = null
 ) {
+    /** The parties of the item master, to choose from. */
+    val vendors: List<String> by lazy { rows.flatMap { listOf(it.vendor1, it.vendor2) }.filter { it.isNotBlank() }.distinct().sorted() }
     fun of(scan: Scan): Item? = byCode[scan.item]
 
     fun search(q: String): List<Item> {
@@ -140,7 +142,7 @@ class StoreRepo(private val session: Session) {
     /** Preview: one label without a number, nothing is saved. Otherwise every label gets its own number. */
     suspend fun labels(factory: Int, list: List<LabelLine>, preview: Boolean): List<Label> = post<Labels>("labels", buildJsonObject {
         put("factory_id", factory); put("preview", preview)
-        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count) } } }
+        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count); l.vendor?.let { v -> put("vendor", v.trim()) } } } }
     }).labels
 
     /** The printer of the factory, or null: this server has none, or cannot reach one. */
@@ -207,7 +209,6 @@ class StoreRepo(private val session: Session) {
     private fun check(d: Draft): String? {
         val miss = d.lines.firstOrNull { l -> readQty(l.qty).let { it == null || (it == 0.0 && d.type != MoveType.COUNT) } }
         if (miss != null) return "Enter the quantity of ${codeOf(miss)}."
-        if (d.type == MoveType.IN && d.party.isBlank()) return "Enter the vendor."
         if (d.type == MoveType.OUT && d.party.isBlank()) return "Enter who it is issued to."
         return null
     }
@@ -234,4 +235,4 @@ class StoreRepo(private val session: Session) {
     })
 }
 
-data class LabelLine(val item: Int, val move: Int?, val count: Int)
+data class LabelLine(val item: Int, val move: Int?, val count: Int, /** null: as on the entry or the item; blank: none, a transfer. */ val vendor: String? = null)

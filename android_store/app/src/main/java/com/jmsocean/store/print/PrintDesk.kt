@@ -33,6 +33,8 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
 
     val rows = mutableStateListOf<PrintRow>()
     var preview by mutableStateOf<Label?>(null); private set
+    /** The party on the labels: null = as on the entry or the item, blank = none (a transfer). */
+    var vendor by mutableStateOf<String?>(null)
     /** Labels that have their number now. They are printed with it, also when it is tried again. */
     var made by mutableStateOf<List<Label>>(emptyList()); private set
     var sent by mutableIntStateOf(0); private set
@@ -54,7 +56,7 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     fun open(list: List<PrintRow>): Boolean {
         if (working) return false
         rows.clear(); rows.addAll(list)
-        preview = null; made = emptyList(); sent = 0; text = ""; error = null; finished = false
+        preview = null; vendor = null; made = emptyList(); sent = 0; text = ""; error = null; finished = false
         return true
     }
 
@@ -65,7 +67,7 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
     suspend fun loadPreview() {
         val r = rows.firstOrNull { it.count > 0 } ?: rows.firstOrNull() ?: return
         val f = repo.factory.value ?: return
-        try { preview = repo.labels(f.id, listOf(LabelLine(r.item, r.from.move, 1)), preview = true).firstOrNull(); if (!working) error = null } catch (e: Exception) { if (e is CancellationException) throw e; error = e.message }
+        try { preview = repo.labels(f.id, listOf(LabelLine(r.item, r.from.move, 1, vendor)), preview = true).firstOrNull(); if (!working) error = null } catch (e: Exception) { if (e is CancellationException) throw e; error = e.message }
     }
 
     /** Numbers the labels on the server and prints them; after a stop it goes on with the rest. */
@@ -87,7 +89,7 @@ class PrintDesk(private val ctx: Context, private val repo: StoreRepo, private v
         if (made.isNotEmpty()) return
         val f = repo.factory.value ?: return
         text = "Getting label numbers"
-        made = repo.labels(f.id, rows.filter { it.count > 0 }.map { LabelLine(it.item, it.from.move, it.count) }, preview = false)
+        made = repo.labels(f.id, rows.filter { it.count > 0 }.map { LabelLine(it.item, it.from.move, it.count, vendor) }, preview = false)
     }
     private fun run(block: suspend () -> Unit) {
         if (working) return

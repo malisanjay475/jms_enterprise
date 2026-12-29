@@ -68,6 +68,22 @@ class FlowTest : AppHarness() {
         assertFalse(StoreApp.instance.session.printer.ready)
     }
 
+    @Test fun `a transfer has no party, on the inward and on the label`() {
+        fake.direct = true
+        loginReady()
+        tap("Inward"); tap("Search"); tap("PM-02613")
+        field("Quantity in").performTextInput("25")
+        scrollTo("Vendor / received from"); tap("SAMPLE PACKAGING"); shot("18-inward-party"); tap("Select (blank")
+        tap("Save inward, 1 item"); see("IN-000003")
+        assertEquals("", fake.posts.last().getString("party"))
+        tap("Print its labels"); until("known party") { has("SAMPLE PACKAGING") }
+        tap("SAMPLE PACKAGING"); tap("OTHER BOXES"); until("the picture shows the party") { StoreApp.instance.desk.preview?.vendor == "OTHER BOXES" }
+        shot("19-label-party")
+        tap("OTHER BOXES"); tap("Select (blank"); gone("OTHER BOXES")
+        tap("Print 1 label"); until("done") { settle(800); has("1 label sent to the printer") }
+        assertEquals("", fake.posts.last { it.has("preview") }.getJSONArray("list").getJSONObject(0).getString("vendor"))
+    }
+
     @Test fun `stop on the phone stops the labels on the server`() {
         fake.direct = true; fake.stopAfter = 99
         loginReady()
