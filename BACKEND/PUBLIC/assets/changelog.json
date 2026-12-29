@@ -11,8 +11,40 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.313.1",
+  "latest": "1.315.0",
   "versions": [
+    {
+      "version": "1.315.0",
+      "date": "2026-12-29",
+      "title": "Store Stock: locations and All Stock",
+      "modules": [
+        {
+          "app": "store_stock",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Locations: create your racks, shelves and floor places per factory (new right \"Create locations\"). Every inward, outward and count then asks for the location, on the page and in the JMS Store app."
+            },
+            {
+              "type": "feat",
+              "text": "All Stock: every item with its total, its stock in each factory and in each location. It updates by itself while it is open, and goes to Excel."
+            },
+            {
+              "type": "feat",
+              "text": "An item, also after scanning its label, shows how much lies in which location. \"Move stock\" takes it from one location to another."
+            },
+            {
+              "type": "improvement",
+              "text": "JMS Store app 1.1.0: All stock, Locations and Settings on the first screen, and the stock on screen follows new entries by itself."
+            },
+            {
+              "type": "fix",
+              "text": "An outward by label now waits for the OR number of the label before it is saved."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.313.1",
       "date": "2026-12-29",

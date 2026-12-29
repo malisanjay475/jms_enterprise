@@ -131,3 +131,45 @@ test('the label shows the fields in the order the store asked for, and no size o
   expect([...html.matchAll(/<small>(.*?)<\/small><b[^>]*>(.*?)<\/b>/g)].map((m) => `${m[1]}: ${m[2]}`)).toEqual(['Item code: PM-1', 'Item name: BOX &lt;A&gt;', 'Specification: 7 PLY', 'OR number | JC number: JR/U/2627/1 | JC/U/2627/2', 'JC date: 26-12-2026',
     'Product name: Mug', 'Party type: General Trade', 'Vendor: V', 'Inward date: 28-12-2026', 'Printed: 28-12-2026 13:30:58']);
 });
+
+describe('locations', () => {
+  const places = require('../src/modules/store/storeLocations');
+  const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', OFF = '33333333-3333-4333-8333-333333333333';
+  /** A database with these locations, where one item has `lies` ({ location or '': qty }). */
+  const db = (locs, lies = {}) => ({
+    query: async (sql, p) => (sql.includes('FROM store_locations') ? { rows: locs } : { rows: [{ total: Object.values(lies).reduce((t, q) => t + q, 0), here: lies[p[2] || ''] || 0 }] })
+  });
+  const LOCS = [{ id: A, factory_id: 1, name: 'Rack 10', active: true }, { id: B, factory_id: 1, name: 'Rack 2', active: true }, { id: OFF, factory_id: 1, name: 'Old', active: false }];
+
+  test('several names in one box, each once', () => {
+    expect(places.readNames(' Rack A-1, rack a-1;Rack A-2\n')).toEqual(['Rack A-1', 'Rack A-2']);
+    expect(() => places.readNames(' , ')).toThrow('Enter the name');
+    expect(() => places.readNames('no location')).toThrow('another name');
+    expect(() => places.readNames('x'.repeat(31))).toThrow('at most 30');
+  });
+  test('Rack 2 comes before Rack 10', async () => {
+    expect((await places.list(db(LOCS), [1])).map((l) => l.name)).toEqual(['Old', 'Rack 2', 'Rack 10']);
+  });
+  test('a factory without locations works as before', async () => {
+    const d = db([], { '': 50 }), b = await places.book(d, 1);
+    expect(b.used).toBe(false);
+    expect(await places.placeOf(d, b, 1, 'OUT', { item_id: 1, place: undefined }, 'PM-1')).toEqual({ place: null, stock: 50 });
+  });
+  test('with locations every entry needs one, and an outward takes only what lies there', async () => {
+    const d = db(LOCS, { [A]: 30, '': 20 }), b = await places.book(d, 1);
+    const at = (type, place) => places.placeOf(d, b, 1, type, { item_id: 1, place }, 'PM-1');
+    await expect(at('IN', undefined)).rejects.toThrow('update the JMS Store app');
+    await expect(at('IN', null)).rejects.toThrow('choose the location');
+    await expect(at('IN', OFF)).rejects.toThrow('switched off');
+    expect(await at('IN', B)).toEqual({ place: B, stock: 0 });
+    expect(await at('OUT', A)).toEqual({ place: A, stock: 30 });
+    expect(await at('OUT', null)).toEqual({ place: null, stock: 20 });
+    expect(() => b.read('44444444-4444-4444-8444-444444444444')).toThrow('not found');
+    expect([b.read(undefined), b.read(''), b.read(A.toUpperCase())]).toEqual([undefined, null, A]);
+  });
+  test('moved stock is known by its slip, and only creating locations needs the new right', () => {
+    expect(core.isTransfer({ slip_no: 'SM-00001' })).toBe(true);
+    expect(core.isTransfer({ slip_no: 'SC-00001' })).toBe(false);
+    expect(RIGHTS['store.location'] || Object.values(RIGHTS).find((r) => r.key === 'store.location')).toBeTruthy();
+  });
+});
