@@ -2145,7 +2145,7 @@
                   return `<div class="etv-card-appr" title="Plan awaiting ${_appr === 'PPC_APPROVED' ? 'Moulding' : 'PPC & Moulding'} approval"><i class="bi bi-hourglass-split"></i> ${_txt}</div>`;
                 })()}
                 <div class="etv-card-qty">
-                  <span>P:<strong>${fmtQty(p.planQty)}</strong></span>
+                  <span>P:<strong>${fmtQty(p.planQty)}</strong>${window.jmsWipTag(p.planWipQty)}</span>
                   <span class="${p.balQty > 0 ? 'bal-pos' : 'bal-done'}">B:<strong>${fmtQty(p.balQty)}</strong></span>
                 </div>
                 ${estBadge}

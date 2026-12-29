@@ -147,6 +147,7 @@ function registerJmsPlanReportRoute(app, pool) {
           COALESCE(mpr.uom, ojr.uom, '') AS "uom",
           COALESCE(pb.created_at::date::text, pb.start_date::date::text, CURRENT_DATE::text) AS "planDate",
           pb.plan_qty AS "planQty",
+          COALESCE(pb.plan_wip_qty, 0)::float8 AS "planWipQty",
           COALESCE(pb.mould_code, mpr.mould_no, '') AS "mouldNo",
           COALESCE(pb.mould_name, mpr.mould_name, '') AS "mould",
           COALESCE(pb.mould_item_qty::text, mpr.mould_item_qty, '') AS "mouldItemQty",

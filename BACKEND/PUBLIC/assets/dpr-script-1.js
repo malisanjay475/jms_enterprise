@@ -1442,6 +1442,7 @@
                                             job.client_name = pl.client_name || '';
                                             job.plan_qty = Number(pl.plan_qty || 0);
                                             job.balance_qty = Number(pl.balance_qty ?? job.plan_qty);
+                                            job.plan_wip_qty = Number(pl.plan_wip_qty || 0);
                                         }
                                         if (job.item_name) search += ' ' + String(job.item_name).toLowerCase();
                                         if (job.job_card_no) search += ' ' + String(job.job_card_no).toLowerCase();
@@ -1507,7 +1508,7 @@
                                                   ${job.client_name ? `<div style="font-size:0.7rem; color:#475569; font-weight:600; margin-bottom:2px">${esc(job.client_name)}</div>` : ''}
                                                   <div style="font-size:0.85rem; font-weight:700; color:#1e293b; line-height:1.3; margin-top:2px">${esc(job.mould_name || job.item_name || '')}</div>
                                                   ${job.plan_qty > 0 ? `<div style="font-size:0.72rem; font-weight:700; margin-top:2px">
-                                                      <span style="color:#0f172a">Plan: ${job.plan_qty.toLocaleString('en-IN')}</span>
+                                                      <span style="color:#0f172a">Plan: ${job.plan_qty.toLocaleString('en-IN')}</span>${window.jmsWipTag(job.plan_wip_qty)}
                                                       <span style="color:#cbd5e1"> | </span>
                                                       <span class="${job.balance_qty <= 0 ? 'bal-blink' : ''}" style="color:${job.balance_qty <= 0 ? '#dc2626' : '#16a34a'}">Bal: ${job.balance_qty.toLocaleString('en-IN')}</span>
                                                   </div>` : ''}

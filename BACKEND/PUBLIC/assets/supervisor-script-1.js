@@ -2852,7 +2852,7 @@
             const progressHtml = _svQty > 0 ? `
           <div class="job-progress" aria-label="Produced ${_svDone.toLocaleString('en-IN')} of ${_svQty.toLocaleString('en-IN')}">
             <div class="job-progress-bar"><div class="job-progress-fill${_svPct >= 100 ? ' done' : ''}" style="width:${_svPct}%"></div></div>
-            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString('en-IN')}</b> / ${_svQty.toLocaleString('en-IN')} pcs</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString('en-IN')}</b> · ${_svPct}%</span></div>
+            <div class="job-progress-txt"><span><b>${_svDone.toLocaleString('en-IN')}</b> / ${_svQty.toLocaleString('en-IN')} pcs${window.jmsWipTag(job.PlanWipQty)}</span><span>Bal <b>${Math.max(0, _svBal).toLocaleString('en-IN')}</b> · ${_svPct}%</span></div>
           </div>` : '';
             card.innerHTML = `
           <div class="inline" style="justify-content:space-between;align-items:flex-start">
@@ -4313,7 +4313,7 @@
               ${cols.length>5?`<div style="font-size:0.72rem;color:#94a3b8;padding-top:3px;">+${cols.length-5} more colours</div>`:''}
               <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:2px 8px;font-size:0.73rem;padding:5px 0 2px;border-top:1.5px solid #e2e8f0;font-weight:800;margin-top:2px;">
                 <div style="color:#1e293b;">TOTAL</div>
-                <div style="text-align:right;color:#334155;">${(job.plan_qty||0).toLocaleString('en-IN')}</div>
+                <div style="text-align:right;color:#334155;">${(job.plan_qty||0).toLocaleString('en-IN')}${window.jmsWipTag(job.plan_wip_qty)}</div>
                 <div style="text-align:right;color:#0284c7;">${(job.produced_qty||0).toLocaleString('en-IN')}</div>
                 <div style="text-align:right;color:${(job.balance_qty||0)<=0?'#15803d':'#ea580c'};">${(job.balance_qty||0).toLocaleString('en-IN')}</div>
               </div>
@@ -4371,7 +4371,7 @@
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">JC NO</div><div style="font-size:0.78rem;font-weight:700;word-break:break-all;">${safe(job.job_card_no||'—')}</div></div>
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">MOULD</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(job.mould_name||'—')}</div></div>
               <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">CLIENT</div><div style="font-size:0.78rem;font-weight:600;word-break:break-all;">${safe(dd.clientName||job.client_name||'—')}</div></div>
-              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString('en-IN')} pcs</div></div>
+              <div><div style="font-size:0.7rem;color:rgba(255,255,255,0.45);font-weight:600;margin-bottom:1px;">TOTAL PLAN</div><div style="font-size:0.78rem;font-weight:700;">${(job.plan_qty||0).toLocaleString('en-IN')} pcs${window.jmsWipTag(job.plan_wip_qty)}</div></div>
             </div>
           </div>
 
