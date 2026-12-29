@@ -606,7 +606,7 @@
       if (!r || !pv || mine !== n) return;
       if (vendor === undefined && rows.length === 1) { // show the party that is known already
         const v = r.labels[0].vendor, k = $('lbVen').querySelector('[value=keep]');
-        k.textContent = v || 'As on the entry'; k.hidden = !v; $('lbVen').value = v ? 'keep' : '';
+        k.textContent = v || 'As on the entry'; k.hidden = !v; [...$('lbVen').options].forEach((o) => { if (o.value[0] === '=') o.hidden = o.value === `=${v}`; }); $('lbVen').value = v ? 'keep' : '';
       }
       pv.innerHTML = `<div>${StoreLabel.label(r.labels[0])}</div>`;
       const el = pv.firstChild.firstChild, k = Math.min(1, (pv.clientWidth - 24) / el.offsetWidth);

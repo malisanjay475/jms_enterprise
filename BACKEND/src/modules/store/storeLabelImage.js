@@ -89,6 +89,7 @@ async function drawLabel(x, k, cache = new Map()) {
   }
   const cell = async (label, value, l, t, r, b, max, min) => {
     await text(label, l + 2, t + 1, r - l - 3, 2.6, 7, 6);
+    if (!value && label === 'Vendor') return; // a transfer: the box stays empty
     await text(value || '-', l + 2, t + 4.2, r - l - 3.6, b - t - 4.8, max, min);
   };
 

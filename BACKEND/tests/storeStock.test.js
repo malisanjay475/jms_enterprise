@@ -162,6 +162,11 @@ describe('direct printing on the label printer', () => {
     expect(job[head.length + 8 * 100 + 50]).toBe(255);
     expect(printer.setup(printer.cleanSettings({ dpi: 203 })).toString()).toMatch(/^SIZE 100 mm,150 mm\r\nGAP 3 mm,0 mm\r\n/);
   });
+  test('a label without a vendor has an empty vendor box, not a dash', async () => {
+    const ink = async (vendor) => { const p = await drawLabel({ ...x, vendor }, 8); let n = 0; for (let r = 87 * 8; r < 95 * 8; r++) for (let c = 5 * 8; c < 62 * 8; c++) if (p.data[r * p.w + c] < 128) n += 1; return n; };
+    expect(await ink('')).toBe(0);
+    expect(await ink('SAMPLE')).toBeGreaterThan(100);
+  });
   test('waits for a busy printer, prints every label once, stops with a clear count', async () => {
     let state = 0x20; let got = 0;
     const s = net.createServer((c) => {
