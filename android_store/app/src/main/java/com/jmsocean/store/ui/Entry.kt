@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.*
+import com.jmsocean.store.scan.Newland
+import com.jmsocean.store.scan.Scanner
 import com.jmsocean.store.print.PrintFrom
 import com.jmsocean.store.print.PrintRow
 import com.jmsocean.store.ui.theme.status
@@ -75,7 +77,11 @@ fun EntryScreen(nav: Nav, kind: Kind, onSearch: () -> Unit) {
                 }
             }
             item(key = "add") {
-                Quiet("Search", onSearch, Modifier.fillMaxWidth().heightIn(min = 52.dp), Icons.Default.Search, on)
+                val looking by Scanner.looking.collectAsStateWithLifecycle()
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button({ focus.clearFocus(); Newland.scan(ctx) }, Modifier.weight(1f).heightIn(min = 52.dp), enabled = on, shape = MaterialTheme.shapes.medium) { Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text(if (looking) "Scanning" else "Scan", style = MaterialTheme.typography.titleMedium) }
+                    Quiet("Search", onSearch, Modifier.weight(1f).heightIn(min = 52.dp), Icons.Default.Search, on)
+                }
             }
             if (d.lines.isEmpty() && d.done == null) item(key = "empty") {
                 EmptyNote("Choose the first item", if (type == MoveType.COUNT) "Then write what is on the rack now. JMS corrects the stock to it." else "Scan its label or search for it. Every item adds one line.")

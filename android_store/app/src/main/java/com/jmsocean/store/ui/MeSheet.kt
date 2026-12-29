@@ -1,11 +1,13 @@
 package com.jmsocean.store.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Factory
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -14,7 +16,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.jmsocean.store.scan.Newland
+import com.jmsocean.store.scan.Scanner
 import com.jmsocean.store.BuildConfig
 import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.Servers
@@ -36,6 +41,8 @@ fun MeSheet(update: UpdateState, canSwitch: Boolean, onFactory: () -> Unit, onPr
             if (canSwitch) Action(Icons.Default.Factory, "Factory", open ?: app.repo.factory.collectAsState().value?.name.orEmpty(), onFactory, open == null)
             if (app.repo.me.collectAsState().value?.me?.rights?.location == true) Action(Icons.Default.Place, "Locations", app.repo.stock.collectAsState().value.active.size.let { n -> if (n == 0) "Create racks and places to choose from" else "$n in ${app.repo.factory.collectAsState().value?.name.orEmpty()}" }, onLocations)
             Action(Icons.Default.Print, "Label printer", app.desk.shared?.let { "Factory printer ${app.desk.host}" } ?: app.desk.host.ifBlank { "Not set up yet" }, onPrinter)
+            val ctx = LocalContext.current
+            Action(Icons.Default.QrCodeScanner, "Test the scanner", if (Scanner.looking.collectAsState().value) "Point at a label" else Scanner.said.collectAsState().value.ifBlank { "${Build.MANUFACTURER} ${Build.MODEL}, nothing read yet" }, { Newland.scan(ctx) })
             Action(Icons.Default.SystemUpdate, "Check for update", when {
                 update.checking -> "Checking"
                 update.available != null -> "Version ${update.available.versionName} is ready to install"
