@@ -1740,15 +1740,17 @@ function escHtml(value) {
             label: 'Store Stock',
             icon: 'bi-boxes',
             href: 'store_stock.html',
-            visibleIf: () => ['view', 'inward', 'outward', 'adjust', 'master'].some((k) => hasRightClient('store.' + k)),
+            visibleIf: () => ['view', 'inward', 'outward', 'adjust', 'master', 'location'].some((k) => hasRightClient('store.' + k)),
             items: [
                 { id: 'st_dash', label: 'Dashboard', icon: 'bi-speedometer2', href: 'store_stock.html#dashboard' },
                 { id: 'st_in', label: 'Inward', icon: 'bi-box-arrow-in-down', href: 'store_stock.html#in', visibleIf: () => hasRightClient('store.inward') },
                 { id: 'st_out', label: 'Outward', icon: 'bi-box-arrow-up', href: 'store_stock.html#out', visibleIf: () => hasRightClient('store.outward') },
                 { id: 'st_count', label: 'Stock Count', icon: 'bi-clipboard-check', href: 'store_stock.html#count', visibleIf: () => hasRightClient('store.adjust') },
+                { id: 'st_all', label: 'All Stock', icon: 'bi-boxes', href: 'store_stock.html#all' },
                 { id: 'st_stock', label: 'All Items & Stock', icon: 'bi-table', href: 'store_stock.html#stock' },
                 { id: 'st_moves', label: 'All Entries', icon: 'bi-journal-text', href: 'store_stock.html#entries' },
                 { id: 'st_report', label: 'Stock Statement', icon: 'bi-bar-chart-line', href: 'store_stock.html#statement' },
+                { id: 'st_loc', label: 'Locations', icon: 'bi-geo-alt', href: 'store_stock.html#locations', visibleIf: () => hasRightClient('store.location') },
                 { id: 'st_master', label: 'Item Master & Excel', icon: 'bi-file-earmark-excel', href: 'store_stock.html#master', visibleIf: () => hasRightClient('store.master') }
             ]
         },

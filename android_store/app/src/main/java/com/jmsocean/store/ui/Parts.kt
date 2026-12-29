@@ -15,6 +15,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.jmsocean.store.data.*
 import com.jmsocean.store.ui.theme.status
 
@@ -26,6 +29,9 @@ interface Nav {
     fun item(id: Int, label: String = "")
     fun entry(type: MoveType)
     fun items(state: StockState?)
+    /** All items of all factories. */
+    fun allStock()
+    fun locations()
     fun labels()
     fun printer()
     fun me()
@@ -42,6 +48,7 @@ fun StateTag(s: StockState) = when (s) {
 @Composable
 fun TypeTag(m: Move) = when {
     m.cancelled -> Tag("Cancelled", status.stopSoft, status.onStopSoft)
+    m.transfer -> NeutralTag("Moved")
     m.move_type == MoveType.IN -> Tag("Inward", status.readySoft, status.onReadySoft)
     m.move_type == MoveType.OUT -> Tag("Outward", status.outwardSoft, status.onOutwardSoft)
     else -> NeutralTag("Count")
@@ -54,8 +61,8 @@ fun ItemRow(x: Item, onClick: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(x.item_code, style = MaterialTheme.typography.titleMedium)
                 Text(x.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val more = listOf(x.bin?.takeIf { it.isNotBlank() }?.let { "Bin $it" }, x.min_qty?.let { "Minimum ${num(it)}" }, if (x.active) null else "Switched off").filterNotNull().joinToString(", ")
-                if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val more = listOf(x.where.takeIf { it.isNotBlank() }, x.min_qty?.let { "Minimum ${num(it)}" }, if (x.active) null else "Switched off").filterNotNull().joinToString(", ")
+                if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -109,6 +116,13 @@ fun SearchBox(value: String, onChange: (String) -> Unit, hint: String, modifier:
             )
         }
     )
+}
+
+/** Runs only while the app is in front, from the start every time it comes back. */
+@Composable
+fun WhileInFront(block: suspend () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { block() } }
 }
 
 /** Icon above text: the actions of a screen. */
