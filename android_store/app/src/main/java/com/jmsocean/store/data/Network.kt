@@ -1,5 +1,6 @@
 package com.jmsocean.store.data
 
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
@@ -10,11 +11,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /** The server refused: [message] is its own text. */
@@ -31,10 +35,21 @@ object Network {
     val cookieJar = PersistentCookieJar()
     val host: String get() = Servers.url.toHttpUrl().host
 
-    private val client = OkHttpClient.Builder().cookieJar(cookieJar)
+    /** The JVM tests give a server two addresses. */
+    @VisibleForTesting internal var addresses: (String) -> List<InetAddress> = Dns.SYSTEM::lookup
+    private val client = OkHttpClient.Builder().cookieJar(cookieJar).dns(object : Dns { override fun lookup(hostname: String) = addresses(hostname) })
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
-    /** OkHttp repeats a request by itself when the connection breaks; for a save that must stay visible. */
-    private val once = client.newBuilder().retryOnConnectionFailure(false).build()
+    /**
+     * OkHttp may try another address of the server, but never sends a body a second time by itself:
+     * for a save that must stay visible.
+     */
+    private class Once(text: String) : RequestBody() {
+        private val bytes = text.toByteArray()
+        override fun contentType() = "application/json".toMediaType()
+        override fun contentLength() = bytes.size.toLong()
+        override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
+        override fun isOneShot() = true
+    }
 
     suspend fun get(path: String, vararg query: Pair<String, Any?>): JsonObject {
         val url = (Servers.url + path).toHttpUrl().newBuilder().apply {
@@ -46,7 +61,7 @@ object Network {
 
     /** Sent once: the caller decides whether it is safe to send again. */
     suspend fun post(path: String, body: JsonElement): JsonObject =
-        call(Request.Builder().url(Servers.url + path).post(body.toString().toRequestBody("application/json".toMediaType())).build(), tries = 1)
+        call(Request.Builder().url(Servers.url + path).post(Once(body.toString())).build(), tries = 1)
 
     private suspend fun call(req: Request, tries: Int): JsonObject {
         val (code, text) = runInterruptible(Dispatchers.IO) {
@@ -54,7 +69,7 @@ object Network {
             while (true) {
                 n += 1
                 try {
-                    return@runInterruptible (if (tries > 1) client else once).newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
+                    return@runInterruptible client.newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
                 } catch (e: IOException) {
                     if (n >= tries) throw Offline()
                     Thread.sleep(700L * n)

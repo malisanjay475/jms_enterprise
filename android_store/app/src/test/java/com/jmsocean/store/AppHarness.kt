@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.test.core.app.ActivityScenario
 import com.jmsocean.store.data.Server
+import com.jmsocean.store.data.Network
 import com.jmsocean.store.data.Servers
 import com.jmsocean.store.ui.testCamera
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import java.io.File
+import java.net.InetAddress
 import java.time.Duration
 
 /** List prefetching waits for a clock that stands still in Robolectric, and never ends. */
@@ -55,7 +57,9 @@ abstract class AppHarness {
     protected lateinit var app: ActivityScenario<MainActivity>
 
     @Before fun start() {
-        Servers.testUrl = fake.start()
+        // a name with two addresses, of which only the first answers: after a lost answer OkHttp starts with the other one
+        Servers.testUrl = fake.start().replace(Regex("//[^:/]+"), "//jms.test")
+        Network.addresses = { listOf(InetAddress.getByName("127.0.0.1"), InetAddress.getByName("::1")) }
         Servers.select(Server.DUNGRA)
         testCamera = MutableSharedFlow(extraBufferCapacity = 4)
     }
