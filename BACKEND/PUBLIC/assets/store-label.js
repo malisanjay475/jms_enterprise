@@ -37,15 +37,13 @@
     return min;
   }
   const cell = (cls, label, v, w, h, max, min) => `<div class="${cls}"><small>${label}</small><b style="font-size:${pt(v, w, h, max, min)}pt">${esc(v) || '-'}</b></div>`;
+  /** The phone app draws the same label (android_store, LabelArt.kt): when one changes, change the other. */
   function label(x) {
-    const kg = x.weight_kg ? `${x.weight_kg} kg` : '';
     return `<div class="sl"><div class="sl-top"><div class="sl-qr">${qr(code(x))}<span>${esc(x.label_no) || 'New number'}</span></div>
-      <div class="sl-item">${cell('', 'Item code', x.item_code, 98, 9, 26, 12)}${cell('', 'Item name', x.name, 98, 18.5, 17, 7.5)}</div></div>
-      <div class="sl-row two">${cell('', 'OR number', x.or_jr_no, 68, 7, 17, 9)}${cell('', 'JC number', x.job_card_no, 68, 7, 17, 9)}</div>
-      ${cell('sl-row p', 'Product name', x.product_name, 139, 8.6, 14, 7)}
-      ${cell('sl-row s', 'Specification', x.spec, 139, 7.6, 11, 6)}
-      <div class="sl-row three">${cell('', 'Weight', kg, 44, 5, 13, 8)}${cell('', 'BF / BS', x.bf || x.bs ? `${x.bf || '-'} / ${x.bs || '-'}` : '', 44, 5, 13, 8)}${cell('', 'Vendor', x.vendor, 44, 5, 13, 6.5)}</div>
-      <div class="sl-row four">${cell('', 'Size', x.size, 46, 5, 12, 7)}${cell('', 'Type', x.type, 23.5, 5, 12, 7)}${cell('', 'Inward date', day(x.inward_date), 23, 5, 12, 7)}${cell('', 'Printed', stamp(x.printed_at), 34, 5, 11, 7)}</div></div>`;
+      <div class="sl-item">${cell('', 'Item code', x.item_code, 98, 8, 25, 12)}${cell('', 'Item name', x.name, 98, 13.2, 16, 7)}${cell('', 'Specification', x.spec, 98, 13.2, 13, 6)}</div></div>
+      <div class="sl-row or">${cell('', 'OR number | JC number', [x.or_jr_no, x.job_card_no].filter(Boolean).join(' | '), 107, 9, 17, 8)}${cell('', 'JC date', day(x.jc_date), 28, 9, 15, 9)}</div>
+      <div class="sl-row pr">${cell('', 'Product name', x.product_name, 91, 13, 15, 7)}${cell('', 'Party type', x.party_type, 44, 13, 15, 7)}</div>
+      <div class="sl-row ve">${cell('', 'Vendor', x.vendor, 55, 9, 14, 7)}${cell('', 'Inward date', day(x.inward_date), 28, 9, 14, 8)}${cell('', 'Printed', stamp(x.printed_at), 47, 9, 12.5, 8)}</div></div>`;
   }
   function print(list) {
     const host = document.getElementById('ss-print');

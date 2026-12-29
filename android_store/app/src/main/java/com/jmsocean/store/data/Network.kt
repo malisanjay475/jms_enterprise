@@ -1,0 +1,84 @@
+package com.jmsocean.store.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** The server refused: [message] is its own text. */
+class ServerError(message: String, val code: Int) : Exception(message)
+
+/** The login session is gone (HTTP 401). */
+class SessionExpired(message: String) : Exception(message)
+
+/** No answer from the server. A save may or may not have arrived. */
+class Offline : IOException("Can't reach the JMS server. Check the Wi-Fi or internet of the phone.")
+
+object Network {
+    val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
+    val cookieJar = PersistentCookieJar()
+    val host: String get() = Servers.url.toHttpUrl().host
+
+    private val client = OkHttpClient.Builder().cookieJar(cookieJar)
+        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
+    /** OkHttp repeats a request by itself when the connection breaks; for a save that must stay visible. */
+    private val once = client.newBuilder().retryOnConnectionFailure(false).build()
+
+    suspend fun get(path: String, vararg query: Pair<String, Any?>): JsonObject {
+        val url = (Servers.url + path).toHttpUrl().newBuilder().apply {
+            query.forEach { (k, v) -> if (v != null && v.toString().isNotEmpty()) addQueryParameter(k, v.toString()) }
+        }.build()
+        // phones drop off the factory Wi-Fi for a moment when they move: reads are tried again
+        return call(Request.Builder().url(url).build(), tries = 3)
+    }
+
+    /** Sent once: the caller decides whether it is safe to send again. */
+    suspend fun post(path: String, body: JsonElement): JsonObject =
+        call(Request.Builder().url(Servers.url + path).post(body.toString().toRequestBody("application/json".toMediaType())).build(), tries = 1)
+
+    private suspend fun call(req: Request, tries: Int): JsonObject {
+        val (code, text) = runInterruptible(Dispatchers.IO) {
+            var n = 0
+            while (true) {
+                n += 1
+                try {
+                    return@runInterruptible (if (tries > 1) client else once).newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
+                } catch (e: IOException) {
+                    if (n >= tries) throw Offline()
+                    Thread.sleep(700L * n)
+                }
+            }
+            @Suppress("UNREACHABLE_CODE") error("")
+        }
+        val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        val msg = o?.get("error")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+        if (code == 401) throw SessionExpired(msg ?: "Your login has expired. Please log in again.")
+        val ok = o?.get("ok")?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } ?: false
+        if (o == null || !ok || code >= 400) {
+            throw ServerError(msg ?: if (code == 404) "This server does not have Store Stock yet. It must be updated first." else "Server error (HTTP $code).", code)
+        }
+        return o
+    }
+
+    /** The update feed is a plain file, without "ok". Null when there is none yet. */
+    fun readText(url: String): String? = client.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }
+
+    fun downloadTo(url: String, dest: File): Boolean = client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        val body = r.body
+        if (!r.isSuccessful || body == null) return false
+        dest.outputStream().use { out -> body.byteStream().copyTo(out) }
+        true
+    }
+}
