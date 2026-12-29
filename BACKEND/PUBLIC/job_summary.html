@@ -143,7 +143,7 @@
         .table-container {
             background: white;
             border-radius: 20px;
-            overflow: hidden;
+            overflow-x: auto;
             box-shadow: var(--card-shadow);
             margin-top: 30px;
             border: 1px solid var(--border);
@@ -234,7 +234,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <div>
                     <h1 style="font-family: 'Outfit'; font-weight: 800; font-size: 2.25rem; margin: 0; letter-spacing: -0.5px;">Job Success Summary</h1>
-                    <p style="opacity: 0.7; margin: 5px 0 0 0;">Unified Production, Quality & Efficiency Audit</p>
+                    <p style="opacity: 0.7; margin: 5px 0 0 0;">Production, Quality & Downtime of one order</p>
                 </div>
                 <div id="factory-tag" style="background: rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 12px; font-weight: 600;">
                     <i class="bi bi-building"></i> Loading Factory...
@@ -293,7 +293,7 @@
             <div class="premium-card" style="display: flex; flex-direction: column; justify-content: center; align-items: center; border-bottom: 5px solid var(--success);">
                 <div style="font-size: 0.9rem; font-weight: 600; color: #64748b;">Good Production</div>
                 <div id="stat-good" style="font-family: 'Outfit'; font-size: 2.2rem; font-weight: 800;">0</div>
-                <div id="stat-eff" style="font-weight: 700; color: var(--success); font-size: 1rem;">0% Efficiency</div>
+                <div id="stat-eff" style="font-weight: 700; color: var(--success); font-size: 1rem; text-align: center;">-</div>
             </div>
 
             <div class="premium-card" style="display: flex; flex-direction: column; justify-content: center; align-items: center; border-bottom: 5px solid var(--danger);">
@@ -349,7 +349,7 @@
         <div id="shift-bar-row" style="display: none; margin-bottom: 24px;">
              <div class="premium-card">
                 <div class="chart-header">
-                    <div class="chart-title"><i class="bi bi-calendar-range" style="color: var(--success);"></i> Daily Performance (Day vs Night)</div>
+                    <div class="chart-title"><i class="bi bi-calendar-range" style="color: var(--success);"></i> Daily Production (Good vs Rejects)</div>
                 </div>
                 <div style="height: 350px;">
                     <canvas id="shiftChart"></canvas>
@@ -402,7 +402,7 @@
                             <th style="text-align: right;">Good Qty</th>
                             <th style="text-align: right;">Reject</th>
                             <th style="text-align: right;">Downtime</th>
-                            <th>Entry Audit (Who & When)</th>
+                            <th style="min-width: 200px;">Entry Audit (Who & When)</th>
                         </tr>
                     </thead>
                     <tbody id="logs-body">
@@ -505,6 +505,8 @@
                 const res = await JPSMS.api.get(url);
                 if (res.ok) {
                     renderDashboard(res.data);
+                    if (!res.data.metadata.found) JPSMS.toast('Order not found: ' + orderNo, 'warning');
+                    else if (!res.data.logs.length) JPSMS.toast('No DPR entries for this selection', 'warning');
                 } else {
                     JPSMS.toast(res.error || 'Failed to fetch', 'error');
                 }
@@ -541,13 +543,20 @@
             if (data.reasonMap) globalReasonMap = data.reasonMap;
 
             // Stats
-            document.getElementById('stat-good').innerText = data.stats.totalGood.toLocaleString();
-            document.getElementById('stat-rej').innerText = data.stats.totalReject.toLocaleString();
-            document.getElementById('stat-down').innerText = data.stats.totalDowntime + 'm';
-            document.getElementById('stat-eff').innerText = data.stats.efficiency + '% Efficiency';
+            const t = data.totals;
+            document.getElementById('stat-good').innerText = t.totalGood.toLocaleString('en-IN');
+            document.getElementById('stat-rej').innerText = t.totalReject.toLocaleString('en-IN');
+            document.getElementById('stat-down').innerText = t.totalDowntime.toLocaleString('en-IN') + 'm';
+            document.getElementById('stat-eff').innerText = t.completedPct == null
+                ? 'No plan quantity'
+                : `${t.completedPct}% Completed (${t.jobGood.toLocaleString('en-IN')} of ${t.plannedPcs.toLocaleString('en-IN')} pcs)`;
+            const now = new Date();
+            const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+            const todayDown = data.logs.filter(l => l.dpr_date === today).reduce((s, l) => s + l.downtime_min, 0);
+            document.getElementById('stat-dt-pct').innerText = `${todayDown.toLocaleString('en-IN')}m Today`;
             
-            const rejRate = (data.stats.totalGood + data.stats.totalReject) > 0 
-                ? ((data.stats.totalReject / (data.stats.totalGood + data.stats.totalReject)) * 100).toFixed(1) 
+            const rejRate = (t.totalGood + t.totalReject) > 0
+                ? ((t.totalReject / (t.totalGood + t.totalReject)) * 100).toFixed(1)
                 : 0;
             document.getElementById('rej-pct').innerText = `${rejRate}% Rejection Rate`;
 
@@ -579,21 +588,22 @@
             body.innerHTML = logs.map(l => `
                 <tr>
                     <td><div class="audit-time">${new Date(l.created_at).toLocaleString()}</div></td>
-                    <td><div class="audit-user">${l.sender_name}</div></td>
-                    <td><div class="chip ${l.shift === 'Shift A' ? 'chip-day' : 'chip-night'}">${l.shift}</div> ${l.line || ''}</td>
-                    <td style="text-align: right; font-weight: 700;">${l.bag_qty} Bags / ${l.total_weight} KG</td>
+                    <td><div class="audit-user">${escapeHtml(l.sender_name)}</div></td>
+                    <td><div class="chip ${l.shift === 'Shift A' ? 'chip-day' : 'chip-night'}">${escapeHtml(l.shift)}</div> ${escapeHtml(l.line)}</td>
+                    <td style="text-align: right; font-weight: 700;">${escapeHtml(l.bag_qty)} Bags / ${escapeHtml(l.total_weight)} KG</td>
                     <td style="text-align: right; font-weight: 700; color: var(--success);">${l.accepted_weight || 0} KG</td>
-                    <td><div class="audit-user">${l.accepted_by || '-'}</div></td>
+                    <td><div class="audit-user">${escapeHtml(l.accepted_by || '-')}</div></td>
                 </tr>
             `).join('');
         }
 
+        // Slots are 12-hour ("01-02"): Day runs 08:00-20:00, Night 20:00-08:00 next morning.
         function getHourStart(dateStr, shift, slot) {
-            let hr = parseInt(slot.split('-')[0], 10);
-            let d = new Date(dateStr);
-            if (shift === 'Night' && hr < 8) d.setDate(d.getDate() + 1);
-            d.setHours(hr, 0, 0, 0);
-            return d.getTime();
+            const [y, mo, d] = dateStr.split('-').map(Number);
+            let hr = (parseInt(slot, 10) || 0) % 12;
+            if (shift === 'Night') hr = hr >= 8 ? hr + 12 : hr + 24;
+            else if (hr < 8) hr += 12;
+            return new Date(y, mo - 1, d, hr).getTime();
         }
 
         function renderTrendChart(hourlyData, isClosed, selectedDate) {
@@ -607,7 +617,7 @@
              if (hourlyData && hourlyData.length > 0) {
                 // Determine true timestamps
                 let entries = hourlyData.map(h => {
-                    return { ...h, time: getHourStart(h.rawDate, h.shift, h.rawSlot) };
+                    return { ...h, time: getHourStart(h.date, h.shift, h.hour) };
                 }).sort((a,b) => a.time - b.time);
 
                 let minTime, maxTime;
@@ -617,21 +627,23 @@
                     minTime = new Date(selectedDate).setHours(8, 0, 0, 0); // Day shift start
                     maxTime = new Date(selectedDate);
                     maxTime.setDate(maxTime.getDate() + 1);
-                    maxTime.setHours(7, 0, 0, 0); // Next day morning 7 AM (End of Night shift)
+                    maxTime = maxTime.setHours(7, 0, 0, 0); // Next day morning 7 AM (End of Night shift)
 
                     // If selected date is today, cap at current hour
                     let today = new Date().toISOString().split('T')[0];
                     if (selectedDate === today) {
                         let now = new Date();
                         now.setMinutes(0,0,0);
-                        if (now.getTime() < maxTime) maxTime = now.getTime();
+                        // keep an entry saved for a later slot, so the chart adds up to the total
+                        if (now.getTime() < maxTime) maxTime = Math.max(now.getTime(), entries[entries.length - 1].time);
                     }
                 } else {
                     minTime = entries[0].time;
                     maxTime = entries[entries.length - 1].time;
                     
-                    // Show "Till Now" if job is active
-                    if (isClosed !== 'Yes') {
+                    // Show "Till Now" only while the job is really running: an old order would
+                    // otherwise show empty weeks in place of its own production
+                    if (isClosed !== 'Yes' && Date.now() - maxTime < 2 * 24 * 3600000) {
                         let now = new Date();
                         now.setMinutes(0,0,0);
                         if (now.getTime() > maxTime) maxTime = now.getTime();
@@ -644,7 +656,8 @@
                 }
 
                 let entryMap = {};
-                entries.forEach(e => { entryMap[e.time] = e.qty; });
+                // Several machines can run the job in the same hour
+                entries.forEach(e => { entryMap[e.time] = (entryMap[e.time] || 0) + e.good; });
 
                 for(let t = minTime; t <= maxTime; t += 3600000) {
                     let d = new Date(t);
@@ -791,7 +804,7 @@
 
         function renderShiftChart(dailyTrend) {
             if (charts.shift) charts.shift.destroy();
-            const labels = Object.keys(dailyTrend);
+            const labels = dailyTrend.map(d => d.date.split('-').reverse().join('/'));
             const ctx = document.getElementById('shiftChart').getContext('2d');
             
             charts.shift = new Chart(ctx, {
@@ -799,8 +812,8 @@
                 data: {
                     labels: labels,
                     datasets: [
-                        { label: 'Good Qty', data: labels.map(l => dailyTrend[l].good), backgroundColor: '#10b981', borderRadius: 4 }, // Green
-                        { label: 'Rejects', data: labels.map(l => dailyTrend[l].reject), backgroundColor: '#ef4444', borderRadius: 4 }  // Red
+                        { label: 'Good Qty', data: dailyTrend.map(d => d.good), backgroundColor: '#10b981', borderRadius: 4 }, // Green
+                        { label: 'Rejects', data: dailyTrend.map(d => d.reject), backgroundColor: '#ef4444', borderRadius: 4 }  // Red
                     ]
                 },
                 options: {
@@ -828,7 +841,7 @@
                     html += '<tr style="border-bottom: 1px solid #e2e8f0;"><th style="text-align:left; padding: 10px; color:#64748b;">Reason</th><th style="text-align:right; padding: 10px; color:#64748b;">Value</th></tr>';
                     Object.entries(data).forEach(([code, val]) => {
                         const name = (type && globalReasonMap[type]) ? (globalReasonMap[type][code] || `Other (${code})`) : code;
-                        html += `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 10px;">${name}</td><td style="text-align:right; padding: 10px; font-weight: bold;">${val}</td></tr>`;
+                        html += `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 10px;">${escapeHtml(name)}</td><td style="text-align:right; padding: 10px; font-weight: bold;">${escapeHtml(val)}</td></tr>`;
                     });
                     html += '</table>';
                     content.innerHTML = html;
@@ -854,22 +867,24 @@
                 tRej += Number(row.reject_qty || 0);
                 tDown += Number(row.downtime_min || 0);
 
-                const rejStr = row.reject_breakup ? encodeURIComponent(JSON.stringify(row.reject_breakup)) : '%7B%7D';
-                const downStr = row.downtime_breakup ? encodeURIComponent(JSON.stringify(row.downtime_breakup)) : '%7B%7D';
+                // encodeURIComponent leaves ' as it is, which would end the onclick text early
+                const pack = v => encodeURIComponent(typeof v === 'string' ? v : JSON.stringify(v || {})).replace(/'/g, '%27');
+                const rejStr = pack(row.reject_breakup);
+                const downStr = pack(row.downtime_breakup);
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td style="font-weight: 700;">${dt.toLocaleDateString('en-GB')}</td>
                     <td><span class="chip ${row.shift === 'Day' ? 'chip-day' : 'chip-night'}">${row.shift}</span></td>
                     <td style="font-family: 'JetBrains Mono'; font-size: 0.8rem;">${row.hour_slot}</td>
-                    <td style="font-size: 0.85rem; font-weight: 600; color: #475569;">${row.machine || '-'}</td>
-                    <td>${row.colour || '-'}</td>
+                    <td style="font-size: 0.85rem; font-weight: 600; color: #475569;">${escapeHtml(row.machine || '-')}</td>
+                    <td>${escapeHtml(row.colour || '-')}</td>
                     <td style="text-align: right; font-weight: 700; color: #10b981;">${row.good_qty.toLocaleString()}</td>
                     <td style="text-align: right; color: var(--danger); cursor: pointer; text-decoration: underline;" onclick="showBreakdown('Rejection Breakdown', '${rejStr}', 'REJECTION')" title="Click for reason">${row.reject_qty.toLocaleString()}</td>
                     <td style="text-align: right; font-weight: 600; cursor: pointer; text-decoration: underline;" onclick="showBreakdown('Downtime Breakdown', '${downStr}', 'DOWNTIME')" title="Click for reason">${row.downtime_min}m</td>
                     <td>
                         <div class="audit-info">
-                            <span class="audit-user"><i class="bi bi-person-fill"></i> ${row.created_by || 'Auto-Sync'}</span>
+                            <span class="audit-user"><i class="bi bi-person-fill"></i> ${escapeHtml(row.created_by || 'Auto-Sync')}</span>
                             <span class="audit-time"><i class="bi bi-clock"></i> Captured at ${entryTime}</span>
                         </div>
                     </td>
@@ -899,22 +914,19 @@
                 new Date(r.dpr_date).toLocaleDateString('en-GB'),
                 r.shift,
                 r.hour_slot,
-                r.machine ? `"${r.machine}"` : '-',
+                r.machine || '-',
                 r.colour,
                 r.good_qty,
                 r.reject_qty,
                 r.downtime_min,
                 r.created_by,
-                r.created_at
+                r.created_at ? new Date(r.created_at).toLocaleString('en-GB') : ''
             ]);
             
-            let csvContent = "data:text/csv;charset=utf-8," 
-                + headers.join(",") + "\n"
-                + rows.map(e => e.join(",")).join("\n");
-
-            const encodedUri = encodeURI(csvContent);
+            const cell = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const csvContent = [headers, ...rows].map(e => e.map(cell).join(',')).join('\n');
             const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
+            link.href = URL.createObjectURL(new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8' }));
             link.setAttribute("download", `Job_Audit_${new Date().getTime()}.csv`);
             document.body.appendChild(link);
             link.click();
