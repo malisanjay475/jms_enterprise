@@ -227,8 +227,9 @@ class StoreRepo(private val session: Session) {
         l.labelRead = true
         if (l !in d.lines || d.unsure) return
         val s = _stock.value
-        val at = i?.location_id
-        if (at != null && !l.locByHand && s.active.any { it.id == at } && (s.byId[l.item]?.at(at) ?: 0.0) > 0) l.loc = at
+        // '' = an inward without a location
+        val at = i?.takeIf { it.slip_no.isNotEmpty() }?.let { it.location_id.orEmpty() }
+        if (at != null && !l.locByHand && s.located && (at.isEmpty() || s.active.any { it.id == at }) && (s.byId[l.item]?.at(at) ?: 0.0) > 0) l.loc = at
         if (l.orNo.isNotBlank()) return
         val or = i?.or_jr_no.orEmpty(); val jc = i?.job_card_no.orEmpty()
         // two labels of the same box and order are one line

@@ -3,6 +3,7 @@ package com.jmsocean.store.data
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +21,9 @@ import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+
+/** Network work. Whoever asked goes on in the main thread, where the screens are changed. */
+internal suspend fun <T> offMain(work: suspend () -> T): T = withContext(Dispatchers.Main.immediate) { withContext(Dispatchers.IO) { work() } }
 
 /** The server refused: [message] is its own text. */
 class ServerError(message: String, val code: Int) : Exception(message)
@@ -64,7 +68,7 @@ object Network {
         call(Request.Builder().url(Servers.url + path).post(Once(body.toString())).build(), tries = 1)
 
     private suspend fun call(req: Request, tries: Int): JsonObject {
-        val (code, text) = runInterruptible(Dispatchers.IO) {
+        val (code, text) = offMain { runInterruptible {
             var n = 0
             while (true) {
                 n += 1
@@ -76,7 +80,7 @@ object Network {
                 }
             }
             @Suppress("UNREACHABLE_CODE") error("")
-        }
+        } }
         val o = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         val msg = o?.get("error")?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
         if (code == 401) throw SessionExpired(msg ?: "Your login has expired. Please log in again.")

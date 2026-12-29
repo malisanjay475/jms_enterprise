@@ -541,6 +541,7 @@ function registerStoreRoutes(app, pool) {
       const id = idOf(req.params.id);
       const { rows: [at] } = await db.query('SELECT factory_id, item_id FROM store_moves WHERE id = $1', [id]);
       if (!at || !a.factory_ids.includes(at.factory_id)) throw new HttpError(404, 'Entry not found.');
+      await places.hold(db, at.factory_id);
       await lock(db, at.factory_id, at.item_id);
       const { rows: [m] } = await db.query('SELECT * FROM store_moves WHERE id = $1 FOR UPDATE', [id]);
       if (m.voided_at) throw new HttpError(409, 'This entry is already cancelled.');
@@ -549,6 +550,12 @@ function registerStoreRoutes(app, pool) {
       const { rows: all } = core.isTransfer(m)
         ? await db.query('SELECT id, qty, location_id FROM store_moves WHERE slip_no = $1 AND factory_id = $2 AND item_id = $3 AND voided_at IS NULL FOR UPDATE', [m.slip_no, m.factory_id, m.item_id])
         : { rows: [m] };
+      // stock that goes back needs a location people can still choose
+      const back = all.find((r) => Number(r.qty) < 0 && r.location_id);
+      if (back) {
+        const bk = await places.book(db, m.factory_id);
+        if (!bk.active(back.location_id)) throw new HttpError(409, `The stock would go back to ${bk.name(back.location_id)}, which is switched off. Switch it on first.`);
+      }
       const came = all.find((r) => Number(r.qty) > 0);
       let { total } = await places.stockAt(db, m.factory_id, m.item_id, null);
       total = core.round3(total - all.reduce((t, r) => t + Number(r.qty), 0));
