@@ -177,15 +177,23 @@ describe('direct printing on the label printer', () => {
     const p = { host: '127.0.0.1', port: s.address().port, settings: printer.cleanSettings({ dpi: 203 }) };
     const six = Array.from({ length: 6 }, (_, i) => ({ ...x, label_no: `SL-00000${i}` }));
     const a = printer.start(p, 1, six, 'me', { pollMs: 10 });
-    expect(printer.start(p, 1, six, 'me').error).toMatch(/other labels/);
+    // a second person waits for the first, and can stop while waiting; nobody opens a second connection
+    const b = printer.start(p, 1, six.slice(0, 2), 'you', { pollMs: 10 });
+    const c = printer.start(p, 1, six, 'you', { pollMs: 10 });
+    expect(b.job.text).toBe('Waiting for other labels');
+    expect(await printer.stateOf(p)).toMatchObject({ busy: true });
+    c.job.stop = true;
     expect(printer.jobOf(a.job.id, [2])).toBeNull();
     setTimeout(() => { state = 0; }, 300);
     await a.job.promise;
-    expect([got, a.job.printed, a.job.error]).toEqual([6, 6, '']);
+    expect([got, a.job.printed, a.job.error, b.job.printed]).toEqual([6, 6, '', 0]);
+    await Promise.all([b.job.promise, c.job.promise]);
+    expect([got, b.job.printed, b.job.error, c.job.printed, c.job.error]).toEqual([8, 2, '', 0, 'Stopped.']);
+    expect(await printer.stateOf(p)).toMatchObject({ ok: true });
     state = 0x04;
     const out = printer.start(p, 1, six, 'me', { pollMs: 10 });
     await out.job.promise;
-    expect([got, out.job.printed, out.job.error]).toEqual([6, 0, 'Out of labels']);
+    expect([got, out.job.printed, out.job.error]).toEqual([8, 0, 'Out of labels']);
     await new Promise((ok) => s.close(ok));
   });
 });

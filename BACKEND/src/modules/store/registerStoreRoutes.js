@@ -373,7 +373,7 @@ function registerStoreRoutes(app, pool) {
   app.get('/api/store/printer', route(async (req, a) => {
     mayPrint(a);
     const p = await printer.getPrinter(pool, printFactory(a, req.query.factory));
-    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.readState(p) : null };
+    return { printer: p, settings: printer.cleanSettings(p && p.settings), state: p ? await printer.stateOf(p) : null };
   }));
   app.get('/api/store/printer/find', route(async (req, a) => {
     need(a, 'adjust', 'master');
@@ -392,9 +392,7 @@ function registerStoreRoutes(app, pool) {
     return b.what === 'test' ? startPrint(p, factory, [printer.testLabel(core.istToday())], a) : { state: saved.state };
   }));
   function startPrint(p, factory, labels, a) {
-    const r = printer.start(p, factory, labels, a.username);
-    if (r.error) throw new HttpError(409, r.error);
-    return { job: printer.view(r.job) };
+    return { job: printer.view(printer.start(p, factory, labels, a.username).job) };
   }
   /** Prints labels that have their number: { factory_id, label_nos }. The page asks for the job until it is done. */
   app.post('/api/store/print', route(async (req, a) => {

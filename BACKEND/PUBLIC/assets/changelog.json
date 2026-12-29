@@ -24,6 +24,38 @@
             {
               "type": "feat",
               "text": "On the factory server, Store Stock labels print straight on the label printer without a print window. Press Print labels, choose Label printer, and set the printer once."
+            },
+            {
+              "type": "feat",
+              "text": "The JMS Store phone app prints on the same factory printer, without setting it up on every phone. When several people print, the labels come out one after the other."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.313.1",
+      "date": "2026-12-29",
+      "title": "Packing Plan: factory-wise tables, each table runs on its own",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Packing Plan, the live screen, scanning pages and packing reports now show only the selected factory's stations, tables and plans. In All Factories each factory has its own heading."
+            },
+            {
+              "type": "fix",
+              "text": "Starting a packing plan now stops only the plan on the same table. Plans on other tables and in other factories keep running."
+            },
+            {
+              "type": "improvement",
+              "text": "The station scanning screen now has a button for each table, and shows and counts one table at a time."
+            },
+            {
+              "type": "fix",
+              "text": "A packing plan of another factory can no longer be started, finished, edited or deleted by mistake; select that factory first."
             }
           ]
         }

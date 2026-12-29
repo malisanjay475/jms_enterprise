@@ -76,7 +76,7 @@ async function savePrinter(pool, factory, { host, port, settings }, by) {
   const a = direct.cleanAddress(host, port);
   if (a.error) return a;
   // An office printer would print our commands on paper: only a printer that answers like a label printer is taken
-  const state = await direct.readState(a);
+  const state = await stateOf(a);
   if (state.text === 'Connected') return { error: `${a.host} is not a TSC label printer. Choose another one.` };
   await ensureSchema(pool);
   const qc = await direct.getPrinter(pool, factory);
@@ -127,19 +127,31 @@ function findPrinters() {
 
 // ---- jobs ----
 const jobs = new Map(); // id -> job
-const taken = new Set(); // host:port in use
+const line = new Map(); // host:port -> the last one in the line
 
-function start(p, factory, labels, by, opts) {
+/** The printer takes one connection at a time, and PCs and phones share it: everything waits its turn here. */
+function inLine(p, fn) {
   const at = `${p.host}:${p.port}`;
-  if (taken.has(at)) return { error: 'The printer is printing other labels now. Try again when it is done.' };
-  taken.add(at);
-  const job = { id: crypto.randomUUID(), factory, by, total: labels.length, printed: 0, text: 'Connecting to the printer', done: false, error: '', stop: false };
+  const mine = (line.get(at) || Promise.resolve()).then(fn);
+  const tail = mine.catch(() => {}).then(() => { if (line.get(at) === tail) line.delete(at); });
+  line.set(at, tail);
+  return mine;
+}
+const inUse = (p) => line.has(`${p.host}:${p.port}`);
+/** The state for the page. A printer that is at work is not disturbed. */
+const stateOf = async (p) => (inUse(p) ? { ok: false, busy: true, text: 'Printing, your labels come next' } : inLine(p, () => direct.readState(p)));
+
+/** Puts the labels in the line of the printer. */
+function start(p, factory, labels, by, opts) {
+  const job = { id: crypto.randomUUID(), factory, by, total: labels.length, printed: 0, text: inUse(p) ? 'Waiting for other labels' : 'Connecting to the printer', done: false, error: '', stop: false };
   jobs.set(job.id, job);
   for (const [id, j] of jobs) { if (jobs.size <= 50) break; if (j.done) jobs.delete(id); }
-  job.promise = run(job, p, labels, opts).catch((e) => { job.error = e.message; }).finally(() => { job.done = true; job.text = ''; taken.delete(at); });
+  job.promise = inLine(p, () => run(job, p, labels, opts)).catch((e) => { job.error = e.message; }).finally(() => { job.done = true; job.text = ''; });
   return { job };
 }
 async function run(job, p, labels, opts) {
+  if (job.stop) throw new Error('Stopped.');
+  job.text = 'Connecting to the printer';
   const cache = new Map();
   for (let i = 0; i < labels.length; i += CHUNK) {
     const part = labels.slice(i, i + CHUNK);
@@ -165,9 +177,9 @@ const view = ({ id, total, printed, text, done, error }) => ({ id, total, printe
 const jobOf = (id, factories) => { const j = jobs.get(String(id)); return j && factories.includes(j.factory) ? j : null; };
 
 /** The printer measures the space between its labels. */
-const measure = (p) => direct.sendAndWait(p, Buffer.concat([setup(p.settings), Buffer.from('GAPDETECT\r\n')]), async () => {}, { silentMs: 15000 });
+const measure = (p) => inLine(p, () => direct.sendAndWait(p, Buffer.concat([setup(p.settings), Buffer.from('GAPDETECT\r\n')]), async () => {}, { silentMs: 15000 }));
 
 const TEST = { item_code: 'TEST', name: 'Test label of Store Stock', spec: 'All four lines around the label must be printed.', or_jr_no: 'JR/TEST/0000/0000', job_card_no: 'JC/TEST/0000/0000', product_name: 'Product name', party_type: 'Party type', vendor: 'Vendor', label_no: 'TEST' };
 const testLabel = (today) => ({ ...TEST, jc_date: today, inward_date: today, printed_at: new Date() });
 
-module.exports = { here: direct.isFactoryServer, readState: direct.readState, cleanSettings, setup, toTspl, ensureSchema, getPrinter, savePrinter, readName, findPrinters, start, jobOf, view, measure, testLabel };
+module.exports = { here: direct.isFactoryServer, stateOf, cleanSettings, setup, toTspl, ensureSchema, getPrinter, savePrinter, readName, findPrinters, start, jobOf, view, measure, testLabel };

@@ -9,14 +9,16 @@
  *                                               packed qty, live rate, standard rate and boxes;
  *                                               totals; job cards waiting to pack (only those
  *                                               moulding has started on: DPR good qty > 0).
- *  - GET  /api/packing/station-screen?station=  everything one station's screen shows.
+ *  - GET  /api/packing/station-screen?station=&table=  everything a station's screen shows, for one of its
+ *                                               tables (several tables of a station run at the same time).
  *  - GET  /api/packing/live                    the live packing screen: station tiles, totals,
  *                                               store and dispatch figures, alerts (packingLive.js).
- *  - POST /api/packing/plans/:id/start          make this the station's running job.
+ *  - POST /api/packing/plans/:id/start          run this job; only the job on the same table stops (runningPlan.js).
  *  - POST /api/packing/plans/:id/finish         mark the job Done.
  *  - POST /api/packing/unlock                   supervisor PIN clears a wrong-barcode lock.
  *  - GET/POST/DELETE /api/packing/pins          supervisor PINs (MAIN only, per factory).
  *
+ * Every list here is the selected factory's own; All Factories lists them all, each with its factory.
  * Plans and scans stay in assembly_plans / assembly_scans. The scanner bridge
  * (CLIENT_BRIDGE) still reads /api/assembly/lines and /api/assembly/active and posts
  * to /api/assembly/scan, so a station's IP scanner lives in assembly_lines under the
@@ -35,6 +37,8 @@ const { itemKey, canEditMasters, pcsPerHour, ensurePackingSchema } = require('./
 const packingBoxes = require('./registerPackingBoxRoutes');
 const live = require('./packingLive');
 const { mouldedCte } = require('./mouldedSql');
+const { parseCodes, tableLineId } = require('./registerPackingTableRoutes');
+const { OTHER_FACTORY_MESSAGE, codesSql, isOtherFactory, startPlan } = require('./runningPlan');
 
 const isLocalServer = () => String(process.env.SERVER_TYPE || '').toUpperCase() === 'LOCAL';
 /* The factory this server stands in: a LOCAL box's own factory, null on MAIN. */
@@ -43,6 +47,7 @@ const serverFactoryId = () => (isLocalServer() ? normalizeFactoryId(process.env.
 const RATE_WINDOW_MIN = 15;
 const OPEN_PLAN_DAYS = 7;
 const WAITING_MAX = 300; // job cards sent to the board's waiting list; waiting_total is the full count
+const NO_TABLE = '-'; // station screen: the plans with no table set
 const PIN_RE = /^\d{4,6}$/;
 
 function clean(value, max = 200) {
@@ -184,7 +189,7 @@ function registerPackingFloorRoutes(app, pool) {
          LIMIT 1
       ) jr ON TRUE` : 'LEFT JOIN LATERAL (SELECT NULL::text AS item_code) jr ON TRUE';
     const r = await pool.query(`
-      SELECT p.id, p.table_id, p.item_name, p.client_name, p.job_card_no, p.ean_number, p.plan_qty,
+      SELECT p.id, p.factory_id, p.table_id, p.item_name, p.client_name, p.job_card_no, p.ean_number, p.plan_qty,
              COALESCE(p.scanned_qty, 0)::int AS scanned_qty,
              UPPER(COALESCE(NULLIF(TRIM(p.status), ''), 'PLANNED')) AS status,
              p.duration_min, p.delay_min, p.finished_at, p.machine, p.tables, p.persons,
@@ -222,12 +227,12 @@ function registerPackingFloorRoutes(app, pool) {
 
   async function stationRows(fid) {
     const r = await pool.query(
-      `SELECT st.id, st.name, st.code, st.persons, st.sort_order, st.scanner_config, st.auto_print_labels,
+      `SELECT st.id, st.factory_id, st.name, st.code, st.persons, st.sort_order, st.scanner_config, st.auto_print_labels,
               COALESCE(NULLIF(al.scanner_config, ''), NULLIF(st.scanner_config, ''), '') AS scanner
          FROM packing_stations st
          LEFT JOIN assembly_lines al ON al.line_id = st.name
         WHERE st.is_active AND ($1::int IS NULL OR st.factory_id = $1)
-        ORDER BY st.sort_order, st.name`, [fid]);
+        ORDER BY st.factory_id, st.sort_order, st.name`, [fid]);
     return r.rows;
   }
 
@@ -246,16 +251,27 @@ function registerPackingFloorRoutes(app, pool) {
       const plans = await planDetails(`
         WHERE UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
           AND ((p.start_time < ($1::date + $2::int) AND COALESCE(p.end_time, p.start_time) >= $1::date)
-               OR (UPPER(COALESCE(p.status, '')) = 'RUNNING' AND p.start_time >= $1::date - ${OPEN_PLAN_DAYS} AND p.start_time < ($1::date + $2::int)))`, [day, days]);
+               OR (UPPER(COALESCE(p.status, '')) = 'RUNNING' AND p.start_time >= $1::date - ${OPEN_PLAN_DAYS} AND p.start_time < ($1::date + $2::int)))
+          AND ($3::int IS NULL OR p.factory_id = $3)`, [day, days, fid]);
 
-      const known = new Set(stations.map(s => s.name.toLowerCase()));
-      const oldTables = [...new Set(plans.map(p => p.table_id).filter(t => t && !known.has(String(t).toLowerCase())))];
-      const lines = await pool.query('SELECT line_id, scanner_config FROM assembly_lines WHERE line_id = ANY($1::text[])', [oldTables]);
+      /* one row per station of each factory: the same station name in two factories is two rows */
+      const rowKey = (factoryId, name) => `${factoryId || 0}|${String(name).toLowerCase()}`;
+      const known = new Set(stations.map(s => rowKey(s.factory_id, s.name)));
+      const old = new Map();
+      for (const p of plans) {
+        const k = rowKey(p.factory_id, p.table_id);
+        if (p.table_id && !known.has(k) && !old.has(k)) old.set(k, { name: p.table_id, factory_id: p.factory_id });
+      }
+      const oldTables = [...old.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const lines = await pool.query('SELECT line_id, scanner_config FROM assembly_lines WHERE line_id = ANY($1::text[])', [oldTables.map(t => t.name)]);
       const lineScanner = Object.fromEntries(lines.rows.map(l => [l.line_id, l.scanner_config || '']));
       const rows = [
-        ...stations.map(s => ({ name: s.name, persons: s.persons, scanner: s.scanner, is_station: true })),
-        ...oldTables.sort().map(t => ({ name: t, persons: null, scanner: lineScanner[t] || '', is_station: false }))
+        ...stations.map(s => ({ name: s.name, factory_id: s.factory_id, persons: s.persons, scanner: s.scanner, is_station: true })),
+        ...oldTables.map(t => ({ name: t.name, factory_id: t.factory_id, persons: null, scanner: lineScanner[t.name] || '', is_station: false }))
       ];
+      const names = new Map((await pool.query('SELECT id, name FROM factories')).rows.map(x => [Number(x.id), x.name]));
+      const factories = [...new Set(rows.map(r => r.factory_id).filter(Boolean))].sort((a, b) => a - b)
+        .map(id => ({ id, name: names.get(id) || `Factory ${id}` }));
 
       /* Job cards that still have something to plan: new ones and part-planned ones that
          moulding has started on (a DPR entry with good qty for the job card), with the moulded
@@ -322,7 +338,7 @@ function registerPackingFloorRoutes(app, pool) {
         return t;
       }, { planned: 0, packed: 0, running: 0, plans: plans.length });
 
-      res.json({ ok: true, data: { date: day, days, rows, plans, totals, waiting, waiting_total: waitingTotal } });
+      res.json({ ok: true, data: { date: day, days, factory_id: fid, factories, rows, plans, totals, waiting, waiting_total: waitingTotal } });
     } catch (err) { sendServerError(res, err); }
   });
 
@@ -340,8 +356,9 @@ function registerPackingFloorRoutes(app, pool) {
       const plans = await planDetails(`
         WHERE UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
           AND ((p.start_time < ($1::date + 1) AND COALESCE(p.end_time, p.start_time) >= $1::date)
-               OR (UPPER(COALESCE(p.status, '')) = 'RUNNING' AND p.start_time >= $1::date - ${OPEN_PLAN_DAYS} AND p.start_time < ($1::date + 1)))`, [day]);
-      const scans = await live.scanFigures(pool, startMs);
+               OR (UPPER(COALESCE(p.status, '')) = 'RUNNING' AND p.start_time >= $1::date - ${OPEN_PLAN_DAYS} AND p.start_time < ($1::date + 1)))
+          AND ($2::int IS NULL OR p.factory_id = $2)`, [day, fid]);
+      const scans = await live.scanFigures(pool, startMs, fid);
       const crewNow = await require('./registerPackingCrewRoutes').crewNow(pool, serverFactoryId() || fid, now);
       const crewInUse = crewNow.size > 0;
 
@@ -405,6 +422,7 @@ function registerPackingFloorRoutes(app, pool) {
     try {
       if (!requireUser(req, res)) return;
       await ensureTables();
+      const fid = readFactory(req);
       const { startMs } = live.istDay(Date.now());
       const dayStart = new Date(startMs).toISOString();
       const plans = (await pool.query(`
@@ -413,7 +431,8 @@ function registerPackingFloorRoutes(app, pool) {
           FROM assembly_plans
          WHERE (UPPER(status) IN ('PLANNED', 'RUNNING') OR start_time::date >= CURRENT_DATE)
            AND UPPER(COALESCE(status, '')) NOT IN ('DONE', 'ARCHIVED', 'CANCELLED')
-           AND start_time >= CURRENT_DATE - INTERVAL '14 days'`)).rows;
+           AND start_time >= CURRENT_DATE - INTERVAL '14 days'
+           AND ($1::int IS NULL OR factory_id = $1)`, [fid])).rows;
       const ids = plans.map(p => p.id);
       const out = {};
       for (const p of plans) out[p.id] = { start_local: p.start_local, end_local: p.end_local, today: 0, hour: 0, wrong_hour: 0, last_sec: null, per_min: {} };
@@ -438,7 +457,8 @@ function registerPackingFloorRoutes(app, pool) {
         SELECT COUNT(*) FILTER (WHERE is_match)::int AS today,
                COUNT(*) FILTER (WHERE is_match AND "timestamp" > NOW() - INTERVAL '1 hour')::int AS hour,
                COUNT(*) FILTER (WHERE NOT is_match AND "timestamp" > NOW() - INTERVAL '1 hour')::int AS wrong_hour
-          FROM assembly_scans WHERE "timestamp" >= $1::timestamptz`, [dayStart])).rows[0];
+          FROM assembly_scans WHERE "timestamp" >= $1::timestamptz
+           AND ($2::int IS NULL OR EXISTS (SELECT 1 FROM assembly_plans p WHERE p.id = assembly_scans.plan_id AND p.factory_id = $2))`, [dayStart, fid])).rows[0];
       res.json({ ok: true, data: { plans: out, totals: all } });
     } catch (err) { sendServerError(res, err); }
   });
@@ -455,14 +475,38 @@ function registerPackingFloorRoutes(app, pool) {
       if (!name) return res.json({ ok: true, data: { stations, station: null } });
 
       const station = stations.find(s => s.name.toLowerCase() === name.toLowerCase()) || null;
-      const line = await pool.query('SELECT scanner_config FROM assembly_lines WHERE line_id = $1', [name]);
       const plans = await planDetails(`
         WHERE LOWER(p.table_id) = LOWER($1)
           AND UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED', 'DONE')
-          AND p.start_time >= CURRENT_DATE - ${OPEN_PLAN_DAYS}`, [name]);
-      const running = plans.filter(p => p.status === 'RUNNING');
-      const current = running[running.length - 1] || plans[0] || null;
-      const queue = plans.filter(p => !current || p.id !== current.id).slice(0, 6);
+          AND p.start_time >= CURRENT_DATE - ${OPEN_PLAN_DAYS}
+          AND ($2::int IS NULL OR p.factory_id = $2)`, [name, fid]);
+
+      /* The screen shows one table at a time: the one asked for, else the one of the job running now.
+         NO_TABLE stands for the station's plans with no table set. */
+      const tableStatus = new Map();
+      for (const p of plans) {
+        const codes = parseCodes(p.tables);
+        for (const c of codes.length ? codes : [NO_TABLE]) {
+          if (p.status === 'RUNNING' || !tableStatus.has(c)) tableStatus.set(c, p.status === 'RUNNING' ? 'RUNNING' : 'PLANNED');
+        }
+      }
+      const hasTables = [...tableStatus.keys()].some(c => c !== NO_TABLE);
+      const asked = clean(req.query.table, 20).toUpperCase();
+      const lead = plans.filter(p => p.status === 'RUNNING').pop() || plans[0] || null;
+      const table = asked || (hasTables && lead ? parseCodes(lead.tables)[0] || NO_TABLE : '');
+      const onTable = (p) => { const codes = parseCodes(p.tables); return !table || (table === NO_TABLE ? !codes.length : codes.includes(table)); };
+      if (table && !tableStatus.has(table)) tableStatus.set(table, 'FREE');
+      const tables = hasTables || table
+        ? [...tableStatus].map(([code, status]) => ({ code, status })).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })) : [];
+      const lineIds = table && table !== NO_TABLE ? [tableLineId(name, table), name] : [name];
+      const line = await pool.query(
+        `SELECT scanner_config FROM assembly_lines WHERE LOWER(line_id) = ANY($1::text[]) AND COALESCE(scanner_config, '') <> ''
+          ORDER BY array_position($1::text[], LOWER(line_id)) LIMIT 1`, [lineIds.map(x => x.toLowerCase())]);
+
+      const mine = plans.filter(onTable);
+      const running = mine.filter(p => p.status === 'RUNNING');
+      const current = running[running.length - 1] || mine[0] || null;
+      const queue = mine.filter(p => !current || p.id !== current.id).slice(0, 6);
 
       let scans = [];
       if (current) {
@@ -473,14 +517,17 @@ function registerPackingFloorRoutes(app, pool) {
       }
       const today = await pool.query(
         `SELECT COUNT(*)::int AS n FROM assembly_scans s JOIN assembly_plans p ON p.id = s.plan_id
-          WHERE LOWER(p.table_id) = LOWER($1) AND s.is_match AND s."timestamp" >= date_trunc('day', NOW())`, [name]);
+          WHERE LOWER(p.table_id) = LOWER($1) AND s.is_match AND s."timestamp" >= date_trunc('day', NOW())
+            AND ($2::int IS NULL OR p.factory_id = $2)`, [name, fid]);
       const finished = await pool.query(
         `SELECT p.id, p.item_name, p.plan_qty, COALESCE(p.scanned_qty, 0)::int AS scanned_qty,
                 to_char(p.finished_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS finished_local
            FROM assembly_plans p
           WHERE LOWER(p.table_id) = LOWER($1) AND UPPER(COALESCE(p.status, '')) = 'DONE'
             AND p.finished_at >= CURRENT_DATE
-          ORDER BY p.finished_at DESC LIMIT 5`, [name]);
+            AND ($2::int IS NULL OR p.factory_id = $2)
+            AND ($3::text IS NULL OR $3 = ANY(${codesSql('p.tables')}))
+          ORDER BY p.finished_at DESC LIMIT 5`, [name, fid, table ? (table === NO_TABLE ? '' : table) : null]);
       const lock = await openLockFor(pool, name);
       const crewMap = await require('./registerPackingCrewRoutes').crewNow(pool, serverFactoryId() || fid);
       const crew = crewMap.get(name.toLowerCase()) || { n: 0, names: [] };
@@ -499,6 +546,8 @@ function registerPackingFloorRoutes(app, pool) {
           stations,
           station: station || { name, persons: null, scanner: '', is_old_table: true },
           scanner: (line.rows[0] && line.rows[0].scanner_config) || (station && station.scanner) || '',
+          table,
+          tables,
           current,
           queue,
           scans,
@@ -525,32 +574,23 @@ function registerPackingFloorRoutes(app, pool) {
     return r.rows[0] || null;
   }
 
+  /* The plan of the request, or null after answering 404 / 409 (a plan of another factory). */
+  async function planForChange(req, res) {
+    const plan = await loadPlan(parseInt(req.params.id, 10));
+    if (!plan) { res.status(404).json({ ok: false, error: 'Plan not found.' }); return null; }
+    if (isOtherFactory(plan, readFactory(req))) { res.status(409).json({ ok: false, error: OTHER_FACTORY_MESSAGE }); return null; }
+    return plan;
+  }
+
   app.post('/api/packing/plans/:id/start', async (req, res) => {
     try {
       if (!requireUser(req, res)) return;
       await ensureTables();
-      const plan = await loadPlan(parseInt(req.params.id, 10));
-      if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found.' });
-      const user = userOf(req);
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        /* the station's other running job: Done when its qty is packed, else back to Planned */
-        await client.query(
-          `UPDATE assembly_plans
-              SET status = CASE WHEN COALESCE(scanned_qty, 0) >= COALESCE(plan_qty, 0) AND COALESCE(plan_qty, 0) > 0 THEN 'DONE' ELSE 'PLANNED' END,
-                  finished_at = CASE WHEN COALESCE(scanned_qty, 0) >= COALESCE(plan_qty, 0) AND COALESCE(plan_qty, 0) > 0 THEN LOCALTIMESTAMP ELSE finished_at END,
-                  finished_by = CASE WHEN COALESCE(scanned_qty, 0) >= COALESCE(plan_qty, 0) AND COALESCE(plan_qty, 0) > 0 THEN $3 ELSE finished_by END,
-                  updated_at = NOW()
-            WHERE table_id = $1 AND id <> $2 AND UPPER(COALESCE(status, '')) = 'RUNNING'`, [plan.table_id, plan.id, user]);
-        await client.query(
-          `UPDATE assembly_plans SET status = 'RUNNING', finished_at = NULL, finished_by = NULL, updated_at = NOW() WHERE id = $1`, [plan.id]);
-        await client.query('COMMIT');
-      } catch (e) {
-        await client.query('ROLLBACK').catch(() => {});
-        throw e;
-      } finally { client.release(); }
-      res.json({ ok: true });
+      const plan = await planForChange(req, res);
+      if (!plan) return;
+      /* the job on the same table stops: Done when its qty is packed, else back to Planned; other tables keep running */
+      const stopped = await startPlan(pool, plan, { finishPacked: true, user: userOf(req) });
+      res.json({ ok: true, stopped: stopped.length });
     } catch (err) { sendServerError(res, err); }
   });
 
@@ -558,8 +598,8 @@ function registerPackingFloorRoutes(app, pool) {
     try {
       if (!requireUser(req, res)) return;
       await ensureTables();
-      const plan = await loadPlan(parseInt(req.params.id, 10));
-      if (!plan) return res.status(404).json({ ok: false, error: 'Plan not found.' });
+      const plan = await planForChange(req, res);
+      if (!plan) return;
       /* the last part box and part carton are closed with the job */
       let made = [];
       try { made = await packingBoxes.closeOpenBoxes(pool, plan, userOf(req)); } catch (e) { console.warn('[Packing] close boxes failed:', e.message); }

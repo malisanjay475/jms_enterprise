@@ -12,7 +12,10 @@ enum class MoveType(val label: String, val qtyLabel: String) {
 }
 @Serializable data class Person(val username: String = "", val rights: Rights = Rights())
 @Serializable data class Factory(val id: Int, val name: String = "", val or_prefix: String = "")
-@Serializable data class Me(val me: Person = Person(), val factories: List<Factory> = emptyList(), val local: Boolean = false, val back_days: Int = 31)
+@Serializable data class Me(val me: Person = Person(), val factories: List<Factory> = emptyList(), val local: Boolean = false, val back_days: Int = 31,
+    /** This server prints on the label printer of the factory itself. */
+    val direct: Boolean = false
+)
 
 enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out of stock"), NEW("No entry yet") }
 
@@ -77,6 +80,13 @@ enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out 
     val qr: String get() = if (label_no.isBlank()) item_code else "$item_code $label_no"
 }
 @Serializable data class Labels(val labels: List<Label> = emptyList())
+
+/** The label printer of the factory: the factory server prints on it, for every phone and PC. */
+@Serializable data class FactoryPrinter(val host: String = "")
+@Serializable data class PrinterSays(val ok: Boolean = false, val busy: Boolean = false, val text: String = "")
+@Serializable data class FactoryPrinterAnswer(val printer: FactoryPrinter? = null, val state: PrinterSays? = null)
+@Serializable data class ServerPrint(val id: String, val total: Int = 0, val printed: Int = 0, val text: String = "", val done: Boolean = false, val error: String = "")
+@Serializable data class ServerPrintAnswer(val job: ServerPrint)
 
 @Serializable data class Day(val day: String, val qty_in: Double = 0.0, val qty_out: Double = 0.0)
 @Serializable data class TopItem(val id: Int, val item_code: String = "", val name: String = "", val qty: Double = 0.0)

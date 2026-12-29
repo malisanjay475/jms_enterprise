@@ -55,6 +55,28 @@ class FlowTest : AppHarness() {
         printer.stop()
     }
 
+    @Test fun `the factory server prints for a phone without its own printer`() {
+        fake.direct = true; fake.stopAfter = 1
+        loginReady()
+        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer 192.168.1.50")
+        repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
+        tap("Print 3 labels"); until("stopped") { settle(800); has("Out of labels. 1 of 3 labels were sent.") }
+        fake.stopAfter = -1
+        tap("Print the other 2"); until("done") { settle(800); has("3 labels sent to the printer") }
+        shot("17-factory-printer")
+        assertEquals(listOf(listOf("SL-000131", "SL-000132", "SL-000133"), listOf("SL-000132", "SL-000133")), fake.serverPrints.toList())
+        assertFalse(StoreApp.instance.session.printer.ready)
+    }
+
+    @Test fun `stop on the phone stops the labels on the server`() {
+        fake.direct = true; fake.stopAfter = 99
+        loginReady()
+        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
+        tap("Print 1 label"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
+        tap("Stop"); until("stopped on the server") { fake.printStopped }
+        see("Labels already sent can still come out")
+    }
+
     @Test fun `when the printer is cut off the rest is printed with the same numbers`() {
         val printer = FakePrinter().apply { cutAfter = 1 }
         StoreApp.instance.session.printer = PrinterSettings("127.0.0.1", printer.port)

@@ -33,16 +33,17 @@ fun LabelsScreen(nav: Nav) {
     val app = StoreApp.instance
     val desk = app.desk
     val ctx = LocalContext.current
-    val p = app.session.printer
+    LaunchedEffect(Unit) { desk.findShared() }
     LaunchedEffect(desk.rows.map { it.from.move to (it.count > 0) }) { desk.loadPreview() }
     LaunchedEffect(desk.finished) { if (desk.finished) SaveFeedback.success(ctx) }
     LaunchedEffect(desk.error) { if (desk.error != null && desk.made.isNotEmpty()) SaveFeedback.error(ctx) }
 
     Column(Modifier.fillMaxSize()) {
-        Band("Print labels", if (p.ready) "Printer ${p.host}" else "No printer set up yet", onBack = nav::back)
+        Band("Print labels", if (desk.shared != null) "Factory printer ${desk.host}" else if (desk.ready) "Printer ${desk.host}" else if (desk.asked) "No printer set up yet" else "Looking for the printer", onBack = nav::back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (desk.finished) item { NoticePanel(Notice(true, "${desk.made.size} label${if (desk.made.size > 1) "s" else ""} sent to the printer.")) }
             desk.error?.let { e -> item { NoticePanel(Notice(false, if (desk.sent in 1 until desk.made.size) "$e ${desk.sent} of ${desk.made.size} labels were sent." else e)) } }
+            desk.shared?.state?.let { s -> if (!s.ok && !desk.working && !desk.finished && desk.error == null) item { NoticePanel(Notice(s.busy, s.text)) } }
             if (desk.working) item {
                 Panel { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (desk.made.isEmpty()) desk.text else "${desk.text}, ${desk.sent} of ${desk.made.size}", style = MaterialTheme.typography.titleMedium)
@@ -84,12 +85,12 @@ fun LabelsScreen(nav: Nav) {
             when {
                 desk.working -> Quiet("Stop", desk::stop, Modifier.fillMaxWidth())
                 desk.finished -> MainButton("Done", nav::back)
-                !p.ready -> MainButton("Set up the printer", nav::printer)
+                !desk.ready -> MainButton("Set up the printer", nav::printer, enabled = desk.asked)
                 desk.made.isNotEmpty() -> MainButton("Print the other $rest", desk::print, enabled = rest > 0)
                 else -> MainButton(if (desk.total > PrintDesk.MAX) "At most ${PrintDesk.MAX} at one time" else "Print ${desk.total} label${if (desk.total == 1) "" else "s"}", desk::print, enabled = desk.total in 1..PrintDesk.MAX)
             }
             if (!desk.working && !desk.finished) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                if (p.ready) TextButton(nav::printer) { Text("Printer settings") }
+                if (desk.ready && desk.shared == null) TextButton(nav::printer) { Text("Printer settings") }
                 TextButton({ desk.printWithAndroid(ctx) }, enabled = desk.total in 1..PrintDesk.MAX) { Text("Other printer (Android)") }
             }
         }
@@ -122,6 +123,7 @@ fun PrinterScreen(nav: Nav) {
     var found by remember { mutableStateOf<List<FoundPrinter>?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<Notice?>(null) }
+    LaunchedEffect(Unit) { app.desk.findShared() }
     fun set(n: PrinterSettings) { p = n; app.session.printer = n }
     fun work(what: String, block: suspend () -> Notice?) {
         if (busy != null) return
@@ -139,6 +141,7 @@ fun PrinterScreen(nav: Nav) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Band("Label printer", if (p.ready) p.host else "TSC printer on the same Wi-Fi", onBack = nav::back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            app.desk.shared?.let { item { NoticePanel(Notice(true, "Labels print on the factory printer ${app.desk.host}. Nothing has to be set on this phone. The settings below are only used without a factory printer.")) } }
             note?.let { item { NoticePanel(it) } }
             busy?.let { item { Panel { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(it); LinearProgressIndicator(Modifier.fillMaxWidth()) } } } }
             item {
