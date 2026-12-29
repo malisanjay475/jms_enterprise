@@ -1,14 +1,16 @@
 package com.jmsocean.store.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 enum class MoveType(val label: String, val qtyLabel: String) {
     IN("Inward", "Quantity in"), OUT("Outward", "Quantity out"), COUNT("Stock count", "Counted")
 }
 
-@Serializable data class Rights(val view: Boolean = false, val inward: Boolean = false, val outward: Boolean = false, val adjust: Boolean = false, val master: Boolean = false) {
+@Serializable data class Rights(val view: Boolean = false, val inward: Boolean = false, val outward: Boolean = false, val adjust: Boolean = false, val master: Boolean = false, val location: Boolean = false) {
     fun may(t: MoveType) = when (t) { MoveType.IN -> inward; MoveType.OUT -> outward; MoveType.COUNT -> adjust }
     val label get() = inward || adjust || master
+    val move get() = inward || outward || adjust
 }
 @Serializable data class Person(val username: String = "", val rights: Rights = Rights())
 @Serializable data class Factory(val id: Int, val name: String = "", val or_prefix: String = "")
@@ -16,13 +18,24 @@ enum class MoveType(val label: String, val qtyLabel: String) {
 
 enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out of stock"), NEW("No entry yet") }
 
+const val NO_LOCATION = "No location"
+/** A rack, shelf or floor place of one factory. */
+@Serializable data class Location(val id: String, val factory_id: Int = 0, val name: String = "", val active: Boolean = true)
+/** What lies in one location ([l] null: entered before there were locations). */
+@Serializable data class Split(val f: Int = 0, val l: String? = null, val name: String = "", val q: Double = 0.0) { val loc get() = l.orEmpty() }
+
 /** One item with its stock, from /api/store/stock. */
 @Serializable data class Item(
     val id: Int, val item_code: String, val alt_codes: List<String> = emptyList(), val name: String = "", val box_type: String = "", val ply: Double? = null, val uom: String = "pcs",
     val size_l: Double? = null, val size_w: Double? = null, val size_h: Double? = null, val size_unit: String = "", val weight_kg: Double? = null,
     val vendor1: String = "", val vendor2: String = "", val monthly_qty: Double = 0.0, val active: Boolean = true,
-    val stock: Double = 0.0, val entries: Int = 0, val used30: Double = 0.0, val last_day: String? = null, val bin: String? = null, val min_qty: Double? = null, val used_for: List<String> = emptyList()
+    val stock: Double = 0.0, val entries: Int = 0, val used30: Double = 0.0, val last_day: String? = null, val bin: String? = null, val min_qty: Double? = null, val used_for: List<String> = emptyList(),
+    val place_id: String? = null, val split: List<Split> = emptyList(),
+    /** The split with names, filled in the phone; empty while the factory has no locations. */
+    @Transient val lies: List<Split> = emptyList()
 ) {
+    fun at(loc: String): Double = round3(split.filter { it.loc == loc }.sumOf { it.q })
+    val where: String get() = if (lies.isEmpty()) bin.orEmpty() else lies.joinToString(", ") { "${it.name} ${num(it.q)}" }
     val state: StockState get() = when {
         entries == 0 -> StockState.NEW
         stock <= 0 -> StockState.OUT
@@ -31,14 +44,14 @@ enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out 
     }
     val size: String get() = if (size_l == null) "" else listOfNotNull(size_l, size_w, size_h).joinToString(" x ") { num(it) } + " $size_unit"
     val type: String get() = listOf(box_type, ply?.let { "${num(it)} ply" }.orEmpty()).filter { it.isNotBlank() }.joinToString(", ")
-    val find: String by lazy { "$item_code ${alt_codes.joinToString(" ")} $name $size ${bin.orEmpty()} ${used_for.joinToString(" ")}".lowercase() }
+    val find: String by lazy { "$item_code ${alt_codes.joinToString(" ")} $name $size ${bin.orEmpty()} ${lies.joinToString(" ") { it.name }} ${used_for.joinToString(" ")}".lowercase() }
 }
 
 @Serializable data class Product(val code: String? = "", val name: String? = "", val customer: String? = "", val pack: Double? = null, val per: Double? = null)
 @Serializable data class ItemFull(
     val id: Int, val item_code: String, val name: String = "", val spec: String = "", val bf: String = "", val bs: String = "", val uom: String = "pcs", val category: String = "", val products: List<Product> = emptyList()
 )
-@Serializable data class Place(val factory_id: Int, val name: String = "", val bin: String = "", val min_qty: Double? = null, val stock: Double = 0.0)
+@Serializable data class Place(val factory_id: Int, val name: String = "", val bin: String = "", val min_qty: Double? = null, val stock: Double = 0.0, val split: List<Split> = emptyList())
 @Serializable data class ItemPage(val item: ItemFull, val places: List<Place> = emptyList(), val moves: List<Move> = emptyList())
 
 @Serializable data class Move(
@@ -46,10 +59,12 @@ enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out 
     val move_date: String = "", val party: String = "", val ref_no: String = "", val order_no: String = "", val person: String = "", val note: String = "",
     val or_jr_no: String = "", val job_card_no: String = "", val product_name: String = "", val client_name: String = "", val label_no: String = "", val labels: Int = 0,
     val voided_at: String? = null, val voided_by: String? = null, val void_reason: String? = null, val created_by: String = "", val created_at: String = "",
-    val item_code: String = "", val name: String = "", val uom: String = "", val can_void: Boolean = false, val balance: Double? = null
+    val item_code: String = "", val name: String = "", val uom: String = "", val can_void: Boolean = false, val balance: Double? = null,
+    val location: String = "", val transfer: Boolean = false
 ) {
-    val amount: String get() = if (move_type == MoveType.COUNT) "Counted ${num(counted_qty)}" else (if (qty > 0) "+" else "-") + num(kotlin.math.abs(qty))
-    val about: String get() = listOf(party, ref_no, order_no, person, note).filter { it.isNotBlank() }.joinToString(", ")
+    val amount: String get() = if (move_type == MoveType.COUNT && !transfer) "Counted ${num(counted_qty)}" else (if (qty > 0) "+" else "-") + num(kotlin.math.abs(qty))
+    val kind: String get() = if (transfer) "Moved" else move_type.label
+    val about: String get() = listOf(if (location.isBlank() || transfer) "" else if (move_type == MoveType.OUT) "From $location" else "In $location", party, ref_no, order_no, person, note).filter { it.isNotBlank() }.joinToString(", ")
     val cancelled get() = voided_at != null
 }
 @Serializable data class Total(val count: Int = 0, val qty_in: Double = 0.0, val qty_out: Double = 0.0)
@@ -64,7 +79,8 @@ enum class StockState(val label: String) { OK("In stock"), LOW("Low"), OUT("Out 
 
 /** What a scanned label number stands for. */
 @Serializable data class LabelInfo(
-    val label_no: String, val item_id: Int = 0, val printed_at: String = "", val printed_by: String = "", val slip_no: String = "", val or_jr_no: String = "", val job_card_no: String = "", val cancelled: Boolean = false
+    val label_no: String, val item_id: Int = 0, val printed_at: String = "", val printed_by: String = "", val slip_no: String = "", val or_jr_no: String = "", val job_card_no: String = "", val cancelled: Boolean = false,
+    val location_id: String? = null, val location: String = ""
 )
 @Serializable data class LabelInfoAnswer(val label: LabelInfo)
 

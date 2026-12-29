@@ -127,12 +127,12 @@ class FlowTest : AppHarness() {
         see("Cancelled")
     }
 
-    @Test fun `bin and minimum are changed on the item`() {
+    @Test fun `location and minimum are changed on the item`() {
         loginReady()
-        tap("Scan label"); scan("PM-05910"); see("Change bin and minimum"); tap("Change bin and minimum", scroll = true)
-        field("Bin / rack").performTextInput("C-07"); field("Minimum stock").performTextInput("150"); shot("17-bin"); tap("Save")
+        tap("Scan label"); scan("PM-05910"); see("Change location and minimum"); tap("Change location and minimum", scroll = true)
+        field("Location").performTextInput("C-07"); field("Minimum stock").performTextInput("150"); shot("17-bin"); tap("Save")
         until("saved") { fake.posts.any { it.optString("bin") == "C-07" && it.optString("min_qty") == "150" } }
-        gone("Bin / rack")
+        gone("JMS shows the item as low")
     }
 
     @Test fun `an expired login keeps the list being entered`() {
