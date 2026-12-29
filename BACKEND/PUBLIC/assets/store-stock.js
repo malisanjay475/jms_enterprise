@@ -728,8 +728,9 @@
     const opt = (v, text, on) => `<label class="pick"><input type="radio" name="pr" value="${v}" ${on ? 'checked' : ''}> <span>${text}</span></label>`;
     if (!S.meta.direct) { el.innerHTML = 'The print window of this computer opens. To print directly on the label printer, open JMS on the factory server.'; return; }
     el.textContent = 'Asking the label printer';
+    el.dataset.factory = factory;
     const r = await api('/printer' + qs({ factory }), { silentError: true }).catch((e) => ({ error: e.message }));
-    if ($('lbPr') !== el) return; // closed meanwhile
+    if ($('lbPr') !== el || el.dataset.factory !== String(factory)) return; // closed, or another factory chosen meanwhile
     const p = r.printer, bad = r.error || (p && r.state && !r.state.ok && !r.state.busy ? r.state.text : '');
     const direct = !!p && old !== 'browser';
     el.innerHTML = `<b>Print on</b>${p ? opt('direct', `Label printer ${esc(p.host)}, <span class="${bad ? 'bad' : ''}">${esc(bad || (r.state && r.state.text) || 'Ready')}</span>`, direct) : r.error ? `<p class="bad">${esc(r.error)}</p>` : mayPrinter() ? opt('ask', 'Label printer, not set yet', false) : ''}
