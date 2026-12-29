@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.310.2",
+  "latest": "1.310.3",
   "versions": [
+    {
+      "version": "1.310.3",
+      "date": "2026-12-29",
+      "title": "Job Summary works again",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "DPR > Job Summary opens again. It counts each DPR entry once, shows Completed % (good pieces out of the planned pieces) in place of Efficiency, and shows downtime and rejection reasons by name."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.310.2",
       "date": "2026-12-29",
