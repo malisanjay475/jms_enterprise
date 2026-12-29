@@ -11,7 +11,6 @@ class FlowTest : AppHarness() {
     @Test fun `scan opens the item at once, with stock and the order of the label`() {
         loginReady()
         shot("1-home")
-        tap("Scan label")
         scan("PM-02613 SL-000130")
         see("Label SL-000130")
         see("JR/JGUI/2627/9001"); see("General Trade"); see("480"); see("A-12")
@@ -22,11 +21,11 @@ class FlowTest : AppHarness() {
 
     @Test fun `an old label with the code only, an earlier code and an unknown code`() {
         loginReady()
-        tap("Scan label"); scan("PM-02614"); see("INNER BOX"); see("Low")
+        scan("PM-02614"); see("INNER BOX"); see("Low")
         rule.onNodeWithContentDescription("Back").performClick(); settle()
-        tap("Scan label"); scan("BOX-16L"); see("PM-05910"); see("Out of stock".takeIf { has(it) } ?: "No entry yet")
+        scan("BOX-16L"); see("PM-05910"); see("Out of stock".takeIf { has(it) } ?: "No entry yet")
         rule.onNodeWithContentDescription("Back").performClick(); settle()
-        tap("Scan label"); scan("HELLO-1"); see("HELLO-1 is not in the item master")
+        scan("HELLO-1"); see("HELLO-1 is not in the item master")
         shot("4-scan-unknown")
     }
 
@@ -35,7 +34,7 @@ class FlowTest : AppHarness() {
         StoreApp.instance.session.printer = PrinterSettings("127.0.0.1", printer.port)
         loginReady()
         tap("Inward"); see("Choose the first item")
-        tap("Scan"); scan("PM-02613")
+        see("Search"); scan("PM-02613")
         see("In stock"); field("Quantity in").performTextInput("25")
         see("505")
         shot("5-inward")
@@ -59,7 +58,7 @@ class FlowTest : AppHarness() {
     @Test fun `the factory server prints for a phone without its own printer`() {
         fake.direct = true; fake.stopAfter = 1
         loginReady()
-        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer 192.168.1.50")
+        scan("PM-02613"); see("Details"); tap("Label"); see("Factory printer 192.168.1.50")
         repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
         tap("Print 3 labels"); until("stopped") { settle(800); has("Out of labels. 1 of 3 labels were sent.") }
         fake.stopAfter = -1
@@ -92,7 +91,7 @@ class FlowTest : AppHarness() {
     private fun stopOnPhone(answerAfter: Long) {
         fake.direct = true; fake.stopAfter = 99; fake.printDelay = answerAfter
         loginReady()
-        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
+        scan("PM-02613"); see("Details"); tap("Label"); see("Factory printer")
         tap("Print 1 label"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
         tap("Stop"); until("stopped on the server") { fake.printStopped }
         see("Stopped.")
@@ -101,7 +100,7 @@ class FlowTest : AppHarness() {
     @Test fun `after a stop only the labels that did not come out are printed`() {
         fake.direct = true; fake.stopAfter = 99; fake.doneAtStop = 2
         loginReady()
-        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label"); see("Factory printer")
+        scan("PM-02613"); see("Details"); tap("Label"); see("Factory printer")
         repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
         tap("Print 3 labels"); until("printing") { fake.serverPrints.isNotEmpty() && has("Stop") }
         tap("Stop"); see("2 of 3 labels were sent"); see("Print the other 1")
@@ -130,7 +129,7 @@ class FlowTest : AppHarness() {
         val printer = FakePrinter().apply { cutAfter = 1 }
         StoreApp.instance.session.printer = PrinterSettings("127.0.0.1", printer.port)
         loginReady()
-        tap("Scan label"); scan("PM-02613"); see("Record"); tap("Label")
+        scan("PM-02613"); see("Details"); tap("Label")
         repeat(2) { rule.onNodeWithContentDescription("One label more for PM-02613").performClick(); settle() }
         tap("Print 3 labels"); see("of 3 labels were sent")
         shot("8-labels-stopped")
@@ -165,7 +164,7 @@ class FlowTest : AppHarness() {
 
     @Test fun `outward from a scanned label takes its order and never goes below zero`() {
         loginReady()
-        tap("Scan label"); scan("PM-02613 SL-000130"); see("Label SL-000130"); tap("Outward")
+        scan("PM-02613 SL-000130"); see("Label SL-000130"); tap("Outward")
         see("Sample Mug 1000 Plain")
         field("Quantity out").performTextInput("500"); see("Not enough")
         scrollTo("Issued to"); tap("Packing"); tap("Save outward"); see("only 480 pcs in stock")
@@ -200,7 +199,7 @@ class FlowTest : AppHarness() {
 
     @Test fun `location and minimum are changed on the item`() {
         loginReady()
-        tap("Scan label"); scan("PM-05910"); see("Change location and minimum"); tap("Change location and minimum", scroll = true)
+        scan("PM-05910"); see("Change location and minimum"); tap("Change location and minimum", scroll = true)
         field("Location").performTextInput("C-07"); field("Minimum stock").performTextInput("150"); shot("17-bin"); tap("Save")
         until("saved") { fake.posts.any { it.optString("bin") == "C-07" && it.optString("min_qty") == "150" } }
         gone("JMS shows the item as low")
@@ -220,7 +219,7 @@ class FlowTest : AppHarness() {
         fake.rights = listOf("view")
         loginReady()
         assertFalse(has("Outward (") || rule.onAllNodes(hasText("Count") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
-        tap("Scan label"); scan("PM-02613"); see("Record")
+        scan("PM-02613"); see("Details")
         assertTrue(rule.onAllNodes(hasText("Label") and hasClickAction()).fetchSemanticsNodes().isEmpty())
     }
 

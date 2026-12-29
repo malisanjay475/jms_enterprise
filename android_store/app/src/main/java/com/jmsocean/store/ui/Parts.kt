@@ -3,7 +3,11 @@ package com.jmsocean.store.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,10 +28,8 @@ import com.jmsocean.store.ui.theme.status
 /** Screens the app can open. */
 interface Nav {
     fun back()
-    /** Camera; with [type] the scanned item goes on that list, without it the item opens. */
-    fun scan(type: MoveType? = null)
     fun item(id: Int, label: String = "")
-    fun entry(type: MoveType)
+    fun entry(kind: Kind)
     fun items(state: StockState?)
     /** All items of all factories. */
     fun allStock()
@@ -49,8 +51,8 @@ fun StateTag(s: StockState) = when (s) {
 fun TypeTag(m: Move) = when {
     m.cancelled -> Tag("Cancelled", status.stopSoft, status.onStopSoft)
     m.transfer -> NeutralTag("Moved")
-    m.move_type == MoveType.IN -> Tag("Inward", status.readySoft, status.onReadySoft)
-    m.move_type == MoveType.OUT -> Tag("Outward", status.outwardSoft, status.onOutwardSoft)
+    m.move_type == MoveType.IN -> Tag(m.kind, status.readySoft, status.onReadySoft)
+    m.move_type == MoveType.OUT -> Tag(m.kind, status.outwardSoft, status.onOutwardSoft)
     else -> NeutralTag("Count")
 }
 
@@ -133,6 +135,24 @@ fun BigButton(icon: ImageVector, text: String, color: Color, modifier: Modifier 
             Icon(icon, null, Modifier.size(28.dp), tint = color)
             Spacer(Modifier.height(6.dp))
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** The buttons a person may use for an item: two in a row, so they can be hit with gloves. */
+@Composable
+fun EntryButtons(rights: Rights, text: @Composable (Kind) -> String, onClick: (Kind) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    listOf(Kind.IN, Kind.OUT, Kind.BACK, Kind.SCRAP).filter { rights.may(it.type) }.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { k ->
+                val (icon, color) = when (k) {
+                    Kind.IN -> Icons.AutoMirrored.Filled.Login to status.ready
+                    Kind.OUT -> Icons.AutoMirrored.Filled.Logout to status.outward
+                    Kind.BACK -> Icons.AutoMirrored.Filled.Undo to status.inward
+                    else -> Icons.Default.DeleteSweep to status.stop
+                }
+                BigButton(icon, text(k), color, Modifier.weight(1f)) { onClick(k) }
+            }
         }
     }
 }

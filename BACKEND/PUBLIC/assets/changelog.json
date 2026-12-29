@@ -11,8 +11,28 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.316.2",
+  "latest": "1.317.0",
   "versions": [
+    {
+      "version": "1.317.0",
+      "date": "2026-12-29",
+      "title": "JMS Store app: built-in scanner, Reinward and Scrap",
+      "modules": [
+        {
+          "app": "store_stock",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "JMS Store app 1.3.0: press the scanner button of the phone on any screen. The item opens at once with Inward, Outward, Reinward and Scrap. The camera is removed."
+            },
+            {
+              "type": "feat",
+              "text": "Reinward is for goods that come back, Scrap for damaged goods. Goods that come back do not count as received again for their OR."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.316.2",
       "date": "2026-12-29",

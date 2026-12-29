@@ -87,7 +87,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
         return
     }
     val here = page?.places?.firstOrNull { it.factory_id == app.repo.factory.value?.id }
-    fun start(t: MoveType) {
+    fun start(t: Kind) {
         app.put(t, x, labelNo.isNotBlank(), labelNo)
         nav.entry(t)
     }
@@ -109,6 +109,22 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                             Text(" ${x.uom}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             StateTag(x.state)
                         }
+                        if (listed == null) Text("Switched off, no stock in this factory.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (listed != null) item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EntryButtons(rights, { it.label }) { start(it) }
+                    if (rights.label) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (rights.adjust) BigButton(Icons.Default.Checklist, "Count", status.inward, Modifier.weight(1f)) { start(Kind.COUNT) }
+                        BigButton(Icons.Default.Print, "Label", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { print() }
+                    }
+                }
+            }
+            if (listed != null || page?.places?.any { it.factory_id != here?.factory_id && it.stock != 0.0 } == true) item {
+                Panel {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         x.lies.forEach { Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                             Text(it.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Text("${num(it.q)} ${x.uom}", style = MaterialTheme.typography.titleMedium)
@@ -117,20 +133,12 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                             Fact(if (s.located) "Usual place" else "Location", x.bin.orEmpty().ifBlank { "Not set" })
                             Fact("Minimum", if (x.min_qty == null) "Not set" else num(x.min_qty))
                             Fact("30 days", "${num(x.used30)} issued")
-                        } else Text("Switched off, no stock in this factory.", style = MaterialTheme.typography.bodyMedium)
+                        }
                         page?.places?.filter { it.factory_id != here?.factory_id && it.stock != 0.0 }?.forEach { p ->
                             Fact(p.name, "${num(p.stock)} ${x.uom}" + p.split.filter { it.l != null }.joinToString("") { "\n${it.name} ${num(it.q)}" })
                         }
                         if (rights.move && s.located && x.lies.any { it.q > 0 }) Quiet("Move stock", { move = true }, icon = Icons.Default.SwapHoriz)
                     }
-                }
-            }
-            if (listed != null) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (rights.inward) BigButton(Icons.AutoMirrored.Filled.Login, "Inward", status.ready, Modifier.weight(1f)) { start(MoveType.IN) }
-                    if (rights.outward) BigButton(Icons.AutoMirrored.Filled.Logout, "Outward", status.outward, Modifier.weight(1f)) { start(MoveType.OUT) }
-                    if (rights.adjust) BigButton(Icons.Default.Checklist, "Count", status.inward, Modifier.weight(1f)) { start(MoveType.COUNT) }
-                    if (rights.label) BigButton(Icons.Default.Print, "Label", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { print() }
                 }
             }
             if (labelNo.isNotBlank()) item {
