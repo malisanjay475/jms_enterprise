@@ -52,7 +52,7 @@ async function runPlan(db, plan, { table = null, finishPacked = false, user = ''
         AND UPPER(COALESCE(status, '')) = 'RUNNING' AND ${codesSql('tables')} && $4::text[]
       RETURNING id`, params);
   await db.query(
-    `UPDATE assembly_plans SET status = 'RUNNING',${finishPacked ? ' finished_at = NULL, finished_by = NULL, finish_qty = NULL,' : ''} updated_at = NOW() WHERE id = $1`, [plan.id]);
+    `UPDATE assembly_plans SET status = 'RUNNING',${finishPacked ? ' finished_at = NULL, finished_by = NULL,' : ''} finish_qty = NULL, updated_at = NOW() WHERE id = $1`, [plan.id]);
   return stopped.rows.map(r => r.id);
 }
 

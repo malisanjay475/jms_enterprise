@@ -70,6 +70,17 @@ describe('table plan report rows', () => {
     expect(run({ status: 'RUNNING', finish_qty: 850, finish_day: DAY })[0]).toEqual([DAY, 300, null, 600, 'short']);
   });
 
+  test('a finished job on two tables counts its finish qty once; an early or scan-only finish still shows', () => {
+    const run = (p, s, days) => rep.buildRows({ days, stations, tables, plans: [{ ...plans[0], status: 'DONE', ...p }], scans: s, entries: [], closes: new Map() });
+    const two = run({ tables: 'A1,A2', finish_qty: 850, finish_day: DAY }, new Map(), [DAY]).filter(r => r.kind === 'PLAN');
+    expect(two.map(r => [r.line, r.finish_qty, r.balance])).toEqual([['A1', 850, 50], ['A2', null, 50]]);
+    expect(rep.totalsOf(two).finished).toBe(850);
+    const early = run({ finish_qty: 900, finish_day: '2026-12-08' }, new Map(), ['2026-12-08']).filter(r => r.kind === 'PLAN');
+    expect(early.map(r => r.finish_qty)).toEqual([900]);
+    const scanned = run({ finish_qty: null, finish_day: '2026-12-11' }, new Map([[7, new Map([['2026-12-10', 900]])]]), ['2026-12-11']).filter(r => r.kind === 'PLAN');
+    expect(scanned.map(r => [r.packed, r.finish_qty, r.status])).toEqual([[0, 900, 'done']]);
+  });
+
   test('standard persons when the plan has no manpower; totals', () => {
     const r2 = rep.buildRows({ days: [DAY], stations, tables, plans: [{ ...plans[0], persons: null }], scans, entries: [], closes: new Map() });
     expect(r2[0].persons).toBe(8);

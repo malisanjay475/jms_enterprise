@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.319.0",
+  "latest": "1.319.1",
   "versions": [
+    {
+      "version": "1.319.1",
+      "date": "2026-12-30",
+      "title": "Packing finished qty: report corrections",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "fix",
+              "text": "Packing Reports count the finished qty of a job on two tables once, and show jobs finished before their planned day."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.319.0",
       "date": "2026-12-30",

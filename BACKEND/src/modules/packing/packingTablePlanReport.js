@@ -90,15 +90,17 @@ function buildRows({ days, stations, tables, plans, scans, entries, closes, nowM
         const done = p.status === 'DONE' && p.finish_day;
         const typed = p.finish_qty !== null && p.finish_qty !== undefined;
         const finishedToday = Boolean(done) && p.finish_day === day;
+        /* a job on two tables has a row on each: the finish qty stands on the first one only, so totals count it once */
         const made = done && day >= p.finish_day && typed ? num(p.finish_qty) : null;
+        const finishQty = finishedToday && !used.has(Number(p.id)) ? (made === null ? upto || null : made) : null;
         /* a job finished before or after its planned days still shows on the day it was finished */
-        if (!target && !packed && !(finishedToday && typed)) return null;
+        if (!target && !packed && finishQty === null) return null;
         const balance = Math.max(0, num(p.plan_qty) - (made === null ? upto : made));
         const persons = num(p.persons) || num(p.std_persons) || null;
         return {
           day, line, station: area, station_name: st.name, job_card_no: p.job_card_no || '', item_code: p.item_code || '',
           item: p.item_name || '', party: p.client_name || '', plan_qty: num(p.plan_qty), persons,
-          packed, finish_qty: finishedToday ? (made === null ? upto || null : made) : null, balance, target,
+          packed, finish_qty: finishQty, balance, target,
           remarks: [p.machine, takeDayRemark()].map(x => String(x || '').trim()).filter(Boolean).join(' · '),
           status: balance <= 0 ? 'done' : made !== null ? 'short' : packed > 0 ? (packed >= target ? 'on target' : 'short') : (day > today ? 'planned' : 'not packed'),
           kind: 'PLAN', plan_id: Number(p.id)
@@ -203,10 +205,9 @@ async function tablePlanReport(pool, f, t) {
      WHERE LOWER(p.table_id) = ANY($1::text[])
        AND ($4::int IS NULL OR p.factory_id IS NULL OR p.factory_id = $4)
        AND UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
-       AND p.start_time < ($3::date + 1)
-       AND (COALESCE(p.end_time, p.start_time) >= $2::date
-            OR (UPPER(COALESCE(p.status, '')) IN ('RUNNING', 'DONE') AND p.start_time >= $2::date - 7)
-            OR (UPPER(COALESCE(p.status, '')) = 'DONE' AND p.finished_at >= $2::date))
+       AND ((p.start_time < ($3::date + 1) AND (COALESCE(p.end_time, p.start_time) >= $2::date
+            OR (UPPER(COALESCE(p.status, '')) IN ('RUNNING', 'DONE') AND p.start_time >= $2::date - 7)))
+            OR (UPPER(COALESCE(p.status, '')) = 'DONE' AND p.finished_at >= $2::date AND p.finished_at < $3::date + 1))
      ORDER BY p.start_time, p.id
      LIMIT 3000`, [names, f.from, f.to, fid])).rows : [];
   const scans = new Map();
@@ -243,7 +244,7 @@ async function tablePlanReport(pool, f, t) {
   return {
     columns: COLUMNS,
     rows,
-    note: 'Every table of every station, day by day. Planning qty = the plan\'s qty; Packing qty = good scans that day; Finish Qty = the qty entered when the job was finished, on that day (its scans if none was entered); Balance = plan qty less everything packed up to that day, or less the finish qty once the job is finished; Target = the part of the plan due that day (09:00-17:00, lunch 12:30-13:00 off); Man power = the plan\'s manpower, else the packing standard. Remarks = the plan\'s remarks and the day-close remarks.',
+    note: 'Every table of every station, day by day. Planning qty = the plan\'s qty; Packing qty = good scans that day; Finish Qty = the qty entered when the job was finished, on that day (its scans if none was entered; a job on several tables shows it on its first table); Balance = plan qty less everything packed up to that day, or less the finish qty once the job is finished; Target = the part of the plan due that day (09:00-17:00, lunch 12:30-13:00 off); Man power = the plan\'s manpower, else the packing standard. Remarks = the plan\'s remarks and the day-close remarks.',
     summary: [
       { label: 'Plans', value: tot.plans, type: 'int' },
       { label: 'Man power', value: tot.persons, type: 'int' },
