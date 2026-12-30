@@ -182,11 +182,12 @@ async function dailyReport(pool, f, hasJr) {
   };
 }
 
-/* Plans that start in the period or were scanned in it. */
+/* Plans that start in the period, or were finished or scanned in it. */
 const PLANS_IN_PERIOD = `
   SELECT p.* FROM assembly_plans p
    WHERE ${NOT_CANCELLED} AND ${PLAN_FILTER}
      AND ((p.start_time >= $1::date AND p.start_time < $2::date + 1)
+          OR (UPPER(COALESCE(TRIM(p.status), '')) = 'DONE' AND p.finished_at >= $1::date AND p.finished_at < $2::date + 1)
           OR EXISTS (SELECT 1 FROM assembly_scans sc WHERE sc.plan_id = p.id AND ${SCAN_RANGE}))`;
 
 async function jobsReport(pool, f, hasJr, hasBoxes) {

@@ -613,7 +613,6 @@ function registerPackingFloorRoutes(app, pool) {
       if (!plan) return;
       const qty = readFinishQty(req.body && req.body.finish_qty);
       if (qty === null) return res.status(400).json({ ok: false, error: 'Enter the finished qty (a whole number, 0 or more). If you see no box for it, refresh the page.' });
-      const done = String(plan.status || '').trim().toUpperCase() === 'DONE';
       if (req.body.edit) {
         /* correct the qty of a Done job; the finish time stays */
         const r = await pool.query(
@@ -622,13 +621,15 @@ function registerPackingFloorRoutes(app, pool) {
         if (!r.rows.length) return res.status(409).json({ ok: false, error: 'This job is not finished. Finish it first.' });
         return res.json({ ok: true, finish_qty: qty });
       }
-      if (done) return res.status(409).json({ ok: false, error: 'This job is already finished. Open it on the Packing Plan to change its finished qty.' });
+      /* one finish wins: a second screen finishing the same job must not overwrite the first qty */
+      const fin = await pool.query(
+        `UPDATE assembly_plans SET status = 'DONE', finished_at = LOCALTIMESTAMP, finished_by = $2, finish_qty = $3, updated_at = NOW()
+          WHERE id = $1 AND UPPER(COALESCE(TRIM(status), '')) <> 'DONE' RETURNING id`,
+        [plan.id, userOf(req), qty]);
+      if (!fin.rows.length) return res.status(409).json({ ok: false, error: 'This job is already finished. Open it on the Packing Plan to change its finished qty.' });
       /* the last part box and part carton are closed with the job */
       let made = [];
       try { made = await packingBoxes.closeOpenBoxes(pool, plan, userOf(req)); } catch (e) { console.warn('[Packing] close boxes failed:', e.message); }
-      await pool.query(
-        `UPDATE assembly_plans SET status = 'DONE', finished_at = LOCALTIMESTAMP, finished_by = $2, finish_qty = $3, updated_at = NOW() WHERE id = $1`,
-        [plan.id, userOf(req), qty]);
       res.json({ ok: true, boxes_made: made.length, finish_qty: qty });
     } catch (err) { sendServerError(res, err); }
   });
