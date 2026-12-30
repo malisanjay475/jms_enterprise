@@ -68,7 +68,7 @@
         const label = el('label', '', 'Finished qty (pcs)'); label.htmlFor = 'pfQty';
         const input = el('input'); input.id = 'pfQty'; input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off'; input.maxLength = 20;
         input.setAttribute('aria-describedby', 'pfMsg');
-        const start = plan.finish_qty ?? (Number(plan.scanned_qty) || '');
+        const start = (edit ? plan.finish_qty : null) ?? (Number(plan.scanned_qty) || '');
         input.value = String(start);
         const msg = el('p', 'pf-msg'); msg.id = 'pfMsg'; msg.setAttribute('role', 'status');
         const act = el('div', 'pf-act');
