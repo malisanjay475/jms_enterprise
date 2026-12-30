@@ -5707,6 +5707,7 @@ async function initializeLegacyRuntime() {
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS client_name TEXT;
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS job_card_no TEXT;
             ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS persons INTEGER;
+            ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finish_qty INTEGER;
 
             -- Scan log. NOTE: no serial FK to assembly_plans(id) — the serial id
             -- diverges across MAIN/LOCAL under sync, so scans link to plans by the

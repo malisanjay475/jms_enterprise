@@ -56,6 +56,20 @@ describe('table plan report rows', () => {
     expect(p2).toMatchObject({ packed: 100, balance: 500, target: 286 });
   });
 
+  test('a finished job shows its finish qty on the day it was finished', () => {
+    const run = (p) => rep.buildRows({ days: [DAY, '2026-12-10', '2026-12-11'], stations, tables, plans: [{ ...plans[0], status: 'DONE', ...p }], scans: p.scans || scans, entries: [], closes: new Map() })
+      .filter(r => r.kind === 'PLAN').map(r => [r.day, r.packed, r.finish_qty, r.balance, r.status]);
+    expect(run({ finish_qty: 850, finish_day: '2026-12-10' })).toEqual([[DAY, 300, null, 600, 'short'], ['2026-12-10', 100, 850, 50, 'short']]);
+    /* nothing scanned, finished a day after its planned days */
+    expect(run({ finish_qty: 900, finish_day: '2026-12-11', scans: new Map() })[2]).toEqual(['2026-12-11', 0, 900, 0, 'done']);
+    /* zero is a qty */
+    expect(run({ finish_qty: 0, finish_day: DAY, scans: new Map() })[0]).toEqual([DAY, 0, 0, 900, 'short']);
+    /* finished before the qty was asked: its scans */
+    expect(run({ finish_qty: null, finish_day: '2026-12-10' })[1]).toEqual(['2026-12-10', 100, 400, 500, 'short']);
+    /* an open job has none, even with a qty left from an earlier finish */
+    expect(run({ status: 'RUNNING', finish_qty: 850, finish_day: DAY })[0]).toEqual([DAY, 300, null, 600, 'short']);
+  });
+
   test('standard persons when the plan has no manpower; totals', () => {
     const r2 = rep.buildRows({ days: [DAY], stations, tables, plans: [{ ...plans[0], persons: null }], scans, entries: [], closes: new Map() });
     expect(r2[0].persons).toBe(8);
