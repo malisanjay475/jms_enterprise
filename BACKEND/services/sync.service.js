@@ -810,7 +810,8 @@ const SYNC_SCHEMA_READY_KEY = 'SYNC_SCHEMA_READY_VERSION';
 // 2026-12-27: store_items (MAIN-only, id), store_places (item_id, factory_id), store_moves (sync_id), both ways.
 // 2026-12-28: store_labels (sync_id, factory_id), both ways; store_moves.or_jr_no and the other OR columns.
 // 2026-12-29: store_locations (sync_id, factory_id), both ways; store_moves / store_places.location_id.
-const SYNC_SCHEMA_READY_VERSION = '2026-12-29-store-locations-v34';
+// 2026-12-30: assembly_plans.finish_qty (qty typed when a packing job is finished).
+const SYNC_SCHEMA_READY_VERSION = '2026-12-30-packing-finish-qty-v35';
 
 // Tables added to sync after servers already had a LAST_PULL watermark: rows MAIN made
 // before a LOCAL got the table would never come down (the pull asks only for rows changed

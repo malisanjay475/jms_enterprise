@@ -37,7 +37,7 @@ dbDescribe('packing: starting a plan, on PostgreSQL', () => {
     await client.query('BEGIN'); // every test is rolled back
     await client.query(`
       CREATE TEMP TABLE assembly_plans (id INT, factory_id INT, table_id TEXT, tables TEXT, status TEXT, plan_qty INT, scanned_qty INT,
-        finished_at TIMESTAMP, finished_by TEXT, updated_at TIMESTAMP) ON COMMIT DROP;
+        finished_at TIMESTAMP, finished_by TEXT, finish_qty INT, updated_at TIMESTAMP) ON COMMIT DROP;
       INSERT INTO assembly_plans (id, factory_id, table_id, tables, status, plan_qty, scanned_qty) VALUES
         (1, 1, 'B1', 'B2', 'RUNNING', 100, 10),
         (2, 1, 'B1', 'B5', 'RUNNING', 100, 100),

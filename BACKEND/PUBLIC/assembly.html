@@ -481,7 +481,8 @@
     <script src="/assets/packing-crew.js?v=1"></script>
     <script src="/assets/packing-dayclose.js?v=4"></script>
     <script src="/assets/packing-tableday.js?v=1"></script>
-    <script src="/assets/packing-board.js?v=3"></script>
+    <script src="/assets/packing-finish.js?v=1"></script>
+    <script src="/assets/packing-board.js?v=4"></script>
     <script>
         /* The board (stations, tables, waiting job cards) is assets/packing-board.js; this is the plan form. */
         const SEL = new Set();      // tables picked on the plan form
@@ -624,16 +625,25 @@
             const s = PackBoard.state(p);
             const label = { RUNNING: 'Running', PLANNED: 'Planned', DONE: 'Done' }[p.status] || p.status;
             box.hidden = false;
-            box.innerHTML = `<span><b>${esc(label)}</b> · packed ${fmt(s.packed)} / ${fmt(s.qty)} (${s.pct}%)${p.status === 'RUNNING' ? ` · ${fmt(p.rate_now)} pcs/hr now` : ''}${p.finished_local ? ` · finished ${esc(String(p.finished_local).slice(11, 16))}` : ''}</span>` +
+            box.innerHTML = `<span><b>${esc(label)}</b> · ${s.typed ? 'finished qty' : 'packed'} ${fmt(s.packed)} / ${fmt(s.qty)} (${s.pct}%)${s.typed && Number(p.scanned_qty) ? ` · scanned ${fmt(p.scanned_qty)}` : ''}${p.status === 'RUNNING' ? ` · ${fmt(p.rate_now)} pcs/hr now` : ''}${p.finished_local ? ` · finished at ${esc(String(p.finished_local).slice(11, 16))}` : ''}</span>` +
                 (p.status !== 'RUNNING' ? `<button class="btn btn-outline" type="button" onclick="planAction(${Number(p.id)}, 'start')"><i class="bi bi-play-fill"></i> ${p.status === 'DONE' ? 'Re-open and start' : 'Start on station'}</button>` : '') +
-                (p.status !== 'DONE' ? `<button class="btn btn-outline" type="button" onclick="planAction(${Number(p.id)}, 'finish')"><i class="bi bi-check2-circle"></i> Finish job</button>` : '');
+                (p.status !== 'DONE' ? `<button class="btn btn-outline" type="button" onclick="planAction(${Number(p.id)}, 'finish')"><i class="bi bi-check2-circle"></i> Finish job</button>`
+                    : `<button class="btn btn-outline" type="button" onclick="planAction(${Number(p.id)}, 'editqty')"><i class="bi bi-pencil"></i> ${s.typed ? 'Change' : 'Enter'} finished qty</button>`);
         }
 
         async function planAction(id, action) {
-            if (action === 'finish' && !confirm('Mark this job Done? The station screen moves on to its next job.')) return;
+            const edit = action === 'editqty';
+            let body = {};
+            if (action !== 'start') {
+                const p = ((PackBoard.data() || {}).plans || []).find(x => String(x.id) === String(id));
+                if (!p) return;
+                const qty = await PackFinish.ask(p, { edit, note: edit ? '' : 'The station screen moves on to its next job.' });
+                if (qty === null) return;
+                body = edit ? { finish_qty: qty, edit: true } : { finish_qty: qty };
+            }
             try {
-                await JPSMS.api.post(`/packing/plans/${id}/${action}`, {});
-                JPSMS.toast(action === 'start' ? 'Job started on the station' : 'Job marked Done', 'success');
+                await JPSMS.api.post(`/packing/plans/${id}/${action === 'start' ? 'start' : 'finish'}`, body);
+                JPSMS.toast(action === 'start' ? 'Job started on the station' : edit ? 'Finished qty saved' : 'Job marked Done', 'success');
                 closePlanModal();
                 PackBoard.load();
             } catch (e) { JPSMS.toast(e.message, 'error'); }

@@ -112,8 +112,8 @@
         const $ = (id) => document.getElementById(id);
         const NOTES = {
             daily: 'Working = first to last good scan, minus pauses longer than 10 minutes (idle). Efficiency = standard time earned (packed × station cycle seconds from Packing Masters) ÷ working time.',
-            jobs: 'Over-packed = more than 110% of plan qty. Short = finished (or past its end time) below plan qty.',
-            jobcards: 'Packed across all packing plans of the job card, against the JR qty. Job cards shown are those planned or packed in the period.',
+            jobs: 'Finished qty = the qty entered when the job was finished (its scans if none was entered). % and + / − compare the plan with the finished qty, or with the scans while the job is open. Over-packed = more than 110% of plan qty. Short = finished (or past its end time) below plan qty.',
+            jobcards: 'All packing plans of the job card, against the JR qty. Balance = JR qty less the finished qty (less the scans for jobs still open). Job cards shown are those planned or packed in the period.',
             hourly: '',
             wrong: 'Each wrong scan, with the station lock it caused and who unlocked it (locks happen only on a factory that has supervisor PINs).'
         };
@@ -166,8 +166,8 @@
         }
 
         function footer(d) {
-            if (!d.rows.length || !['daily', 'hourly', 'jobcards', 'tableplan'].includes(d.type)) return '';
-            const sumKeys = { daily: ['planned', 'packed', 'work_min', 'idle_min', 'idle_n', 'wrong'], hourly: ['total'], jobcards: ['jr_qty', 'planned', 'packed', 'balance'], tableplan: ['persons', 'packed', 'target'] }[d.type];
+            if (!d.rows.length || !['daily', 'jobs', 'hourly', 'jobcards', 'tableplan'].includes(d.type)) return '';
+            const sumKeys = { daily: ['planned', 'packed', 'work_min', 'idle_min', 'idle_n', 'wrong'], hourly: ['total'], jobs: ['plan_qty', 'finish_qty', 'packed'], jobcards: ['jr_qty', 'planned', 'finish_qty', 'packed', 'balance'], tableplan: ['persons', 'packed', 'finish_qty', 'target'] }[d.type];
             const tds = d.columns.map((c, i) => {
                 if (i === 0) return '<td>Total</td>';
                 if (!sumKeys.includes(c.key)) return '<td></td>';

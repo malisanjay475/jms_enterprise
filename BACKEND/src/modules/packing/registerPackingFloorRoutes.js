@@ -14,7 +14,9 @@
  *  - GET  /api/packing/live                    the live packing screen: station tiles, totals,
  *                                               store and dispatch figures, alerts (packingLive.js).
  *  - POST /api/packing/plans/:id/start          run this job; only the job on the same table stops (runningPlan.js).
- *  - POST /api/packing/plans/:id/finish         mark the job Done.
+ *  - POST /api/packing/plans/:id/finish         mark the job Done with the finished qty the user typed
+ *                                               ({ finish_qty }); { finish_qty, edit: true } corrects the
+ *                                               qty of a Done job. Scans (scanned_qty) are never changed.
  *  - POST /api/packing/unlock                   supervisor PIN clears a wrong-barcode lock.
  *  - GET/POST/DELETE /api/packing/pins          supervisor PINs (MAIN only, per factory).
  *
@@ -55,6 +57,14 @@ function clean(value, max = 200) {
 }
 
 const KEY_SQL = (col) => `UPPER(REGEXP_REPLACE(TRIM(COALESCE(${col}, '')), '^0+(?=.)', ''))`;
+
+/* The finished qty a user typed: a whole number from 0, or null when it is not one
+   (8 digits and more is a barcode scanned into the box, not a qty). */
+function readFinishQty(v) {
+  const s = String(v ?? '').trim();
+  if (!/^\d{1,7}$/.test(s)) return null;
+  return Number(s);
+}
 
 async function ensurePackingFloorSchema(pool) {
   await ensurePackingSchema(pool);
@@ -101,6 +111,7 @@ async function ensurePackingFloorSchema(pool) {
         ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finished_by TEXT;
         ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS tables TEXT;
         ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS persons INTEGER;
+        ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finish_qty INTEGER;
       END IF;
       IF to_regclass('public.assembly_scans') IS NOT NULL THEN
         CREATE INDEX IF NOT EXISTS ix_assembly_scans_plan_ts ON assembly_scans (plan_id, "timestamp");
@@ -192,7 +203,7 @@ function registerPackingFloorRoutes(app, pool) {
       SELECT p.id, p.factory_id, p.table_id, p.item_name, p.client_name, p.job_card_no, p.ean_number, p.plan_qty,
              COALESCE(p.scanned_qty, 0)::int AS scanned_qty,
              UPPER(COALESCE(NULLIF(TRIM(p.status), ''), 'PLANNED')) AS status,
-             p.duration_min, p.delay_min, p.finished_at, p.machine, p.tables, p.persons,
+             p.duration_min, p.delay_min, p.finished_at, p.finish_qty, p.finished_by, p.machine, p.tables, p.persons,
              to_char(p.start_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS start_local,
              to_char(p.end_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS end_local,
              to_char(p.finished_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS finished_local,
@@ -520,7 +531,7 @@ function registerPackingFloorRoutes(app, pool) {
           WHERE LOWER(p.table_id) = LOWER($1) AND s.is_match AND s."timestamp" >= date_trunc('day', NOW())
             AND ($2::int IS NULL OR p.factory_id = $2)`, [name, fid]);
       const finished = await pool.query(
-        `SELECT p.id, p.item_name, p.plan_qty, COALESCE(p.scanned_qty, 0)::int AS scanned_qty,
+        `SELECT p.id, p.item_name, p.plan_qty, COALESCE(p.scanned_qty, 0)::int AS scanned_qty, p.finish_qty,
                 to_char(p.finished_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS finished_local
            FROM assembly_plans p
           WHERE LOWER(p.table_id) = LOWER($1) AND UPPER(COALESCE(p.status, '')) = 'DONE'
@@ -600,13 +611,26 @@ function registerPackingFloorRoutes(app, pool) {
       await ensureTables();
       const plan = await planForChange(req, res);
       if (!plan) return;
+      const qty = readFinishQty(req.body && req.body.finish_qty);
+      if (qty === null) return res.status(400).json({ ok: false, error: 'Enter the finished qty (a whole number, 0 or more). If you see no box for it, refresh the page.' });
+      if (req.body.edit) {
+        /* correct the qty of a Done job; the finish time stays */
+        const r = await pool.query(
+          `UPDATE assembly_plans SET finish_qty = $2, finished_by = $3, updated_at = NOW()
+            WHERE id = $1 AND UPPER(COALESCE(TRIM(status), '')) = 'DONE' RETURNING id`, [plan.id, qty, userOf(req)]);
+        if (!r.rows.length) return res.status(409).json({ ok: false, error: 'This job is not finished. Finish it first.' });
+        return res.json({ ok: true, finish_qty: qty });
+      }
+      /* one finish wins: a second screen finishing the same job must not overwrite the first qty */
+      const fin = await pool.query(
+        `UPDATE assembly_plans SET status = 'DONE', finished_at = LOCALTIMESTAMP, finished_by = $2, finish_qty = $3, updated_at = NOW()
+          WHERE id = $1 AND UPPER(COALESCE(TRIM(status), '')) <> 'DONE' RETURNING id`,
+        [plan.id, userOf(req), qty]);
+      if (!fin.rows.length) return res.status(409).json({ ok: false, error: 'This job is already finished. Open it on the Packing Plan to change its finished qty.' });
       /* the last part box and part carton are closed with the job */
       let made = [];
       try { made = await packingBoxes.closeOpenBoxes(pool, plan, userOf(req)); } catch (e) { console.warn('[Packing] close boxes failed:', e.message); }
-      await pool.query(
-        `UPDATE assembly_plans SET status = 'DONE', finished_at = LOCALTIMESTAMP, finished_by = $2, updated_at = NOW() WHERE id = $1`,
-        [plan.id, userOf(req)]);
-      res.json({ ok: true, boxes_made: made.length });
+      res.json({ ok: true, boxes_made: made.length, finish_qty: qty });
     } catch (err) { sendServerError(res, err); }
   });
 
@@ -718,6 +742,7 @@ module.exports = {
   lockStationForWrongScan,
   openLockFor,
   pinsEnabled,
+  readFinishQty,
   hashPin,
   pinMatches,
   serverFactoryId
