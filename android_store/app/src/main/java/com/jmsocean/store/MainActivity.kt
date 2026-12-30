@@ -105,8 +105,6 @@ private fun Main(onLogout: () -> Unit) {
             override fun items(state: StockState?) { items.q = ""; items.state = state; top("items") }
             override fun allStock() { all.q = ""; all.loc = ""; c.navigate("all") { launchSingleTop = true } }
             override fun locations() = c.navigate("locations") { launchSingleTop = true }
-            override fun labels() = c.navigate("labels") { launchSingleTop = true }
-            override fun printer() = c.navigate("printer") { launchSingleTop = true }
             override fun me() { sheet = true }
         }
     }
@@ -166,12 +164,10 @@ private fun Main(onLogout: () -> Unit) {
                 }
                 composable("all") { AllStockScreen(nav, all) }
                 composable("locations") { LocationsScreen(nav) { loc -> nav.allStock(); all.loc = loc } }
-                composable("labels") { LabelsScreen(nav) }
-                composable("printer") { PrinterScreen(nav) }
             }
             }
             scanNote?.let { NoticePanel(Notice(false, it), Modifier.padding(12.dp).navigationBarsPadding()) }
         }
     }
-    if (sheet) MeSheet(update, list.size > 1, { sheet = false; switching = true }, { sheet = false; nav.printer() }, { sheet = false; nav.locations() }, { scope.launch { UpdateManager.check(byHand = true) } }, { sheet = false; onLogout() }, { sheet = false })
+    if (sheet) MeSheet(update, list.size > 1, { sheet = false; switching = true }, { sheet = false; nav.locations() }, { scope.launch { UpdateManager.check(byHand = true) } }, { sheet = false; onLogout() }, { sheet = false })
 }

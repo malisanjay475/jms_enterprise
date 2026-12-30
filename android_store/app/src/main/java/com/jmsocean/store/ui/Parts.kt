@@ -34,8 +34,6 @@ interface Nav {
     /** All items of all factories. */
     fun allStock()
     fun locations()
-    fun labels()
-    fun printer()
     fun me()
 }
 
@@ -163,4 +161,22 @@ fun Quiet(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
         Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Choose a party: "Select" leaves it blank (a transfer), a party of the item master, or another name. */
+@Composable
+fun PartyPick(label: String, value: String, names: List<String>, on: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var other by remember { mutableStateOf(false) }
+    Text(label, style = MaterialTheme.typography.titleSmall)
+    Box {
+        Quiet(if (other) "Other, type the name" else value.ifBlank { "Select" }, { open = true }, Modifier.fillMaxWidth(), enabled = on)
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 420.dp)) {
+            fun pick(v: String, typed: Boolean = false) { other = typed; open = false; onPick(v) }
+            DropdownMenuItem({ Text("Select (blank, for transfer)") }, { pick("") })
+            names.forEach { n -> DropdownMenuItem({ Text(n) }, { pick(n) }) }
+            DropdownMenuItem({ Text("Other, type the name") }, { pick("", true) })
+        }
+    }
+    if (other) Field("Name of the party", value, onPick, enabled = on, max = 120)
 }

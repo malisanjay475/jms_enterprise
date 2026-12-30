@@ -129,7 +129,7 @@ class LocationTest : AppHarness() {
 
     @Test fun `without the right there are no location settings`() {
         racks(); fake.rights = listOf("view"); loginReady()
-        assertFalse(has("Locations")); tap("Settings"); see("Label printer"); assertFalse(has("Locations"))
+        assertFalse(has("Locations")); tap("Settings"); see("Check for update"); assertFalse(has("Locations"))
     }
 
     @Test fun `an outward waits for the order of the label`() {

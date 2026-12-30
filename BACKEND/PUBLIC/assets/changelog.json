@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.317.1",
+  "latest": "1.317.2",
   "versions": [
+    {
+      "version": "1.317.2",
+      "date": "2026-12-30",
+      "title": "JMS Store app: no label printing on the phone",
+      "modules": [
+        {
+          "app": "store_stock",
+          "changes": [
+            {
+              "type": "improvement",
+              "text": "JMS Store app 1.3.2: labels can no longer be printed from the phone. Print them on the Store Stock page on the PC."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.317.1",
       "date": "2026-12-29",
