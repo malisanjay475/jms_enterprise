@@ -25,6 +25,13 @@ describe('packing floor - supervisor PINs', () => {
   });
 });
 
+describe('packing floor - finished qty', () => {
+  test('whole numbers from 0; not empty, not a barcode', () => {
+    expect([0, '0', 950, ' 1200 '].map(floor.readFinishQty)).toEqual([0, 0, 950, 1200]);
+    expect(['', null, undefined, -5, 1.5, 'abc', '8901234567890', '12345678', true, [5, 6]].map(floor.readFinishQty)).toEqual(Array(10).fill(null));
+  });
+});
+
 describe('packing floor - station lock', () => {
   const OLD = { ...process.env };
   afterEach(() => { process.env = { ...OLD }; });

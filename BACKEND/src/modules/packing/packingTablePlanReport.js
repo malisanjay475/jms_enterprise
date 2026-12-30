@@ -11,7 +11,10 @@
  * remarks.
  *   planning qty = the plan's qty
  *   packing qty  = good scans of the plan on the day
- *   balance      = plan qty - good scans up to the end of the day
+ *   finish qty   = the qty typed when the job was finished (its scans if none was typed), on the
+ *                  row of the day it was finished
+ *   balance      = plan qty - good scans up to the end of the day; from the finish day on,
+ *                  plan qty - finish qty
  *   target       = the part of the plan's qty due on the day (its working minutes that day,
  *                  09:00-17:00 less lunch, over all its working minutes)
  *   manpower     = the plan's manpower, else the packing standard's persons
@@ -38,6 +41,7 @@ const COLUMNS = [
   { key: 'plan_qty', label: 'Planning Qty', type: 'int' },
   { key: 'persons', label: 'Man Power', type: 'int' },
   { key: 'packed', label: 'Packing Qty', type: 'int' },
+  { key: 'finish_qty', label: 'Finish Qty', type: 'int' },
   { key: 'balance', label: 'Balance Qty', type: 'int' },
   { key: 'target', label: 'Target', type: 'int' },
   { key: 'remarks', label: 'Remarks' },
@@ -58,7 +62,7 @@ function daysOf(from, to) {
  * stations:  [{ name, code, sort_order }] in board order
  * tables:    [{ station_name, code, sort_order }]
  * plans:     [{ id, table_id, tables, job_card_no, item_code, item_name, client_name, plan_qty, persons, std_persons,
- *              machine (remarks), start_local, end_local, duration_min, status }]
+ *              machine (remarks), start_local, end_local, duration_min, status, finish_qty, finish_day }]
  * scans:     Map plan id -> Map day -> good scans that day
  * entries:   [{ day, station_name, table_code, kind, reason, persons, item_name, note }]
  * closes:    Map 'day|station lower' -> day-close remarks
@@ -83,15 +87,20 @@ function buildRows({ days, stations, tables, plans, scans, entries, closes, nowM
         for (const [d, n] of byDay) if (d <= day) upto += n;
         const packed = num(byDay.get(day));
         const target = dc.planDayQty(p, b);
-        if (!target && !packed) return null;
-        const balance = Math.max(0, num(p.plan_qty) - upto);
+        const done = p.status === 'DONE' && p.finish_day;
+        const typed = p.finish_qty !== null && p.finish_qty !== undefined;
+        const finishedToday = Boolean(done) && p.finish_day === day;
+        const made = done && day >= p.finish_day && typed ? num(p.finish_qty) : null;
+        /* a job finished before or after its planned days still shows on the day it was finished */
+        if (!target && !packed && !(finishedToday && typed)) return null;
+        const balance = Math.max(0, num(p.plan_qty) - (made === null ? upto : made));
         const persons = num(p.persons) || num(p.std_persons) || null;
         return {
           day, line, station: area, station_name: st.name, job_card_no: p.job_card_no || '', item_code: p.item_code || '',
           item: p.item_name || '', party: p.client_name || '', plan_qty: num(p.plan_qty), persons,
-          packed, balance, target,
+          packed, finish_qty: finishedToday ? (made === null ? upto || null : made) : null, balance, target,
           remarks: [p.machine, takeDayRemark()].map(x => String(x || '').trim()).filter(Boolean).join(' · '),
-          status: balance <= 0 ? 'done' : packed > 0 ? (packed >= target ? 'on target' : 'short') : (day > today ? 'planned' : 'not packed'),
+          status: balance <= 0 ? 'done' : made !== null ? 'short' : packed > 0 ? (packed >= target ? 'on target' : 'short') : (day > today ? 'planned' : 'not packed'),
           kind: 'PLAN', plan_id: Number(p.id)
         };
       };
@@ -108,14 +117,14 @@ function buildRows({ days, stations, tables, plans, scans, entries, closes, nowM
           rows.push({
             day, line: t.code, station: area, station_name: st.name, job_card_no: '', item_code: '',
             item: e.kind === 'WIP' ? (e.item_name ? `WIP STOCK PACKING · ${e.item_name}` : 'WIP STOCK PACKING') : up(other ? e.note : e.reason),
-            party: '', plan_qty: null, persons: e.kind === 'WIP' ? num(e.persons) || null : null, packed: null, balance: null, target: null,
+            party: '', plan_qty: null, persons: e.kind === 'WIP' ? num(e.persons) || null : null, packed: null, finish_qty: null, balance: null, target: null,
             remarks: [other ? '' : e.note, takeDayRemark()].map(x => String(x || '').trim()).filter(Boolean).join(' · '),
             status: e.kind === 'WIP' ? 'wip' : 'no plan', kind: e.kind
           });
         } else if (!got.length) {
           rows.push({
             day, line: t.code, station: area, station_name: st.name, job_card_no: '', item_code: '', item: '', party: '',
-            plan_qty: null, persons: null, packed: null, balance: null, target: null, remarks: takeDayRemark(),
+            plan_qty: null, persons: null, packed: null, finish_qty: null, balance: null, target: null, remarks: takeDayRemark(),
             status: 'not planned', kind: 'EMPTY'
           });
         }
@@ -139,6 +148,7 @@ function totalsOf(rows) {
     persons: rows.reduce((s, r) => s + num(r.persons), 0),
     target: plans.reduce((s, r) => s + num(r.target), 0),
     packed: plans.reduce((s, r) => s + num(r.packed), 0),
+    finished: plans.reduce((s, r) => s + num(r.finish_qty), 0),
     plans: plans.length,
     no_plan: rows.filter(r => r.kind === 'NO_PLAN').length,
     wip: rows.filter(r => r.kind === 'WIP').length,
@@ -179,6 +189,7 @@ async function tablePlanReport(pool, f, t) {
            p.persons, p.machine, p.duration_min, UPPER(COALESCE(NULLIF(TRIM(p.status), ''), 'PLANNED')) AS status,
            to_char(p.start_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS start_local,
            to_char(p.end_time, 'YYYY-MM-DD"T"HH24:MI:SS') AS end_local,
+           p.finish_qty, to_char(p.finished_at, 'YYYY-MM-DD') AS finish_day,
            jr.item_code, st.persons AS std_persons
       FROM assembly_plans p
       ${jrJoin}
@@ -194,7 +205,8 @@ async function tablePlanReport(pool, f, t) {
        AND UPPER(COALESCE(p.status, '')) NOT IN ('ARCHIVED', 'CANCELLED')
        AND p.start_time < ($3::date + 1)
        AND (COALESCE(p.end_time, p.start_time) >= $2::date
-            OR (UPPER(COALESCE(p.status, '')) IN ('RUNNING', 'DONE') AND p.start_time >= $2::date - 7))
+            OR (UPPER(COALESCE(p.status, '')) IN ('RUNNING', 'DONE') AND p.start_time >= $2::date - 7)
+            OR (UPPER(COALESCE(p.status, '')) = 'DONE' AND p.finished_at >= $2::date))
      ORDER BY p.start_time, p.id
      LIMIT 3000`, [names, f.from, f.to, fid])).rows : [];
   const scans = new Map();
@@ -231,12 +243,13 @@ async function tablePlanReport(pool, f, t) {
   return {
     columns: COLUMNS,
     rows,
-    note: 'Every table of every station, day by day. Planning qty = the plan\'s qty; Packing qty = good scans that day; Balance = plan qty less everything packed up to that day; Target = the part of the plan due that day (09:00-17:00, lunch 12:30-13:00 off); Man power = the plan\'s manpower, else the packing standard. Remarks = the plan\'s remarks and the day-close remarks.',
+    note: 'Every table of every station, day by day. Planning qty = the plan\'s qty; Packing qty = good scans that day; Finish Qty = the qty entered when the job was finished, on that day (its scans if none was entered); Balance = plan qty less everything packed up to that day, or less the finish qty once the job is finished; Target = the part of the plan due that day (09:00-17:00, lunch 12:30-13:00 off); Man power = the plan\'s manpower, else the packing standard. Remarks = the plan\'s remarks and the day-close remarks.',
     summary: [
       { label: 'Plans', value: tot.plans, type: 'int' },
       { label: 'Man power', value: tot.persons, type: 'int' },
       { label: 'Target', value: tot.target, type: 'int' },
       { label: 'Packed', value: tot.packed, type: 'int' },
+      { label: 'Finish qty', value: tot.finished, type: 'int' },
       { label: 'No plan tables', value: tot.no_plan, type: 'int' },
       { label: 'WIP stock tables', value: tot.wip, type: 'int' },
       { label: 'Not planned', value: tot.empty, type: 'int' }
@@ -271,6 +284,7 @@ function tablePlanWorkbook(report, f) {
     total[0] = 'TOTAL :-';
     total[keys.indexOf('persons')] = t.persons;
     total[keys.indexOf('packed')] = t.packed;
+    total[keys.indexOf('finish_qty')] = t.finished;
     total[keys.indexOf('target')] = t.target;
     aoa.push(total);
   }

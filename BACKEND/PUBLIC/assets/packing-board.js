@@ -59,9 +59,11 @@
 
     /* Where a plan stands: done / running / late (behind its own schedule) / planned. */
     function state(p, now = new Date()) {
-        const qty = Number(p.plan_qty) || 0, packed = Number(p.scanned_qty) || 0;
+        /* a finished job counts the qty typed on Finish; older ones have only their scans */
+        const typed = p.status === 'DONE' && p.finish_qty !== null && p.finish_qty !== undefined;
+        const qty = Number(p.plan_qty) || 0, packed = Number(typed ? p.finish_qty : p.scanned_qty) || 0;
         const t = times(p);
-        const st = { packed, qty, pct: qty > 0 ? Math.min(100, Math.round(packed * 100 / qty)) : 0, cls: 'planned', note: '', label: 'Planned', expected: 0 };
+        const st = { packed, qty, typed, pct: qty > 0 ? Math.min(100, Math.round(packed * 100 / qty)) : 0, cls: 'planned', note: '', label: 'Planned', expected: 0 };
         const valid = t.start && t.end > t.start;
         if (valid && qty > 0) st.expected = qty * Math.min(1, PackShift.workBetween(t.start, now) / (PackShift.workBetween(t.start, t.end) || 1));
         if (p.status === 'DONE' || (qty > 0 && packed >= qty)) {
@@ -297,7 +299,7 @@
         const line2 = opts.table
             ? `${qty}${tb.length > 1 ? ` on ${tb.length} tables` : ''}${crew} · ${when}`
             : `${tb.length ? `${tb.length > 3 ? `${tb[0]}–${tb[tb.length - 1]} (${tb.length})` : tb.join(' ')} · ` : ''}${qty} · ${when}`;
-        const label = `${name}, ${s.label}, packed ${qty}, ${PackShift.whenText(t.start)} to ${PackShift.whenText(t.end)}${tb.length ? `, table ${tb.join(', ')}` : ''}`;
+        const label = `${name}, ${s.label}, ${s.typed ? 'finished' : 'packed'} ${qty}, ${PackShift.whenText(t.start)} to ${PackShift.whenText(t.end)}${tb.length ? `, table ${tb.join(', ')}` : ''}`;
         return `<button type="button" class="pk-job ${s.cls}${b.cutL ? ' cutl' : ''}${b.cutR ? ' cutr' : ''}${t.off ? ' off' : ''}${b.out ? ' out' : ''}" data-plan="${esc(p.id)}" aria-label="${esc(label)}"
             style="left:${b.from.toFixed(3)}%;width:${(b.to - b.from).toFixed(3)}%;top:${opts.pad + b.line * opts.h}px;height:${opts.h - 4}px${b.out ? `;--room:${Math.floor(b.out)}px` : ''}">
             <span class="pk-fill" style="width:${s.pct}%"></span>
@@ -542,7 +544,7 @@
         const day = oneDay() ? dayDate(S.data.date) : new Date();
         tip.innerHTML = `<b>${esc(p.item_name || 'Plan ' + p.id)}</b><dl>
             ${line('Status', `<span class="pk-dot ${s.cls}"></span>${esc(s.label)}${s.note && s.note !== 'not started' ? ', ' + esc(s.note) : ''}`)}
-            ${line('Packed', `${fmt(s.packed)} of ${fmt(s.qty)} (${s.pct}%)`)}
+            ${line(s.typed ? 'Finished' : 'Packed', `${fmt(s.packed)} of ${fmt(s.qty)} (${s.pct}%)`)}
             ${line('Time', `${PackShift.whenText(t.start, day)} – ${PackShift.whenText(t.end, day)}${t.off ? ` <span class="pk-due bad">saved as ${hhmm(t.raw)}</span>` : ''}`)}
             ${line('Tables', esc(tablesOf(p).join(', ')))}
             ${line('Speed', p.status === 'RUNNING' ? `${fmt(p.rate_now)} pcs/hr${p.std_pcs_hr ? `, standard ${fmt(p.std_pcs_hr)} a table` : ''}` : '')}
