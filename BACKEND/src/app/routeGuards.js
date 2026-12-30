@@ -36,6 +36,9 @@ const GUARDED_ROUTES = [
   // User and password management.
   { method: '*', path: /^\/api\/admin\/users(\/|$)/, need: 'admin' },
   { method: 'POST', path: /^\/api\/users\/(save|delete|password)\/?$/, need: 'manageUsers' },
+  // Two-factor login: a user's own 2FA settings, and the superadmin reset (twoFactor.js).
+  { method: '*', path: /^\/api\/account\/2fa(\/|$)/, need: 'session' },
+  { method: 'POST', path: /^\/api\/admin\/2fa\/reset\/?$/, need: 'superadmin' },
   // Force-logout of any account.
   { method: 'POST', path: /^\/api\/logout-all\/?$/, need: 'session' },
   // AI endpoints call a paid model and /ask ran model-written SQL.

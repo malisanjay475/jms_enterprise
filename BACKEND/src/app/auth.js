@@ -55,12 +55,10 @@ const USER_CACHE_MS = 30 * 1000;
 
 let secretPromise = null;
 
-// Session signing key. JWT_SECRET is set on MAIN (GitHub secret) and in LOCAL .env
-// files; a purpose-specific key is derived from it so a vendor-portal JWT (same
-// JWT_SECRET) can never be replayed as a staff session. Without JWT_SECRET, a random
-// key is created once in server_config and shared by every worker, instead of a
-// guessable built-in default.
-async function getSigningKey(pool) {
+// Base secret for every server-side key: JWT_SECRET (set on MAIN as a GitHub secret
+// and in LOCAL .env files), or without it a random value created once in server_config
+// and shared by every worker, instead of a guessable built-in default.
+async function getBaseSecret(pool) {
   if (!secretPromise) {
     secretPromise = (async () => {
       let base = process.env.JWT_SECRET || '';
@@ -74,13 +72,25 @@ async function getSigningKey(pool) {
         base = r.rows[0]?.value || '';
       }
       if (!base) throw new Error('no session signing key available');
-      return crypto.createHmac('sha256', base).update('jms-staff-session-v1').digest('hex');
+      return base;
     })().catch((err) => {
       secretPromise = null; // retry on the next request
       throw err;
     });
   }
   return secretPromise;
+}
+
+/** A purpose-specific 32-byte key derived from the base secret (HMAC-SHA256). */
+async function deriveKey(pool, purpose) {
+  const base = await getBaseSecret(pool);
+  return crypto.createHmac('sha256', base).update(String(purpose)).digest();
+}
+
+// Session signing key. A purpose-specific key is derived from the base secret so a
+// vendor-portal JWT (same JWT_SECRET) can never be replayed as a staff session.
+async function getSigningKey(pool) {
+  return (await deriveKey(pool, 'jms-staff-session-v1')).toString('hex');
 }
 
 function parseCookies(header) {
@@ -144,6 +154,20 @@ async function issueSession(pool, req, res, user, issuedAtMs) {
   const ttlMs = sessionTtlMsFor(user);
   const token = await signSession(pool, user, issuedAtMs, TOKEN_TYPE, {}, ttlMs);
   res.cookie(COOKIE_NAME, token, cookieOptions(req, ttlMs));
+  return token;
+}
+
+// Two-factor enrollment (twoFactor.js, TWOFA_REQUIRED_ROLES): a user whose role must use
+// 2FA but has not set it up gets this short session instead. It is honoured only on the
+// enrollment endpoints below; every other API answers 403 TWOFA_ENROLL_REQUIRED. It is
+// never refreshed, and confirming enrollment replaces it with a normal session.
+const ENROLL_ONLY_LIMIT = 'twofa_enroll';
+const ENROLL_ONLY_TTL_MS = 60 * 60 * 1000;
+const ENROLL_ONLY_PATH_RE = /^\/api\/(session|logout|account\/2fa(\/[a-z0-9-]+)*)\/?$/i;
+
+async function issueEnrollOnlySession(pool, req, res, user) {
+  const token = await signSession(pool, user, Date.now(), TOKEN_TYPE, { lim: ENROLL_ONLY_LIMIT }, ENROLL_ONLY_TTL_MS);
+  res.cookie(COOKIE_NAME, token, cookieOptions(req, ENROLL_ONLY_TTL_MS));
   return token;
 }
 
@@ -220,6 +244,17 @@ function createAuthMiddleware(pool) {
       const issuedAt = Number(payload.sat) || Number(payload.iat) * 1000 || 0;
       if (cutoff && issuedAt < cutoff) throw new Error('session revoked');
       if (chatToken && chatTokenCheck && !(await chatTokenCheck(pool, payload))) throw new Error('device signed out');
+      if (payload.lim) {
+        // Enrollment-only session: valid, but only on the 2FA enrollment endpoints.
+        // Anywhere else the request has no session and is refused by
+        // twoFactor.enrollOnlyGate (API) or the route's own session check (uploads).
+        const reqPath = String(req.originalUrl || req.url || '').split('?')[0];
+        if (payload.lim !== ENROLL_ONLY_LIMIT || !ENROLL_ONLY_PATH_RE.test(reqPath)) {
+          req.twofaEnrollPending = payload.lim === ENROLL_ONLY_LIMIT;
+          legacyAuthUsage.recordLegacyUse(req);
+          return next();
+        }
+      }
 
       req.auth = {
         id: user.id,
@@ -228,7 +263,8 @@ function createAuthMiddleware(pool) {
         permissions: (user.permissions && typeof user.permissions === 'object') ? user.permissions : {},
         globalAccess: user.global_access === true,
         scope: chatToken ? 'chat' : 'full',
-        deviceId: chatToken && payload.did ? String(payload.did) : null
+        deviceId: chatToken && payload.did ? String(payload.did) : null,
+        twofaEnrollOnly: payload.lim === ENROLL_ONLY_LIMIT
       };
       // The verified identity wins over whatever the client claimed.
       req.headers['x-user-name'] = user.username;
@@ -244,7 +280,7 @@ function createAuthMiddleware(pool) {
       // Refresh after half the session's life (half of this user's lifetime for web
       // sessions; chat-app sessions keep the standard lifetime).
       const refreshAfterMs = Math.floor((chatToken ? SESSION_TTL_MS : sessionTtlMsFor(user)) / 2);
-      if (found.fromCookie && Date.now() - issuedAt > refreshAfterMs) {
+      if (found.fromCookie && !payload.lim && Date.now() - issuedAt > refreshAfterMs) {
         const reissue = found.chatCookie ? issueChatSession : issueSession;
         await reissue(pool, req, res, user, undefined, found.chatCookie ? payload.did : undefined).catch(() => {});
       }
@@ -295,7 +331,10 @@ module.exports = {
   sessionTtlMsFor,
   createAuthMiddleware,
   issueSession,
+  issueEnrollOnlySession,
   clearSession,
+  cookieOptions,
+  deriveKey,
   CHAT_COOKIE_NAME,
   issueChatSession,
   clearChatSession,

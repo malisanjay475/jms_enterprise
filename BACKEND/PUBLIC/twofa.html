@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Two-factor login · JMS OCEAN</title>
+    <meta name="theme-color" content="#051d38">
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <style>
+        :root {
+            --logo-blue: #024c81;
+            --logo-deep: #051d38;
+            --logo-cyan: #01a8dd;
+            --text-main: #12324a;
+            --text-soft: #5d778a;
+            --line: #d6e5ed;
+            --danger: #c81e1e;
+            --danger-bg: #fef2f2;
+            --ok: #166534;
+            --ok-bg: #f0fdf4;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(160deg, #eef6fb, #f8fbfd);
+            color: var(--text-main);
+            font-family: inherit;
+        }
+
+        .tf-wrap { max-width: 560px; margin: 0 auto; padding: 32px 18px 48px; }
+
+        .tf-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+        .tf-top a { color: var(--logo-blue); text-decoration: none; font-size: 0.9rem; }
+
+        .tf-card {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            box-shadow: 0 14px 34px rgba(2, 76, 129, 0.08);
+            padding: 26px 24px;
+        }
+
+        .tf-card h1 { font-size: 1.35rem; margin: 0 0 6px; display: flex; gap: 10px; align-items: center; }
+        .tf-sub { color: var(--text-soft); font-size: 0.92rem; line-height: 1.55; margin: 0 0 20px; }
+
+        .tf-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+        }
+        .tf-badge.on { background: var(--ok-bg); color: var(--ok); }
+        .tf-badge.off { background: #f1f5f9; color: #475569; }
+
+        .tf-step { display: none; }
+        .tf-step.active { display: block; }
+
+        .tf-qr { display: flex; justify-content: center; padding: 12px; background: #fff; }
+        .tf-qr img, .tf-qr canvas { max-width: 200px; height: auto; }
+
+        .tf-secret {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.95rem; letter-spacing: 0.08em; word-break: break-all;
+            background: #f5f9fc; border: 1px dashed var(--line); border-radius: 10px;
+            padding: 10px 12px; margin: 8px 0 16px; user-select: all;
+        }
+
+        .tf-label { display: block; font-weight: 600; font-size: 0.88rem; margin: 12px 0 6px; }
+        .tf-input {
+            width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px;
+            border: 1px solid var(--line); border-radius: 12px; font-size: 1rem;
+        }
+        .tf-input.code { letter-spacing: 0.3em; font-weight: 700; }
+
+        .tf-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            height: 46px; padding: 0 20px; border-radius: 12px; border: none; cursor: pointer;
+            font-weight: 700; font-size: 0.95rem; margin-top: 16px;
+            color: #fff; background: linear-gradient(135deg, var(--logo-blue), var(--logo-cyan));
+        }
+        .tf-btn.secondary { background: #f1f5f9; color: var(--text-main); }
+        .tf-btn.danger { background: #dc2626; }
+        .tf-btn:disabled { opacity: 0.7; cursor: progress; }
+
+        .tf-msg {
+            display: none; margin-top: 14px; padding: 10px 12px; border-radius: 10px;
+            font-size: 0.88rem; line-height: 1.45;
+        }
+        .tf-msg.show { display: block; }
+        .tf-msg.err { background: var(--danger-bg); color: var(--danger); border: 1px solid #f7caca; }
+        .tf-msg.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #bbf7d0; }
+
+        .tf-codes {
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 1rem; background: #f5f9fc; border-radius: 12px; padding: 14px; margin: 12px 0;
+        }
+
+        .tf-note { font-size: 0.85rem; color: var(--text-soft); line-height: 1.5; }
+        ol.tf-howto { padding-left: 20px; color: var(--text-soft); font-size: 0.9rem; line-height: 1.6; }
+    </style>
+</head>
+
+<body>
+    <main class="tf-wrap">
+        <div class="tf-top">
+            <a href="/" id="homeLink"><i class="bi bi-arrow-left"></i> Back to JMS</a>
+            <a href="#" onclick="signOut(); return false;"><i class="bi bi-box-arrow-right"></i> Log out</a>
+        </div>
+
+        <section class="tf-card">
+            <h1><i class="bi bi-shield-lock"></i> Two-factor login <span id="statusBadge"></span></h1>
+            <p class="tf-sub" id="intro">Protect your account with a code from an authenticator app
+                (Google Authenticator, Microsoft Authenticator, Authy…) in addition to your password.</p>
+
+            <!-- Loading / not logged in -->
+            <div class="tf-step active" id="stepLoading"><p class="tf-note">Loading…</p></div>
+
+            <!-- 2FA is off: start -->
+            <div class="tf-step" id="stepOff">
+                <p class="tf-note" id="requiredNote" style="display:none;">
+                    <strong>Your role must use two-factor login.</strong> Set it up now to continue using JMS.
+                </p>
+                <button class="tf-btn" id="startBtn" onclick="startSetup()"><i class="bi bi-qr-code"></i> Set up
+                    two-factor login</button>
+            </div>
+
+            <!-- Setup: scan + confirm -->
+            <div class="tf-step" id="stepSetup">
+                <ol class="tf-howto">
+                    <li>Open your authenticator app and add a new account.</li>
+                    <li>Scan this QR code, or type the key below.</li>
+                    <li>Enter the 6-digit code the app shows.</li>
+                </ol>
+                <div class="tf-qr" id="qr"></div>
+                <span class="tf-label">Setup key</span>
+                <div class="tf-secret" id="secretText"></div>
+                <label class="tf-label" for="confirmCode">Code from the app</label>
+                <input id="confirmCode" class="tf-input code" inputmode="numeric" autocomplete="one-time-code"
+                    maxlength="6" placeholder="123456">
+                <button class="tf-btn" id="confirmBtn" onclick="confirmSetup()"><i class="bi bi-check2-circle"></i>
+                    Turn on</button>
+            </div>
+
+            <!-- Recovery codes, shown once -->
+            <div class="tf-step" id="stepCodes">
+                <p class="tf-note"><strong>Save these recovery codes now.</strong> Each one works once, if you
+                    lose your phone. They will not be shown again.</p>
+                <div class="tf-codes" id="codesList"></div>
+                <button class="tf-btn secondary" onclick="copyCodes()"><i class="bi bi-clipboard"></i> Copy</button>
+                <button class="tf-btn" onclick="finishCodes()"><i class="bi bi-arrow-right"></i> I saved them</button>
+            </div>
+
+            <!-- 2FA is on -->
+            <div class="tf-step" id="stepOn">
+                <p class="tf-note" id="onInfo"></p>
+                <p class="tf-note">To turn it off or get new recovery codes, enter your password and a current
+                    code (or a recovery code).</p>
+                <label class="tf-label" for="curPass">Password</label>
+                <input id="curPass" type="password" class="tf-input" autocomplete="current-password">
+                <label class="tf-label" for="curCode">Code</label>
+                <input id="curCode" class="tf-input code" autocomplete="one-time-code" maxlength="20"
+                    placeholder="123456">
+                <button class="tf-btn secondary" id="regenBtn" onclick="regenerateCodes()"><i
+                        class="bi bi-arrow-repeat"></i> New recovery codes</button>
+                <button class="tf-btn danger" id="disableBtn" onclick="disableTwofa()"><i class="bi bi-x-circle"></i>
+                    Turn off</button>
+            </div>
+
+            <div class="tf-msg" id="msg" role="alert" aria-live="polite"></div>
+        </section>
+    </main>
+
+    <script src="/assets/vendor/cdnjs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        let state = null;
+        let lastCodes = [];
+
+        async function api(method, url, body) {
+            const res = await fetch(url, {
+                method,
+                credentials: 'same-origin',
+                headers: body ? { 'Content-Type': 'application/json' } : {},
+                body: body ? JSON.stringify(body) : undefined
+            });
+            let data = {};
+            try { data = await res.json(); } catch (_e) { }
+            if (res.status === 401) {
+                try { sessionStorage.setItem('jms_login_reason', 'session'); } catch (_e) { }
+                window.location.href = '/login.html?next=' + encodeURIComponent('/twofa.html');
+                throw new Error('Please log in again.');
+            }
+            return data;
+        }
+
+        function show(id) {
+            document.querySelectorAll('.tf-step').forEach((el) => el.classList.toggle('active', el.id === id));
+        }
+
+        function msg(text, kind) {
+            const box = document.getElementById('msg');
+            box.className = 'tf-msg' + (text ? ' show ' + (kind || 'err') : '');
+            box.textContent = text || '';
+        }
+
+        function busy(id, on) {
+            const btn = document.getElementById(id);
+            if (btn) btn.disabled = on;
+        }
+
+        function badge(enabled) {
+            document.getElementById('statusBadge').innerHTML = enabled
+                ? '<span class="tf-badge on"><i class="bi bi-check-circle-fill"></i> On</span>'
+                : '<span class="tf-badge off">Off</span>';
+        }
+
+        async function load() {
+            msg('');
+            const data = await api('GET', '/api/account/2fa');
+            if (!data.ok) {
+                show('stepLoading');
+                msg(data.error || 'Could not load your two-factor settings.');
+                return;
+            }
+            state = data;
+            badge(data.enabled);
+            if (data.enabled) {
+                const since = data.enabled_at ? new Date(data.enabled_at).toLocaleString() : '';
+                document.getElementById('onInfo').textContent =
+                    'Two-factor login is on for ' + data.username + (since ? ' since ' + since : '') + '. ' +
+                    data.recovery_codes_left + ' recovery code(s) left.';
+                show('stepOn');
+            } else {
+                document.getElementById('requiredNote').style.display = data.required ? 'block' : 'none';
+                show('stepOff');
+            }
+            // With an enrollment-only login there is nothing else to go back to yet.
+            document.getElementById('homeLink').style.visibility = data.enroll_only_session ? 'hidden' : 'visible';
+        }
+
+        async function startSetup() {
+            msg('');
+            busy('startBtn', true);
+            try {
+                const data = await api('POST', '/api/account/2fa/setup');
+                if (!data.ok) return msg(data.error || 'Could not start the setup.');
+                const qr = document.getElementById('qr');
+                qr.innerHTML = '';
+                if (window.QRCode) {
+                    // eslint-disable-next-line no-new
+                    new QRCode(qr, { text: data.otpauth_url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+                }
+                document.getElementById('secretText').textContent = data.secret.replace(/(.{4})/g, '$1 ').trim();
+                document.getElementById('confirmCode').value = '';
+                show('stepSetup');
+                document.getElementById('confirmCode').focus();
+            } finally {
+                busy('startBtn', false);
+            }
+        }
+
+        function showCodes(codes) {
+            lastCodes = codes || [];
+            const list = document.getElementById('codesList');
+            list.innerHTML = '';
+            lastCodes.forEach((c) => {
+                const div = document.createElement('div');
+                div.textContent = c;
+                list.appendChild(div);
+            });
+            show('stepCodes');
+        }
+
+        async function confirmSetup() {
+            const code = document.getElementById('confirmCode').value.trim();
+            if (!/^\d{6}$/.test(code)) return msg('Enter the 6-digit code from the app.');
+            msg('');
+            busy('confirmBtn', true);
+            try {
+                const data = await api('POST', '/api/account/2fa/confirm', { code });
+                if (!data.ok) return msg(data.error || 'That code is not valid.');
+                badge(true);
+                showCodes(data.recovery_codes);
+                msg('Two-factor login is on.', 'ok');
+            } finally {
+                busy('confirmBtn', false);
+            }
+        }
+
+        function copyCodes() {
+            const text = lastCodes.join('\n');
+            if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => msg('Copied.', 'ok')).catch(() => { });
+        }
+
+        function finishCodes() {
+            lastCodes = [];
+            document.getElementById('codesList').innerHTML = '';
+            const enrollFlow = new URLSearchParams(window.location.search).get('enroll') === '1'
+                || (state && state.enroll_only_session);
+            if (enrollFlow) {
+                window.location.href = '/';
+                return;
+            }
+            load();
+        }
+
+        function readCurrent() {
+            return {
+                password: document.getElementById('curPass').value,
+                code: document.getElementById('curCode').value.trim()
+            };
+        }
+
+        async function disableTwofa() {
+            const body = readCurrent();
+            if (!body.password || !body.code) return msg('Enter your password and a code.');
+            if (!confirm('Turn off two-factor login for your account?')) return;
+            msg('');
+            busy('disableBtn', true);
+            try {
+                const data = await api('POST', '/api/account/2fa/disable', body);
+                if (!data.ok) return msg(data.error || 'Could not turn it off.');
+                document.getElementById('curPass').value = '';
+                document.getElementById('curCode').value = '';
+                await load();
+                msg('Two-factor login is off.', 'ok');
+            } finally {
+                busy('disableBtn', false);
+            }
+        }
+
+        async function regenerateCodes() {
+            const body = readCurrent();
+            if (!body.password || !body.code) return msg('Enter your password and a code.');
+            msg('');
+            busy('regenBtn', true);
+            try {
+                const data = await api('POST', '/api/account/2fa/recovery-codes', body);
+                if (!data.ok) return msg(data.error || 'Could not create new codes.');
+                document.getElementById('curPass').value = '';
+                document.getElementById('curCode').value = '';
+                showCodes(data.recovery_codes);
+                msg('New recovery codes created. The old ones no longer work.', 'ok');
+            } finally {
+                busy('regenBtn', false);
+            }
+        }
+
+        function signOut() {
+            fetch('/api/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => { });
+            ['token', 'user', 'jpsms_user', 'jpsms_login_at', 'jpsms_allowed_factories', 'jpsms_can_all_factories',
+                'jpsms_factory_id', 'jpsms_factory_name', 'jpsms_write_factory_id', 'jpsms_write_factory_name']
+                .forEach((k) => localStorage.removeItem(k));
+            window.location.href = '/login.html';
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            load().catch((e) => msg(e.message || 'Could not load your two-factor settings.'));
+        });
+    </script>
+</body>
+
+</html>
