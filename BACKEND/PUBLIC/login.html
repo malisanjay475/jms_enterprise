@@ -317,6 +317,41 @@
 
         @keyframes spin { to { transform: rotate(360deg); } }
 
+        /* Passkey sign-in (assets/passkey.js) — shown only where passkeys work. */
+        .passkey-block { display: none; margin-top: 14px; }
+        .passkey-block.show { display: block; }
+        .passkey-or {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            font-size: 0.78rem;
+            color: #7d95a6;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .passkey-or::before, .passkey-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+        .passkey-btn {
+            width: 100%;
+            height: 48px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border-radius: 14px;
+            border: 1.5px solid var(--line);
+            background: #ffffff;
+            color: var(--logo-blue);
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .passkey-btn:hover:not(:disabled) { border-color: var(--logo-cyan); background: #f3f9fc; }
+        .passkey-btn:focus-visible { outline: 3px solid rgba(1, 168, 221, 0.45); outline-offset: 2px; }
+        .passkey-btn:disabled { cursor: progress; opacity: 0.75; }
+        .passkey-btn .spin { animation: spin 0.8s linear infinite; }
+
         .login-error {
             display: none;
             align-items: flex-start;
@@ -523,6 +558,14 @@
                     <span>Sign In</span>
                     <i class="bi bi-arrow-right"></i>
                 </button>
+
+                <div id="passkeyBlock" class="passkey-block">
+                    <div class="passkey-or">or</div>
+                    <button id="passkeyBtn" type="button" class="passkey-btn" onclick="loginWithPasskey()">
+                        <i class="bi bi-fingerprint"></i>
+                        <span>Sign in with passkey</span>
+                    </button>
+                </div>
 
                 <div id="login-error" class="login-error" role="alert" aria-live="assertive"></div>
             </form>
@@ -774,6 +817,7 @@
     </div>
 
     <script src="/assets/app.min.js?v=1583"></script>
+    <script src="/assets/passkey.js?v=1"></script>
     <script>
         let pendingUser = null;
 
@@ -924,31 +968,74 @@
 
             try {
                 const result = await JPSMS.auth.login(username, password);
-                pendingUser = result.user || result;
-                const factories = result.factories || [];
-
-                if (remember) {
-                    localStorage.setItem('jpsms_remember_user', username);
-                } else {
-                    localStorage.removeItem('jpsms_remember_user');
-                }
-
-                if (factories.length > 1) {
-                    setLoading(false);
-                    showFactoryModal(factories);
-                    return;
-                }
-
-                if (factories.length === 1) {
-                    completeLogin(factories[0].id, factories[0].name);
-                    return;
-                }
-
-                completeLogin(null, null);
+                afterLogin(result, username, remember);
             } catch (error) {
                 showErr(error.message || 'Login failed.');
                 setLoading(false);
             }
+        }
+
+        // Shared by password and passkey sign-in: remember-me, then factory choice.
+        function afterLogin(result, username, remember) {
+            pendingUser = result.user || result;
+            const factories = result.factories || [];
+
+            if (remember) {
+                localStorage.setItem('jpsms_remember_user', username);
+            } else {
+                localStorage.removeItem('jpsms_remember_user');
+            }
+
+            if (factories.length > 1) {
+                setLoading(false);
+                setPasskeyLoading(false);
+                showFactoryModal(factories);
+                return;
+            }
+
+            if (factories.length === 1) {
+                completeLogin(factories[0].id, factories[0].name);
+                return;
+            }
+
+            completeLogin(null, null);
+        }
+
+        function setPasskeyLoading(loading) {
+            const btn = document.getElementById('passkeyBtn');
+            if (!btn) return;
+            btn.disabled = loading;
+            btn.innerHTML = loading
+                ? '<i class="bi bi-arrow-repeat spin"></i><span>Waiting for passkey…</span>'
+                : '<i class="bi bi-fingerprint"></i><span>Sign in with passkey</span>';
+        }
+
+        // Passkey sign-in (assets/passkey.js). The username is optional: without it the
+        // browser lists this site's passkeys; with it, only that user's passkeys are asked for.
+        async function loginWithPasskey() {
+            if (!window.JMSPasskey) return;
+            const typed = document.getElementById('u_name').value.trim();
+            const remember = document.getElementById('rememberMe').checked;
+            showErr('');
+            setPasskeyLoading(true);
+            document.getElementById('signInBtn').disabled = true;
+            try {
+                const geo = (JPSMS.auth && JPSMS.auth.getLoginGeo) ? await JPSMS.auth.getLoginGeo() : null;
+                const result = await window.JMSPasskey.login({ username: typed, geo: geo });
+                const user = result.user || {};
+                afterLogin(result, user.username || typed, remember);
+            } catch (error) {
+                showErr(error.message || 'Passkey sign-in failed.');
+                setPasskeyLoading(false);
+                document.getElementById('signInBtn').disabled = false;
+            }
+        }
+
+        function initPasskeyButton() {
+            if (!window.JMSPasskey) return;
+            window.JMSPasskey.available().then(function (ok) {
+                if (ok) document.getElementById('passkeyBlock').classList.add('show');
+            });
         }
 
         function initRememberedUser() {
@@ -991,6 +1078,7 @@
             initCapsLockWarning();
             document.getElementById(document.getElementById('u_name').value ? 'u_pass' : 'u_name').focus();
             initSessionNotice();
+            initPasskeyButton();
             initAutoRedirect();
         });
     </script>

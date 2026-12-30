@@ -16,6 +16,7 @@
 
 const PUBLIC_API = [
   /^\/api\/(login|logout|logout-all|session|version|health)\/?$/,
+  /^\/api\/passkey-login\/(status|options|verify)\/?$/, // passkey sign-in (src/modules/passkeys, rate-limited + login lockout)
   /^\/api\/chat-app\/(login|logout|signup|signup\/status|set-password)\/?$/, // JMS Chat app sign-in + sign-up (chatAppAuth.js, chatSignup.js)
   /^\/api\/sync(\/|$)/,                 // x-sync-api-key (LOCAL ↔ MAIN)
   /^\/api\/sync-alert(\/|$)/,           // SYNC_API_KEY (GitHub Action)

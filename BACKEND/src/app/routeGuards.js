@@ -36,6 +36,10 @@ const GUARDED_ROUTES = [
   // User and password management.
   { method: '*', path: /^\/api\/admin\/users(\/|$)/, need: 'admin' },
   { method: 'POST', path: /^\/api\/users\/(save|delete|password)\/?$/, need: 'manageUsers' },
+  // Passkeys (src/modules/passkeys): own passkeys need a session; removing another
+  // user's passkeys needs Superadmin. Passkey sign-in is /api/passkey-login (public).
+  { method: '*', path: /^\/api\/passkeys\/admin(\/|$)/, need: 'superadmin' },
+  { method: '*', path: /^\/api\/passkeys(\/|$)/, need: 'session' },
   // Force-logout of any account.
   { method: 'POST', path: /^\/api\/logout-all\/?$/, need: 'session' },
   // AI endpoints call a paid model and /ask ran model-written SQL.

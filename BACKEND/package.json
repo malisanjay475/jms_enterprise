@@ -30,6 +30,7 @@
     "@cantoo/pdf-lib": "^2.11.1",
     "@google/generative-ai": "^0.24.1",
     "@sentry/node": "^11.0.0",
+    "@simplewebauthn/server": "^13.3.3",
     "adm-zip": "^0.6.1",
     "bcryptjs": "^3.0.3",
     "body-parser": "^2.2.1",

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JMS OCEAN - Passkeys</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#10223a">
+    <link rel="stylesheet" href="/assets/app.css?v=12">
+    <link rel="stylesheet" href="/assets/bootstrap-icons.min.css">
+    <style>
+        :root {
+            --pk-bg: #f4f7fb;
+            --pk-surface: #ffffff;
+            --pk-ink: #0f172a;
+            --pk-muted: #5b6b83;
+            --pk-border: #d9e2ec;
+            --pk-accent: #0f766e;
+            --pk-accent-soft: rgba(15, 118, 110, 0.12);
+            --pk-danger: #b91c1c;
+        }
+
+        body {
+            background:
+                radial-gradient(circle at top right, rgba(15, 118, 110, 0.16), transparent 28%),
+                radial-gradient(circle at left bottom, rgba(37, 99, 235, 0.12), transparent 24%),
+                var(--pk-bg);
+            color: var(--pk-ink);
+        }
+
+        .pk-wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+        .page-subtitle { color: var(--pk-muted); font-size: 0.95rem; line-height: 1.5; margin-bottom: 4px; }
+
+        .card {
+            border: 1px solid var(--pk-border);
+            border-radius: 22px;
+            background: var(--pk-surface);
+            box-shadow: 0 18px 45px rgba(15, 23, 42, 0.07);
+            padding: 16px;
+        }
+
+        .section-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: var(--pk-accent-soft);
+            color: var(--pk-accent);
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .section-title { margin: 8px 0 4px; font-size: 1.1rem; }
+        .section-copy { color: var(--pk-muted); font-size: 0.86rem; line-height: 1.45; }
+
+        .note {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(217, 119, 6, 0.12);
+            color: #8b5e34;
+            font-size: 0.86rem;
+        }
+
+        .form-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: flex-end; }
+        .field-block { display: flex; flex-direction: column; gap: 6px; flex: 1 1 200px; }
+        .field-label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--pk-muted); }
+
+        .field-control {
+            min-height: 40px;
+            border: 1px solid var(--pk-border);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 0.9rem;
+            background: #fff;
+            color: var(--pk-ink);
+        }
+
+        .field-control:focus { outline: none; border-color: rgba(15, 118, 110, 0.65); box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12); }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #0f766e, #115e59);
+            border: none;
+            color: #fff;
+            padding: 11px 18px;
+            border-radius: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .btn-primary:disabled { opacity: 0.7; cursor: progress; }
+
+        .btn-outline {
+            border: 1px solid var(--pk-border);
+            background: #fff;
+            color: var(--pk-ink);
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .btn-outline:hover { border-color: rgba(15, 118, 110, 0.28); color: var(--pk-accent); }
+        .btn-danger { color: var(--pk-danger); }
+        .btn-danger:hover { color: var(--pk-danger); border-color: rgba(185, 28, 28, 0.35); }
+
+        .pk-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+
+        .pk-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            border: 1px solid var(--pk-border);
+            border-radius: 14px;
+            background: #fbfdff;
+        }
+
+        .pk-name { font-weight: 700; }
+        .pk-meta { color: var(--pk-muted); font-size: 0.8rem; margin-top: 2px; }
+        .pk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .state { color: var(--pk-muted); font-size: 0.86rem; margin-top: 10px; }
+        .msg { margin-top: 10px; font-size: 0.88rem; min-height: 1.2em; }
+        .msg.error { color: var(--pk-danger); }
+        .msg.ok { color: var(--pk-accent); }
+
+        @media (max-width: 640px) {
+            .pk-row { flex-direction: column; align-items: stretch; }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="pk-wrap">
+            <div>
+                <div class="page-title">Passkeys</div>
+                <div class="page-subtitle">Sign in with your phone's fingerprint or face, Windows Hello, or a security key instead of typing your password. Your password keeps working.</div>
+            </div>
+
+            <section class="card">
+                <div class="section-eyebrow"><i class="bi bi-fingerprint"></i><span>My passkeys</span></div>
+                <div class="section-title">Passkeys on your account</div>
+                <div class="section-copy">A passkey only works on this website, so it cannot be stolen by a fake login page. Remove a passkey here if you lose the phone or PC it is on.</div>
+
+                <div id="pkUnavailable" class="note" style="display:none">
+                    <i class="bi bi-info-circle"></i>
+                    <div>Passkeys are not available on this address. Open the main JMS website (https) to add or use a passkey. Factory servers on a plain IP address cannot use passkeys.</div>
+                </div>
+
+                <form id="pkAddForm" class="form-row" style="display:none" onsubmit="event.preventDefault();">
+                    <div class="field-block">
+                        <label class="field-label" for="pkPassword">Your password</label>
+                        <input id="pkPassword" class="field-control" type="password" autocomplete="current-password" placeholder="Confirm your password">
+                    </div>
+                    <div class="field-block">
+                        <label class="field-label" for="pkName">Passkey name (optional)</label>
+                        <input id="pkName" class="field-control" type="text" maxlength="60" placeholder="e.g. My phone">
+                    </div>
+                    <button id="pkAddBtn" class="btn-primary" type="submit"><i class="bi bi-plus-circle"></i> Add a passkey</button>
+                </form>
+                <div id="pkMsg" class="msg" role="status" aria-live="polite"></div>
+
+                <div id="pkState" class="state">Loading…</div>
+                <div id="pkList" class="pk-list"></div>
+            </section>
+
+            <section class="card" id="pkAdminCard" style="display:none">
+                <div class="section-eyebrow"><i class="bi bi-shield-lock"></i><span>Superadmin</span></div>
+                <div class="section-title">Remove another user's passkeys</div>
+                <div class="section-copy">Use this when someone loses a device or leaves. They can still log in with their password.</div>
+                <form id="pkAdminForm" class="form-row" onsubmit="event.preventDefault();">
+                    <div class="field-block">
+                        <label class="field-label" for="pkAdminUser">Username</label>
+                        <input id="pkAdminUser" class="field-control" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+                    </div>
+                    <button class="btn-outline" type="submit"><i class="bi bi-search"></i> Show passkeys</button>
+                </form>
+                <div id="pkAdminMsg" class="msg" role="status" aria-live="polite"></div>
+                <div id="pkAdminList" class="pk-list"></div>
+            </section>
+        </div>
+    </div>
+
+    <script src="/assets/app.min.js?v=1583"></script>
+    <script src="/assets/passkey.js?v=1"></script>
+    <script>
+        (function () {
+            const PK = window.JMSPasskey;
+
+            function escapeHtml(value) {
+                return String(value == null ? '' : value)
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+
+            function fmt(value) {
+                if (!value) return 'Never';
+                const d = new Date(value);
+                if (Number.isNaN(d.getTime())) return '';
+                return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+            }
+
+            function setMsg(id, text, kind) {
+                const el = document.getElementById(id);
+                el.textContent = text || '';
+                el.className = 'msg' + (kind ? ' ' + kind : '');
+            }
+
+            function rowHtml(pk, admin) {
+                const synced = pk.backed_up ? ' · synced passkey' : '';
+                const actions = admin
+                    ? `<button class="btn-outline btn-danger" data-admin-remove="${pk.id}" type="button"><i class="bi bi-trash"></i> Remove</button>`
+                    : `<button class="btn-outline" data-rename="${pk.id}" type="button"><i class="bi bi-pencil"></i> Rename</button>
+                       <button class="btn-outline btn-danger" data-remove="${pk.id}" type="button"><i class="bi bi-trash"></i> Remove</button>`;
+                return `
+                    <div class="pk-row">
+                        <div>
+                            <div class="pk-name"><i class="bi bi-key"></i> ${escapeHtml(pk.name)}</div>
+                            <div class="pk-meta">Added ${escapeHtml(fmt(pk.created_at))} · Last used ${escapeHtml(fmt(pk.last_used_at))}${synced}</div>
+                        </div>
+                        <div class="pk-actions">${actions}</div>
+                    </div>`;
+            }
+
+            let mine = [];
+
+            async function loadMine() {
+                const state = document.getElementById('pkState');
+                try {
+                    const res = await PK.list();
+                    mine = res.data || [];
+                    const canAdd = res.enabled && PK.browserSupports();
+                    document.getElementById('pkAddForm').style.display = canAdd ? 'flex' : 'none';
+                    document.getElementById('pkUnavailable').style.display = canAdd ? 'none' : 'flex';
+                    state.textContent = mine.length ? `${mine.length} passkey${mine.length === 1 ? '' : 's'}` : 'No passkeys yet.';
+                    document.getElementById('pkList').innerHTML = mine.map((pk) => rowHtml(pk, false)).join('');
+                } catch (err) {
+                    state.textContent = err.status === 401 ? 'Please log in again to manage passkeys.' : (err.message || 'Could not load passkeys.');
+                }
+            }
+
+            document.getElementById('pkAddForm').addEventListener('submit', async () => {
+                const btn = document.getElementById('pkAddBtn');
+                const pass = document.getElementById('pkPassword');
+                if (!pass.value) { setMsg('pkMsg', 'Enter your password first.', 'error'); pass.focus(); return; }
+                btn.disabled = true;
+                setMsg('pkMsg', 'Follow the prompt on your device…');
+                try {
+                    const pk = await PK.register(pass.value, document.getElementById('pkName').value.trim());
+                    pass.value = '';
+                    document.getElementById('pkName').value = '';
+                    setMsg('pkMsg', `Passkey "${pk.name}" added. You can now sign in with it.`, 'ok');
+                    await loadMine();
+                } catch (err) {
+                    setMsg('pkMsg', err.message || 'Could not add the passkey.', 'error');
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            document.getElementById('pkList').addEventListener('click', async (e) => {
+                const renameBtn = e.target.closest('[data-rename]');
+                const removeBtn = e.target.closest('[data-remove]');
+                if (renameBtn) {
+                    const id = renameBtn.getAttribute('data-rename');
+                    const current = (mine.find((p) => String(p.id) === id) || {}).name || '';
+                    const name = prompt('New name for this passkey:', current);
+                    if (!name || !name.trim()) return;
+                    try { await PK.rename(id, name.trim()); setMsg('pkMsg', 'Renamed.', 'ok'); await loadMine(); }
+                    catch (err) { setMsg('pkMsg', err.message || 'Could not rename.', 'error'); }
+                } else if (removeBtn) {
+                    if (!confirm('Remove this passkey? You will not be able to sign in with it any more.')) return;
+                    try { await PK.remove(removeBtn.getAttribute('data-remove')); setMsg('pkMsg', 'Passkey removed.', 'ok'); await loadMine(); }
+                    catch (err) { setMsg('pkMsg', err.message || 'Could not remove.', 'error'); }
+                }
+            });
+
+            // ---- Superadmin ----
+            let adminUser = '';
+
+            async function loadAdmin() {
+                const list = document.getElementById('pkAdminList');
+                try {
+                    const res = await PK.adminList(adminUser);
+                    const rows = res.data || [];
+                    setMsg('pkAdminMsg', rows.length ? `${rows.length} passkey${rows.length === 1 ? '' : 's'} for ${adminUser}` : `${adminUser} has no passkeys.`);
+                    list.innerHTML = rows.map((pk) => rowHtml(pk, true)).join('');
+                } catch (err) {
+                    setMsg('pkAdminMsg', err.message || 'Could not load.', 'error');
+                    list.innerHTML = '';
+                }
+            }
+
+            document.getElementById('pkAdminForm').addEventListener('submit', () => {
+                adminUser = document.getElementById('pkAdminUser').value.trim();
+                if (adminUser) loadAdmin();
+            });
+
+            document.getElementById('pkAdminList').addEventListener('click', async (e) => {
+                const btn = e.target.closest('[data-admin-remove]');
+                if (!btn) return;
+                if (!confirm(`Remove this passkey from ${adminUser}?`)) return;
+                try { await PK.adminRemove(btn.getAttribute('data-admin-remove')); await loadAdmin(); }
+                catch (err) { setMsg('pkAdminMsg', err.message || 'Could not remove.', 'error'); }
+            });
+
+            let user = {};
+            try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch (_e) { user = {}; }
+            if (!user.username) {
+                window.location.href = '/login.html?next=' + encodeURIComponent('/passkeys.html');
+                return;
+            }
+            if (String(user.role_code || '').toLowerCase() === 'superadmin') {
+                document.getElementById('pkAdminCard').style.display = 'block';
+            }
+            loadMine();
+        }());
+    </script>
+</body>
+
+</html>
