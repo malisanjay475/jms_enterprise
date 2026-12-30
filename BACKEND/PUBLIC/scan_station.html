@@ -162,6 +162,7 @@
     <script src="/assets/app.min.js?v=1583"></script>
     <script src="/assets/packing-shift.js?v=2"></script>
     <script src="/assets/packing-crew.js?v=1"></script>
+    <script src="/assets/packing-finish.js?v=1"></script>
     <script>
         const STORE_KEY = 'JMS_SCAN_STATION', TABLE_KEY = 'JMS_SCAN_TABLE'; // table is kept as "station|table"
         const NO_TABLE = '-'; // plans with no table set
@@ -187,7 +188,7 @@
             $('ssPin').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
             /* keyboard-wedge scanners type into the page: keep the scan box focused */
             document.addEventListener('click', e => {
-                if (!e.target.closest('input, select, textarea, button, a, .ss-modal') && $('ssScan') && $('ssLock').hidden) $('ssScan').focus();
+                if (!e.target.closest('input, select, textarea, button, a, .ss-modal, .pf-wrap') && $('ssScan') && $('ssLock').hidden) $('ssScan').focus();
             });
         });
 
@@ -378,7 +379,7 @@
             input.addEventListener('keydown', e => {
                 if (e.key === 'Enter') { e.preventDefault(); const v = input.value.trim(); input.value = ''; if (v) scan(v); }
             });
-            if ($('ssLock').hidden && !document.activeElement.closest('.ss-lock')) input.focus();
+            if ($('ssLock').hidden && !document.activeElement.closest('.ss-lock, .pf-wrap')) input.focus();
         }
 
         /* ---------- boxes, cartons and labels ---------- */
@@ -520,7 +521,7 @@
         function finishedHtml() {
             const f = (S.data && S.data.finished_today) || [];
             if (!f.length) return '';
-            return `<h2 class="ss-h" style="margin-top:16px">Done today</h2><div class="ss-log">${f.map(x => `<div class="info">${esc(String(x.finished_local || '').slice(11, 16))} ${esc(x.item_name)} · ${fmt(x.scanned_qty)}/${fmt(x.plan_qty)}</div>`).join('')}</div>`;
+            return `<h2 class="ss-h" style="margin-top:16px">Done today</h2><div class="ss-log">${f.map(x => `<div class="info">${esc(String(x.finished_local || '').slice(11, 16))} ${esc(x.item_name)} · ${fmt(x.finish_qty ?? x.scanned_qty)}/${fmt(x.plan_qty)}</div>`).join('')}</div>`;
         }
 
         function addLog(msg, cls) {
@@ -579,12 +580,12 @@
 
         async function finishPlan(id) {
             const c = S.data.current;
-            const short = c && Number(c.plan_qty) > 0 && Number(c.scanned_qty) < Number(c.plan_qty);
             const bx = S.data.box;
-            const loose = bx && (bx.in_box > 0 || bx.in_carton > 0) ? ' The last part box and carton will be closed and labelled.' : '';
-            if (!confirm((short ? `Only ${fmt(c.scanned_qty)} of ${fmt(c.plan_qty)} packed. Finish this job anyway?` : 'Finish this job?') + loose)) return;
+            const loose = bx && (bx.in_box > 0 || bx.in_carton > 0) ? 'The last part box and carton will be closed and labelled.' : '';
+            const qty = await PackFinish.ask(c, { note: loose });
+            if (qty === null) return;
             try {
-                await JPSMS.api.post(`/packing/plans/${id}/finish`, {});
+                await JPSMS.api.post(`/packing/plans/${id}/finish`, { finish_qty: qty });
                 JPSMS.toast('Job finished', 'success');
                 reload();
             } catch (e) { JPSMS.toast(e.message, 'error'); }

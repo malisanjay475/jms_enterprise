@@ -89,6 +89,11 @@ function planStdSql(hasJr, idsSql) {
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const round = (v, d = 0) => (v === null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
+/* Finished qty of a plan: what was typed on Finish, else its scans once it is Done (jobs closed
+   before the qty was asked, or by starting the next job). A job still open has none. */
+const FINISHED_SQL = (p) => `(CASE WHEN UPPER(COALESCE(TRIM(${p}.status), '')) = 'DONE'
+  THEN COALESCE(${p}.finish_qty, NULLIF(${p}.scanned_qty, 0)) END)`;
+
 /* ---------------- report builders ---------------- */
 
 async function dailyReport(pool, f, hasJr) {
@@ -208,7 +213,7 @@ async function jobsReport(pool, f, hasJr, hasBoxes) {
         FROM m GROUP BY 1
     ), ps AS (${planStdSql(hasJr, 'SELECT id FROM pl')})
     SELECT pl.id, pl.table_id, pl.item_name, pl.client_name, pl.job_card_no, pl.plan_qty,
-           COALESCE(pl.scanned_qty, 0)::int AS packed, UPPER(COALESCE(NULLIF(TRIM(pl.status), ''), 'PLANNED')) AS status,
+           COALESCE(pl.scanned_qty, 0)::int AS packed, ${FINISHED_SQL('pl')}::int AS finish_qty, pl.finished_by, UPPER(COALESCE(NULLIF(TRIM(pl.status), ''), 'PLANNED')) AS status,
            to_char(pl.start_time, 'YYYY-MM-DD HH24:MI') AS start_local, pl.duration_min,
            (pl.end_time < LOCALTIMESTAMP) AS ended, to_char(pl.finished_at, 'DD-Mon HH24:MI') AS finished,
            agg.first_t, agg.last_t, agg.work_s, agg.good, ps.cycle ${bxSel}
@@ -216,10 +221,12 @@ async function jobsReport(pool, f, hasJr, hasBoxes) {
      ORDER BY pl.start_time DESC NULLS LAST
      LIMIT ${ROW_LIMIT}`, filterParams(f));
 
-  const count = { over: 0, short: 0, done: 0 };
+  const count = { over: 0, short: 0, done: 0, plan: 0, finished: 0 };
   const rows = r.rows.map(x => {
     const qty = Number(x.plan_qty) || 0;
-    const pct = qty > 0 ? (x.packed * 100) / qty : null;
+    const fin = num(x.finish_qty);
+    const made = fin === null ? x.packed : fin; // plan against what was finished; the scans while it is open
+    const pct = qty > 0 ? (made * 100) / qty : null;
     const work = num(x.work_s) || 0;
     const stdMin = x.cycle && qty ? (qty * x.cycle) / 60 : null;
     let flag = { RUNNING: 'running', DONE: 'done' }[x.status] || (x.packed ? 'started' : 'not started');
@@ -227,31 +234,34 @@ async function jobsReport(pool, f, hasJr, hasBoxes) {
     else if (pct !== null && pct < 100 && (x.status === 'DONE' || (x.ended && x.status !== 'RUNNING'))) flag = 'short';
     if (flag === 'over-packed') count.over++;
     if (flag === 'short') count.short++;
-    if (x.status === 'DONE') count.done++;
+    if (x.status === 'DONE') { count.done++; count.plan += qty; count.finished += fin || 0; }
     return {
       id: x.id, start: x.start_local, station: x.table_id, item: x.item_name, party: x.client_name, job_card: x.job_card_no,
-      plan_qty: qty, packed: x.packed, pct: round(pct), diff: x.packed - qty,
+      plan_qty: qty, finish_qty: fin, packed: x.packed, pct: round(pct), diff: made - qty,
       plan_min: x.duration_min, std_min: round(stdMin), actual_min: work ? round(work / 60) : null,
       eff: work > 0 && x.cycle ? round(((Math.min(x.good, x.packed) * x.cycle) / work) * 100) : null,
       boxes: x.boxes, cartons: x.cartons, loose: x.boxes === null ? null : Math.max(0, x.packed - (x.boxed || 0)),
-      first: x.first_t, last: x.last_t, finished: x.finished, status: flag
+      first: x.first_t, last: x.last_t, finished: x.finished, finished_by: x.status === 'DONE' ? x.finished_by || '' : '', status: flag
     };
   });
   return {
     columns: [
       { key: 'start', label: 'Plan start' }, { key: 'station', label: 'Station' }, { key: 'item', label: 'Item' },
-      { key: 'party', label: 'Party' }, { key: 'job_card', label: 'Job card' }, { key: 'plan_qty', label: 'Plan', type: 'int' },
-      { key: 'packed', label: 'Packed', type: 'int' }, { key: 'pct', label: '%', type: 'pct' }, { key: 'diff', label: '+ / −', type: 'int' },
+      { key: 'party', label: 'Party' }, { key: 'job_card', label: 'Job card' }, { key: 'plan_qty', label: 'Plan qty', type: 'int' },
+      { key: 'finish_qty', label: 'Finished qty', type: 'int' }, { key: 'packed', label: 'Scanned', type: 'int' }, { key: 'pct', label: '%', type: 'pct' }, { key: 'diff', label: '+ / −', type: 'int' },
       { key: 'plan_min', label: 'Planned time', type: 'min' }, { key: 'std_min', label: 'Std time', type: 'min' },
       { key: 'actual_min', label: 'Actual working', type: 'min' }, { key: 'eff', label: 'Efficiency', type: 'pct' },
       ...(hasBoxes ? [{ key: 'boxes', label: 'Boxes', type: 'int' }, { key: 'cartons', label: 'Cartons', type: 'int' }, { key: 'loose', label: 'Not in a box', type: 'int' }] : []),
-      { key: 'first', label: 'First scan' }, { key: 'last', label: 'Last scan' }, { key: 'finished', label: 'Finished' },
+      { key: 'first', label: 'First scan' }, { key: 'last', label: 'Last scan' }, { key: 'finished', label: 'Finished at' },
+      { key: 'finished_by', label: 'Finished by' },
       { key: 'status', label: 'Status', type: 'status' }
     ],
     rows,
     summary: [
       { label: 'Jobs', value: rows.length, type: 'int' },
       { label: 'Done', value: count.done, type: 'int' },
+      { label: 'Plan qty (done jobs)', value: count.plan, type: 'int' },
+      { label: 'Finished qty', value: count.finished, type: 'int' },
       { label: `Over-packed (> ${OVER_PCT}%)`, value: count.over, type: 'int' },
       { label: 'Short', value: count.short, type: 'int' }
     ]
@@ -272,6 +282,7 @@ async function jobcardsReport(pool, f, hasJr) {
     ), a AS (
       SELECT UPPER(TRIM(p.job_card_no)) AS jc, MAX(p.job_card_no) AS job_card_no, COUNT(*)::int AS plans,
              SUM(p.plan_qty)::int AS planned, SUM(COALESCE(p.scanned_qty, 0))::int AS packed,
+             SUM(${FINISHED_SQL('p')})::int AS finish_qty, SUM(COALESCE(${FINISHED_SQL('p')}, p.scanned_qty, 0))::int AS made,
              MAX(p.item_name) AS item_name, MAX(p.client_name) AS client_name,
              COUNT(*) FILTER (WHERE UPPER(COALESCE(p.status, '')) = 'DONE')::int AS done_plans
         FROM assembly_plans p
@@ -287,21 +298,21 @@ async function jobcardsReport(pool, f, hasJr) {
   let full = 0, balanceTotal = 0;
   const rows = r.rows.map(x => {
     const jrQty = x.jr_qty === null || x.jr_qty === undefined ? null : Number(x.jr_qty);
-    const balance = jrQty === null ? null : jrQty - x.packed;
+    const balance = jrQty === null ? null : jrQty - x.made;
     if (balance !== null && balance <= 0) full++;
     if (balance !== null && balance > 0) balanceTotal += balance;
     return {
       job_card: x.job_card_no, jr_no: x.or_jr_no, item: x.product_name || x.item_name, item_code: x.item_code,
-      party: x.jr_party || x.client_name, jr_qty: jrQty, planned: x.planned, packed: x.packed, balance,
-      pct: jrQty ? round(x.packed * 100 / jrQty) : null, plans: x.plans, done_plans: x.done_plans, last_scan: x.last_scan,
-      status: balance === null ? 'no JR' : balance <= 0 ? (x.packed > jrQty * OVER_PCT / 100 ? 'over-packed' : 'packed') : x.packed ? 'in progress' : 'not started'
+      party: x.jr_party || x.client_name, jr_qty: jrQty, planned: x.planned, finish_qty: num(x.finish_qty), packed: x.packed, balance,
+      pct: jrQty ? round(x.made * 100 / jrQty) : null, plans: x.plans, done_plans: x.done_plans, last_scan: x.last_scan,
+      status: balance === null ? 'no JR' : balance <= 0 ? (x.made > jrQty * OVER_PCT / 100 ? 'over-packed' : 'packed') : x.made ? 'in progress' : 'not started'
     };
   });
   return {
     columns: [
       { key: 'job_card', label: 'Job card' }, { key: 'jr_no', label: 'JR no' }, { key: 'item', label: 'Item' },
       { key: 'item_code', label: 'Code' }, { key: 'party', label: 'Party' }, { key: 'jr_qty', label: 'JR qty', type: 'int' },
-      { key: 'planned', label: 'In packing plans', type: 'int' }, { key: 'packed', label: 'Packed', type: 'int' },
+      { key: 'planned', label: 'In packing plans', type: 'int' }, { key: 'finish_qty', label: 'Finished qty', type: 'int' }, { key: 'packed', label: 'Scanned', type: 'int' },
       { key: 'balance', label: 'Balance', type: 'int' }, { key: 'pct', label: '%', type: 'pct' },
       { key: 'plans', label: 'Plans', type: 'int' }, { key: 'last_scan', label: 'Last scan' }, { key: 'status', label: 'Status', type: 'status' }
     ],
@@ -728,6 +739,16 @@ function toSheetRows(report) {
   });
 }
 
+let finishColumns = null;
+function ensureFinishColumns(pool) {
+  if (!finishColumns) {
+    finishColumns = pool.query(`ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finished_at TIMESTAMP;
+      ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finished_by TEXT;
+      ALTER TABLE assembly_plans ADD COLUMN IF NOT EXISTS finish_qty INTEGER;`).catch(e => { finishColumns = null; throw e; });
+  }
+  return finishColumns;
+}
+
 function registerPackingReportRoutes(app, pool) {
   async function tables() {
     const r = await pool.query(`SELECT to_regclass('public.or_jr_report') AS jr, to_regclass('public.packing_lock_events') AS locks, to_regclass('public.packing_boxes') AS boxes, to_regclass('public.packing_handovers') AS handovers, to_regclass('public.packing_dispatches') AS dispatches, to_regclass('public.packing_crew') AS crew,
@@ -744,6 +765,8 @@ function registerPackingReportRoutes(app, pool) {
     const fid = req.headers ? getFactoryId(req) : null;
     t.factoryId = Number.isInteger(fid) && fid > 0 ? fid : null;
     f.factoryId = t.factoryId;
+    /* finished_at / finish_qty are added by the floor routes; a report may be the first call after an update */
+    if (t.ready) await ensureFinishColumns(pool);
     if (!t.ready) { const e = new Error('Packing tables are not set up on this server yet.'); e.status = 400; throw e; }
     const report = await def.run(pool, f, t);
     return { def, f, report };
