@@ -195,21 +195,6 @@ class StoreRepo(private val session: Session) {
         put("sync_id", syncId); put("factory_id", fid); put("item_id", item); put("from", from); put("to", to); put("qty", qty.trim()); put("note", note.trim())
     })
 
-    /** Preview: one label without a number, nothing is saved. Otherwise every label gets its own number. */
-    suspend fun labels(factory: Int, list: List<LabelLine>, preview: Boolean): List<Label> = post<Labels>("labels", buildJsonObject {
-        put("factory_id", factory); put("preview", preview)
-        putJsonArray("list") { list.forEach { l -> addJsonObject { put("item_id", l.item); put("move_id", l.move); put("count", l.count); l.vendor?.let { v -> put("vendor", v.trim()) } } } }
-    }).labels
-
-    /** The printer of the factory, or null: this server has none, or cannot reach one. */
-    suspend fun factoryPrinter(): FactoryPrinterAnswer? = if (_me.value?.direct != true) null else get<FactoryPrinterAnswer>("printer", "factory" to fid).takeIf { it.printer != null }
-    /** The factory server prints labels that have their number. */
-    suspend fun printOnServer(factory: Int, nos: List<String>): ServerPrint = post<ServerPrintAnswer>("print", buildJsonObject {
-        put("factory_id", factory); putJsonArray("label_nos") { nos.forEach { add(it) } }
-    }).job
-    suspend fun printState(id: String): ServerPrint = get<ServerPrintAnswer>("print/$id").job
-    suspend fun stopPrint(id: String): ServerPrint = post<ServerPrintAnswer>("print/$id/stop", buildJsonObject {}).job
-
     /** Reads the order of a line in OR-JR Status. */
     suspend fun look(l: DraftLine) {
         val no = l.orNo.trim()
@@ -305,5 +290,3 @@ class StoreRepo(private val session: Session) {
         }
     })
 }
-
-data class LabelLine(val item: Int, val move: Int?, val count: Int, /** null: as on the entry or the item; blank: none, a transfer. */ val vendor: String? = null)

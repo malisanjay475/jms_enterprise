@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,8 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.*
-import com.jmsocean.store.print.PrintFrom
-import com.jmsocean.store.print.PrintRow
 import com.jmsocean.store.ui.theme.status
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,10 +97,6 @@ fun MoveSheet(nav: Nav, m: Move, onClose: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             val w = Modifier.fillMaxWidth()
             Quiet("Open the item", { onClose(); nav.item(m.item_id) }, w, Icons.Default.Inventory2)
-            if (m.move_type == MoveType.IN && !m.cancelled && rights.label) Quiet("Print labels", {
-                app.desk.open(listOf(PrintRow(m.item_id, m.item_code, m.name, listOf(PrintFrom(m.id, listOf(m.slip_no, day(m.move_date), num(m.qty), m.or_jr_no.ifBlank { "no OR" }).joinToString(", "))))))
-                onClose(); nav.labels()
-            }, w, Icons.Default.Print)
             if (m.move_type != MoveType.COUNT && !m.cancelled && (m.can_void || (m.or_jr_no.isBlank() && (rights.may(m.move_type) || rights.adjust)))) Quiet(if (m.or_jr_no.isBlank()) "Add the OR number" else "Correct the OR number", { order = true }, w, Icons.Default.Edit)
             if (m.can_void && !m.cancelled) Quiet("Cancel this entry", { cancel = true }, w, Icons.Default.Block)
         }
@@ -121,7 +114,7 @@ fun MoveSheet(nav: Nav, m: Move, onClose: () -> Unit) {
             app.repo.setOrder(m.id, l.order!!.or_jr_no, l.jobCard); app.scope.launch { app.repo.refresh() }; onClose()
         }) { on ->
             OrderField(l, m.uom, on)
-            if (m.labels > 0) Text("Labels already printed keep the old number. Print new ones after this.", style = MaterialTheme.typography.bodySmall)
+            if (m.labels > 0) Text("Labels already printed keep the old number. Print new ones on the PC after this.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

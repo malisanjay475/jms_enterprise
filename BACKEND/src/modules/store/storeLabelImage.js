@@ -2,8 +2,7 @@
 
 /**
  * The 150 x 100 mm store label, drawn on the server in printer dots for direct printing.
- * Same label as PUBLIC/assets/store-label.js (browser printing) and the phone app: when one
- * changes, change the others.
+ * Same label as PUBLIC/assets/store-label.js (browser printing): when one changes, change the other.
  */
 
 const fs = require('fs');

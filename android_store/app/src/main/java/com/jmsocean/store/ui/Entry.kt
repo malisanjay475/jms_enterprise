@@ -20,8 +20,6 @@ import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.*
 import com.jmsocean.store.scan.Newland
 import com.jmsocean.store.scan.Scanner
-import com.jmsocean.store.print.PrintFrom
-import com.jmsocean.store.print.PrintRow
 import com.jmsocean.store.ui.theme.status
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,7 +41,6 @@ fun EntryScreen(nav: Nav, kind: Kind, onSearch: () -> Unit) {
     val me by app.repo.me.collectAsStateWithLifecycle()
     val factory by app.repo.factory.collectAsStateWithLifecycle()
     var more by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     val on = !d.locked
 
     fun save() {
@@ -53,27 +50,13 @@ fun EntryScreen(nav: Nav, kind: Kind, onSearch: () -> Unit) {
             if (d.done != null) { SaveFeedback.success(ctx); app.repo.refresh() } else SaveFeedback.error(ctx)
         }
     }
-    fun printSlip(slip: String) {
-        app.scope.launch {
-            try {
-                val rows = app.repo.moves(slip, MoveType.IN, today().minusDays((me?.back_days ?: 31).toLong()).toString(), today().toString()).rows.filter { it.slip_no == slip && !it.cancelled }.reversed()
-                if (rows.isEmpty()) { error = "The slip was not found."; return@launch }
-                if (app.desk.open(rows.map { m -> PrintRow(m.item_id, m.item_code, m.name, listOf(PrintFrom(m.id, "${num(m.qty)} ${m.uom}, ${m.or_jr_no.ifBlank { "no OR number" }}"))) })) nav.labels() else error = "Labels are still being printed."
-            } catch (e: Exception) { error = e.message }
-        }
-    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Band(kind.label, factory?.name.orEmpty(), onBack = nav::back)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             d.done?.let { x ->
                 item(key = "done") {
-                    NoticePanel(Notice(true, "${x.items} item${if (x.items > 1) "s" else ""} saved.", x.slip)) {
-                        if (kind == Kind.IN && me?.me?.rights?.label == true) {
-                            Spacer(Modifier.height(10.dp))
-                            Button({ printSlip(x.slip) }, colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = status.okPanel)) { Icon(Icons.Default.Print, null); Spacer(Modifier.width(8.dp)); Text("Print its labels") }
-                        }
-                    }
+                    NoticePanel(Notice(true, "${x.items} item${if (x.items > 1) "s" else ""} saved.", x.slip))
                 }
             }
             item(key = "add") {
@@ -110,7 +93,7 @@ fun EntryScreen(nav: Nav, kind: Kind, onSearch: () -> Unit) {
                 }
             }
         }
-        val problem = d.problem ?: error
+        val problem = d.problem
         if (d.lines.isNotEmpty() || problem != null) ActionBar(Modifier.navigationBarsPadding()) {
             problem?.let { NoticePanel(Notice(false, it), Modifier.padding(bottom = if (d.lines.isEmpty()) 0.dp else 10.dp)) }
             if (d.lines.isNotEmpty()) MainButton(if (d.saving) "Saving" else if (d.unsure) "Save again" else "Save ${kind.label.lowercase()}, ${d.lines.size} item${if (d.lines.size > 1) "s" else ""}", ::save, busy = d.saving)
