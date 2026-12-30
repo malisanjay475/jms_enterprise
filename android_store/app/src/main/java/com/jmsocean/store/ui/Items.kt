@@ -20,8 +20,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jmsocean.store.StoreApp
 import com.jmsocean.store.data.*
-import com.jmsocean.store.print.PrintFrom
-import com.jmsocean.store.print.PrintRow
 import com.jmsocean.store.ui.theme.status
 import kotlinx.coroutines.launch
 
@@ -91,11 +89,6 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
         app.put(t, x, labelNo.isNotBlank(), labelNo)
         nav.entry(t)
     }
-    fun print() {
-        val inwards = page?.moves.orEmpty().filter { it.move_type == MoveType.IN && !it.cancelled }.take(20).map { PrintFrom(it.id, listOf(it.slip_no, day(it.move_date), num(it.qty), it.or_jr_no.ifBlank { "no OR" }).joinToString(", ")) }
-        app.desk.open(listOf(PrintRow(x.id, x.item_code, x.name, inwards + PrintFrom(null, "Stock without an inward entry"))))
-        nav.labels()
-    }
 
     Column(Modifier.fillMaxSize()) {
         Band(x.item_code, listOf(x.type, app.repo.factory.collectAsState().value?.name.orEmpty()).filter { it.isNotBlank() }.joinToString(", "), onBack = nav::back, onRefresh = { scope.launch { app.repo.refresh() } }, refreshing = loading || s.loading)
@@ -116,10 +109,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
             if (listed != null) item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     EntryButtons(rights, { it.label }) { start(it) }
-                    if (rights.label) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (rights.adjust) BigButton(Icons.Default.Checklist, "Count", status.inward, Modifier.weight(1f)) { start(Kind.COUNT) }
-                        BigButton(Icons.Default.Print, "Label", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { print() }
-                    }
+                    if (rights.adjust) BigButton(Icons.Default.Checklist, "Count", status.inward, Modifier.fillMaxWidth()) { start(Kind.COUNT) }
                 }
             }
             if (listed != null || page?.places?.any { it.factory_id != here?.factory_id && it.stock != 0.0 } == true) item {
@@ -172,7 +162,7 @@ fun ItemScreen(nav: Nav, id: Int, labelNo: String) {
                         page?.item?.let { i -> Fact("BF / BS", listOf(i.bf, i.bs).filter { it.isNotBlank() }.joinToString(" / ")) }
                         Fact("Vendor", listOf(x.vendor1, x.vendor2).filter { it.isNotBlank() }.joinToString(", "))
                         Fact("Used for", x.used_for.joinToString("\n"))
-                        if (rights.label && listed != null) Quiet("Change location and minimum", { place = true }, icon = Icons.Default.Edit)
+                        if (rights.place && listed != null) Quiet("Change location and minimum", { place = true }, icon = Icons.Default.Edit)
                     }
                 }
             }
