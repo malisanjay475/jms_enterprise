@@ -7,7 +7,7 @@
  * opens std_label_print.html, picks the lines and presses Print: the jobs become PENDING
  * in line > machine > hour order (batch_no, print_seq), and the label PC
  * (qc_label_station.html) prints the PENDING ones in that order - or the factory server
- * itself does, when an Admin set its network printer (directPrinter.js).
+ * itself does, when an Admin set its network or USB printer (directPrinter.js).
  *
  *   QUEUED -> PENDING -> PRINTING -> PRINTED | FAILED        QUEUED -> CANCELLED
  *
@@ -23,6 +23,7 @@ const { getRequestUsername, getFactoryId } = require('../../app/requestContext')
 const { sendServerError } = require('../../app/httpErrors');
 const accessEngine = require('../access/accessEngine');
 const direct = require('./directPrinter');
+const usb = require('./usbPrinter');
 const { stampJobs } = require('./labelStamp');
 const missed = require('./missedLabels');
 const { ensurePrintHistory, withHistory, printedToday, dailyReport } = require('./printHistory');
@@ -494,7 +495,7 @@ function registerLabelQueueRoutes(app, pool, deps) {
     res.json({ ok: true });
   }));
 
-  // The network printer this factory server prints on by itself.
+  // The network or USB printer this factory server prints on by itself.
   // Body: { enabled, host, port, settings }
   const needFactoryServer = (req, res) => {
     if (!direct.isFactoryServer()) {
@@ -509,11 +510,29 @@ function registerLabelQueueRoutes(app, pool, deps) {
     if (!needAdmin(req, res)) return;
     const f = needFactoryServer(req, res);
     if (!f) return;
-    const addr = direct.cleanAddress(req.body?.host, req.body?.port);
+    const enabled = req.body?.enabled === true;
+    const onUsb = usb.isUsb(req.body?.host);
+    if (onUsb && !usb.idOf(req.body.host)) return res.status(400).json({ ok: false, error: 'Choose the USB printer from the list.' });
+    const addr = onUsb ? { host: req.body.host, port: 9100 } : direct.cleanAddress(req.body?.host, req.body?.port);
     if (addr.error) return res.status(400).json({ ok: false, error: addr.error });
-    await direct.savePrinter(pool, f, { ...addr, enabled: req.body.enabled === true, settings: req.body.settings }, req.auth.username);
+    // A receipt printer on USB would print our commands as text: take only one that answers like a label printer.
+    if (onUsb && enabled) {
+      const old = await direct.getPrinter(pool, f);
+      if (!old || !old.enabled || old.host !== addr.host) {
+        const st = await direct.readState(addr);
+        if (st.off) return res.status(400).json({ ok: false, error: st.text });
+      }
+    }
+    await direct.savePrinter(pool, f, { ...addr, enabled, settings: req.body.settings }, req.auth.username);
     printer.wake();
     res.json({ ok: true });
+  }));
+
+  // Printers on a USB cable of this server, for the Settings tab
+  app.get('/api/label-queue/usb-printers', wrap('/api/label-queue/usb-printers', async (req, res) => {
+    if (!needAdmin(req, res)) return;
+    if (!needFactoryServer(req, res)) return;
+    res.json({ ok: true, data: await usb.listPrinters() });
   }));
 
   // Body: { what: 'test' | 'calibrate' }, on the saved printer

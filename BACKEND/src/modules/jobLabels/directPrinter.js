@@ -2,7 +2,7 @@
 
 /**
  * Prints released QC labels from the factory's own server straight to a TSC network
- * printer (raw TCP), so no label PC is needed. One printer per factory, set by an Admin on
+ * printer (raw TCP) or a label printer on its USB cable (usbPrinter.js), so no label PC is needed. One printer per factory, set by an Admin on
  * DPR > Print STD Label > Settings.
  *
  * The printer is asked for its state before a job is taken: if it is off or out of labels
@@ -15,6 +15,7 @@
 
 const net = require('net');
 const tspl = require('./tspl');
+const usb = require('./usbPrinter');
 const { renderLabels } = require('./labelImage');
 const { stampJobs, printTime } = require('./labelStamp');
 const { ensurePrintHistory, withHistory } = require('./printHistory');
@@ -40,6 +41,7 @@ function cleanAddress(host, port) {
 // ---- connection ----
 /** Open connection with status(ms) -> byte | null (no answer) and send(buffer). */
 function connect({ host, port }, timeoutMs = 5000) {
+  if (usb.isUsb(host)) return usb.connect({ host });
   return new Promise((resolve, reject) => {
     const s = net.connect({ host, port });
     let onByte = null;
@@ -78,12 +80,16 @@ function connect({ host, port }, timeoutMs = 5000) {
   });
 }
 
+// A USB label printer always tells its state. One that does not is another kind of printer.
+const NO_STATUS = { ok: false, off: true, text: 'The printer does not tell its state. Is it a label printer (TSPL)?' };
+
 /** The state right now, for the page. */
 async function readState(addr) {
   let c;
   try {
     c = await connect(addr, 4000);
     const b = await c.status();
+    if (b === null && usb.isUsb(addr.host)) return NO_STATUS;
     return b === null ? { ok: true, text: 'Connected' } : tspl.readStatus(b);
   } catch (e) {
     return { ok: false, off: true, text: e.message };
@@ -98,7 +104,7 @@ async function sendAndWait(addr, buffer, onState, { pollMs = 700, silentMs = 450
   const c = await connect(addr);
   try {
     const before = await c.status();
-    const st = before === null ? { ok: true } : tspl.readStatus(before);
+    const st = before === null ? (usb.isUsb(addr.host) ? NO_STATUS : { ok: true }) : tspl.readStatus(before);
     if (!st.ok) { const e = new Error(st.text); e.notSent = true; e.state = st; throw e; }
     await c.send(buffer);
     if (before === null) { await sleep(1500); return; } // a printer that never reports its state

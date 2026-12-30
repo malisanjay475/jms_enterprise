@@ -11,8 +11,24 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.317.2",
+  "latest": "1.318.0",
   "versions": [
+    {
+      "version": "1.318.0",
+      "date": "2026-12-30",
+      "title": "Print STD Label: USB label printer",
+      "modules": [
+        {
+          "app": "dpr",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Print STD Label > Settings: labels can now print on a label printer connected by USB cable to the factory server PC, for example the RETSOL RT-240."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.317.2",
       "date": "2026-12-30",
