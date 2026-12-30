@@ -11,8 +11,32 @@
       "7. `date` is the release date in YYYY-MM-DD."
     ]
   },
-  "latest": "1.317.2",
+  "latest": "1.318.0",
   "versions": [
+    {
+      "version": "1.318.0",
+      "date": "2026-12-30",
+      "title": "Packing: finished qty against the plan",
+      "modules": [
+        {
+          "app": "packing",
+          "changes": [
+            {
+              "type": "feat",
+              "text": "Finishing a packing job now asks for the finished qty, on the Packing Plan and on the station screen."
+            },
+            {
+              "type": "feat",
+              "text": "Packing Reports: Table plan, Jobs and Job cards show the finished qty beside the plan qty, on screen and in Excel."
+            },
+            {
+              "type": "feat",
+              "text": "A wrong finished qty can be corrected: open the job on the Packing Plan and press Change finished qty."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "1.317.2",
       "date": "2026-12-30",

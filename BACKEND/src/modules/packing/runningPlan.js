@@ -41,7 +41,8 @@ async function runPlan(db, plan, { table = null, finishPacked = false, user = ''
   const set = finishPacked
     ? `status = CASE WHEN ${packed} THEN 'DONE' ELSE 'PLANNED' END,
        finished_at = CASE WHEN ${packed} THEN LOCALTIMESTAMP ELSE finished_at END,
-       finished_by = CASE WHEN ${packed} THEN $5 ELSE finished_by END,`
+       finished_by = CASE WHEN ${packed} THEN $5 ELSE finished_by END,
+       finish_qty = CASE WHEN ${packed} THEN NULL ELSE finish_qty END,`
     : `status = 'PLANNED',`;
   const params = [plan.table_id, plan.id, plan.factory_id ?? null, planCodes(plan, table)];
   if (finishPacked) params.push(user);
@@ -51,7 +52,7 @@ async function runPlan(db, plan, { table = null, finishPacked = false, user = ''
         AND UPPER(COALESCE(status, '')) = 'RUNNING' AND ${codesSql('tables')} && $4::text[]
       RETURNING id`, params);
   await db.query(
-    `UPDATE assembly_plans SET status = 'RUNNING',${finishPacked ? ' finished_at = NULL, finished_by = NULL,' : ''} updated_at = NOW() WHERE id = $1`, [plan.id]);
+    `UPDATE assembly_plans SET status = 'RUNNING',${finishPacked ? ' finished_at = NULL, finished_by = NULL, finish_qty = NULL,' : ''} updated_at = NOW() WHERE id = $1`, [plan.id]);
   return stopped.rows.map(r => r.id);
 }
 
