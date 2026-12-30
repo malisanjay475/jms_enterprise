@@ -222,10 +222,12 @@
     <div class="card" id="prCard" style="margin-bottom:14px">
       <div class="bar"><div><h2>Label printer</h2>
         <label class="ck" style="margin-top:8px"><input type="checkbox" id="prOn"> Print from this server straight to the printer (no label PC needed)</label>
-        <div class="muted">For a TSC printer on the factory network. Keep its address fixed in the router.</div></div></div>
+        <div class="muted">For a label printer on the factory network (keep its address fixed in the router), or on a USB cable of this server PC.</div></div></div>
       <div class="fields">
-        <label>Printer address<input type="text" id="prHost" placeholder="192.168.1.123" inputmode="decimal" autocomplete="off"></label>
-        <label>Resolution<select id="prDpi"><option value="300">300 dpi (MH341)</option><option value="203">203 dpi</option><option value="600">600 dpi</option></select></label>
+        <label>Connection<select id="prVia"><option value="net">Network</option><option value="usb">USB cable on the server PC</option></select></label>
+        <label id="prUsbBox" hidden>USB printer<select id="prUsb"></select></label>
+        <label id="prHostBox">Printer address<input type="text" id="prHost" placeholder="192.168.1.123" inputmode="decimal" autocomplete="off"></label>
+        <label>Resolution<select id="prDpi"><option value="300">300 dpi (MH341)</option><option value="203">203 dpi (RETSOL RT-240)</option><option value="600">600 dpi</option></select></label>
         <label>Labels across the roll<select id="prAcross"><option value="2">2 (50 + 50 mm)</option><option value="1">1 (50 mm)</option></select></label>
         <label>Print size %<input type="number" id="prScale" min="80" max="100"></label>
         <label>Gap between labels, mm<input type="number" id="prGap" min="0" max="10" step="0.5"></label>
@@ -489,8 +491,40 @@ JPSMS.renderShell('std_label_print');
   const PR_NEW = { dpi: 300, across: 2, scalePct: 93, gapMm: 2, density: 10, speed: 3, offsetXmm: 0, offsetYmm: 0 };
   function fillPrinter() {
     const p = D.printer || { enabled: false, host: '', settings: PR_NEW };
-    $('prOn').checked = p.enabled; $('prHost').value = p.host;
+    const onUsb = isUsb(p.host);
+    $('prOn').checked = p.enabled; $('prHost').value = onUsb ? '' : p.host;
+    $('prVia').value = onUsb ? 'usb' : 'net';
     Object.keys(PR).forEach(id => { $(id).value = p.settings[PR[id]]; });
+    showVia(onUsb ? p.host : '');
+  }
+  // A printer on a USB cable of the server PC: the server lists what is plugged in and on.
+  const isUsb = h => String(h || '').startsWith('usb:');
+  let usbList = null;     // null = not asked yet
+  let usbAsking = false;
+  function showVia(host) {
+    const onUsb = $('prVia').value === 'usb';
+    $('prUsbBox').hidden = !onUsb; $('prHostBox').hidden = onUsb;
+    if (!onUsb || (usbList && document.activeElement === $('prUsb') && $('prUsb').value === host)) return;  // open list stays open
+    const list = usbList || [];
+    const known = !host || list.some(u => u.host === host);
+    $('prUsb').innerHTML = (host ? '' : '<option value="">' + (usbList ? (list.length ? 'Choose the printer' : 'No USB printer found') : 'Looking for printers...') + '</option>')
+      + (known ? '' : '<option value="' + esc(host) + '">' + (usbList ? 'Saved printer (not found now)' : 'Saved printer') + '</option>')
+      + list.map(u => '<option value="' + esc(u.host) + '">' + esc(u.name) + '</option>').join('');
+    $('prUsb').value = host;
+    if (!usbList && tab === 'set') findUsb();
+  }
+  async function findUsb() {
+    if (usbAsking) return;
+    usbAsking = true;
+    try {
+      const r = await call('/label-queue/usb-printers');
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Server did not answer');
+      usbList = r.data || [];
+    } catch (e) {
+      usbList = [];
+      JPSMS.toast(e.message || String(e), 'error');
+    } finally { usbAsking = false; }
+    showVia($('prUsb').value);
   }
 
   // ---- SFG STD: qty entered by supervisors, confirmed here, then Mould Master changes ----
@@ -790,10 +824,17 @@ JPSMS.renderShell('std_label_print');
   $('retryAll').onclick = () => send('/label-queue/print', { ids: D.recent.filter(j => j.status === 'FAILED' || j.stale).map(j => j.id), reprint: true, separators: $('sep').checked }, sent);
   $('auto').onchange = () => send('/label-queue/settings', { auto_queue: $('auto').checked }, () => 'Saved.');
   $('prCard').addEventListener('input', () => { prEdited = true; $('prTest').disabled = $('prCal').disabled = true; });
+  $('prVia').onchange = () => { usbList = null; showVia($('prVia').value === 'usb' && D.printer && isUsb(D.printer.host) ? D.printer.host : ''); };
+  $('prUsb').onchange = () => {
+    const u = (usbList || []).find(x => x.host === $('prUsb').value);
+    if (u && /RT-?240/i.test(u.name)) $('prDpi').value = '203';
+  };
   $('prSave').onclick = async () => {
+    const host = $('prVia').value === 'usb' ? $('prUsb').value : $('prHost').value.trim();
+    if (!host && $('prVia').value === 'usb') { JPSMS.toast('Choose the USB printer first. Is it on, and is its cable in the server PC?', 'error'); return; }
     const settings = { ...((D.printer || {}).settings || {}) };
     Object.keys(PR).forEach(id => { settings[PR[id]] = Number($(id).value); });
-    const ok = await send('/label-queue/printer', { enabled: $('prOn').checked, host: $('prHost').value.trim(), settings }, () => 'Printer saved.');
+    const ok = await send('/label-queue/printer', { enabled: $('prOn').checked, host, settings }, () => 'Printer saved.');
     if (ok) { prEdited = false; render(); }
   };
   $('prTest').onclick = () => send('/label-queue/printer/test', { what: 'test' }, () => 'Test label printed.');
@@ -805,6 +846,7 @@ JPSMS.renderShell('std_label_print');
   $('tabs').addEventListener('click', e => {
     const b = e.target.closest('[data-tab]'); if (!b) return;
     tab = b.dataset.tab;
+    if (tab === 'set' && D && !prEdited) fillPrinter();
     document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
     document.querySelectorAll('[data-view]').forEach(v => { v.hidden = v.dataset.view !== tab; });
     if (tab === 'rep') loadReport();
